@@ -1,0 +1,27 @@
+using IGMS.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace IGMS.Persistence.Configurations;
+
+public class DeviceConfiguration : IEntityTypeConfiguration<Device>
+{
+    public void Configure(EntityTypeBuilder<Device> builder)
+    {
+        builder.ToTable("Devices");
+        builder.HasKey(d => d.Id);
+        builder.Property(d => d.DeviceCode).IsRequired().HasMaxLength(100);
+        builder.Property(d => d.DeviceType).HasMaxLength(100);
+        builder.Property(d => d.Status).IsRequired().HasMaxLength(50);
+        builder.Property(d => d.FirmwareVersion).HasMaxLength(50);
+        builder.Property(d => d.Description).HasMaxLength(1000);
+
+        builder.HasOne(d => d.Garden)
+            .WithMany(g => g.Devices)
+            .HasForeignKey(d => d.GardenId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(d => d.DeviceCode).IsUnique();
+        builder.HasQueryFilter(d => !d.IsDeleted);
+    }
+}

@@ -1,0 +1,34 @@
+# IGMS - Local Development Infrastructure
+# Usage: docker compose up -d
+
+services:
+  emqx:
+    image: emqx/emqx:5.3.0
+    container_name: igms-emqx
+    ports:
+      - "1883:1883"     # MQTT TCP
+      - "18083:18083"   # EMQX Web Dashboard (admin / public)
+    environment:
+      - EMQX_NAME=igms-emqx
+      - EMQX_HOST=127.0.0.1
+    volumes:
+      - emqx_data:/opt/emqx/data
+      - emqx_log:/opt/emqx/log
+    restart: unless-stopped
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: igms-sqlserver
+    ports:
+      - "1433:1433"
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=YourStrong@Password123
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    restart: unless-stopped
+
+volumes:
+  emqx_data:
+  emqx_log:
+  sqlserver_data:

@@ -1,0 +1,20 @@
+using IGMS.Domain.Common;
+
+namespace IGMS.Domain.Entities;
+
+/// <summary>
+/// Represents a parcel (zone/plot) within a garden.
+/// </summary>
+public class Parcel : BaseEntity
+{
+    public int Id { get; set; }
+    public int GardenId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public double? AreaSquareMeters { get; set; }
+    public string? SoilType { get; set; }
+    public string? Description { get; set; }
+
+    // Navigation properties
+    public Garden Garden { get; set; } = null!;
+    public ICollection<FarmingJournal> FarmingJournals { get; set; } = new List<FarmingJournal>();
+}

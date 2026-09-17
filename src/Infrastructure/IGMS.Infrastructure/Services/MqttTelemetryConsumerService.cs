@@ -1,0 +1,179 @@
+using System.Text;
+using System.Text.Json;
+using IGMS.Application.DTOs;
+using IGMS.Application.Interfaces;
+using IGMS.Domain.Entities;
+using IGMS.Infrastructure.Hubs;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using MQTTnet;
+using MQTTnet.Client;
+
+namespace IGMS.Infrastructure.Services;
+
+/// <summary>
+/// Background service that connects to EMQX MQTT broker, subscribes to telemetry
+/// and actuator ACK topics, persists data to DB, and broadcasts to SignalR clients.
+/// </summary>
+public class MqttTelemetryConsumerService : BackgroundService
+{
+    private readonly ILogger<MqttTelemetryConsumerService> _logger;
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IHubContext<TelemetryHub> _hubContext;
+    private readonly IConfiguration _configuration;
+    private IMqttClient? _mqttClient;
+
+    public MqttTelemetryConsumerService(
+        ILogger<MqttTelemetryConsumerService> logger,
+        IServiceScopeFactory scopeFactory,
+        IHubContext<TelemetryHub> hubContext,
+        IConfiguration configuration)
+    {
+        _logger = logger;
+        _scopeFactory = scopeFactory;
+        _hubContext = hubContext;
+        _configuration = configuration;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var mqttFactory = new MqttFactory();
+        _mqttClient = mqttFactory.CreateMqttClient();
+
+        var brokerHost = _configuration.GetValue<string>("Mqtt:Host") ?? "localhost";
+        var brokerPort = _configuration.GetValue<int>("Mqtt:Port", 1883);
+
+        var options = new MqttClientOptionsBuilder()
+            .WithTcpServer(brokerHost, brokerPort)
+            .WithClientId($"IGMS-Backend-{Guid.NewGuid():N}")
+            .WithCleanSession()
+            .Build();
+
+        _mqttClient.ApplicationMessageReceivedAsync += HandleMessageAsync;
+
+        // Retry connection loop
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                if (!_mqttClient.IsConnected)
+                {
+                    await _mqttClient.ConnectAsync(options, stoppingToken);
+                    _logger.LogInformation("Connected to MQTT broker at {Host}:{Port}", brokerHost, brokerPort);
+
+                    // Subscribe to telemetry and ACK topics
+                    await _mqttClient.SubscribeAsync(new MqttTopicFilterBuilder()
+                        .WithTopic("igms/telemetry/+/+")
+                        .Build(), stoppingToken);
+
+                    await _mqttClient.SubscribeAsync(new MqttTopicFilterBuilder()
+                        .WithTopic("igms/actuator/+/+/ack")
+                        .Build(), stoppingToken);
+
+                    _logger.LogInformation("Subscribed to MQTT topics: igms/telemetry/+/+ and igms/actuator/+/+/ack");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to connect to MQTT broker. Retrying in 5 seconds...");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+        }
+    }
+
+    private async Task HandleMessageAsync(MqttApplicationMessageReceivedEventArgs e)
+    {
+        var topic = e.ApplicationMessage.Topic;
+        var payload = Encoding.UTF8.GetString(e.ApplicationMessage.PayloadSegment);
+
+        _logger.LogDebug("Received MQTT message on topic: {Topic}", topic);
+
+        try
+        {
+            if (topic.StartsWith("igms/telemetry/"))
+            {
+                await HandleTelemetryAsync(payload);
+            }
+            else if (topic.EndsWith("/ack"))
+            {
+                await HandleCommandAckAsync(payload);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error processing MQTT message from topic: {Topic}", topic);
+        }
+    }
+
+    private async Task HandleTelemetryAsync(string payload)
+    {
+        var telemetryDto = JsonSerializer.Deserialize<TelemetryDto>(payload);
+        if (telemetryDto == null) return;
+
+        // Persist to database via scoped service
+        using var scope = _scopeFactory.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<ITelemetryRepository>();
+
+        var telemetryLog = new TelemetryLog
+        {
+            DeviceId = telemetryDto.DeviceId,
+            GardenId = telemetryDto.GardenId,
+            Timestamp = telemetryDto.Timestamp,
+            SoilMoisture = telemetryDto.SoilMoisture,
+            AirTemp = telemetryDto.AirTemp,
+            AirHumidity = telemetryDto.AirHumidity,
+            LightLux = telemetryDto.LightLux,
+            BatteryPct = telemetryDto.BatteryPct,
+            RssiDbm = telemetryDto.RssiDbm
+        };
+
+        await repository.AddAsync(telemetryLog);
+
+        // Broadcast to SignalR clients in the garden group
+        await _hubContext.Clients
+            .Group($"garden_{telemetryDto.GardenId}")
+            .SendAsync("ReceiveTelemetry", telemetryDto);
+
+        _logger.LogInformation("Telemetry persisted and broadcast for device {DeviceId} in garden {GardenId}",
+            telemetryDto.DeviceId, telemetryDto.GardenId);
+    }
+
+    private async Task HandleCommandAckAsync(string payload)
+    {
+        var ackDto = JsonSerializer.Deserialize<CommandAckDto>(payload);
+        if (ackDto == null) return;
+
+        // Update command status in database
+        using var scope = _scopeFactory.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<IGMS.Persistence.IGMSDbContext>();
+
+        var command = await dbContext.IrrigationCommandLogs
+            .FirstOrDefaultAsync(c => c.CommandId == ackDto.CommandId);
+
+        if (command != null)
+        {
+            command.Status = ackDto.Status;
+            command.ExecutedAt = ackDto.ExecutedAt;
+            await dbContext.SaveChangesAsync();
+        }
+
+        _logger.LogInformation("Command ACK received: {CommandId} - Status: {Status}",
+            ackDto.CommandId, ackDto.Status);
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (_mqttClient?.IsConnected == true)
+        {
+            await _mqttClient.DisconnectAsync();
+            _logger.LogInformation("Disconnected from MQTT broker");
+        }
+
+        await base.StopAsync(cancellationToken);
+    }
+}

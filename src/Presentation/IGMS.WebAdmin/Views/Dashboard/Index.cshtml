@@ -1,0 +1,98 @@
+@{
+    ViewData["Title"] = "Real-Time Dashboard";
+}
+
+<div class="container-fluid mt-4">
+    <h2 class="mb-4">🌿 IGMS Real-Time Monitoring Dashboard</h2>
+
+    <div class="row" id="telemetry-gauges">
+        <div class="col-md-2">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h6 class="card-title">💧 Soil Moisture</h6>
+                    <h3 id="soil-moisture" class="text-primary">--</h3>
+                    <small>%</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h6 class="card-title">🌡️ Air Temp</h6>
+                    <h3 id="air-temp" class="text-danger">--</h3>
+                    <small>°C</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h6 class="card-title">💨 Humidity</h6>
+                    <h3 id="air-humidity" class="text-info">--</h3>
+                    <small>%</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h6 class="card-title">☀️ Light</h6>
+                    <h3 id="light-lux" class="text-warning">--</h3>
+                    <small>Lux</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h6 class="card-title">🔋 Battery</h6>
+                    <h3 id="battery-pct" class="text-success">--</h3>
+                    <small>%</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h6 class="card-title">📶 RSSI</h6>
+                    <h3 id="rssi-dbm" class="text-secondary">--</h3>
+                    <small>dBm</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <strong>Telemetry Feed</strong>
+                    <span id="connection-status" class="badge bg-secondary ms-2">Disconnected</span>
+                </div>
+                <div class="card-body">
+                    <table class="table table-striped table-sm" id="telemetry-table">
+                        <thead>
+                            <tr>
+                                <th>Timestamp</th>
+                                <th>Device</th>
+                                <th>Soil %</th>
+                                <th>Temp °C</th>
+                                <th>Humidity %</th>
+                                <th>Light Lux</th>
+                                <th>Battery %</th>
+                                <th>RSSI dBm</th>
+                            </tr>
+                        </thead>
+                        <tbody id="telemetry-body">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script src="~/js/signalr-telemetry.js"></script>
+}

@@ -1,0 +1,104 @@
+# ========================================
+# IGMS - .gitignore
+# Visual Studio / .NET / Docker / Node
+# ========================================
+
+## .NET / Visual Studio
+*.suo
+*.user
+*.userosscache
+*.sln.docstats
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Visual Studio
+.vs/
+*.rsuser
+*.sln.iml
+launchSettings.json
+
+# User-specific files
+*.suo
+*.user
+*.userosscache
+*.sln.docstats
+
+# Rider
+.idea/
+*.sln.iml
+
+# MSTest
+[Tt]est[Rr]esult*/
+[Dd]ebugPS/
+*.trx
+*.coverage
+*.coveragexml
+
+# NuGet
+**/[Pp]ackages/*
+
+# Build Results
+[Dd]ebug/
+[Rr]elease/
+
+# Publish
+publish/
+
+# EF Core Migrations - keep these tracked
+# !**/Migrations/
+
+## Docker
+docker-compose.override.yml
+.docker/
+
+## Node / Web
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+dist/
+.cache/
+.parcel-cache/
+.next/
+.nuxt/
+.output/
+
+## OS Files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+## Environment & Secrets
+.env
+.env.local
+.env.*.local
+appsettings.Development.json
+appsettings.Local.json
+
+## IDE
+*.swp
+*.swo
+*~
