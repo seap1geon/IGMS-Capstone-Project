@@ -13,6 +13,5 @@ public class GardenConfiguration : IEntityTypeConfiguration<Garden>
         builder.Property(g => g.Name).IsRequired().HasMaxLength(200);
         builder.Property(g => g.Location).HasMaxLength(500);
         builder.Property(g => g.Description).HasMaxLength(1000);
-        builder.HasQueryFilter(g => !g.IsDeleted);
     }
 }

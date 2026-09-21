@@ -22,6 +22,5 @@ public class DeviceConfiguration : IEntityTypeConfiguration<Device>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(d => d.DeviceCode).IsUnique();
-        builder.HasQueryFilter(d => !d.IsDeleted);
     }
 }
