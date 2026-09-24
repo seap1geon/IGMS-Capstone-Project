@@ -206,20 +206,10 @@
                                     </div>
                                 </td>
                                 <td class="py-3 px-4 border-bottom text-end">
-                                    <div class="d-inline-flex align-items-center gap-1">
-                                        <!-- Details Button -->
-                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-3 px-2 py-1" data-bs-toggle="modal" data-bs-target="#gardenDetailsModal-@item.Id" title="Xem Chi Tiết">
-                                            <i class="bi bi-eye"></i>
-                                        </button>
-                                        <!-- Edit Button -->
-                                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-3 px-2 py-1" data-bs-toggle="modal" data-bs-target="#editGardenModal-@item.Id" title="Chỉnh Sửa">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </button>
-                                        <!-- Delete Button -->
-                                        <button type="button" class="btn btn-sm btn-light text-danger rounded-3 px-2 py-1" data-bs-toggle="modal" data-bs-target="#deleteGardenModal-@item.Id" title="Xóa Vườn">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </div>
+                                    <!-- Details Button -->
+                                    <button type="button" class="btn btn-sm btn-light text-primary rounded-3 px-2 py-1" data-bs-toggle="modal" data-bs-target="#gardenDetailsModal-@item.Id" title="Xem Chi Tiết">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
                                 </td>
                             </tr>
                         }
@@ -362,11 +352,16 @@
                         </p>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-3 px-4 bg-light">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                    <button type="button" class="btn btn-outline-primary rounded-pill px-4" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editGardenModal-@item.Id">
-                        <i class="bi bi-pencil-square me-1"></i>Chỉnh Sửa
+                <div class="modal-footer border-top py-3 px-4 bg-light d-flex justify-content-between align-items-center">
+                    <button type="button" class="btn btn-outline-danger rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#deleteGardenModal-@item.Id">
+                        <i class="bi bi-trash me-1"></i>Xóa
                     </button>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+                        <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editGardenModal-@item.Id">
+                            <i class="bi bi-pencil-square me-1"></i>Chỉnh Sửa
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

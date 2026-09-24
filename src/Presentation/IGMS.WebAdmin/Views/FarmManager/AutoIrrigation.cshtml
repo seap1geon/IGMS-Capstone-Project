@@ -134,7 +134,7 @@
                                     @(rule.IsEnabled ? "Đang Hoạt Động" : "Đang Tạm Ngừng")
                                 </span>
                                 <div class="form-check form-switch m-0">
-                                    <input class="form-check-input" type="checkbox" role="switch" @(rule.IsEnabled ? "checked" : "") onchange="alert('Đã cập nhật trạng thái quy tắc: @rule.RuleName');">
+                                    <input class="form-check-input" type="checkbox" role="switch" @(rule.IsEnabled ? "checked" : "")>
                                 </div>
                             </div>
                         </div>
@@ -157,21 +157,16 @@
                                 </div>
                             </div>
 
-                            <!-- THEN Block -->
+                            <!-- Actuator Target Block (THEN Badge Removed) -->
                             <div class="col-md-6 border-start-md">
-                                <div class="d-flex align-items-start gap-3">
-                                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px; background-color: #ecfdf5; color: #059669;">
-                                        <span class="fw-bold small">THEN</span>
+                                <div class="ps-md-2">
+                                    <span class="text-muted small fw-semibold text-uppercase d-block" style="font-size: 0.7rem; letter-spacing: 0.04em;">Thiết Bị Chấp Hành (Actuator Target)</span>
+                                    <div class="fw-bold text-dark fs-6 mt-1">
+                                        @rule.TargetActuator
                                     </div>
-                                    <div>
-                                        <span class="text-muted small fw-semibold text-uppercase d-block" style="font-size: 0.7rem; letter-spacing: 0.04em;">Thiết Bị Chấp Hành (Actuator Target)</span>
-                                        <div class="fw-bold text-dark fs-6 mt-1">
-                                            @rule.TargetActuator
-                                        </div>
-                                        <div class="d-flex align-items-center gap-2 mt-1">
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">Cổng Relay #@rule.RelayId</span>
-                                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle small">Thời lượng: @rule.DurationMinutes phút</span>
-                                        </div>
+                                    <div class="d-flex align-items-center gap-2 mt-1">
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">Cổng Relay #@rule.RelayId</span>
+                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle small">Thời lượng: @rule.DurationMinutes phút</span>
                                     </div>
                                 </div>
                             </div>
@@ -184,11 +179,135 @@
                                 <span><i class="bi bi-broadcast me-1"></i>Kích hoạt gần nhất: <strong>@(rule.LastTriggered?.ToString("HH:mm - dd/MM/yyyy") ?? "Chưa kích hoạt")</strong></span>
                             </div>
                             <div class="d-flex align-items-center gap-1">
-                                <button type="button" class="btn btn-sm btn-light text-secondary rounded-pill px-3" onclick="alert('Mở giao diện tinh chỉnh nâng cao cho @rule.RuleName');">
+                                <button type="button" class="btn btn-sm btn-light text-secondary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#editRuleModal-@rule.Id">
                                     <i class="bi bi-pencil-square me-1"></i>Chỉnh Sửa
                                 </button>
-                                <button type="button" class="btn btn-sm btn-light text-danger rounded-pill px-3" onclick="confirm('Bạn có chắc chắn muốn xóa quy tắc @rule.RuleName?');">
+                                <button type="button" class="btn btn-sm btn-light text-danger rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#deleteRuleModal-@rule.Id">
                                     <i class="bi bi-trash me-1"></i>Xóa
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 1. MODAL CHỈNH SỬA QUY TẮC -->
+                <div class="modal fade" id="editRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered modal-lg">
+                        <div class="modal-content border-0 rounded-4 shadow">
+                            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #eff6ff; color: #2563eb; width: 36px; height: 36px;">
+                                        <i class="bi bi-pencil-fill"></i>
+                                    </div>
+                                    <div>
+                                        <h5 class="modal-title fw-bold text-dark mb-0">Chỉnh Sửa Quy Tắc: @rule.RuleName</h5>
+                                        <small class="text-muted" style="font-size: 0.75rem;">Mã quy tắc: #@rule.Id - Phân khu: @rule.ParcelName</small>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body p-4">
+                                <div class="row g-3">
+                                    <div class="col-md-8">
+                                        <label class="form-label small fw-semibold text-secondary">Tên Quy Tắc / Kịch Bản <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control rounded-3" value="@rule.RuleName">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold text-secondary">Phân Lô Áp Dụng</label>
+                                        <input type="text" class="form-control rounded-3" value="@rule.ParcelName" readonly>
+                                    </div>
+
+                                    <!-- Cấu hình điều kiện -->
+                                    <div class="col-12">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <h6 class="fw-bold text-dark mb-2"><i class="bi bi-cpu text-primary me-2"></i>Cấu Hình Điều Kiện Vi Khí Hậu</h6>
+                                            <div class="row g-3">
+                                                <div class="col-md-4">
+                                                    <label class="form-label small text-muted">Thông Số Cảm Biến</label>
+                                                    <select class="form-select searchable-select rounded-3">
+                                                        <option value="SoilMoisture" selected="@(rule.SensorMetric == "SoilMoisture")">Độ ẩm đất (%)</option>
+                                                        <option value="AirTemp" selected="@(rule.SensorMetric == "AirTemp")">Nhiệt độ (°C)</option>
+                                                        <option value="AirHumidity" selected="@(rule.SensorMetric == "AirHumidity")">Độ ẩm không khí (%)</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label small text-muted">Toán Tử</label>
+                                                    <select class="form-select searchable-select rounded-3">
+                                                        <option value="<" selected="@(rule.Operator == "<")">Nhỏ hơn (&lt;)</option>
+                                                        <option value=">" selected="@(rule.Operator == ">")">Lớn hơn (&gt;)</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-4">
+                                                    <label class="form-label small text-muted">Giá Trị Ngưỡng Kích Hoạt</label>
+                                                    <input type="number" step="0.5" class="form-control rounded-3" value="@rule.ThresholdValue">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Thiết bị chấp hành -->
+                                    <div class="col-12">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <h6 class="fw-bold text-dark mb-2"><i class="bi bi-sliders text-success me-2"></i>Thiết Bị & Cổng Relay Chấp Hành</h6>
+                                            <div class="row g-3">
+                                                <div class="col-md-6">
+                                                    <label class="form-label small text-muted">Chọn Thiết Bị / Cổng Relay</label>
+                                                    <select class="form-select searchable-select rounded-3">
+                                                        <option selected="@(rule.RelayId == 1)">Relay 1 - Van Phun Sương Vi Hạt Áp Lực Cao</option>
+                                                        <option selected="@(rule.RelayId == 2)">Relay 2 - Quạt Đối Lưu Không Khí & Thoát Ẩm</option>
+                                                        <option selected="@(rule.RelayId == 3)">Relay 3 - Hệ Thống Đèn Sưởi Hồng Ngoại Chống Sương Muối</option>
+                                                        <option selected="@(rule.RelayId == 4)">Relay 4 - Bơm Cấp Nước Bể Chứa</option>
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label small text-muted">Thời Gian Chạy (Phút)</label>
+                                                    <input type="number" step="1" class="form-control rounded-3" value="@rule.DurationMinutes">
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <label class="form-label small text-muted">Lịch Trình Kiểm Tra</label>
+                                                    <select class="form-select searchable-select rounded-3">
+                                                        <option selected="@(rule.ScheduleType.Contains("24/7"))">Tự Động 24/7</option>
+                                                        <option selected="@(rule.ScheduleType.Contains("Đêm"))">Ban Đêm (22:00 - 05:00)</option>
+                                                        <option selected="@(rule.ScheduleType.Contains("Ngày"))">Ban Ngày (06:00 - 18:00)</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-footer border-top py-3 px-4 bg-light">
+                                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+                                <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold" data-bs-dismiss="modal">
+                                    <i class="bi bi-save me-1"></i>Lưu Thay Đổi
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. MODAL XÁC NHẬN XÓA QUY TẮC -->
+                <div class="modal fade" id="deleteRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered modal-sm">
+                        <div class="modal-content border-0 rounded-4 shadow">
+                            <div class="modal-header border-bottom py-3 px-3 bg-danger-subtle">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="rounded-3 p-1 d-flex align-items-center justify-content-center bg-danger text-white" style="width: 28px; height: 28px;">
+                                        <i class="bi bi-exclamation-triangle-fill small"></i>
+                                    </div>
+                                    <h6 class="modal-title fw-bold text-danger mb-0">Xóa Quy Tắc</h6>
+                                </div>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                            </div>
+                            <div class="modal-body p-3 text-center">
+                                <p class="text-secondary small mb-2">Bạn có chắc chắn muốn xóa quy tắc tự động này không?</p>
+                                <h6 class="fw-bold text-dark mb-1">@rule.RuleName</h6>
+                                <span class="badge bg-light text-muted border small">@rule.ParcelName</span>
+                            </div>
+                            <div class="modal-footer border-top py-2 px-3 bg-light d-flex justify-content-end gap-2">
+                                <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Hủy</button>
+                                <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-semibold" data-bs-dismiss="modal">
+                                    <i class="bi bi-trash me-1"></i>Xác nhận Xóa
                                 </button>
                             </div>
                         </div>
@@ -223,7 +342,7 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-semibold text-secondary">Phân Lô Canh Tác</label>
-                        <select class="form-select rounded-3">
+                        <select class="form-select searchable-select rounded-3">
                             <option>Lô A1 (Sâm 3 năm tuổi)</option>
                             <option>Lô A2 (Vườn ươm F1)</option>
                             <option>Lô B1 (Bảo tồn gen)</option>
@@ -237,7 +356,7 @@
                             <div class="row g-3">
                                 <div class="col-md-4">
                                     <label class="form-label small text-muted">Thông Số Cảm Biến</label>
-                                    <select class="form-select rounded-3">
+                                    <select class="form-select searchable-select rounded-3">
                                         <option value="SoilMoisture">Độ ẩm đất (%)</option>
                                         <option value="AirTemp">Nhiệt độ (°C)</option>
                                         <option value="AirHumidity">Độ ẩm không khí (%)</option>
@@ -245,7 +364,7 @@
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small text-muted">Toán Tử</label>
-                                    <select class="form-select rounded-3">
+                                    <select class="form-select searchable-select rounded-3">
                                         <option value="<">Nhỏ hơn (&lt;)</option>
                                         <option value=">">Lớn hơn (&gt;)</option>
                                     </select>
@@ -264,7 +383,7 @@
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label class="form-label small text-muted">Chọn Cổng Relay / Thiết Bị</label>
-                                    <select class="form-select rounded-3">
+                                    <select class="form-select searchable-select rounded-3">
                                         <option>Relay 1 - Van Phun Sương Vi Hạt Áp Lực Cao</option>
                                         <option>Relay 2 - Quạt Đối Lưu Không Khí & Thoát Ẩm</option>
                                         <option>Relay 3 - Hệ Thống Đèn Sưởi Hồng Ngoại Chống Sương Muối</option>
@@ -277,7 +396,7 @@
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label small text-muted">Lịch Trình Kiểm Tra</label>
-                                    <select class="form-select rounded-3">
+                                    <select class="form-select searchable-select rounded-3">
                                         <option>Tự Động 24/7</option>
                                         <option>Ban Đêm (22:00 - 05:00)</option>
                                         <option>Ban Ngày (06:00 - 18:00)</option>
@@ -290,7 +409,7 @@
             </div>
             <div class="modal-footer border-top py-3 px-4 bg-light">
                 <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
-                <button type="button" class="btn btn-success rounded-pill px-4 shadow-sm fw-semibold" data-bs-dismiss="modal" onclick="alert('Đã tạo thành công quy tắc tưới mới!');">
+                <button type="button" class="btn btn-success rounded-pill px-4 shadow-sm fw-semibold" data-bs-dismiss="modal">
                     <i class="bi bi-check-lg me-1"></i>Xác Nhận Kích Hoạt
                 </button>
             </div>

@@ -423,7 +423,7 @@
                         <!-- Device Type -->
                         <div class="col-md-6">
                             <label for="detailDeviceType" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Loại Thiết Bị (Type) <span class="text-danger">*</span></label>
-                            <select class="form-select rounded-3 py-2" id="detailDeviceType">
+                            <select class="form-select searchable-select rounded-3 py-2" id="detailDeviceType">
                                 <option value="Sensor" selected>Cảm biến Vi Khí Hậu (Sensor Node ESP32)</option>
                                 <option value="Relay">Rơ-le Điều Khiển Van Bơm (Actuator Relay)</option>
                             </select>
@@ -433,7 +433,7 @@
                     <!-- Assigned Zone -->
                     <div class="mb-3">
                         <label for="detailAssignedZone" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Lô Canh Tác Gán (Assigned Zone) <span class="text-danger">*</span></label>
-                        <select class="form-select rounded-3 py-2" id="detailAssignedZone">
+                        <select class="form-select searchable-select rounded-3 py-2" id="detailAssignedZone">
                             <option value="1" selected>Lô A1 - Cây 1 năm tuổi (Vườn Đỉnh Tu Mơ Rông - Kon Tum)</option>
                             <option value="2">Lô A2 - Cây 3 năm tuổi (Vườn Đỉnh Tu Mơ Rông - Kon Tum)</option>
                             <option value="3">Lô B1 - Cây 5+ năm tuổi (Vườn Trà Linh - Nam Trà My)</option>
@@ -564,7 +564,7 @@
                         </div>
                         <div class="col-md-6">
                             <label for="newDeviceType" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Loại Thiết Bị <span class="text-danger">*</span></label>
-                            <select class="form-select rounded-3 py-2" id="newDeviceType" required>
+                            <select class="form-select searchable-select rounded-3 py-2" id="newDeviceType" required>
                                 <option value="" disabled selected>-- Chọn loại node --</option>
                                 <option value="Sensor">Cảm biến Vi Khí Hậu (Sensor Node ESP32)</option>
                                 <option value="Relay">Rơ-le Điều Khiển Van Bơm (Actuator Relay)</option>
@@ -574,7 +574,7 @@
 
                     <div class="mb-3">
                         <label for="newAssignedZone" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Gán Vào Lô Canh Tác <span class="text-danger">*</span></label>
-                        <select class="form-select rounded-3 py-2" id="newAssignedZone" required>
+                        <select class="form-select searchable-select rounded-3 py-2" id="newAssignedZone" required>
                             <option value="" disabled selected>-- Chọn phân lô canh tác --</option>
                             <option value="1">Lô A1 - Cây 1 năm tuổi (Vườn Đỉnh Tu Mơ Rông)</option>
                             <option value="2">Lô A2 - Cây 3 năm tuổi (Vườn Đỉnh Tu Mơ Rông)</option>

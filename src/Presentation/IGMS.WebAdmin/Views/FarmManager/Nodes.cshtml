@@ -8,6 +8,16 @@
     var avgRssi = nodesList.Any() ? (int)nodesList.Average(n => n.RssiDbm) : -68;
 }
 
+<style>
+    .node-card {
+        transition: background-color 0.5s ease, box-shadow 0.5s ease, transform 0.2s ease;
+    }
+    .node-card.bg-info-subtle {
+        background-color: #f0f9ff !important;
+        box-shadow: 0 4px 20px rgba(14, 165, 233, 0.15) !important;
+    }
+</style>
+
 <div class="container-fluid p-0">
     <!-- Page Header Section -->
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
@@ -122,7 +132,7 @@
             @foreach (var node in nodesList)
             {
                 <div class="col-md-6 col-xl-4">
-                    <div class="card border-0 rounded-4 shadow-sm bg-white p-4 h-100 transition-all position-relative" style="border-top: 4px solid @(node.DeviceType == "Actuator" ? "#2563eb" : "#059669") !important;">
+                    <div class="card node-card border-0 rounded-4 shadow-sm bg-white p-4 h-100 transition-all position-relative" style="border-top: 4px solid @(node.DeviceType == "Actuator" ? "#2563eb" : "#059669") !important;">
                         <!-- Top Header of Card -->
                         <div class="d-flex align-items-start justify-content-between mb-3">
                             <div class="d-flex align-items-center gap-3">
@@ -208,14 +218,10 @@
                             </div>
                         </div>
 
-                        <!-- Action Buttons -->
+                        <!-- Card Footer: Firmware & Sync Status -->
                         <div class="d-flex align-items-center justify-content-between pt-2 border-top">
                             <span class="badge bg-light text-muted border small font-monospace">@node.FirmwareVersion</span>
-                            <div class="d-flex align-items-center gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1" onclick="alert('Đã gửi lệnh PING kiểm tra nút @node.DeviceCode');">
-                                    <i class="bi bi-arrow-repeat me-1"></i>Ping Node
-                                </button>
-                            </div>
+                            <span class="text-muted small" style="font-size: 0.75rem;"><i class="bi bi-check-circle-fill text-success me-1"></i>Đồng bộ tự động</span>
                         </div>
                     </div>
                 </div>
@@ -247,7 +253,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary">Loại Thiết Bị</label>
-                    <select class="form-select rounded-3">
+                    <select class="form-select searchable-select rounded-3">
                         <option value="SensorNode">SensorNode (Đo vi khí hậu đa tầng)</option>
                         <option value="Actuator">Actuator (Điều khiển van tưới & relay bơm)</option>
                     </select>
@@ -273,7 +279,6 @@
 
 @section Scripts {
     <script>
-        // Simulation / SignalR ready hook for dynamically updating live metrics
         document.addEventListener('DOMContentLoaded', function () {
             const streamBadge = document.getElementById('manager-stream-text');
             if (streamBadge) {
@@ -281,6 +286,59 @@
                     streamBadge.innerText = 'SignalR: Trực tiếp (5s)';
                 }, 1000);
             }
+
+            // 5-Second Telemetry Refresh Interval & Visual Flash
+            setInterval(function () {
+                const cards = document.querySelectorAll('.node-card');
+                if (!cards || cards.length === 0) return;
+
+                // 1. Add subtle light blue flash to all node cards
+                cards.forEach(card => {
+                    card.classList.add('bg-info-subtle');
+                });
+
+                // 2. Data Sync Simulation: slightly randomize decimal values by +/- 0.1
+                document.querySelectorAll('[id^="live-temp-"]').forEach(el => {
+                    const currentVal = parseFloat(el.innerText);
+                    if (!isNaN(currentVal)) {
+                        const delta = (Math.random() * 0.2 - 0.1);
+                        el.innerText = (currentVal + delta).toFixed(1);
+                    }
+                });
+
+                document.querySelectorAll('[id^="live-humidity-"]').forEach(el => {
+                    const currentVal = parseFloat(el.innerText);
+                    if (!isNaN(currentVal)) {
+                        const delta = (Math.random() * 0.4 - 0.2);
+                        el.innerText = Math.min(99.0, Math.max(70.0, currentVal + delta)).toFixed(1);
+                    }
+                });
+
+                document.querySelectorAll('[id^="live-soil-"]').forEach(el => {
+                    const currentVal = parseFloat(el.innerText);
+                    if (!isNaN(currentVal)) {
+                        const delta = (Math.random() * 0.2 - 0.1);
+                        el.innerText = Math.min(95.0, Math.max(50.0, currentVal + delta)).toFixed(1);
+                    }
+                });
+
+                // Update timestamp
+                const now = new Date();
+                const timeStr = String(now.getHours()).padStart(2, '0') + ':' +
+                                String(now.getMinutes()).padStart(2, '0') + ':' +
+                                String(now.getSeconds()).padStart(2, '0');
+                document.querySelectorAll('[id^="live-updated-"]').forEach(el => {
+                    el.innerText = timeStr;
+                });
+
+                // 3. Remove flash after 800ms for smooth breathing effect
+                setTimeout(function () {
+                    cards.forEach(card => {
+                        card.classList.remove('bg-info-subtle');
+                    });
+                }, 800);
+
+            }, 5000);
         });
     </script>
 }

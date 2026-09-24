@@ -18,13 +18,9 @@
 <!-- 1. EXECUTIVE WELCOME BANNER                             -->
 <!-- ======================================================== -->
 <div class="card rounded-4 border-0 shadow-sm bg-white p-4 p-lg-5 mb-4 position-relative overflow-hidden">
-    <!-- Subtle decorative background element -->
-    <div class="position-absolute top-0 end-0 p-5 d-none d-lg-block opacity-10 pointer-events-none" style="transform: translate(15%, -15%);">
-        <i class="bi bi-shield-check" style="font-size: 16rem; color: #0284c7;"></i>
-    </div>
-
-    <div class="row align-items-center position-relative">
-        <div class="col-lg-8">
+    <div class="row align-items-center">
+        <!-- Left: Executive Greetings & Farm Scope -->
+        <div class="col-lg-9 col-md-8">
             <div class="d-flex align-items-center gap-2 mb-2">
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-bold text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">
                     Trung Tâm Điều Hành Vùng Trồng
@@ -53,16 +49,10 @@
             </div>
         </div>
 
-        <div class="col-lg-4 mt-4 mt-lg-0 text-lg-end">
-            <div class="d-flex flex-column flex-sm-row flex-lg-column gap-2 justify-content-lg-end">
-                <a asp-controller="FarmManager" asp-action="AutoIrrigation" class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center justify-content-center gap-2">
-                    <i class="bi bi-sliders2"></i>
-                    <span>Cấu Hình Luật Tưới</span>
-                </a>
-                <a asp-controller="FarmManager" asp-action="Reports" class="btn btn-outline-secondary rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center justify-content-center gap-2">
-                    <i class="bi bi-bar-chart-line-fill"></i>
-                    <span>Xem Báo Cáo Phân Tích</span>
-                </a>
+        <!-- Right: Resized Shield Logo (Vertically Centered, No Overlap) -->
+        <div class="col-lg-3 col-md-4 mt-4 mt-md-0 d-flex justify-content-center justify-content-md-end align-items-center">
+            <div class="rounded-4 p-3 d-flex align-items-center justify-content-center shadow-sm" style="max-height: 120px; width: 120px; height: 120px; background: linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, rgba(14, 165, 233, 0.16) 100%); border: 1px solid rgba(2, 132, 199, 0.18);">
+                <i class="bi bi-shield-check" style="font-size: 3.8rem; color: #0284c7; max-height: 120px; object-fit: contain; line-height: 1;"></i>
             </div>
         </div>
     </div>
