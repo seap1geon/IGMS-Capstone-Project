@@ -23,7 +23,7 @@ services:
       - "14333:1433"
     environment:
       ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: "YourStrong!Passw0rd123"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD}"
     volumes:
       - sqlserver_data:/var/opt/mssql
     restart: unless-stopped

@@ -16,9 +16,16 @@ public static class DatabaseSeeder
         using var scope = serviceProvider.CreateScope();
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<IGMSDbContext>>();
+        var configuration = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
 
-        const string adminEmail = "admin@igms.local";
-        const string adminPassword = "Admin@123";
+        var adminEmail = configuration["DefaultAdmin:Email"] ?? "admin@igms.local";
+        var adminPassword = configuration["DefaultAdmin:Password"];
+
+        if (string.IsNullOrEmpty(adminPassword))
+        {
+            logger.LogWarning("Default admin password is not configured in appsettings. Skipping seed.");
+            return;
+        }
 
         var existingAdmin = await userManager.FindByEmailAsync(adminEmail);
         if (existingAdmin != null)
@@ -41,7 +48,7 @@ public static class DatabaseSeeder
         if (result.Succeeded)
         {
             await userManager.AddToRoleAsync(adminUser, "SystemAdmin");
-            logger.LogInformation("Default SystemAdmin account seeded: {Email} / {Password}", adminEmail, adminPassword);
+            logger.LogInformation("Default SystemAdmin account seeded with email: {Email}", adminEmail);
         }
         else
         {
