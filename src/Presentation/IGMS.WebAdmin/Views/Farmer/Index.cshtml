@@ -1,0 +1,300 @@
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Tổng quan Nhà Nông";
+}
+
+<style>
+    /* Real-time Telemetry Pulse & Flash Animations */
+    @@keyframes flashLive {
+        0% {
+            background-color: rgba(16, 185, 129, 0.22);
+            border-color: rgba(16, 185, 129, 0.5) !important;
+            transform: translateY(-2px);
+        }
+        100% {
+            background-color: #ffffff;
+            transform: translateY(0);
+        }
+    }
+
+    .card-flash {
+        animation: flashLive 1.2s ease-out;
+    }
+
+    .value-pulse {
+        transition: color 0.3s ease;
+    }
+</style>
+
+<!-- 1. Bento Box Greeting Card (Decluttered & Restructured) -->
+<div class="card rounded-4 border-0 shadow-sm p-4 p-md-5 mb-4 bg-white position-relative overflow-hidden">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-circle p-3 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="width: 60px; height: 60px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white;">
+                <i class="bi bi-sun-fill fs-3 text-warning"></i>
+            </div>
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold">
+                        <i class="bi bi-geo-alt-fill me-1"></i>Phân Khu A1 - Vườn Đỉnh Tu Mơ Rông
+                    </span>
+                    <span class="badge bg-light text-muted border rounded-pill px-3 py-1 small">
+                        Cao độ: 1.500m ASL
+                    </span>
+                </div>
+                <h2 class="mb-1 fw-bold text-dark" style="letter-spacing: -0.03em;">Xin chào, Bác Năm!</h2>
+                <p class="text-secondary mb-0 small lh-base">
+                    Hệ thống quan trắc sâm Ngọc Linh đang truyền dữ liệu vi khí hậu trực tiếp từ cảm biến ESP32 về trạm giám sát.
+                </p>
+            </div>
+        </div>
+
+        <!-- Real-Time SignalR Stream Indicator -->
+        <div class="flex-shrink-0">
+            <div class="d-flex flex-column align-items-md-end gap-1">
+                <span id="farmer-stream-badge" class="badge rounded-pill bg-light text-secondary border px-3 py-2 fw-medium d-inline-flex align-items-center gap-2 shadow-sm">
+                    <span class="spinner-grow spinner-grow-sm text-success" role="status" style="width: 8px; height: 8px;"></span>
+                    <span id="farmer-stream-text">SignalR: Đang kết nối...</span>
+                </span>
+                <small class="text-muted" style="font-size: 0.72rem;">Cập nhật chu kỳ: <strong>5 giây / lần</strong></small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. The 4 Environmental Metric Cards in Clean Grid (.col-md-6 .col-lg-3) -->
+<div class="row g-3 g-md-4 mb-4">
+    <!-- Card 1: Soil Moisture (Độ ẩm đất) -->
+    <div class="col-md-6 col-lg-3">
+        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 transition-all" id="card-soil" style="border-left: 4px solid #10b981 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Độ Ẩm Đất Sâm</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfdf5; color: #059669;">
+                    <i class="bi bi-moisture fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-soil-moisture">70.4</span></h2>
+                <span class="fs-5 text-secondary fw-semibold">%</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-success small fw-medium" id="soil-feedback">
+                <i class="bi bi-check-circle-fill"></i>
+                <span>Tối ưu cho sâm bén rễ</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 2: Temperature (Nhiệt độ) -->
+    <div class="col-md-6 col-lg-3">
+        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 transition-all" id="card-temp" style="border-left: 4px solid #f59e0b !important;">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Nhiệt Độ Rừng</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #fefce8; color: #d97706;">
+                    <i class="bi bi-thermometer-half fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-temp">17.4</span></h2>
+                <span class="fs-5 text-secondary fw-semibold">°C</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-muted small">
+                <i class="bi bi-clouds-fill text-info"></i>
+                <span>Ẩm mát cận ôn đới</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 3: Air Humidity (Độ ẩm không khí) -->
+    <div class="col-md-6 col-lg-3">
+        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 transition-all" id="card-humidity" style="border-left: 4px solid #06b6d4 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Độ Ẩm Không Khí</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfeff; color: #0891b2;">
+                    <i class="bi bi-droplet-half fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-humidity">88</span></h2>
+                <span class="fs-5 text-secondary fw-semibold">%</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-info small fw-medium">
+                <i class="bi bi-droplet-fill"></i>
+                <span>Tán rừng che bóng 75%</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 4: Pump Status (Trạng thái máy bơm) -->
+    <div class="col-md-6 col-lg-3">
+        <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 transition-all" id="card-pump" style="border-left: 4px solid #6366f1 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Trạng Thái Van Bơm</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #eef2ff; color: #4f46e5;">
+                    <i class="bi bi-power fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="mb-0 fw-bold fs-2 value-pulse" id="pumpStatusWrapper" style="color: #475569;">
+                    <span id="farmer-pump-status">Đang Tắt</span>
+                </h2>
+            </div>
+            <div class="d-flex align-items-center gap-1 small fw-medium text-success" id="pumpSubStatus">
+                <i class="bi bi-shield-check"></i>
+                <span>Chế độ tự động hóa</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <!-- 1. Import SignalR client library (local dist with CDN fallback) -->
+    <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
+    <script>
+        if (typeof signalR === 'undefined') {
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"><\/script>');
+        }
+    </script>
+
+    <!-- 2. Real-Time Telemetry Script for Farmer Dashboard -->
+    <script>
+        (function () {
+            "use strict";
+
+            // Infer hub endpoint: port 5000 if frontend runs on another port
+            const HUB_ENDPOINT = window.location.port === "5000"
+                ? "/hubs/telemetry"
+                : "http://localhost:5000/hubs/telemetry";
+
+            // Flash visual indicator helper
+            function triggerCardFlash(cardId) {
+                const card = document.getElementById(cardId);
+                if (card) {
+                    card.classList.remove('card-flash');
+                    void card.offsetWidth; // Trigger CSS reflow
+                    card.classList.add('card-flash');
+                }
+            }
+
+            // Stream badge helper
+            function updateStreamBadge(text, badgeClass, isPulsing) {
+                const badge = document.getElementById("farmer-stream-badge");
+                const textSpan = document.getElementById("farmer-stream-text");
+                if (badge && textSpan) {
+                    badge.className = `badge rounded-pill ${badgeClass} border px-3 py-2 fw-medium d-inline-flex align-items-center gap-2 shadow-sm`;
+                    textSpan.textContent = text;
+                }
+            }
+
+            // Central Telemetry Dispatcher & DOM Updater
+            function updateFarmerMetrics(payload) {
+                if (!payload) return;
+
+                // 1. Soil Moisture
+                const soil = payload.soil_moisture ?? payload.soilMoisture;
+                if (soil !== undefined && soil !== null) {
+                    const soilSpan = document.getElementById("farmer-soil-moisture");
+                    if (soilSpan) {
+                        soilSpan.textContent = Number(soil).toFixed(1);
+                    }
+                    triggerCardFlash("card-soil");
+
+                    // Dynamic agronomic status feedback for Ginseng
+                    const feedback = document.getElementById("soil-feedback");
+                    if (feedback) {
+                        if (soil < 50) {
+                            feedback.className = "d-flex align-items-center gap-1 text-danger small fw-medium";
+                            feedback.innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i><span>Độ ẩm đất thấp - Cần tưới</span>';
+                        } else if (soil > 85) {
+                            feedback.className = "d-flex align-items-center gap-1 text-warning small fw-medium";
+                            feedback.innerHTML = '<i class="bi bi-droplet-half"></i><span>Đất quá ẩm - Cần thoát nước</span>';
+                        } else {
+                            feedback.className = "d-flex align-items-center gap-1 text-success small fw-medium";
+                            feedback.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>Tối ưu cho sâm bén rễ</span>';
+                        }
+                    }
+                }
+
+                // 2. Air Temperature
+                const temp = payload.air_temp ?? payload.airTemp ?? payload.temperature;
+                if (temp !== undefined && temp !== null) {
+                    const tempSpan = document.getElementById("farmer-temp");
+                    if (tempSpan) {
+                        tempSpan.textContent = Number(temp).toFixed(1);
+                    }
+                    triggerCardFlash("card-temp");
+                }
+
+                // 3. Air Humidity
+                const humidity = payload.air_humidity ?? payload.airHumidity ?? payload.humidity;
+                if (humidity !== undefined && humidity !== null) {
+                    const humSpan = document.getElementById("farmer-humidity");
+                    if (humSpan) {
+                        humSpan.textContent = Math.round(Number(humidity));
+                    }
+                    triggerCardFlash("card-humidity");
+                }
+
+                // 4. Pump Status
+                const pump = payload.pump_status ?? payload.pumpStatus;
+                if (pump !== undefined && pump !== null) {
+                    const pumpSpan = document.getElementById("farmer-pump-status");
+                    if (pumpSpan) {
+                        pumpSpan.textContent = pump;
+                    }
+                    triggerCardFlash("card-pump");
+                }
+            }
+
+            // Build SignalR Hub Connection
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl(HUB_ENDPOINT, { withCredentials: true })
+                .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+
+            // Set up .on listeners for both ReceiveDashboardTelemetry and ReceiveTelemetry
+            connection.on("ReceiveDashboardTelemetry", function (data) {
+                console.log("[SignalR Farmer] ReceiveDashboardTelemetry event:", data);
+                updateFarmerMetrics(data);
+            });
+
+            connection.on("ReceiveTelemetry", function (data) {
+                console.log("[SignalR Farmer] ReceiveTelemetry event:", data);
+                updateFarmerMetrics(data);
+            });
+
+            // Connection lifecycle events
+            connection.onreconnecting(function () {
+                updateStreamBadge("SignalR: Đang kết nối lại...", "bg-warning-subtle text-warning border-warning-subtle", true);
+            });
+
+            connection.onreconnected(function () {
+                updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
+                connection.invoke("JoinGardenGroup", "1").catch(console.error);
+            });
+
+            connection.onclose(function () {
+                updateStreamBadge("SignalR: Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle", false);
+            });
+
+            // Start connection and subscribe to garden_1 group
+            async function startFarmerSignalR() {
+                try {
+                    await connection.start();
+                    console.log("[SignalR Farmer] Connected to Telemetry Hub successfully.");
+                    updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
+
+                    // Join Garden 1 group for real-time broadcasts
+                    await connection.invoke("JoinGardenGroup", "1");
+                    console.log("[SignalR Farmer] Joined garden_1 group.");
+                } catch (err) {
+                    console.warn("[SignalR Farmer] Connection failed, retrying in 5s:", err);
+                    updateStreamBadge("SignalR: Thử lại kết nối...", "bg-danger-subtle text-danger border-danger-subtle", false);
+                    setTimeout(startFarmerSignalR, 5000);
+                }
+            }
+
+            startFarmerSignalR();
+        })();
+    </script>
+}

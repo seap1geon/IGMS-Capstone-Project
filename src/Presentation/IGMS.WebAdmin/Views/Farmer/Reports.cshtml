@@ -1,0 +1,305 @@
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Báo cáo Phân tích";
+}
+
+<style>
+    .metric-trend-card {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .metric-trend-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06) !important;
+    }
+</style>
+
+<!-- Page Header Section -->
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 44px; height: 44px;">
+            <i class="bi bi-bar-chart-line-fill fs-4"></i>
+        </div>
+        <div>
+            <h4 class="mb-0 fw-bold text-dark">Báo Cáo Phân Tích & Xu Hướng</h4>
+            <p class="text-muted small mb-0">Theo dõi 30 ngày qua, phát hiện dị thường & bù trôi cảm biến bằng AI</p>
+        </div>
+    </div>
+    
+    <!-- Time Range Badge -->
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-light text-secondary border rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
+            <i class="bi bi-calendar3 text-primary"></i>
+            <span>30 ngày qua (Chu kỳ vụ Thu)</span>
+        </span>
+        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-2" onclick="window.print()">
+            <i class="bi bi-printer me-1"></i>In báo cáo
+        </button>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- 1. SUMMARY SECTION (3 Bento Box Cards - .row.g-4.mb-4)  -->
+<!-- ======================================================== -->
+<div class="row g-4 mb-4">
+    <!-- Card 1: Nhiệt độ trung bình -->
+    <div class="col-md-4">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100 metric-trend-card">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">
+                    Nhiệt Độ Trung Bình
+                </span>
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #fef3c7; color: #d97706; width: 40px; height: 40px;">
+                    <i class="bi bi-thermometer-half fs-5"></i>
+                </div>
+            </div>
+            
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="fw-bold text-dark mb-0 tracking-tight">22.5°C</h2>
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">
+                    <i class="bi bi-arrow-down-right me-1"></i>-0.8°C
+                </span>
+            </div>
+            
+            <p class="text-muted small mb-0" style="font-size: 0.8rem; line-height: 1.4;">
+                Mát mẻ, duy trì ổn định trong biên độ tối ưu sinh học cho sâm Ngọc Linh (18.0°C – 24.5°C).
+            </p>
+        </div>
+    </div>
+
+    <!-- Card 2: Sự cố / Bất thường -->
+    <div class="col-md-4">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100 metric-trend-card">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">
+                    Sự Cố / Bất Thường
+                </span>
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #fee2e2; color: #dc2626; width: 40px; height: 40px;">
+                    <i class="bi bi-shield-exclamation fs-5"></i>
+                </div>
+            </div>
+            
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="fw-bold text-dark mb-0 tracking-tight">4 lần</h2>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 small fw-semibold">
+                    <i class="bi bi-robot me-1"></i>AI Tự Xử Lý
+                </span>
+            </div>
+            
+            <p class="text-muted small mb-0" style="font-size: 0.8rem; line-height: 1.4;">
+                4 lần phát hiện độ ẩm giảm sâu vào giữa trưa hanh khô — AI đã tự động kích hoạt van tưới bù ẩm.
+            </p>
+        </div>
+    </div>
+
+    <!-- Card 3: Độ tin cậy cảm biến -->
+    <div class="col-md-4">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100 metric-trend-card">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.05em; font-size: 0.75rem;">
+                    Độ Tin Cậy Cảm Biến
+                </span>
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 40px; height: 40px;">
+                    <i class="bi bi-broadcast-pin fs-5"></i>
+                </div>
+            </div>
+            
+            <div class="d-flex align-items-baseline gap-2 mb-2">
+                <h2 class="fw-bold text-dark mb-0 tracking-tight">99%</h2>
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">
+                    <i class="bi bi-check2-circle me-1"></i>Chuẩn hóa
+                </span>
+            </div>
+            
+            <p class="text-muted small mb-0" style="font-size: 0.8rem; line-height: 1.4;">
+                Thuật toán bù trôi cảm biến (Sensor Drift Compensation) đã tự động cân chỉnh 2 lần tại Lô B1.
+            </p>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- 2. CHART SECTION (Large Bento Box Card)                 -->
+<!-- ======================================================== -->
+<div class="card rounded-4 border-0 shadow-sm bg-white p-4 mb-4">
+    <!-- Chart Header & Legends -->
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div>
+            <h5 class="fw-bold text-dark mb-1">Biểu Đồ Xu Hướng Môi Trường & Độ Ẩm Đất (30 Ngày)</h5>
+            <p class="text-muted small mb-0">Tương quan vi khí hậu thực địa giữa nhiệt độ không khí và độ ẩm tầng rễ sâm</p>
+        </div>
+
+        <div class="d-flex align-items-center flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-2 small">
+                <span class="d-inline-block rounded-circle" style="width: 12px; height: 12px; background-color: #10b981;"></span>
+                <span class="text-secondary fw-medium">Độ ẩm đất trung bình (%)</span>
+            </div>
+            <div class="d-flex align-items-center gap-2 small">
+                <span class="d-inline-block rounded-circle" style="width: 12px; height: 12px; background-color: #f59e0b;"></span>
+                <span class="text-secondary fw-medium">Nhiệt độ môi trường (°C)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart Canvas -->
+    <div style="position: relative; min-height: 340px; width: 100%;">
+        <canvas id="monthlySensorChart" height="100"></canvas>
+    </div>
+</div>
+
+<!-- Extra AI Insights Note -->
+<div class="card rounded-4 border-0 shadow-sm bg-light p-3">
+    <div class="d-flex align-items-start gap-3">
+        <div class="p-2 rounded-circle bg-white text-primary shadow-xs">
+            <i class="bi bi-lightbulb-fill fs-5"></i>
+        </div>
+        <div>
+            <span class="fw-bold text-dark d-block small">Nhận định AI Nông Nghiệp:</span>
+            <small class="text-muted" style="line-height: 1.5;">
+                Dữ liệu 30 ngày cho thấy tán rừng tự nhiên tại Đỉnh Tu Mơ Rông và Trà Linh giữ nhiệt rất tốt. Các đợt sương muối đầu mùa đã được bộ sưởi xử lý dứt điểm, không ghi nhận đốm nâu hay thối nhũn đốt sâm.
+            </small>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const ctx = document.getElementById('monthlySensorChart');
+            if (!ctx) return;
+
+            // 1. Mock 30-day labels
+            const daysLabels = [];
+            for (let i = 1; i <= 30; i++) {
+                daysLabels.push(`${i < 10 ? '0' + i : i}/09`);
+            }
+
+            // 2. Mock 30-day dataset values
+            // Soil moisture: around 68 - 82%
+            const soilMoistureData = [
+                72, 74, 73, 71, 68, 67, 75, 76, 78, 77, 
+                75, 73, 72, 70, 71, 74, 76, 79, 81, 80, 
+                78, 76, 74, 72, 73, 75, 77, 78, 76, 75
+            ];
+
+            // Temperature: around 18.5 - 24.5°C
+            const temperatureData = [
+                21.5, 22.0, 22.8, 23.5, 24.2, 23.8, 21.0, 20.5, 21.2, 22.1,
+                22.7, 23.4, 24.0, 24.5, 23.9, 22.2, 21.8, 21.0, 20.6, 21.4,
+                22.3, 23.0, 23.5, 24.1, 23.6, 22.4, 21.9, 22.5, 22.8, 22.5
+            ];
+
+            // 3. Initialize multiline Line Chart
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: daysLabels,
+                    datasets: [
+                        {
+                            label: 'Độ ẩm đất trung bình (%)',
+                            data: soilMoistureData,
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                            borderWidth: 2.5,
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 2,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: '#10b981',
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Nhiệt độ môi trường (°C)',
+                            data: temperatureData,
+                            borderColor: '#f59e0b',
+                            backgroundColor: 'rgba(245, 158, 11, 0.05)',
+                            borderWidth: 2.5,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 2,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: '#f59e0b',
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: {
+                            display: false // Using custom legends in card header
+                        },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleFont: { family: 'Inter', size: 13, weight: 'bold' },
+                            bodyFont: { family: 'Inter', size: 12 },
+                            padding: 12,
+                            cornerRadius: 10,
+                            callbacks: {
+                                label: function (context) {
+                                    const label = context.dataset.label || '';
+                                    const val = context.parsed.y;
+                                    return context.datasetIndex === 0
+                                        ? ` ${label}: ${val}%`
+                                        : ` ${label}: ${val}°C`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                display: false // Hidden x-axis grid lines for clean SaaS aesthetic
+                            },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                color: '#64748b'
+                            }
+                        },
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            min: 40,
+                            max: 100,
+                            grid: {
+                                color: 'rgba(226, 232, 240, 0.6)'
+                            },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                color: '#64748b',
+                                callback: function (value) {
+                                    return value + '%';
+                                }
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            min: 10,
+                            max: 35,
+                            grid: {
+                                drawOnChartArea: false // Avoid overlapping grid lines
+                            },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                color: '#64748b',
+                                callback: function (value) {
+                                    return value + '°C';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+}

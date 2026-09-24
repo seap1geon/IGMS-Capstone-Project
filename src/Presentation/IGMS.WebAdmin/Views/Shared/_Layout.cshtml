@@ -127,64 +127,8 @@
         <!-- 3. MAIN CONTENT CONTAINER (Top Navbar + Body + Footer)   -->
         <!-- ======================================================== -->
         <div class="d-flex flex-column flex-grow-1 min-vw-0">
-            <!-- Top Navbar -->
-            <header class="top-navbar shadow-sm d-flex align-items-center justify-content-between">
-                <div class="d-flex align-items-center gap-3">
-                    <!-- Mobile Hamburger Button -->
-                    <button class="btn btn-light d-lg-none border-0 rounded-3 p-2 text-dark" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMobileOffcanvas" aria-controls="sidebarMobileOffcanvas">
-                        <i class="bi bi-list fs-5"></i>
-                    </button>
-
-                    <!-- Breadcrumb / Active Context -->
-                    <div class="d-none d-sm-flex align-items-center gap-2 text-muted small">
-                        <i class="bi bi-house-door text-secondary"></i>
-                        <span>/</span>
-                        <span class="fw-semibold text-dark">@ViewData["Title"]</span>
-                    </div>
-                </div>
-
-                <!-- Right Action Bar: Status & User Profile -->
-                <div class="d-flex align-items-center gap-2 gap-sm-3">
-                    <!-- Global MQTT Status Badge -->
-                    <div class="d-flex align-items-center" title="Trạng thái kết nối EMQX MQTT Broker">
-                        <span id="global-mqtt-badge" class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fw-medium">
-                            <span class="pulse-dot-green"></span>
-                            <span class="d-none d-md-inline">MQTT: Online (1883)</span>
-                            <span class="d-inline d-md-none">MQTT</span>
-                        </span>
-                    </div>
-
-                    <!-- Notification Bell -->
-                    <div class="position-relative">
-                        <button class="btn btn-light rounded-circle border-0 text-secondary d-flex align-items-center justify-content-center p-0" style="width: 38px; height: 38px;" title="Thông báo cảnh báo vi khí hậu">
-                            <i class="bi bi-bell fs-6"></i>
-                            <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle">
-                                <span class="visually-hidden">New alerts</span>
-                            </span>
-                        </button>
-                    </div>
-
-                    <div class="vr my-2 text-secondary opacity-25"></div>
-
-                    <!-- User Profile Dropdown -->
-                    <div class="dropdown">
-                        <button class="btn btn-link p-0 text-decoration-none dropdown-toggle d-flex align-items-center gap-2 text-dark border-0" type="button" id="userMenuButton" data-bs-toggle="dropdown" aria-expanded="false">
-                            <div class="avatar-circle">AD</div>
-                            <div class="d-none d-md-block text-start lh-sm">
-                                <div class="fw-semibold small text-dark">Admin Farm</div>
-                                <div class="text-muted" style="font-size: 0.7rem;">Kỹ sư Nông nghiệp</div>
-                            </div>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 mt-2 py-2" aria-labelledby="userMenuButton" style="min-width: 220px;">
-                            <li><h6 class="dropdown-header text-uppercase fw-bold text-muted" style="font-size: 0.68rem; letter-spacing: 0.05em;">Tài khoản & Thiết lập</h6></li>
-                            <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#"><i class="bi bi-person text-secondary"></i><span>Hồ sơ kỹ thuật viên</span></a></li>
-                            <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#"><i class="bi bi-sliders text-secondary"></i><span>Cấu hình ngưỡng vi khí hậu</span></a></li>
-                            <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger" href="#"><i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span></a></li>
-                        </ul>
-                    </div>
-                </div>
-            </header>
+            <!-- Top Navbar (Partial View) -->
+            <partial name="_Topbar" />
 
             <!-- Main Body Content Area (Clean Light Gray) -->
             <main class="flex-grow-1 p-3 p-lg-4" style="background-color: var(--igms-bg-light);">
