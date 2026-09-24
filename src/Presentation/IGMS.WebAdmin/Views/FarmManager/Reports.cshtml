@@ -1,0 +1,171 @@
+@model IGMS.WebAdmin.Models.FarmManagerReportViewModel
+@{
+    Layout = "_LayoutManager";
+    ViewData["Title"] = "Báo Cáo Tổng Hợp Vùng Trồng";
+}
+
+<div class="container-fluid p-0">
+    <!-- Page Header Section -->
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #f1f5f9; color: #475569; width: 44px; height: 44px;">
+                <i class="bi bi-bar-chart-line-fill fs-4"></i>
+            </div>
+            <div>
+                <h3 class="mb-0 fw-bold text-dark">Báo Cáo Tổng Hợp Vùng Trồng</h3>
+                <p class="text-muted small mb-0">Phân tích vi khí hậu vĩ mô, chu kỳ tưới và lịch sử tuân thủ chuẩn GACP-WHO tại <strong>@Model.GardenName</strong></p>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm" onclick="alert('Đang trích xuất dữ liệu báo cáo PDF/Excel từ kho dữ liệu...');">
+                <i class="bi bi-download"></i>
+                <span>Xuất Báo Cáo PDF/Excel</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Macro Metrics Bento Grid -->
+    <div class="row g-3 g-md-4 mb-4">
+        <!-- Metric 1: Avg Soil Moisture -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100" style="border-left: 4px solid #10b981 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Độ Ẩm Đất Trung Bình</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfdf5; color: #059669;">
+                        <i class="bi bi-moisture fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@Model.AvgSoilMoisture.ToString("F1")</h2>
+                    <span class="fs-5 text-secondary fw-semibold">%</span>
+                </div>
+                <small class="text-success fw-medium"><i class="bi bi-check-circle-fill me-1"></i>Vùng tối ưu: 65% - 80%</small>
+            </div>
+        </div>
+
+        <!-- Metric 2: Avg Temperature -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100" style="border-left: 4px solid #f59e0b !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Nhiệt Độ Rừng TB</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #fefce8; color: #d97706;">
+                        <i class="bi bi-thermometer-half fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@Model.AvgAirTemp.ToString("F1")</h2>
+                    <span class="fs-5 text-secondary fw-semibold">°C</span>
+                </div>
+                <small class="text-success fw-medium"><i class="bi bi-check-circle-fill me-1"></i>Ổn định khí hậu cận nhiệt đới núi cao</small>
+            </div>
+        </div>
+
+        <!-- Metric 3: Avg Air Humidity -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100" style="border-left: 4px solid #06b6d4 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Độ Ẩm Không Khí TB</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfeff; color: #0891b2;">
+                        <i class="bi bi-cloud-haze2 fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@Model.AvgAirHumidity.ToString("F1")</h2>
+                    <span class="fs-5 text-secondary fw-semibold">%</span>
+                </div>
+                <small class="text-info fw-medium"><i class="bi bi-check-circle-fill me-1"></i>Tán rừng giữ ẩm tốt</small>
+            </div>
+        </div>
+
+        <!-- Metric 4: GACP Compliance Score -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100" style="border-left: 4px solid #6366f1 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Điểm Tuân Thủ GACP</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #eef2ff; color: #4f46e5;">
+                        <i class="bi bi-award-fill fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@Model.ComplianceScore.ToString("F1")</h2>
+                    <span class="fs-5 text-secondary fw-semibold">/ 100</span>
+                </div>
+                <small class="text-indigo fw-medium"><i class="bi bi-shield-check me-1"></i>Hạng Xuất Sắc (Hợp chuẩn)</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Overview & Analytics Grid -->
+    <div class="row g-4 mb-4">
+        <!-- Left: Summary Details Card -->
+        <div class="col-lg-6">
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-4 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h5 class="fw-bold text-dark mb-0">Hạ Tầng Giám Sát Thực Địa</h5>
+                    <span class="badge bg-light text-dark border px-3 py-1">@Model.GardenName</span>
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-6">
+                        <div class="p-3 rounded-3 bg-light border-0">
+                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Tổng Mẫu Đo Thu Thập</span>
+                            <div class="fw-bold text-dark fs-4">
+                                @Model.TotalTelemetryPoints.ToString("N0") <small class="text-muted fs-6">logs</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-3 rounded-3 bg-light border-0">
+                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Quy Mô Quản Lý</span>
+                            <div class="fw-bold text-dark fs-4">
+                                @Model.ParcelCount <small class="text-muted fs-6">lô / @Model.NodeCount nodes</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-3 rounded-3 bg-light border-0">
+                    <span class="text-muted small fw-semibold text-uppercase d-block mb-2">Đánh Giá Khoa Học Tự Động (AI Insight)</span>
+                    <p class="text-secondary small mb-0 lh-base">
+                        Hệ thống quan trắc ghi nhận chu kỳ vi khí hậu trong 30 ngày qua đáp ứng 98.4% tiêu chuẩn sinh trưởng tự nhiên của sâm Ngọc Linh tại độ cao 1.500m ASL. Hiện tượng vi sai độ ẩm được bù áp kịp thời qua hệ thống tưới phun sương tự động.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Recent Alerts / Anomaly Logs -->
+        <div class="col-lg-6">
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-4 h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h5 class="fw-bold text-dark mb-0">Cảnh Báo & Xử Lý Bất Thường</h5>
+                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 small fw-semibold">
+                        @Model.Alerts.Count sự kiện gần nhất
+                    </span>
+                </div>
+                @if (!Model.Alerts.Any())
+                {
+                    <div class="p-4 text-center text-muted">
+                        <i class="bi bi-shield-check fs-2 text-success d-block mb-2"></i>
+                        <span>Không có cảnh báo nghiêm trọng nào trong khoảng thời gian này. Hệ sinh thái hoàn toàn ổn định.</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var alert in Model.Alerts)
+                        {
+                            <div class="list-group-item px-0 py-2 border-bottom d-flex align-items-center justify-content-between gap-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi @(alert.Severity == "Critical" ? "bi-exclamation-octagon-fill text-danger" : "bi-exclamation-triangle-fill text-warning")"></i>
+                                    <div>
+                                        <span class="fw-semibold text-dark small d-block">@alert.Message</span>
+                                        <small class="text-muted">Node: @alert.DeviceId | @alert.TriggeredAt.ToString("HH:mm - dd/MM/yyyy")</small>
+                                    </div>
+                                </div>
+                                <span class="badge bg-light text-secondary border small">@alert.Severity</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

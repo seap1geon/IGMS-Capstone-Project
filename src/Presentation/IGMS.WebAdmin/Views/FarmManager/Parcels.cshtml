@@ -1,0 +1,432 @@
+@model IEnumerable<IGMS.Domain.Entities.Parcel>
+@{
+    Layout = "_LayoutManager";
+    ViewData["Title"] = "Quản lý Lô Canh Tác (Parcels)";
+    var parcelsList = Model?.ToList() ?? new List<IGMS.Domain.Entities.Parcel>();
+    var ownedGardens = (ViewBag.OwnedGardens as IEnumerable<IGMS.Domain.Entities.Garden>)?.ToList() ?? new List<IGMS.Domain.Entities.Garden>();
+    var totalArea = parcelsList.Sum(p => p.AreaSquareMeters ?? 0);
+}
+
+<div class="container-fluid p-0">
+    <!-- Success/Error Feedback Alerts -->
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-4 border-0 shadow-sm mb-4 d-flex align-items-center gap-2" role="alert">
+            <i class="bi bi-check-circle-fill text-success fs-5"></i>
+            <div><strong>Thành công!</strong> @TempData["SuccessMessage"]</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-4 border-0 shadow-sm mb-4 d-flex align-items-center gap-2" role="alert">
+            <i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
+            <div><strong>Lỗi!</strong> @TempData["ErrorMessage"]</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+
+    <!-- Page Header Section -->
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #eff6ff; color: #2563eb; width: 44px; height: 44px;">
+                <i class="bi bi-bounding-box fs-4"></i>
+            </div>
+            <div>
+                <h3 class="mb-0 fw-bold text-dark">Quản lý Lô Canh Tác (Parcels)</h3>
+                <p class="text-muted small mb-0">Theo dõi phân khu đất canh tác, loại đất thổ nhưỡng và diện tích che phủ sâm Ngọc Linh</p>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-primary rounded-pill px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createParcelModal">
+                <i class="bi bi-plus-lg"></i>
+                <span>+ Thêm Lô Mới</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Macro Metrics Bento Grid -->
+    <div class="row g-3 g-md-4 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Tổng Số Phân Lô</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #eff6ff; color: #2563eb;">
+                        <i class="bi bi-grid-3x3-gap-fill fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@parcelsList.Count</h2>
+                    <span class="text-muted small">lô canh tác</span>
+                </div>
+                <small class="text-primary fw-medium"><i class="bi bi-check2-circle me-1"></i>Đang theo dõi tự động</small>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Tổng Diện Tích</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfdf5; color: #059669;">
+                        <i class="bi bi-aspect-ratio fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@totalArea.ToString("N0")</h2>
+                    <span class="text-muted small">m²</span>
+                </div>
+                <small class="text-success fw-medium"><i class="bi bi-tree me-1"></i>Tương đương @((totalArea / 10000.0).ToString("F2")) ha</small>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Diện Tích Trung Bình</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #fef3c7; color: #d97706;">
+                        <i class="bi bi-pie-chart-fill fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@(parcelsList.Any() ? (totalArea / parcelsList.Count).ToString("N0") : "0")</h2>
+                    <span class="text-muted small">m² / lô</span>
+                </div>
+                <small class="text-warning fw-medium"><i class="bi bi-rulers me-1"></i>Quy mô vi khí hậu chuẩn</small>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Vườn Phân Bổ</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #f1f5f9; color: #475569;">
+                        <i class="bi bi-pin-map-fill fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">@ownedGardens.Count</h2>
+                    <span class="text-muted small">vườn sâm</span>
+                </div>
+                <small class="text-secondary fw-medium"><i class="bi bi-shield-check me-1"></i>Phân quyền chuẩn xác</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bento Box Table Card -->
+    <div class="card border-0 rounded-4 shadow-sm overflow-hidden bg-white mb-4">
+        <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <span class="fw-bold text-dark">Danh Sách Lô Canh Tác</span>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 small fw-semibold">
+                    @parcelsList.Count lô đang hoạt động
+                </span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="max-width: 260px;">
+                    <span class="input-group-text bg-light border-end-0 text-muted rounded-start-3">
+                        <i class="bi bi-search"></i>
+                    </span>
+                    <input type="text" class="form-control bg-light border-start-0 rounded-end-3" placeholder="Tìm kiếm lô, vườn sâm...">
+                </div>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" style="border-collapse: separate; border-spacing: 0;">
+                <thead class="bg-light">
+                    <tr class="text-muted text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0;">
+                        <th scope="col" class="py-3 px-4 border-0">Tên Lô</th>
+                        <th scope="col" class="py-3 px-4 border-0">Vườn Trực Thuộc</th>
+                        <th scope="col" class="py-3 px-4 border-0 text-center">Diện Tích</th>
+                        <th scope="col" class="py-3 px-4 border-0">Loại Đất Thổ Nhưỡng</th>
+                        <th scope="col" class="py-3 px-4 border-0">Quy Hoạch & Mô Tả</th>
+                        <th scope="col" class="py-3 px-4 border-0 text-end">Thao Tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!parcelsList.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center py-5">
+                                <div class="text-muted">
+                                    <i class="bi bi-grid-3x3 fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                                    <h6 class="fw-bold">Chưa có phân lô canh tác nào</h6>
+                                    <p class="small mb-3">Nhấn nút bên dưới để tạo mới lô canh tác đầu tiên cho vườn của bạn.</p>
+                                    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#createParcelModal">
+                                        <i class="bi bi-plus-lg me-1"></i>Thêm Lô Mới
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in parcelsList)
+                        {
+                            <tr>
+                                <td class="py-3 px-4 border-bottom">
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px; background-color: #eff6ff; color: #2563eb;">
+                                            <i class="bi bi-bounding-box"></i>
+                                        </div>
+                                        <div>
+                                            <span class="fw-bold text-dark d-block">@item.Name</span>
+                                            <span class="badge bg-light text-muted border small font-monospace">ID: #@item.Id</span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-4 border-bottom">
+                                    <span class="badge bg-light text-dark border px-3 py-1 fw-medium">
+                                        <i class="bi bi-flower1 text-success me-1"></i>@(item.Garden?.Name ?? "Vườn Đỉnh Tu Mơ Rông")
+                                    </span>
+                                </td>
+                                <td class="py-3 px-4 border-bottom text-center">
+                                    <span class="fw-bold text-dark">@(item.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ")</span>
+                                    <small class="text-muted">m²</small>
+                                </td>
+                                <td class="py-3 px-4 border-bottom">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 small">
+                                        @(string.IsNullOrWhiteSpace(item.SoilType) ? "Đất mùn núi cao" : item.SoilType)
+                                    </span>
+                                </td>
+                                <td class="py-3 px-4 border-bottom text-muted">
+                                    <small class="text-truncate d-inline-block" style="max-width: 240px;">
+                                        @(string.IsNullOrWhiteSpace(item.Description) ? "Khu vực chuyên canh sâm Ngọc Linh" : item.Description)
+                                    </small>
+                                </td>
+                                <td class="py-3 px-4 border-bottom text-end">
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <!-- Details Button -->
+                                        <button type="button" class="btn btn-sm btn-light text-primary rounded-3 px-2 py-1" data-bs-toggle="modal" data-bs-target="#parcelDetailsModal-@item.Id" title="Chi Tiết">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        <!-- Edit Button -->
+                                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-3 px-2 py-1" data-bs-toggle="modal" data-bs-target="#editParcelModal-@item.Id" title="Chỉnh Sửa">
+                                            <i class="bi bi-pencil-square"></i>
+                                        </button>
+                                        <!-- Delete Button -->
+                                        <button type="button" class="btn btn-sm btn-light text-danger rounded-3 px-2 py-1" data-bs-toggle="modal" data-bs-target="#deleteParcelModal-@item.Id" title="Xóa Lô">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL: CREATE PARCEL (+ THÊM LÔ MỚI)       -->
+<!-- ========================================== -->
+<div class="modal fade" id="createParcelModal" tabindex="-1" aria-labelledby="createParcelModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #eff6ff; color: #2563eb; width: 36px; height: 36px;">
+                        <i class="bi bi-plus-circle-fill"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="createParcelModalLabel">Thêm Phân Lô Canh Tác Mới</h5>
+                        <small class="text-muted" style="font-size: 0.75rem;">Thiết lập tiểu vùng canh tác trong vườn sâm trực thuộc</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form asp-action="CreateParcel" method="post">
+                @Html.AntiForgeryToken()
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Vườn Sâm Trực Thuộc <span class="text-danger">*</span></label>
+                            <select name="GardenId" class="form-select rounded-3" required>
+                                @foreach (var garden in ownedGardens)
+                                {
+                                    <option value="@garden.Id">@garden.Name (@garden.Location)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Tên Lô Canh Tác <span class="text-danger">*</span></label>
+                            <input type="text" name="Name" class="form-control rounded-3" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Diện Tích Canh Tác (m²)</label>
+                            <div class="input-group">
+                                <input type="number" step="1" name="AreaSquareMeters" class="form-control rounded-start-3" placeholder="1200" value="1200">
+                                <span class="input-group-text rounded-end-3 bg-light text-muted small">m²</span>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Đặc Tính Thổ Nhưỡng</label>
+                            <input type="text" name="SoilType" class="form-control rounded-3" placeholder="Ví dụ: Đất mùn hữu cơ thảm mục rừng sương mù" value="Đất mùn hữu cơ thảm mục">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold text-secondary">Mô Tả Quy Hoạch & Giai Đoạn Sâm</label>
+                            <textarea name="Description" class="form-control rounded-3" rows="3" placeholder="Ghi chú về tuổi sâm, giống thuần chủng, hệ thống vòi phun phụ trách..."></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-3 px-4 bg-light">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy Bỏ</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
+                        <i class="bi bi-check-lg me-1"></i>Xác Nhận Tạo Lô
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- MODALS IN LOOP: DETAILS, EDIT, DELETE FOR EACH PARCEL    -->
+<!-- ======================================================== -->
+@foreach (var item in parcelsList)
+{
+    <!-- 1. DETAILS MODAL -->
+    <div class="modal fade" id="parcelDetailsModal-@item.Id" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 shadow">
+                <div class="modal-header border-bottom py-3 px-4 bg-light">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #eff6ff; color: #2563eb; width: 36px; height: 36px;">
+                            <i class="bi bi-bounding-box"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold text-dark mb-0">Hồ Sơ: @item.Name</h5>
+                            <small class="text-muted" style="font-size: 0.75rem;">Mã quản lý: #@item.Id</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="p-3 rounded-3 bg-light border-0 mb-3">
+                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Vườn Sâm Quản Lý</span>
+                        <div class="text-dark fw-bold d-flex align-items-center gap-2">
+                            <i class="bi bi-flower1 text-success"></i>
+                            <span>@(item.Garden?.Name ?? "Vườn Đỉnh Tu Mơ Rông")</span>
+                        </div>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-light border-0 h-100">
+                                <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Diện Tích</span>
+                                <div class="text-dark fw-bold fs-5">
+                                    @(item.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") <small class="text-muted fs-6">m²</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-3 rounded-3 bg-light border-0 h-100">
+                                <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Thổ Nhưỡng</span>
+                                <div class="text-dark fw-semibold small">
+                                    @(string.IsNullOrWhiteSpace(item.SoilType) ? "Đất mùn núi cao" : item.SoilType)
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-3 rounded-3 bg-light border-0">
+                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Quy Hoạch & Mô Tả</span>
+                        <p class="text-secondary small mb-0 lh-base">
+                            @(string.IsNullOrWhiteSpace(item.Description) ? "Phân khu đất trồng sâm Ngọc Linh với tán rừng đạt độ che phủ tiêu chuẩn 75-80%." : item.Description)
+                        </p>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-3 px-4 bg-light">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-outline-primary rounded-pill px-4" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editParcelModal-@item.Id">
+                        <i class="bi bi-pencil-square me-1"></i>Chỉnh Sửa
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. EDIT MODAL -->
+    <div class="modal fade" id="editParcelModal-@item.Id" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 rounded-4 shadow">
+                <div class="modal-header border-bottom py-3 px-4 bg-light">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #eff6ff; color: #2563eb; width: 36px; height: 36px;">
+                            <i class="bi bi-pencil-fill"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold text-dark mb-0">Chỉnh Sửa Lô Canh Tác</h5>
+                            <small class="text-muted" style="font-size: 0.75rem;">Mã lô: #@item.Id</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form asp-action="EditParcel" asp-route-id="@item.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold text-secondary">Tên Lô Canh Tác <span class="text-danger">*</span></label>
+                                <input type="text" name="Name" class="form-control rounded-3" value="@item.Name" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold text-secondary">Diện Tích (m²)</label>
+                                <input type="number" step="1" name="AreaSquareMeters" class="form-control rounded-3" value="@(item.AreaSquareMeters ?? 1000)">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold text-secondary">Đặc Tính Thổ Nhưỡng</label>
+                                <input type="text" name="SoilType" class="form-control rounded-3" value="@item.SoilType">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold text-secondary">Mô Tả Quy Hoạch & Giai Đoạn Sâm</label>
+                                <textarea name="Description" class="form-control rounded-3" rows="3">@item.Description</textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top py-3 px-4 bg-light">
+                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+                        <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
+                            <i class="bi bi-save me-1"></i>Lưu Thay Đổi
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. DELETE MODAL -->
+    <div class="modal fade" id="deleteParcelModal-@item.Id" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 rounded-4 shadow">
+                <div class="modal-header border-bottom py-3 px-4 bg-danger-subtle">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-danger text-white" style="width: 36px; height: 36px;">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                        </div>
+                        <div>
+                            <h5 class="modal-title fw-bold text-danger mb-0">Xác Nhận Xóa Phân Lô</h5>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 text-center">
+                    <p class="text-secondary mb-2">Bạn có chắc chắn muốn xóa lô canh tác sau khỏi hệ thống quản lý?</p>
+                    <h5 class="fw-bold text-dark mb-3">@item.Name</h5>
+                    <div class="alert alert-warning small rounded-3 border-0 text-start mb-0">
+                        <i class="bi bi-info-circle-fill me-1"></i>Lô sẽ được chuyển trạng thái ngưng canh tác. Cấu hình ngưỡng tưới liên kết sẽ được đưa về chế độ bảo lưu.
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-3 px-4 bg-light">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+                    <form asp-action="DeleteParcel" asp-route-id="@item.Id" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-danger rounded-pill px-4 shadow-sm fw-semibold">
+                            <i class="bi bi-trash me-1"></i>Xác Nhận Xóa
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+}
