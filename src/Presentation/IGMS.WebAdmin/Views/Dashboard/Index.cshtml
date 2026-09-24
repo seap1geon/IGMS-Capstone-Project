@@ -14,7 +14,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline">
-                <span id="soil-moisture" class="fs-1 fw-bolder text-dark">68.5</span>
+                <span id="soil-moisture" class="fs-1 fw-bolder text-dark">--</span>
                 <span class="fs-5 text-muted fw-normal ms-1">%</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-success small mt-2">
@@ -35,7 +35,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline">
-                <span id="air-temp" class="fs-1 fw-bolder text-dark">18.4</span>
+                <span id="air-temp" class="fs-1 fw-bolder text-dark">--</span>
                 <span class="fs-5 text-muted fw-normal ms-1">°C</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-success small mt-2">
@@ -56,7 +56,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline">
-                <span id="air-humidity" class="fs-1 fw-bolder text-dark">82.0</span>
+                <span id="humidity" class="fs-1 fw-bolder text-dark">--</span>
                 <span class="fs-5 text-muted fw-normal ms-1">%</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-success small mt-2">
@@ -77,7 +77,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline">
-                <span id="light-lux" class="fs-1 fw-bolder text-dark">2,450</span>
+                <span id="light" class="fs-1 fw-bolder text-dark">--</span>
                 <span class="fs-6 text-muted fw-normal ms-1">Lux</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-muted small mt-2">
@@ -98,7 +98,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline">
-                <span id="battery-pct" class="fs-1 fw-bolder text-dark">94</span>
+                <span id="battery" class="fs-1 fw-bolder text-dark">--</span>
                 <span class="fs-5 text-muted fw-normal ms-1">%</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-success small mt-2">
@@ -119,7 +119,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline">
-                <span id="rssi-dbm" class="fs-1 fw-bolder text-dark">-68</span>
+                <span id="rssi" class="fs-1 fw-bolder text-dark">--</span>
                 <span class="fs-6 text-muted fw-normal ms-1">dBm</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-success small mt-2">
@@ -165,60 +165,166 @@
                 </tr>
             </thead>
             <tbody id="telemetry-body" class="border-0">
-                <!-- Mock Anomaly Row: Demonstrating how warning pills indicate environmental anomalies -->
-                <tr style="background-color: #fffbeb;">
-                    <td class="py-3 px-4 border-bottom text-secondary small">
-                        <i class="bi bi-clock me-1 text-muted"></i> Vừa xong (Cảnh báo)
-                    </td>
-                    <td class="py-3 px-4 border-bottom fw-semibold text-dark">
-                        <span class="badge bg-light text-dark border me-1">Node</span> ESP32_ZONE_A_02
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <!-- Warning Pill for Low Moisture Anomaly (< 50%) -->
-                        <span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle fw-bold px-3 py-2 d-inline-flex align-items-center gap-1">
-                            <i class="bi bi-exclamation-triangle-fill"></i> 45.0%
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-dark fw-medium">19.2</td>
-                    <td class="py-3 px-4 border-bottom text-dark fw-medium">78.0</td>
-                    <td class="py-3 px-4 border-bottom text-dark fw-medium">1,820</td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
-                            88%
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-secondary">-72</td>
-                </tr>
-
-                <!-- Mock Normal Row 1 -->
-                <tr>
-                    <td class="py-3 px-4 border-bottom text-secondary small">
-                        <i class="bi bi-clock me-1 text-muted"></i> 10 giây trước
-                    </td>
-                    <td class="py-3 px-4 border-bottom fw-semibold text-dark">
-                        <span class="badge bg-light text-dark border me-1">Node</span> ESP32_ZONE_A_01
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold px-3 py-1">
-                            68.5%
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-dark fw-medium">18.4</td>
-                    <td class="py-3 px-4 border-bottom text-dark fw-medium">82.0</td>
-                    <td class="py-3 px-4 border-bottom text-dark fw-medium">2,450</td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
-                            94%
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-secondary">-68</td>
-                </tr>
+                <!-- Dynamically populated via SignalR ReceiveTelemetry event -->
             </tbody>
         </table>
     </div>
 </div>
 
 @section Scripts {
+    <!-- 1. Import SignalR JS client via CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
-    <script src="~/js/signalr-telemetry.js"></script>
+
+    <!-- 2. Vanilla JS Real-Time Telemetry Script -->
+    <script>
+        (function () {
+            "use strict";
+
+            // Resolve hub endpoint (/hubs/telemetry, or port 5000 if frontend runs on a separate port)
+            const HUB_ENDPOINT = window.location.port === "5000"
+                ? "/hubs/telemetry"
+                : "http://localhost:5000/hubs/telemetry";
+
+            // Helper to update text content of element by ID
+            function updateElement(id, value) {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.textContent = value;
+                }
+            }
+
+            // Helper to update connection status badge
+            function setConnectionStatus(statusText, badgeClass) {
+                const statusBadge = document.getElementById("connection-status");
+                if (statusBadge) {
+                    statusBadge.textContent = statusText;
+                    statusBadge.className = `badge rounded-pill ${badgeClass} border px-3 py-2 fw-medium`;
+                }
+            }
+
+            // Build SignalR Hub Connection
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl(HUB_ENDPOINT)
+                .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+
+            // Handle incoming Real-Time Telemetry event
+            connection.on("ReceiveTelemetry", function (data) {
+                console.log("[SignalR] Telemetry packet received:", data);
+                if (!data) return;
+
+                // Extract fields supporting both camelCase and snake_case naming conventions
+                const soilMoisture = data.soil_moisture ?? data.soilMoisture;
+                const airTemp = data.air_temp ?? data.airTemp;
+                const humidity = data.air_humidity ?? data.airHumidity ?? data.humidity;
+                const light = data.light_lux ?? data.lightLux ?? data.light;
+                const battery = data.battery_pct ?? data.batteryPct ?? data.battery;
+                const rssi = data.rssi_dbm ?? data.rssiDbm ?? data.rssi;
+                const deviceId = data.device_id ?? data.deviceId ?? "ESP32_NODE";
+                const timestamp = data.timestamp ? new Date(data.timestamp) : new Date();
+
+                // 1. Dynamically update the text content of the corresponding DOM IDs
+                if (soilMoisture !== undefined && soilMoisture !== null) {
+                    updateElement("soil-moisture", Number(soilMoisture).toFixed(1));
+                }
+                if (airTemp !== undefined && airTemp !== null) {
+                    updateElement("air-temp", Number(airTemp).toFixed(1));
+                }
+                if (humidity !== undefined && humidity !== null) {
+                    updateElement("humidity", Number(humidity).toFixed(1));
+                }
+                if (light !== undefined && light !== null) {
+                    updateElement("light", Math.round(Number(light)).toLocaleString());
+                }
+                if (battery !== undefined && battery !== null) {
+                    updateElement("battery", Math.round(Number(battery)));
+                }
+                if (rssi !== undefined && rssi !== null) {
+                    updateElement("rssi", Math.round(Number(rssi)));
+                }
+
+                // 2. Prepend new row into the Telemetry Data Table
+                const tbody = document.getElementById("telemetry-body");
+                if (tbody) {
+                    const row = document.createElement("tr");
+
+                    // Check for environmental anomalies (Ginseng soil moisture optimal is 65-85%, <50% triggers anomaly alert)
+                    const isAnomaly = soilMoisture < 50 || soilMoisture > 85;
+                    if (isAnomaly) {
+                        row.style.backgroundColor = "#fffbeb";
+                    }
+
+                    const moistureBadge = isAnomaly
+                        ? `<span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle fw-bold px-3 py-1 d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-exclamation-triangle-fill"></i> ${Number(soilMoisture).toFixed(1)}%
+                           </span>`
+                        : `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold px-3 py-1">
+                                ${Number(soilMoisture).toFixed(1)}%
+                           </span>`;
+
+                    row.innerHTML = `
+                        <td class="py-3 px-4 border-bottom text-secondary small">
+                            <i class="bi bi-clock me-1 text-muted"></i> ${timestamp.toLocaleTimeString()}
+                        </td>
+                        <td class="py-3 px-4 border-bottom fw-semibold text-dark">
+                            <span class="badge bg-light text-dark border me-1">Node</span> ${deviceId}
+                        </td>
+                        <td class="py-3 px-4 border-bottom">${moistureBadge}</td>
+                        <td class="py-3 px-4 border-bottom text-dark fw-medium">${Number(airTemp).toFixed(1)}</td>
+                        <td class="py-3 px-4 border-bottom text-dark fw-medium">${Number(humidity).toFixed(1)}</td>
+                        <td class="py-3 px-4 border-bottom text-dark fw-medium">${Math.round(Number(light)).toLocaleString()}</td>
+                        <td class="py-3 px-4 border-bottom">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
+                                ${Math.round(Number(battery))}%
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 border-bottom text-secondary">${Math.round(Number(rssi))}</td>
+                    `;
+
+                    tbody.insertBefore(row, tbody.firstChild);
+
+                    // Maintain only latest 30 rows
+                    while (tbody.children.length > 30) {
+                        tbody.removeChild(tbody.lastChild);
+                    }
+                }
+            });
+
+            // SignalR Connection Lifecycle Events
+            connection.onreconnecting(function () {
+                setConnectionStatus("Reconnecting...", "bg-warning-subtle text-warning border-warning-subtle");
+            });
+
+            connection.onreconnected(function () {
+                setConnectionStatus("Connected", "bg-success-subtle text-success border-success-subtle");
+                connection.invoke("JoinGardenGroup", "1").catch(function (err) {
+                    console.error("Failed to re-join garden group:", err);
+                });
+            });
+
+            connection.onclose(function () {
+                setConnectionStatus("Disconnected", "bg-danger-subtle text-danger border-danger-subtle");
+            });
+
+            // Start Connection and Join Garden 1 Group
+            async function startSignalR() {
+                try {
+                    await connection.start();
+                    console.log("SignalR Telemetry connected successfully.");
+                    setConnectionStatus("Connected", "bg-success-subtle text-success border-success-subtle");
+
+                    // Join Garden 1 group to receive broadcasts from hardware simulator
+                    await connection.invoke("JoinGardenGroup", "1");
+                    console.log("Joined garden_1 group.");
+                } catch (err) {
+                    console.warn("SignalR connection error, will retry in 5s:", err);
+                    setConnectionStatus("Disconnected", "bg-danger-subtle text-danger border-danger-subtle");
+                    setTimeout(startSignalR, 5000);
+                }
+            }
+
+            startSignalR();
+        })();
+    </script>
 }

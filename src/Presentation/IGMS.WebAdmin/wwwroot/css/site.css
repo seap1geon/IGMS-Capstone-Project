@@ -1,8 +1,9 @@
 /* Google Fonts Import */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
 
 :root {
-  --igms-font: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --igms-font: 'Inter', system-ui, -apple-system, sans-serif;
   --igms-sidebar-bg: #092c21;
   --igms-sidebar-card: #0f3d2e;
   --igms-sidebar-hover: #134e3a;
@@ -15,7 +16,7 @@
 }
 
 html, body {
-  font-family: var(--igms-font);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
   background-color: var(--igms-bg-light);
   color: #1e293b;
   min-height: 100vh;

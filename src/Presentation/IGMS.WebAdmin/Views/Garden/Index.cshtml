@@ -55,7 +55,7 @@
                 </tr>
             </thead>
             <tbody>
-                <!-- Row 1: Realistic Ngoc Linh Ginseng Plantation -->
+                <!-- Row 1: Vườn Đỉnh Tu Mơ Rông -->
                 <tr>
                     <td class="py-3 px-4 border-bottom">
                         <span class="badge bg-light text-dark border fw-medium px-2 py-1">GD-01</span>
@@ -89,16 +89,18 @@
                         </span>
                     </td>
                     <td class="py-3 px-4 border-bottom text-end">
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-3 px-2 py-1 me-1" title="Chỉnh sửa vườn" data-bs-toggle="modal" data-bs-target="#gardenModal">
-                            <i class="bi bi-pencil me-1"></i>Sửa
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger rounded-3 px-2 py-1" title="Xóa vườn">
-                            <i class="bi bi-trash me-1"></i>Xóa
+                        <!-- Subtle Action Icon Button replacing cluttered Edit/Delete -->
+                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
+                                style="width: 34px; height: 34px;" 
+                                title="Xem chi tiết & thao tác" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#gardenDetailsModal">
+                            <i class="bi bi-three-dots-vertical"></i>
                         </button>
                     </td>
                 </tr>
 
-                <!-- Row 2: Realistic High Altitude Plantation -->
+                <!-- Row 2: Vườn Trà Linh - Nam Trà My -->
                 <tr>
                     <td class="py-3 px-4 border-bottom">
                         <span class="badge bg-light text-dark border fw-medium px-2 py-1">GD-02</span>
@@ -132,11 +134,12 @@
                         </span>
                     </td>
                     <td class="py-3 px-4 border-bottom text-end">
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-3 px-2 py-1 me-1" title="Chỉnh sửa vườn" data-bs-toggle="modal" data-bs-target="#gardenModal">
-                            <i class="bi bi-pencil me-1"></i>Sửa
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger rounded-3 px-2 py-1" title="Xóa vườn">
-                            <i class="bi bi-trash me-1"></i>Xóa
+                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
+                                style="width: 34px; height: 34px;" 
+                                title="Xem chi tiết & thao tác" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#gardenDetailsModal">
+                            <i class="bi bi-three-dots-vertical"></i>
                         </button>
                     </td>
                 </tr>
@@ -175,11 +178,12 @@
                         </span>
                     </td>
                     <td class="py-3 px-4 border-0 text-end">
-                        <button type="button" class="btn btn-sm btn-outline-primary rounded-3 px-2 py-1 me-1" title="Chỉnh sửa vườn" data-bs-toggle="modal" data-bs-target="#gardenModal">
-                            <i class="bi bi-pencil me-1"></i>Sửa
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-danger rounded-3 px-2 py-1" title="Xóa vườn">
-                            <i class="bi bi-trash me-1"></i>Xóa
+                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
+                                style="width: 34px; height: 34px;" 
+                                title="Xem chi tiết & thao tác" 
+                                data-bs-toggle="modal" 
+                                data-bs-target="#gardenDetailsModal">
+                            <i class="bi bi-three-dots-vertical"></i>
                         </button>
                     </td>
                 </tr>
@@ -189,7 +193,124 @@
 </div>
 
 <!-- ======================================================== -->
-<!-- Add/Edit Garden Bootstrap 5 Modal                        -->
+<!-- 1. NEW: Garden Details Modal (Clean Read-Only View)       -->
+<!-- ======================================================== -->
+<div class="modal fade" id="gardenDetailsModal" tabindex="-1" aria-labelledby="gardenDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <!-- Modal Header -->
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2" id="gardenDetailsModalLabel">
+                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                        <i class="bi bi-tree-fill"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Hồ Sơ Vùng Trồng Sâm</h5>
+                        <small class="text-muted" style="font-size: 0.75rem;">Thông tin thổ nhưỡng và quy hoạch sinh thái</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <!-- Modal Body (Clean Read-Only Bento Grid & DL List) -->
+            <div class="modal-body p-4">
+                <!-- Top Overview Banner -->
+                <div class="p-3 rounded-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-3 d-flex align-items-center justify-content-center shadow-sm" style="width: 52px; height: 52px; background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: white;">
+                            <i class="bi bi-flower1 fs-3"></i>
+                        </div>
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <h5 class="mb-0 fw-bold text-dark">Vườn Đỉnh Tu Mơ Rông</h5>
+                                <span class="badge bg-light text-dark border fw-semibold">GD-01</span>
+                            </div>
+                            <span class="text-muted small">Phân khu A1 - Vùng lõi rừng phòng hộ sâm Ngọc Linh</span>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-semibold">
+                            <i class="bi bi-check-circle-fill me-1"></i>Đang Canh Tác
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Bento Info Grid -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-3 bg-light border-0 h-100">
+                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Vị Trí Địa Lý Lâm Phần</span>
+                            <div class="text-dark fw-medium d-flex align-items-start gap-2">
+                                <i class="bi bi-geo-alt-fill text-danger mt-1"></i>
+                                <span>Xã Tê Xăng, Huyện Tu Mơ Rông, Tỉnh Kon Tum</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-3 bg-light border-0 h-100">
+                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Độ Cao Vùng Trồng</span>
+                            <div class="text-dark fw-medium d-flex align-items-center gap-2">
+                                <i class="bi bi-clouds-fill text-info"></i>
+                                <span class="fw-bold">1.500m ASL</span>
+                                <span class="text-muted small">(Khí hậu ẩm lạnh cận ôn đới)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-3 bg-light border-0 h-100">
+                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Quy Mô & Phân Lô</span>
+                            <div class="text-dark fw-medium d-flex align-items-center gap-2">
+                                <i class="bi bi-grid-3x3-gap-fill text-success"></i>
+                                <span class="fw-bold">2.5 Hecta</span>
+                                <span class="text-muted small">(Gồm 4 Lô canh tác A1, A2, A3, A4)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="p-3 rounded-3 bg-light border-0 h-100">
+                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Trang Thiết Bị IoT</span>
+                            <div class="text-dark fw-medium d-flex align-items-center gap-2">
+                                <i class="bi bi-cpu-fill text-primary"></i>
+                                <span>2 Node cảm biến ESP32, 1 Trạm bơm sương tự động</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Description / Agronomic Characteristics -->
+                <div class="p-3 rounded-3 bg-light border-0">
+                    <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Đặc Điểm Thổ Nhưỡng & Tán Rừng</span>
+                    <p class="text-secondary small mb-0 lh-base">
+                        Đất mùn núi cao giàu dưỡng chất hữu cơ, tầng thảm mục dày > 20cm, độ ẩm trung bình tự nhiên luôn duy trì từ 70% đến 85%. Tán rừng nguyên sinh che bóng đạt 70-80%, ánh sáng khuếch tán lý tưởng cho quá trình tích lũy hợp chất Saponin trong củ sâm Ngọc Linh.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Modal Footer: Actions Refactored -->
+            <div class="modal-footer border-top py-3 px-4 bg-light d-flex w-100 align-items-center">
+                <!-- Delete Button (Far Left) -->
+                <button type="button" class="btn btn-sm btn-light text-danger rounded-pill px-3 me-auto d-inline-flex align-items-center gap-1" title="Xóa vùng trồng">
+                    <i class="bi bi-trash"></i>
+                    <span>Xóa Vườn</span>
+                </button>
+
+                <!-- Close Button (Secondary) -->
+                <button type="button" class="btn btn-sm btn-light rounded-pill px-4" data-bs-dismiss="modal">
+                    Đóng
+                </button>
+
+                <!-- Edit Button (Primary Action) -->
+                <button type="button" class="btn btn-sm btn-primary rounded-pill px-4 shadow-sm d-inline-flex align-items-center gap-1" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#gardenModal">
+                    <i class="bi bi-pencil"></i>
+                    <span>Chỉnh Sửa Vườn</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- 2. Add/Edit Garden Bootstrap 5 Modal                     -->
 <!-- ======================================================== -->
 <div class="modal fade" id="gardenModal" tabindex="-1" aria-labelledby="gardenModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
