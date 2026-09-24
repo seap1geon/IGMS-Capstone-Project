@@ -102,3 +102,7 @@ appsettings.Local.json
 *.swp
 *.swo
 *~
+
+## Documentation
+Progress.md
+Setup.md

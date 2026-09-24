@@ -18,7 +18,4 @@ public class Device : BaseEntity
 
     // Navigation properties
     public Garden Garden { get; set; } = null!;
-    public ICollection<TelemetryLog> TelemetryLogs { get; set; } = new List<TelemetryLog>();
-    public ICollection<AlertLog> AlertLogs { get; set; } = new List<AlertLog>();
-    public ICollection<IrrigationCommandLog> IrrigationCommandLogs { get; set; } = new List<IrrigationCommandLog>();
 }
