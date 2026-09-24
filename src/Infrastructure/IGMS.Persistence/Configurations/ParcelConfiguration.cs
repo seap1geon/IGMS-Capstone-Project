@@ -18,7 +18,5 @@ public class ParcelConfiguration : IEntityTypeConfiguration<Parcel>
             .WithMany(g => g.Parcels)
             .HasForeignKey(p => p.GardenId)
             .OnDelete(DeleteBehavior.Restrict);
-
-        builder.HasQueryFilter(p => !p.IsDeleted);
     }
 }
