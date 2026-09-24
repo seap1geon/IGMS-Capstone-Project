@@ -16,10 +16,10 @@ var builder = WebApplication.CreateBuilder(args);
 // Application Layer (MediatR)
 builder.Services.AddApplicationServices();
 
-// Persistence Layer (EF Core + Repositories)
+// Persistence Layer (EF Core + Identity + Repositories)
 builder.Services.AddPersistenceServices(builder.Configuration);
 
-// Infrastructure Layer (MQTT + SignalR services)
+// Infrastructure Layer (MQTT + SignalR + Auth services)
 builder.Services.AddInfrastructureServices();
 
 // SignalR
@@ -67,7 +67,11 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // JWT Authentication
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -120,6 +124,11 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 // =============================================
+// Database Seeding (Default Admin Account)
+// =============================================
+await DatabaseSeeder.SeedDefaultAdminAsync(app.Services);
+
+// =============================================
 // Middleware Pipeline
 // =============================================
 
@@ -142,3 +151,4 @@ app.MapControllers();
 app.MapHub<TelemetryHub>("/hubs/telemetry");
 
 app.Run();
+
