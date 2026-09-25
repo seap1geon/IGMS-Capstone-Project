@@ -1,0 +1,452 @@
+@{
+    ViewData["Title"] = "Quản lý Lô Canh Tác";
+}
+
+<!-- Page Header Section -->
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 44px; height: 44px;">
+            <i class="bi bi-grid-3x3-gap-fill fs-4"></i>
+        </div>
+        <div>
+            <h4 class="mb-0 fw-bold text-dark">Quản lý Lô Canh Tác (Zones)</h4>
+            <p class="text-muted small mb-0">Thiết lập tiểu vùng canh tác sâm Ngọc Linh và ngưỡng tưới vi khí hậu tự động</p>
+        </div>
+    </div>
+    <div>
+        <button type="button" class="btn btn-success rounded-pill shadow-sm px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#addParcelModal">
+            <i class="bi bi-plus-lg"></i>
+            <span>Thêm Lô Mới</span>
+        </button>
+    </div>
+</div>
+
+<!-- Bento Box Table Card -->
+<div class="card border-0 rounded-4 shadow-sm overflow-hidden bg-white mb-4">
+    <!-- Card Header / Table Controls -->
+    <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-2">
+            <span class="fw-bold text-dark">Danh Sách Phân Lô Canh Tác</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 small fw-semibold">
+                4 lô đang vận hành
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <div class="input-group input-group-sm" style="max-width: 260px;">
+                <span class="input-group-text bg-light border-end-0 text-muted rounded-start-3">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input type="text" class="form-control bg-light border-start-0 rounded-end-3" placeholder="Tìm kiếm lô, vườn sâm...">
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Grid (Table) -->
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" style="border-collapse: separate; border-spacing: 0;">
+            <thead class="bg-light">
+                <tr class="text-muted text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0;">
+                    <th scope="col" class="py-3 px-4 border-0">Tên Lô</th>
+                    <th scope="col" class="py-3 px-4 border-0">Thuộc Vườn</th>
+                    <th scope="col" class="py-3 px-4 border-0 text-center">Ngưỡng Tưới</th>
+                    <th scope="col" class="py-3 px-4 border-0 text-center">Trạng Thái</th>
+                    <th scope="col" class="py-3 px-4 border-0 text-end">Thao Tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Row 1: Lô A1 -->
+                <tr>
+                    <td class="py-3 px-4 border-bottom">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #f0fdf4; color: #16a34a;">
+                                <i class="bi bi-flower1"></i>
+                            </div>
+                            <div>
+                                <span class="fw-semibold text-dark d-block">Lô A1 - Cây 1 năm tuổi</span>
+                                <small class="text-muted" style="font-size: 0.75rem;">Phân khu ươm hom & hạt giống F1 • 500 m²</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-bottom">
+                        <div class="d-flex flex-column">
+                            <span class="text-dark fw-medium small">Vườn Đỉnh Tu Mơ Rông</span>
+                            <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
+                                <i class="bi bi-geo-alt-fill text-warning"></i> 1.500m ASL • Kon Tum
+                            </span>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-center">
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-droplet-half me-1"></i>&lt; 60%
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-center">
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-check-circle-fill me-1"></i>Đang sinh trưởng
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-end">
+                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
+                                style="width: 34px; height: 34px;"
+                                data-bs-toggle="modal" 
+                                data-bs-target="#parcelDetailsModal"
+                                data-zone-name="Lô A1 - Cây 1 năm tuổi"
+                                data-garden-id="1"
+                                data-threshold="60"
+                                data-area="500"
+                                data-age="1 năm tuổi (Giai đoạn bén rễ)"
+                                title="Chi tiết & Cấu hình">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                    </td>
+                </tr>
+
+                <!-- Row 2: Lô A2 -->
+                <tr>
+                    <td class="py-3 px-4 border-bottom">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #ecfeff; color: #0891b2;">
+                                <i class="bi bi-flower2"></i>
+                            </div>
+                            <div>
+                                <span class="fw-semibold text-dark d-block">Lô A2 - Cây 3 năm tuổi</span>
+                                <small class="text-muted" style="font-size: 0.75rem;">Giai đoạn tích lũy củ & đốt rễ • 800 m²</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-bottom">
+                        <div class="d-flex flex-column">
+                            <span class="text-dark fw-medium small">Vườn Đỉnh Tu Mơ Rông</span>
+                            <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
+                                <i class="bi bi-geo-alt-fill text-warning"></i> 1.500m ASL • Kon Tum
+                            </span>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-center">
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-droplet-half me-1"></i>&lt; 65%
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-center">
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-check-circle-fill me-1"></i>Đang sinh trưởng
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-end">
+                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
+                                style="width: 34px; height: 34px;"
+                                data-bs-toggle="modal" 
+                                data-bs-target="#parcelDetailsModal"
+                                data-zone-name="Lô A2 - Cây 3 năm tuổi"
+                                data-garden-id="1"
+                                data-threshold="65"
+                                data-area="800"
+                                data-age="3 năm tuổi (Giai đoạn tích lũy củ)"
+                                title="Chi tiết & Cấu hình">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                    </td>
+                </tr>
+
+                <!-- Row 3: Lô B1 -->
+                <tr>
+                    <td class="py-3 px-4 border-bottom">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #fefce8; color: #ca8a04;">
+                                <i class="bi bi-stars"></i>
+                            </div>
+                            <div>
+                                <span class="fw-semibold text-dark d-block">Lô B1 - Cây 5+ năm tuổi</span>
+                                <small class="text-muted" style="font-size: 0.75rem;">Vùng sâm quý thu hoạch hoa & hạt • 1.200 m²</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-bottom">
+                        <div class="d-flex flex-column">
+                            <span class="text-dark fw-medium small">Vườn Trà Linh - Nam Trà My</span>
+                            <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
+                                <i class="bi bi-geo-alt-fill text-warning"></i> 1.850m ASL • Quảng Nam
+                            </span>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-center">
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-droplet-half me-1"></i>&lt; 55%
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-center">
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-check-circle-fill me-1"></i>Đang sinh trưởng
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-bottom text-end">
+                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
+                                style="width: 34px; height: 34px;"
+                                data-bs-toggle="modal" 
+                                data-bs-target="#parcelDetailsModal"
+                                data-zone-name="Lô B1 - Cây 5+ năm tuổi"
+                                data-garden-id="2"
+                                data-threshold="55"
+                                data-area="1200"
+                                data-age="5+ năm tuổi (Đạt chuẩn dược liệu)"
+                                title="Chi tiết & Cấu hình">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                    </td>
+                </tr>
+
+                <!-- Row 4: Lô C1 -->
+                <tr>
+                    <td class="py-3 px-4 border-0">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #f5f3ff; color: #7c3aed;">
+                                <i class="bi bi-tree"></i>
+                            </div>
+                            <div>
+                                <span class="fw-semibold text-dark d-block">Lô C1 - Vườn ươm mô tế bào</span>
+                                <small class="text-muted" style="font-size: 0.75rem;">Vi khí hậu kiểm soát đặc biệt • 300 m²</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-0">
+                        <div class="d-flex flex-column">
+                            <span class="text-dark fw-medium small">Trạm Nghiên Cứu Giống Sâm Ngọc Linh</span>
+                            <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
+                                <i class="bi bi-geo-alt-fill text-warning"></i> 1.350m ASL • Đắk Tô
+                            </span>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 border-0 text-center">
+                        <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-droplet-half me-1"></i>&lt; 70%
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-0 text-center">
+                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 fw-semibold">
+                            <i class="bi bi-check-circle-fill me-1"></i>Đang sinh trưởng
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 border-0 text-end">
+                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
+                                style="width: 34px; height: 34px;"
+                                data-bs-toggle="modal" 
+                                data-bs-target="#parcelDetailsModal"
+                                data-zone-name="Lô C1 - Vườn ươm mô tế bào"
+                                data-garden-id="3"
+                                data-threshold="70"
+                                data-area="300"
+                                data-age="Ươm mô in-vitro (0 - 6 tháng)"
+                                title="Chi tiết & Cấu hình">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- 1. Details & Configuration Modal (parcelDetailsModal)    -->
+<!-- ======================================================== -->
+<div class="modal fade" id="parcelDetailsModal" tabindex="-1" aria-labelledby="parcelDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <!-- Modal Header -->
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2" id="parcelDetailsModalLabel">
+                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                        <i class="bi bi-grid-3x3-gap-fill"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Chi Tiết & Cấu Hình Lô Canh Tác</h5>
+                        <small class="text-muted" style="font-size: 0.75rem;">Thiết lập thông tin phân lô và cơ chế tự động hóa vi tưới</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="modal-body p-4">
+                <form id="parcelConfigForm">
+                    <!-- Basic Information -->
+                    <div class="mb-3">
+                        <label for="detailZoneName" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Tên Lô Canh Tác (Zone Name) <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control rounded-3 py-2" id="detailZoneName" value="Lô A1 - Cây 1 năm tuổi" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="detailParentGarden" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Thuộc Vườn Sâm (Parent Garden) <span class="text-danger">*</span></label>
+                        <select class="form-select searchable-select rounded-3 py-2" id="detailParentGarden">
+                            <option value="1" selected>Vườn Đỉnh Tu Mơ Rông (Cao độ 1.500m ASL - Kon Tum)</option>
+                            <option value="2">Vườn Trà Linh - Nam Trà My (Cao độ 1.850m ASL - Quảng Nam)</option>
+                            <option value="3">Trạm Nghiên Cứu Giống Sâm Ngọc Linh (Cao độ 1.350m ASL - Đắk Tô)</option>
+                        </select>
+                    </div>
+
+                    <div class="row g-3 mb-2">
+                        <div class="col-sm-6">
+                            <label for="detailArea" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Diện Tích Lô</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control rounded-start-3 py-2" id="detailArea" value="500">
+                                <span class="input-group-text bg-light text-muted rounded-end-3 small">m²</span>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="detailAge" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Tuổi Sâm / Tình Trạng</label>
+                            <input type="text" class="form-control rounded-3 py-2" id="detailAge" value="1 năm tuổi (Giai đoạn bén rễ)">
+                        </div>
+                    </div>
+
+                    <!-- CRUCIAL - Auto-Irrigation Config Section -->
+                    <div class="bg-light p-3 rounded-4 mt-3 border">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center" style="width: 28px; height: 28px; background-color: #dbeafe; color: #2563eb;">
+                                    <i class="bi bi-droplet-half"></i>
+                                </div>
+                                <span class="fw-bold text-dark small text-uppercase" style="letter-spacing: 0.03em;">Cấu Hình Tự Động Kích Hoạt Tưới (Auto-Irrigation)</span>
+                            </div>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 small">Logic Tự Động Hóa</span>
+                        </div>
+                        
+                        <p class="text-muted small mb-3">
+                            Hệ thống sẽ tự động kích hoạt máy bơm sương cho phân lô này khi cảm biến ESP32 ghi nhận giá trị độ ẩm đất trung bình giảm xuống dưới mức cài đặt.
+                        </p>
+
+                        <!-- Intuitive Input Group as strictly requested -->
+                        <div class="input-group input-group-lg bg-white rounded-3 shadow-sm border p-1 align-items-center">
+                            <span class="input-group-text border-0 bg-transparent text-secondary fw-medium">Tưới tự động khi độ ẩm đất &lt;</span>
+                            <input type="number" class="form-control text-center fw-bold text-primary fs-5 border-0 bg-light rounded-3 mx-1" id="detailThreshold" value="60" min="10" max="95" style="max-width: 90px;">
+                            <span class="input-group-text border-0 bg-transparent fw-bold text-secondary">%</span>
+                        </div>
+
+                        <!-- Micro safety feedback -->
+                        <div class="d-flex flex-wrap align-items-center justify-content-between mt-3 pt-2 border-top text-muted small">
+                            <span class="d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-shield-check text-success"></i> Tự động ngắt tưới khi độ ẩm đạt <strong>80%</strong> hoặc sau <strong>15 phút</strong>
+                            </span>
+                            <span class="badge bg-white text-muted border">Node Actuator: RELAY-ZONE-01</span>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Modal Footer (SaaS Style) -->
+            <div class="modal-footer border-top py-3 px-4 bg-light d-flex w-100 align-items-center">
+                <!-- Delete Button (Far Left) -->
+                <button type="button" class="btn btn-sm btn-light text-danger rounded-pill px-3 me-auto d-inline-flex align-items-center gap-1" title="Xóa phân lô">
+                    <i class="bi bi-trash"></i>
+                    <span>Xóa Lô</span>
+                </button>
+
+                <!-- Close Button (Secondary) -->
+                <button type="button" class="btn btn-sm btn-light rounded-pill px-4" data-bs-dismiss="modal">
+                    Đóng
+                </button>
+
+                <!-- Save Config Button (Primary) -->
+                <button type="button" class="btn btn-sm btn-primary shadow-sm rounded-pill px-4 d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
+                    <i class="bi bi-check-lg"></i>
+                    <span>Lưu Cấu Hình</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- 2. Add New Parcel Modal (addParcelModal)                 -->
+<!-- ======================================================== -->
+<div class="modal fade" id="addParcelModal" tabindex="-1" aria-labelledby="addParcelModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2" id="addParcelModalLabel">
+                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                        <i class="bi bi-plus-circle-fill"></i>
+                    </div>
+                    <h5 class="modal-title fw-bold text-dark mb-0">Thêm Lô Canh Tác Mới</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            
+            <form>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label for="newZoneName" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Tên Lô Canh Tác <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control rounded-3 py-2" id="newZoneName" placeholder="Ví dụ: Lô A3 - Sâm 2 năm tuổi" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="newParentGarden" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Thuộc Vườn Sâm <span class="text-danger">*</span></label>
+                        <select class="form-select searchable-select rounded-3 py-2" id="newParentGarden" required>
+                            <option value="" disabled selected>-- Chọn vườn sâm quản lý --</option>
+                            <option value="1">Vườn Đỉnh Tu Mơ Rông (1.500m ASL - Kon Tum)</option>
+                            <option value="2">Vườn Trà Linh - Nam Trà My (1.850m ASL - Quảng Nam)</option>
+                            <option value="3">Trạm Nghiên Cứu Giống Sâm Ngọc Linh (1.350m ASL - Đắk Tô)</option>
+                        </select>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm-6">
+                            <label for="newArea" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Diện Tích (m²)</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control rounded-start-3 py-2" id="newArea" placeholder="600" min="50">
+                                <span class="input-group-text bg-light text-muted rounded-end-3 small">m²</span>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="newAge" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Tuổi Sâm Trồng</label>
+                            <input type="text" class="form-control rounded-3 py-2" id="newAge" placeholder="Ví dụ: 2 năm tuổi">
+                        </div>
+                    </div>
+
+                    <!-- Auto-Irrigation Threshold Config -->
+                    <div class="bg-light p-3 rounded-4 mt-2 border">
+                        <span class="fw-bold text-dark small text-uppercase d-block mb-1" style="letter-spacing: 0.03em;">Thiết Lập Ngưỡng Kích Hoạt Tưới Ban Đầu</span>
+                        <p class="text-muted small mb-2">Độ ẩm đất kích hoạt bơm phun sương tự động:</p>
+                        <div class="input-group bg-white rounded-3 shadow-sm border p-1 align-items-center" style="max-width: 380px;">
+                            <span class="input-group-text border-0 bg-transparent text-secondary fw-medium">Tưới tự động khi độ ẩm đất &lt;</span>
+                            <input type="number" class="form-control text-center fw-bold text-primary fs-5 border-0 bg-light rounded-3 mx-1" value="60" min="10" max="95">
+                            <span class="input-group-text border-0 bg-transparent fw-bold text-secondary">%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top py-3 px-4 bg-light d-flex w-100 justify-content-end gap-2">
+                    <button type="button" class="btn btn-sm btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy bỏ</button>
+                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 shadow-sm fw-semibold d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-check-lg"></i>
+                        <span>Tạo Lô Canh Tác</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Dynamically bind row data to parcelDetailsModal when opening
+        const detailsModal = document.getElementById('parcelDetailsModal');
+        if (detailsModal) {
+            detailsModal.addEventListener('show.bs.modal', function (event) {
+                const triggerButton = event.relatedTarget;
+                if (!triggerButton) return;
+
+                const zoneName = triggerButton.getAttribute('data-zone-name');
+                const gardenId = triggerButton.getAttribute('data-garden-id');
+                const threshold = triggerButton.getAttribute('data-threshold');
+                const area = triggerButton.getAttribute('data-area');
+                const age = triggerButton.getAttribute('data-age');
+
+                if (zoneName) document.getElementById('detailZoneName').value = zoneName;
+                if (gardenId) document.getElementById('detailParentGarden').value = gardenId;
+                if (threshold) document.getElementById('detailThreshold').value = threshold;
+                if (area) document.getElementById('detailArea').value = area;
+                if (age) document.getElementById('detailAge').value = age;
+            });
+        }
+    </script>
+}

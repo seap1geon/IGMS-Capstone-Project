@@ -107,16 +107,14 @@ builder.Services.AddAuthorization();
 // CORS - Allow frontend and mobile clients
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("CorsPolicy", policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
-    });
-
-    options.AddPolicy("SignalR", policy =>
-    {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:5174", "https://localhost:7002")
+        policy.WithOrigins(
+                    "http://localhost:5002",
+                    "https://localhost:7002",
+                    "http://localhost:5173",
+                    "http://localhost:5174",
+                    "http://127.0.0.1:5002")
               .AllowAnyMethod()
               .AllowAnyHeader()
               .AllowCredentials();
@@ -144,7 +142,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseCors("AllowAll");
+app.UseCors("CorsPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();

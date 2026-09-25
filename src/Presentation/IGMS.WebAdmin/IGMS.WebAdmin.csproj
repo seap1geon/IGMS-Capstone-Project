@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Infrastructure\IGMS.Infrastructure\IGMS.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Infrastructure\IGMS.Persistence\IGMS.Persistence.csproj" />
     <ProjectReference Include="..\..\Core\IGMS.Application\IGMS.Application.csproj" />
   </ItemGroup>
 

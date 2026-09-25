@@ -1,0 +1,380 @@
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Cảnh Báo & Thông Báo Sự Cố";
+}
+
+<style>
+    /* Compact alert card styling */
+    .alert-card {
+        transition: all 0.2s ease;
+        border-left: 5px solid transparent !important;
+        background-color: #ffffff;
+    }
+    .alert-card:hover {
+        transform: translateX(4px);
+        background-color: #f8fafc !important;
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06) !important;
+    }
+    .alert-card.critical {
+        border-left-color: #ef4444 !important;
+    }
+    .alert-card.warning {
+        border-left-color: #f59e0b !important;
+    }
+    .alert-card.info {
+        border-left-color: #10b981 !important;
+    }
+
+    /* 2-line text clamp for clean truncation */
+    .text-truncate-2 {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+</style>
+
+<!-- Page Header Section -->
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #fef2f2; color: #ef4444; width: 44px; height: 44px;">
+            <i class="bi bi-bell-fill fs-4"></i>
+        </div>
+        <div>
+            <h4 class="mb-0 fw-bold text-dark">Cảnh Báo & Thông Báo Sự Cố</h4>
+            <p class="text-muted small mb-0">Theo dõi bất thường vi khí hậu, sai lệch cảm biến và sự cố vận hành thực địa</p>
+        </div>
+    </div>
+    
+    <!-- Summary Status Badge -->
+    <div class="d-flex align-items-center gap-2">
+        <span id="summary-unread-count" class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-octagon-fill"></i>
+            <span>2 sự cố cần xử lý</span>
+        </span>
+    </div>
+</div>
+
+<!-- Compact Alerts Vertical Stack (mb-2) -->
+<div id="alerts-container" class="d-flex flex-column">
+    <!-- ======================================================== -->
+    <!-- ALERT 1: CRITICAL (Nhiệt độ vượt ngưỡng)                 -->
+    <!-- ======================================================== -->
+    <div class="card border-0 shadow-sm mb-2 rounded-4 p-3 alert-card critical unread-alert"
+         role="button"
+         style="cursor: pointer;"
+         data-bs-toggle="modal"
+         data-bs-target="#alertDetailModal"
+         data-action-url="/Farmer/Devices"
+         data-title="Nhiệt độ Lô A1 vượt ngưỡng - Bơm đang tắt"
+         data-time="10 phút trước (14:22)"
+         data-zone="Phân Khu Lô A1"
+         data-severity="critical"
+         data-badge="Nguy Cấp"
+         data-badge-class="bg-danger text-white"
+         data-icon="bi-exclamation-octagon-fill"
+         data-icon-bg="#fee2e2"
+         data-icon-color="#dc2626"
+         data-desc="Nhiệt độ không khí đo được 29.4°C (vượt trần cho phép 28.0°C). Trạm bơm sương vi hạt RELAY-ACT-A01 đang ở trạng thái ngắt. Nguy cơ cháy tán lá sâm non nếu không hạ nhiệt ngay."
+         data-btn-text="Xử lý ngay"
+         data-btn-class="btn-danger">
+        <div class="d-flex align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
+                <!-- Icon -->
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center flex-shrink-0 shadow-xs" 
+                     style="background-color: #fee2e2; color: #dc2626; width: 44px; height: 44px;">
+                    <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+                </div>
+                <!-- Content Truncated -->
+                <div class="min-w-0 flex-grow-1">
+                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                        <span class="badge bg-danger text-white rounded-pill px-2 py-0.5 small fw-bold" style="font-size: 0.7rem;">Nguy Cấp</span>
+                        <span class="badge bg-light text-dark border rounded-pill px-2 py-0.5 small fw-medium" style="font-size: 0.7rem;">Lô A1</span>
+                        <span class="text-muted small" style="font-size: 0.75rem;"><i class="bi bi-clock me-1"></i>10 phút trước</span>
+                    </div>
+                    <h6 class="fw-bold text-dark mb-1 text-truncate">Nhiệt độ Lô A1 vượt ngưỡng - Bơm đang tắt</h6>
+                    <p class="text-muted mb-0 small text-truncate-2" style="font-size: 0.825rem; line-height: 1.4;">
+                        Nhiệt độ không khí đo được 29.4°C (vượt trần cho phép 28.0°C). Trạm bơm sương vi hạt RELAY-ACT-A01 đang ở trạng thái ngắt. Nguy cơ cháy tán lá sâm non nếu không hạ nhiệt ngay.
+                    </p>
+                </div>
+            </div>
+            <!-- Chevron Indicator -->
+            <div class="d-flex align-items-center gap-2 flex-shrink-0 text-muted ps-2">
+                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small d-none d-md-inline-block" style="font-size: 0.75rem;">
+                    Chi tiết
+                </span>
+                <i class="bi bi-chevron-right fs-5 text-muted"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- ALERT 2: WARNING (Cảm biến mất kết nối / Cạn Pin)       -->
+    <!-- ======================================================== -->
+    <div class="card border-0 shadow-sm mb-2 rounded-4 p-3 alert-card warning unread-alert"
+         role="button"
+         style="cursor: pointer;"
+         data-bs-toggle="modal"
+         data-bs-target="#alertDetailModal"
+         data-action-url="/Farmer/Devices"
+         data-title="Cảm biến Lô B1 mất kết nối / Cạn Pin"
+         data-time="25 phút trước (14:07)"
+         data-zone="Phân Khu Lô B1"
+         data-severity="warning"
+         data-badge="Cảnh Báo"
+         data-badge-class="bg-warning text-dark"
+         data-icon="bi-wifi-off"
+         data-icon-bg="#fef3c7"
+         data-icon-color="#d97706"
+         data-desc="Nút cảm biến NODE-TH-B01 (Trạm Trà Linh) không gửi tín hiệu Telemetry qua MQTT trong 30 phút. Điện áp pin mặt trời trước khi mất tín hiệu ghi nhận 3.1V (12%). Cần kiểm tra tấm pin và giắc nối thực địa."
+         data-btn-text="Xử lý thực địa"
+         data-btn-class="btn-warning text-dark">
+        <div class="d-flex align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
+                <!-- Icon -->
+                <div class="rounded-3 p-2 d-flex align-items-center justify-content-center flex-shrink-0 shadow-xs" 
+                     style="background-color: #fef3c7; color: #d97706; width: 44px; height: 44px;">
+                    <i class="bi bi-wifi-off fs-5"></i>
+                </div>
+                <!-- Content Truncated -->
+                <div class="min-w-0 flex-grow-1">
+                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                        <span class="badge bg-warning text-dark rounded-pill px-2 py-0.5 small fw-bold" style="font-size: 0.7rem;">Cảnh Báo</span>
+                        <span class="badge bg-light text-dark border rounded-pill px-2 py-0.5 small fw-medium" style="font-size: 0.7rem;">Lô B1</span>
+                        <span class="text-muted small" style="font-size: 0.75rem;"><i class="bi bi-clock me-1"></i>25 phút trước</span>
+                    </div>
+                    <h6 class="fw-bold text-dark mb-1 text-truncate">Cảm biến Lô B1 mất kết nối / Cạn Pin</h6>
+                    <p class="text-muted mb-0 small text-truncate-2" style="font-size: 0.825rem; line-height: 1.4;">
+                        Nút cảm biến NODE-TH-B01 (Trạm Trà Linh) không gửi tín hiệu Telemetry qua MQTT trong 30 phút. Điện áp pin mặt trời trước khi mất tín hiệu ghi nhận 3.1V (12%). Cần kiểm tra tấm pin và giắc nối thực địa.
+                    </p>
+                </div>
+            </div>
+            <!-- Chevron Indicator -->
+            <div class="d-flex align-items-center gap-2 flex-shrink-0 text-muted ps-2">
+                <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1 small d-none d-md-inline-block" style="font-size: 0.75rem;">
+                    Chi tiết
+                </span>
+                <i class="bi bi-chevron-right fs-5 text-muted"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Empty State Banner (Shown when all alerts resolved) -->
+<div id="empty-alert-state" class="card rounded-4 border-0 shadow-sm bg-white p-5 text-center d-none">
+    <div class="mb-3 d-inline-flex align-items-center justify-content-center rounded-circle mx-auto" style="width: 72px; height: 72px; background-color: #ecfdf5; color: #059669;">
+        <i class="bi bi-shield-check fs-1"></i>
+    </div>
+    <h5 class="fw-bold text-dark mb-1">Không Có Cảnh Báo Nào Cần Xử Lý</h5>
+    <p class="text-muted small mb-0">Tất cả các chỉ số vi khí hậu và cảm biến tại các phân khu đang hoạt động trong ngưỡng an toàn.</p>
+</div>
+
+<!-- ======================================================== -->
+<!-- ALERT DETAIL MODAL (#alertDetailModal)                   -->
+<!-- ======================================================== -->
+<div class="modal fade" id="alertDetailModal" tabindex="-1" aria-labelledby="alertDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg overflow-hidden">
+            <!-- Modal Header with Badges & Close -->
+            <div class="modal-header border-bottom p-4 align-items-start">
+                <div class="d-flex align-items-start gap-3">
+                    <div id="modal-alert-icon-box" class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-xs flex-shrink-0" style="width: 44px; height: 44px;">
+                        <i id="modal-alert-icon" class="bi bi-bell-fill fs-5"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                            <span id="modal-alert-badge" class="badge rounded-pill px-3 py-1 fw-bold"></span>
+                            <span id="modal-alert-zone" class="badge bg-light text-dark border rounded-pill px-3 py-1 small"></span>
+                        </div>
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="modal-alert-title">Chi Tiết Sự Cố</h5>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <!-- Modal Body (Timestamp + Full Description) -->
+            <div class="modal-body p-4">
+                <div class="d-flex align-items-center gap-2 text-muted small mb-3">
+                    <i class="bi bi-clock-history text-secondary"></i>
+                    <span id="modal-alert-time">--</span>
+                </div>
+                
+                <div class="p-3 rounded-3 bg-light border mb-2">
+                    <div class="fw-semibold text-dark small mb-1"><i class="bi bi-info-circle me-1 text-primary"></i>Nội dung cảnh báo chi tiết:</div>
+                    <p id="modal-alert-desc" class="text-muted mb-0 small" style="line-height: 1.6; font-size: 0.9rem;">
+                        --
+                    </p>
+                </div>
+            </div>
+
+            <!-- Modal Footer (Action Button + Dismiss) -->
+            <div class="modal-footer border-top p-3 d-flex justify-content-end gap-2 bg-light">
+                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">
+                    Đóng
+                </button>
+                <button type="button" id="btn-resolve-alert" class="btn btn-danger rounded-pill px-4 shadow-sm">
+                    Xử lý ngay
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Touch-Friendly Feedback Toast -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+    <div id="resolveToast" class="toast align-items-center text-white bg-dark border-0 rounded-4 shadow" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex p-2">
+            <div class="toast-body d-flex align-items-center gap-2" id="resolveToastMsg">
+                <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                <span>Đã xử lý cảnh báo thành công.</span>
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // State Management
+        let currentActiveAlertCard = null;
+        let currentActionUrl = '';
+
+        // Modal Elements
+        const modalEl = document.getElementById('alertDetailModal');
+        const modalTitle = document.getElementById('modal-alert-title');
+        const modalDesc = document.getElementById('modal-alert-desc');
+        const modalTime = document.getElementById('modal-alert-time');
+        const modalZone = document.getElementById('modal-alert-zone');
+        const modalBadge = document.getElementById('modal-alert-badge');
+        const modalIconBox = document.getElementById('modal-alert-icon-box');
+        const modalIcon = document.getElementById('modal-alert-icon');
+        const btnResolve = document.getElementById('btn-resolve-alert');
+
+        // Helper: Show Feedback Toast
+        function showFeedbackToast(msg) {
+            const toastEl = document.getElementById('resolveToast');
+            const msgEl = document.getElementById('resolveToastMsg');
+            if (toastEl && msgEl) {
+                msgEl.innerHTML = `<i class="bi bi-check-circle-fill text-success fs-5"></i><span>${msg}</span>`;
+                const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
+                toast.show();
+            }
+        }
+
+        // Open Modal Event on .unread-alert cards
+        document.querySelectorAll('.unread-alert').forEach(card => {
+            card.addEventListener('click', function (event) {
+                // a. Set currentActiveAlertCard and currentActionUrl
+                currentActiveAlertCard = event.currentTarget;
+                const targetUrl = event.currentTarget.getAttribute('data-action-url');
+                currentActionUrl = targetUrl || '/Farmer/Devices';
+
+                // b. Populate the modal's title, text, and button styling based on clicked card's data
+                const title = currentActiveAlertCard.getAttribute('data-title') || 'Chi Tiết Sự Cố';
+                const time = currentActiveAlertCard.getAttribute('data-time') || '';
+                const desc = currentActiveAlertCard.getAttribute('data-desc') || '';
+                const zone = currentActiveAlertCard.getAttribute('data-zone') || '';
+                const badge = currentActiveAlertCard.getAttribute('data-badge') || 'Cảnh Báo';
+                const badgeClass = currentActiveAlertCard.getAttribute('data-badge-class') || 'bg-danger text-white';
+                const iconClass = currentActiveAlertCard.getAttribute('data-icon') || 'bi-bell-fill';
+                const iconBg = currentActiveAlertCard.getAttribute('data-icon-bg') || '#fee2e2';
+                const iconColor = currentActiveAlertCard.getAttribute('data-icon-color') || '#dc2626';
+                const btnText = currentActiveAlertCard.getAttribute('data-btn-text') || 'Xử lý ngay';
+                const btnClass = currentActiveAlertCard.getAttribute('data-btn-class') || 'btn-danger';
+
+                if (modalTitle) modalTitle.textContent = title;
+                if (modalDesc) modalDesc.textContent = desc;
+                if (modalTime) modalTime.innerHTML = `Thời gian ghi nhận: <strong>${time}</strong>`;
+                if (modalZone) modalZone.innerHTML = `<i class="bi bi-geo-alt-fill text-danger me-1"></i>${zone}`;
+                
+                if (modalBadge) {
+                    modalBadge.className = `badge rounded-pill px-3 py-1 ${badgeClass}`;
+                    modalBadge.textContent = badge;
+                }
+
+                if (modalIconBox && modalIcon) {
+                    modalIconBox.style.backgroundColor = iconBg;
+                    modalIconBox.style.color = iconColor;
+                    modalIcon.className = `bi ${iconClass} fs-5`;
+                }
+
+                if (btnResolve) {
+                    btnResolve.textContent = btnText;
+                    btnResolve.className = `btn rounded-pill px-4 shadow-sm ${btnClass}`;
+                }
+            });
+        });
+
+        // Resolve Action Event (Decrement Counter & Deep-link Navigation)
+        if (btnResolve) {
+            btnResolve.addEventListener('click', function () {
+                // 1. Check if currentActiveAlertCard exists
+                if (currentActiveAlertCard) {
+                    // 2. Remove the card from the DOM
+                    currentActiveAlertCard.remove();
+
+                    // 3. Target the counter
+                    const counterBadge = document.getElementById('alert-counter');
+
+                    // 4 & 5 & 6. Math Logic & Update DOM & Visibility Check
+                    if (counterBadge) {
+                        const currentCount = parseInt(counterBadge.innerText.trim(), 10) || 0;
+                        const newCount = currentCount - 1;
+                        counterBadge.innerText = newCount;
+
+                        if (newCount <= 0) {
+                            counterBadge.style.display = 'none';
+                        }
+                    }
+
+                    // Sync mobile counter badge if present
+                    const mobileCounter = document.querySelector('.alert-counter-mobile');
+                    if (mobileCounter) {
+                        const currentMobileCount = parseInt(mobileCounter.innerText.trim(), 10) || 0;
+                        const newMobileCount = currentMobileCount - 1;
+                        mobileCounter.innerText = newMobileCount;
+                        if (newMobileCount <= 0) {
+                            mobileCounter.style.display = 'none';
+                        }
+                    }
+
+                    // Update summary unread count & check empty state
+                    const remainingCards = document.querySelectorAll('.unread-alert');
+                    const summaryCount = document.getElementById('summary-unread-count');
+                    if (summaryCount) {
+                        if (remainingCards.length > 0) {
+                            summaryCount.innerHTML = `<i class="bi bi-exclamation-octagon-fill"></i><span>${remainingCards.length} sự cố cần xử lý</span>`;
+                        } else {
+                            summaryCount.className = 'badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2';
+                            summaryCount.innerHTML = '<i class="bi bi-check-circle-fill"></i><span>Tất cả đã xử lý xong</span>';
+                            const emptyState = document.getElementById('empty-alert-state');
+                            if (emptyState) emptyState.classList.remove('d-none');
+                        }
+                    }
+
+                    // 7. Close the modal
+                    if (modalEl) {
+                        const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
+                        if (modalInstance) {
+                            modalInstance.hide();
+                        }
+                    }
+
+                    // Reset active card reference
+                    currentActiveAlertCard = null;
+
+                    // 8. Execute redirect logic after a short setTimeout (300ms)
+                    setTimeout(() => {
+                        if (currentActionUrl) {
+                            // TODO: In production, make an AJAX/Fetch request here (e.g., POST /api/alerts/{id}/resolve)
+                            // to update the alert's status to "Resolved" in the database before navigating away.
+                            window.location.href = currentActionUrl;
+                        }
+                    }, 300);
+                } else if (currentActionUrl) {
+                    window.location.href = currentActionUrl;
+                }
+            });
+        }
+    </script>
+}

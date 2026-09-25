@@ -1,0 +1,727 @@
+@model IGMS.WebAdmin.Models.FarmManagerReportViewModel
+@{
+    Layout = "_LayoutManager";
+    ViewData["Title"] = "Báo Cáo Phân Tích Vĩ Mô & AI Insights";
+}
+
+<style>
+    .report-metric-card {
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .report-metric-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06) !important;
+    }
+    .table-anomalies th {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        font-weight: 600;
+        background-color: #f8fafc;
+        border-bottom: 1px solid #e2e8f0;
+        padding-top: 12px;
+        padding-bottom: 12px;
+    }
+    .table-anomalies td {
+        padding-top: 14px;
+        padding-bottom: 14px;
+        font-size: 0.875rem;
+        border-bottom: 1px solid #f1f5f9;
+    }
+</style>
+
+<div class="container-fluid p-0">
+    <!-- Page Header Section -->
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 44px; height: 44px;">
+                <i class="bi bi-bar-chart-line-fill fs-4"></i>
+            </div>
+            <div>
+                <h3 class="mb-0 fw-bold text-dark">Báo Cáo Phân Tích Vĩ Mô & AI Insights (30 Ngày)</h3>
+                <p class="text-muted small mb-0">Hệ thống tổng hợp dữ liệu vi khí hậu, phát hiện dị thường và dự báo ngắn hạn chu kỳ sâm Ngọc Linh</p>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm bg-white" onclick="window.print()">
+                <i class="bi bi-printer"></i>
+                <span>In Báo Cáo</span>
+            </button>
+            <button type="button" class="btn btn-success rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#exportReportModal">
+                <i class="bi bi-file-earmark-arrow-down"></i>
+                <span>Xuất PDF / Excel</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 1. Top Row: Summary Metrics (Bento Box - 4 Cards) -->
+    <div class="row g-3 g-md-4 mb-4">
+        <!-- Card 1: GACP-WHO Compliance -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 report-metric-card" style="border-left: 4px solid #10b981 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Tuân Thủ GACP-WHO</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfdf5; color: #059669;">
+                        <i class="bi bi-patch-check-fill fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-success">@Model.ComplianceScore.ToString("F1")</h2>
+                    <span class="fs-5 text-secondary fw-semibold">/ 100</span>
+                </div>
+                <small class="text-success fw-medium d-flex align-items-center gap-1">
+                    <i class="bi bi-shield-fill-check"></i>
+                    <span>Hợp chuẩn 100% lô trồng</span>
+                </small>
+                <div class="mt-2 text-muted" style="font-size: 0.775rem; line-height: 1.35;">
+                    Độ ẩm đất & nhiệt độ tán rừng đạt chuẩn sinh trưởng tự nhiên sâm Ngọc Linh.
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 2: Anomaly Detection -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 report-metric-card" style="border-left: 4px solid #f59e0b !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Sự Cố / Bất Thường Đã Xử Lý</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #fef3c7; color: #d97706;">
+                        <i class="bi bi-shield-exclamation fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">12</h2>
+                    <span class="text-muted small">điểm nhiễu</span>
+                </div>
+                <small class="text-warning fw-medium d-flex align-items-center gap-1">
+                    <i class="bi bi-robot"></i>
+                    <span>AI Anomaly Detection tự động lọc</span>
+                </small>
+                <div class="mt-2 text-muted" style="font-size: 0.775rem; line-height: 1.35;">
+                    Phát hiện sụt giảm độ ẩm và sương muối, kích hoạt van phun sương và đèn sưởi kịp thời.
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 3: Sensor Calibration -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 report-metric-card" style="border-left: 4px solid #06b6d4 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Độ Tin Cậy Cảm Biến</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfeff; color: #0891b2;">
+                        <i class="bi bi-cpu fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-dark">99.4%</h2>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">Tốt</span>
+                </div>
+                <small class="text-info fw-medium d-flex align-items-center gap-1">
+                    <i class="bi bi-sliders"></i>
+                    <span>Hiệu chuẩn bù trôi tín hiệu: Tốt</span>
+                </small>
+                <div class="mt-2 text-muted" style="font-size: 0.775rem; line-height: 1.35;">
+                    Sensor Drift Compensation tự bù sai số điện trở đất do khoáng hóa và ẩm độ cao.
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 4: Short-term Forecasting -->
+        <div class="col-sm-6 col-xl-3">
+            <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100 report-metric-card" style="border-left: 4px solid #6366f1 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Dự Báo Ngắn Hạn AI</span>
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #eef2ff; color: #4f46e5;">
+                        <i class="bi bi-graph-up-arrow fs-5"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2 mb-1">
+                    <h2 class="mb-0 fw-bold text-primary">72 Giờ</h2>
+                    <span class="text-muted small">kế tiếp</span>
+                </div>
+                <small class="text-indigo fw-medium d-flex align-items-center gap-1">
+                    <i class="bi bi-cloud-sun"></i>
+                    <span>Xu hướng vi khí hậu: Ổn định</span>
+                </small>
+                <div class="mt-2 text-muted" style="font-size: 0.775rem; line-height: 1.35;">
+                    Mô hình dự báo độ ẩm duy trì 71 - 76%, không có nguy cơ thời tiết cực đoan.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Macro Chart Integration (Chart.js Large Bento Box Card) -->
+    <div class="card rounded-4 border-0 shadow-sm bg-white p-4 mb-4">
+        <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 small fw-semibold">
+                        <i class="bi bi-cpu me-1"></i>AI Machine Learning Engine
+                    </span>
+                    <span class="badge bg-light text-secondary border rounded-pill px-2 py-1 small">
+                        30 Ngày Thực Tế + 3 Ngày Dự Báo
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-0">Biểu Đồ Xu Hướng Vi Khí Hậu & Dự Báo Ngắn Hạn (Macro Analytics)</h5>
+                <p class="text-muted small mb-0">Chuỗi thời gian độ ẩm đất thực địa kết hợp đường phóng chiếu tương lai 72 giờ</p>
+            </div>
+
+            <div class="d-flex flex-column flex-sm-row align-items-sm-center gap-3">
+                <!-- Dropdown Filter for Gardens -->
+                <div class="d-flex align-items-center gap-2">
+                    <label for="gardenViewSelect" class="text-muted small fw-semibold text-nowrap">Khu Vực:</label>
+                    <select id="gardenViewSelect" class="form-select searchable-select form-select-sm rounded-pill border-light-subtle shadow-xs fw-semibold text-dark" style="min-width: 220px;">
+                        <option value="all" selected>Toàn bộ Vườn</option>
+                        <option value="tu-mo-rong">Vườn Tu Mơ Rông</option>
+                        <option value="tra-linh">Vườn Trà Linh</option>
+                    </select>
+                </div>
+
+                <!-- Custom Chart Legends -->
+                <div class="d-flex align-items-center gap-3 ps-sm-2 border-start-sm">
+                    <div class="d-flex align-items-center gap-2 small">
+                        <span class="d-inline-block rounded-circle" style="width: 12px; height: 12px; background-color: #10b981;"></span>
+                        <span class="text-secondary fw-medium">Độ ẩm TB (%)</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 small">
+                        <span class="d-inline-block rounded-pill" style="width: 18px; height: 4px; background-color: #3b82f6; border-top: 2px dashed #3b82f6;"></span>
+                        <span class="text-primary fw-semibold">Dự báo 3 ngày (%)</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 small">
+                        <span class="d-inline-block rounded-circle" style="width: 12px; height: 12px; background-color: #f59e0b;"></span>
+                        <span class="text-secondary fw-medium">Nhiệt độ (°C)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Canvas Container -->
+        <div style="position: relative; min-height: 380px; width: 100%;">
+            <canvas id="macroAnalyticsChart" height="100"></canvas>
+        </div>
+
+        <!-- AI Analytics Insight Banner -->
+        <div class="mt-4 p-3 rounded-4 bg-light border-0 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-2 bg-white text-primary shadow-xs flex-shrink-0" style="width: 38px; height: 38px; display: flex; align-items: center; justify-content: center;">
+                    <i class="bi bi-lightbulb-fill fs-5"></i>
+                </div>
+                <div>
+                    <span class="fw-bold text-dark small d-block">Đánh Giá Khoa Học Tự Động:</span>
+                    <small class="text-secondary">
+                        Độ ẩm đất toàn khu duy trì trong biên độ an toàn 68% - 81%. Đường dự báo ngắn hạn 72h tới (nét đứt) cho thấy độ ẩm đất giữ ổn định ở mức 72.5% - 74.0%, thuận lợi cho pha tích lũy Saponin củ sâm.
+                    </small>
+                </div>
+            </div>
+            <div class="text-nowrap">
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-semibold">
+                    <i class="bi bi-shield-check me-1"></i>Không có rủi ro cực đoan
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Data Table: Recent Environmental Anomalies -->
+    <div class="card rounded-4 border-0 shadow-sm bg-white p-4 mb-4">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-1">Nhật Ký Dị Thường Môi Trường Thực Địa (AI Anomaly Detection)</h5>
+                <p class="text-muted small mb-0">Danh sách các điểm nhiễu và biến động vi khí hậu bất thường được AI nhận diện và xử lý qua thiết bị chấp hành</p>
+            </div>
+            <div>
+                <span class="badge bg-light text-secondary border rounded-pill px-3 py-2 fw-semibold">
+                    <i class="bi bi-funnel me-1"></i>5 sự kiện ghi nhận gần nhất
+                </span>
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover table-anomalies align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th style="width: 15%;">Thời Gian</th>
+                        <th style="width: 20%;">Phân Lô / Thiết Bị</th>
+                        <th style="width: 25%;">Biến Động Vi Khí Hậu</th>
+                        <th style="width: 12%;">Mức Độ</th>
+                        <th style="width: 28%;">Hành Động AI Tự Xử Lý</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark">24/09/2026</div>
+                            <small class="text-muted">14:15:32 (Hôm nay)</small>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-light text-dark border">Lô A1</span>
+                                <span class="text-secondary small fw-medium">Vườn Tu Mơ Rông</span>
+                            </div>
+                            <small class="text-muted">Node: ESP32-A1-01</small>
+                        </td>
+                        <td>
+                            <div class="text-danger fw-semibold small">
+                                <i class="bi bi-arrow-down-right me-1"></i>Độ ẩm đất tụt nhanh (-18.5%)
+                            </div>
+                            <small class="text-muted">Từ 72.0% xuống 53.5% do nắng gắt cục bộ</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 fw-semibold small">
+                                Cảnh Báo
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-success small">
+                                <i class="bi bi-check-circle-fill me-1"></i>Kích hoạt van tưới phun sương Relay 1
+                            </div>
+                            <small class="text-muted">Bù ẩm 15 phút - Đã cân bằng lại 71.8%</small>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark">23/09/2026</div>
+                            <small class="text-muted">02:40:18</small>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-light text-dark border">Lô B2</span>
+                                <span class="text-secondary small fw-medium">Vườn Trà Linh</span>
+                            </div>
+                            <small class="text-muted">Node: ESP32-B2-04</small>
+                        </td>
+                        <td>
+                            <div class="text-danger fw-semibold small">
+                                <i class="bi bi-thermometer-snow me-1"></i>Nhiệt độ hạ sâu xuống 11.2°C
+                            </div>
+                            <small class="text-muted">Nguy cơ xuất hiện đợt sương muối đêm</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 fw-semibold small">
+                                Khẩn Cấp
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-success small">
+                                <i class="bi bi-check-circle-fill me-1"></i>Bật dàn đèn sưởi hồng ngoại Relay 3
+                            </div>
+                            <small class="text-muted">Thời lượng 35 phút - Đưa nhiệt độ về 16.5°C</small>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark">21/09/2026</div>
+                            <small class="text-muted">11:30:05</small>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-light text-dark border">Lô A2</span>
+                                <span class="text-secondary small fw-medium">Vườn Tu Mơ Rông</span>
+                            </div>
+                            <small class="text-muted">Node: ESP32-A2-02</small>
+                        </td>
+                        <td>
+                            <div class="text-warning fw-semibold small">
+                                <i class="bi bi-moisture me-1"></i>Độ ẩm không khí 98% & Ẩm ứ đọng
+                            </div>
+                            <small class="text-muted">Nguy cơ phát sinh nấm thối nhũn thân sâm</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 fw-semibold small">
+                                Cảnh Báo
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-success small">
+                                <i class="bi bi-check-circle-fill me-1"></i>Bật quạt đối lưu & mở cửa gió Relay 2
+                            </div>
+                            <small class="text-muted">Chạy 20 phút - Giảm độ ẩm đọng về 88.0%</small>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark">19/09/2026</div>
+                            <small class="text-muted">08:20:44</small>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-light text-dark border">Lô B1</span>
+                                <span class="text-secondary small fw-medium">Vườn Tu Mơ Rông</span>
+                            </div>
+                            <small class="text-muted">Node: ESP32-B1-01</small>
+                        </td>
+                        <td>
+                            <div class="text-info fw-semibold small">
+                                <i class="bi bi-sliders me-1"></i>Trôi tín hiệu cảm biến độ ẩm (+12%)
+                            </div>
+                            <small class="text-muted">Sai lệch do khoáng hóa và ẩm mùn rễ</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-3 py-1 fw-semibold small">
+                                Hiệu Chuẩn
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-primary small">
+                                <i class="bi bi-cpu-fill me-1"></i>Bù trôi tự động (Drift Compensation)
+                            </div>
+                            <small class="text-muted">Tự động hiệu chuẩn ma trận cảm biến (sai số &lt; 0.8%)</small>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <div class="fw-semibold text-dark">16/09/2026</div>
+                            <small class="text-muted">13:05:12</small>
+                        </td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-light text-dark border">Lô C1</span>
+                                <span class="text-secondary small fw-medium">Vườn Trà Linh</span>
+                            </div>
+                            <small class="text-muted">Node: ESP32-C1-03</small>
+                        </td>
+                        <td>
+                            <div class="text-warning fw-semibold small">
+                                <i class="bi bi-thermometer-high me-1"></i>Nhiệt độ đất tầng rễ tăng (+3.5°C)
+                            </div>
+                            <small class="text-muted">Vượt ngưỡng sinh lý cho phép của sâm (&gt; 24.5°C)</small>
+                        </td>
+                        <td>
+                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 fw-semibold small">
+                                Cảnh Báo
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-success small">
+                                <i class="bi bi-check-circle-fill me-1"></i>Phun sương làm mát tầng mặt tán rừng
+                            </div>
+                            <small class="text-muted">Thời lượng 10 phút - Hạ nhiệt độ đất về 21.0°C</small>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Xuất Báo Cáo PDF/Excel -->
+<div class="modal fade" id="exportReportModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                        <i class="bi bi-file-earmark-arrow-down-fill"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0">Xuất Báo Cáo Phân Tích Vĩ Mô</h5>
+                        <small class="text-muted" style="font-size: 0.75rem;">Trích xuất dữ liệu khoa học cho Sở Nông Nghiệp & Ban Quản Lý</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Định dạng tập tin xuất</label>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="form-check p-3 border rounded-3 bg-light">
+                                <input class="form-check-input" type="radio" name="exportFormat" id="formatPdf" checked>
+                                <label class="form-check-label fw-bold text-dark small" for="formatPdf">
+                                    <i class="bi bi-file-earmark-pdf text-danger me-1"></i>Tài liệu PDF (Chuẩn in ấn)
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="form-check p-3 border rounded-3 bg-light">
+                                <input class="form-check-input" type="radio" name="exportFormat" id="formatExcel">
+                                <label class="form-check-label fw-bold text-dark small" for="formatExcel">
+                                    <i class="bi bi-file-earmark-excel text-success me-1"></i>Bảng tính Excel (.xlsx)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Phạm vi dữ liệu</label>
+                    <select class="form-select searchable-select rounded-3">
+                        <option selected>Toàn bộ 30 ngày qua + Nhật ký dị thường AI</option>
+                        <option>7 ngày gần nhất (Dữ liệu tần suất cao)</option>
+                        <option>Toàn bộ vụ mùa sinh trưởng 2026</option>
+                    </select>
+                </div>
+                <div class="p-3 rounded-3 bg-light border-0">
+                    <small class="text-muted d-block">
+                        <i class="bi bi-shield-check text-success me-1"></i>Tài liệu kèm chữ ký số xác thực nguồn gốc dữ liệu cảm biến IoT và chứng nhận GACP-WHO.
+                    </small>
+                </div>
+            </div>
+            <div class="modal-footer border-top py-3 px-4 bg-light">
+                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
+                <button type="button" class="btn btn-success rounded-pill px-4 shadow-sm fw-semibold" data-bs-dismiss="modal">
+                    <i class="bi bi-download me-1"></i>Bắt Đầu Tải Xuống
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <!-- Chart.js via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const ctx = document.getElementById('macroAnalyticsChart');
+            if (!ctx) return;
+
+            // 1. Generate 30 days historical + 3 days forecast labels
+            const daysLabels = [];
+            for (let i = 1; i <= 30; i++) {
+                daysLabels.push(`${i < 10 ? '0' + i : i}/09`);
+            }
+            daysLabels.push('01/10 (Dự báo)');
+            daysLabels.push('02/10 (Dự báo)');
+            daysLabels.push('03/10 (Dự báo)');
+
+            // 2. Data profiles for different gardens
+            const dataProfiles = {
+                'all': {
+                    soilActual: [
+                        73, 75, 74, 72, 70, 68, 74, 76, 78, 77, 
+                        75, 73, 72, 71, 73, 75, 77, 79, 80, 78, 
+                        76, 75, 73, 74, 76, 77, 78, 76, 75, 74,
+                        null, null, null
+                    ],
+                    soilForecast: [
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, 74,
+                        73.5, 72.8, 74.0
+                    ],
+                    tempActual: [
+                        21.5, 22.0, 22.8, 23.5, 24.0, 23.8, 21.0, 20.5, 21.2, 22.1,
+                        22.7, 23.4, 23.8, 24.2, 23.9, 22.2, 21.8, 21.0, 20.6, 21.4,
+                        22.3, 23.0, 23.5, 23.8, 23.6, 22.4, 21.9, 22.5, 22.8, 22.4,
+                        null, null, null
+                    ],
+                    tempForecast: [
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, 22.4,
+                        22.1, 21.8, 22.0
+                    ]
+                },
+                'tu-mo-rong': {
+                    soilActual: [
+                        75, 76, 75, 73, 71, 69, 75, 77, 79, 78, 
+                        76, 74, 73, 72, 74, 76, 78, 80, 81, 79, 
+                        77, 76, 74, 75, 77, 78, 79, 77, 76, 75,
+                        null, null, null
+                    ],
+                    soilForecast: [
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, 75,
+                        74.2, 73.5, 74.5
+                    ],
+                    tempActual: [
+                        20.8, 21.2, 22.0, 22.8, 23.2, 23.0, 20.2, 19.8, 20.5, 21.4,
+                        21.9, 22.6, 23.1, 23.5, 23.0, 21.5, 21.0, 20.2, 19.9, 20.7,
+                        21.5, 22.2, 22.7, 23.0, 22.8, 21.6, 21.2, 21.8, 22.0, 21.7,
+                        null, null, null
+                    ],
+                    tempForecast: [
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, 21.7,
+                        21.3, 21.0, 21.4
+                    ]
+                },
+                'tra-linh': {
+                    soilActual: [
+                        71, 73, 72, 70, 68, 66, 72, 74, 76, 75, 
+                        73, 71, 70, 69, 71, 73, 75, 77, 78, 76, 
+                        74, 73, 71, 72, 74, 75, 76, 74, 73, 72,
+                        null, null, null
+                    ],
+                    soilForecast: [
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, 72,
+                        72.0, 71.5, 72.8
+                    ],
+                    tempActual: [
+                        22.2, 22.8, 23.5, 24.1, 24.6, 24.2, 21.8, 21.2, 21.9, 22.8,
+                        23.4, 24.0, 24.5, 24.8, 24.5, 22.9, 22.5, 21.8, 21.3, 22.1,
+                        23.0, 23.7, 24.2, 24.5, 24.2, 23.1, 22.6, 23.2, 23.5, 23.1,
+                        null, null, null
+                    ],
+                    tempForecast: [
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, null,
+                        null, null, null, null, null, null, null, null, null, 23.1,
+                        22.8, 22.5, 22.7
+                    ]
+                }
+            };
+
+            const initialProfile = dataProfiles['all'];
+
+            // 3. Initialize multiline Line Chart
+            const macroChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: daysLabels,
+                    datasets: [
+                        {
+                            label: 'Độ ẩm thực tế trung bình (%)',
+                            data: [...initialProfile.soilActual],
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                            borderWidth: 2.5,
+                            fill: true,
+                            tension: 0.4,
+                            pointRadius: 2,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: '#10b981',
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Dự báo ngắn hạn AI (3 ngày tới) (%)',
+                            data: [...initialProfile.soilForecast],
+                            borderColor: '#3b82f6',
+                            backgroundColor: 'transparent',
+                            borderWidth: 2.5,
+                            borderDash: [6, 6],
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 4,
+                            pointHoverRadius: 7,
+                            pointBackgroundColor: '#3b82f6',
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Nhiệt độ môi trường (°C)',
+                            data: [...initialProfile.tempActual],
+                            borderColor: '#f59e0b',
+                            backgroundColor: 'rgba(245, 158, 11, 0.05)',
+                            borderWidth: 2,
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 2,
+                            pointHoverRadius: 5,
+                            pointBackgroundColor: '#f59e0b',
+                            yAxisID: 'y1'
+                        },
+                        {
+                            label: 'Dự báo nhiệt độ (°C)',
+                            data: [...initialProfile.tempForecast],
+                            borderColor: '#f59e0b',
+                            backgroundColor: 'transparent',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            fill: false,
+                            tension: 0.4,
+                            pointRadius: 3,
+                            pointHoverRadius: 6,
+                            pointBackgroundColor: '#f59e0b',
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleFont: { family: 'Plus Jakarta Sans', size: 13, weight: 'bold' },
+                            bodyFont: { family: 'Plus Jakarta Sans', size: 12 },
+                            padding: 12,
+                            cornerRadius: 10,
+                            callbacks: {
+                                label: function (context) {
+                                    const label = context.dataset.label || '';
+                                    const val = context.parsed.y;
+                                    if (val === null || val === undefined) return null;
+                                    return context.dataset.yAxisID === 'y'
+                                        ? ` ${label}: ${val}%`
+                                        : ` ${label}: ${val}°C`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                display: false
+                            },
+                            ticks: {
+                                font: { family: 'Plus Jakarta Sans', size: 11 },
+                                color: '#64748b',
+                                maxRotation: 45
+                            }
+                        },
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            min: 40,
+                            max: 100,
+                            grid: {
+                                color: 'rgba(226, 232, 240, 0.6)'
+                            },
+                            ticks: {
+                                font: { family: 'Plus Jakarta Sans', size: 11 },
+                                color: '#64748b',
+                                callback: function (value) {
+                                    return value + '%';
+                                }
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            min: 10,
+                            max: 35,
+                            grid: {
+                                drawOnChartArea: false
+                            },
+                            ticks: {
+                                font: { family: 'Plus Jakarta Sans', size: 11 },
+                                color: '#64748b',
+                                callback: function (value) {
+                                    return value + '°C';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // 4. Dropdown Filter View Change Event
+            const gardenSelect = document.getElementById('gardenViewSelect');
+            if (gardenSelect) {
+                gardenSelect.addEventListener('change', function () {
+                    const selected = this.value;
+                    const profile = dataProfiles[selected] || dataProfiles['all'];
+
+                    macroChart.data.datasets[0].data = [...profile.soilActual];
+                    macroChart.data.datasets[1].data = [...profile.soilForecast];
+                    macroChart.data.datasets[2].data = [...profile.tempActual];
+                    macroChart.data.datasets[3].data = [...profile.tempForecast];
+
+                    macroChart.update('active');
+                });
+            }
+        });
+    </script>
+}
