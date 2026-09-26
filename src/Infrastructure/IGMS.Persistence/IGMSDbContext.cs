@@ -1,12 +1,14 @@
 using IGMS.Domain.Entities;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace IGMS.Persistence;
 
 /// <summary>
 /// EF Core database context for the IGMS system, targeting SQL Server.
+/// Inherits from IdentityDbContext to support ASP.NET Core Identity tables.
 /// </summary>
-public class IGMSDbContext : DbContext
+public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, string>
 {
     public IGMSDbContext(DbContextOptions<IGMSDbContext> options) : base(options)
     {
@@ -28,3 +30,4 @@ public class IGMSDbContext : DbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IGMSDbContext).Assembly);
     }
 }
+

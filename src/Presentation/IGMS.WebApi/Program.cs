@@ -16,10 +16,10 @@ var builder = WebApplication.CreateBuilder(args);
 // Application Layer (MediatR)
 builder.Services.AddApplicationServices();
 
-// Persistence Layer (EF Core + Repositories)
+// Persistence Layer (EF Core + Identity + Repositories)
 builder.Services.AddPersistenceServices(builder.Configuration);
 
-// Infrastructure Layer (MQTT + SignalR services)
+// Infrastructure Layer (MQTT + SignalR + Auth services)
 builder.Services.AddInfrastructureServices();
 
 // SignalR
@@ -67,7 +67,11 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // JWT Authentication
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+builder.Services.AddAuthentication(options =>
+{
+    options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+    options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+})
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -103,16 +107,14 @@ builder.Services.AddAuthorization();
 // CORS - Allow frontend and mobile clients
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowAll", policy =>
+    options.AddPolicy("CorsPolicy", policy =>
     {
-        policy.AllowAnyOrigin()
-              .AllowAnyMethod()
-              .AllowAnyHeader();
-    });
-
-    options.AddPolicy("SignalR", policy =>
-    {
-        policy.WithOrigins("http://localhost:5173", "http://localhost:5174", "https://localhost:7002")
+        policy.WithOrigins(
+                    "http://localhost:5002",
+                    "https://localhost:7002",
+                    "http://localhost:5173",
+                    "http://localhost:5174",
+                    "http://127.0.0.1:5002")
               .AllowAnyMethod()
               .AllowAnyHeader()
               .AllowCredentials();
@@ -120,6 +122,11 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+// =============================================
+// Database Seeding (Default Admin Account)
+// =============================================
+await DatabaseSeeder.SeedDefaultAdminAsync(app.Services);
 
 // =============================================
 // Middleware Pipeline
@@ -135,7 +142,7 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseCors("AllowAll");
+app.UseCors("CorsPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -144,3 +151,4 @@ app.MapControllers();
 app.MapHub<TelemetryHub>("/hubs/telemetry");
 
 app.Run();
+

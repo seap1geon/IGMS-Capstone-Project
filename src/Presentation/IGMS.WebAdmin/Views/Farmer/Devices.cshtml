@@ -1,0 +1,503 @@
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Điều Khiển Thiết Bị Thực Địa";
+}
+
+<style>
+    /* Large Touch-Friendly Switch Controls */
+    .form-switch-lg {
+        min-height: 2.2rem;
+        padding-left: 4.2rem;
+    }
+    .form-switch-lg .form-check-input {
+        width: 3.6rem;
+        height: 1.9rem;
+        margin-left: -4.2rem;
+        cursor: pointer;
+        transition: background-position 0.25s ease-in-out, background-color 0.25s ease-in-out, border-color 0.25s ease-in-out;
+    }
+    .form-switch-lg .form-check-input:checked {
+        background-color: #10b981;
+        border-color: #10b981;
+    }
+    .form-switch-lg .form-check-input:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+        background-color: #cbd5e1;
+        border-color: #cbd5e1;
+    }
+
+    /* Master Override Switch Highlight */
+    #master-override-switch:checked {
+        background-color: #f59e0b;
+        border-color: #f59e0b;
+    }
+
+    /* Actuator item card */
+    .actuator-box {
+        transition: all 0.2s ease;
+        border: 1px solid #e2e8f0;
+    }
+    .actuator-box:hover {
+        border-color: #cbd5e1;
+        background-color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+    }
+</style>
+
+<!-- ======================================================== -->
+<!-- 1. PAGE HEADER & MASTER TOGGLE SECTION                  -->
+<!-- ======================================================== -->
+<div class="card rounded-4 border-0 shadow-sm bg-white p-4 mb-4">
+    <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+        <!-- Title & Subtitle -->
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="background-color: #ecfdf5; color: #059669; width: 48px; height: 48px;">
+                <i class="bi bi-sliders fs-4"></i>
+            </div>
+            <div>
+                <h4 class="mb-0 fw-bold text-dark">Điều Khiển Thiết Bị Thực Địa</h4>
+                <p class="text-muted small mb-0">Quản lý kích hoạt các cơ cấu chấp hành (bơm sương, đèn sưởi, quạt gió) theo từng phân khu</p>
+            </div>
+        </div>
+
+        <!-- Master Switch & Dynamic Status Badge -->
+        <div class="d-flex flex-wrap align-items-center gap-3 bg-light p-2 px-3 rounded-4 border shadow-xs">
+            <!-- Master Toggle Switch -->
+            <div class="form-check form-switch form-switch-lg mb-0 d-flex align-items-center gap-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="master-override-switch">
+                <label class="form-check-label fw-bold text-dark small" for="master-override-switch" style="cursor: pointer; user-select: none;">
+                    Ghi Đè Thủ Công
+                </label>
+            </div>
+
+            <div class="vr my-1 d-none d-sm-block"></div>
+
+            <!-- Dynamic Status Badge -->
+            <span id="override-status-badge" class="badge bg-light text-secondary border rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
+                <i class="bi bi-cpu me-1 text-success"></i>Chế độ: Tự Động
+            </span>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- 2. ZONE CARDS GRID (.row.g-4)                           -->
+<!-- ======================================================== -->
+<div class="row g-4">
+    <!-- ======================================================== -->
+    <!-- ZONE 1: Phân Khu Lô A1 (Vườn Đỉnh Tu Mơ Rông)           -->
+    <!-- ======================================================== -->
+    <div class="col-lg-6 col-xl-4">
+        <div class="card rounded-4 border-0 shadow-sm bg-white h-100 d-flex flex-column overflow-hidden">
+            <!-- Card Header -->
+            <div class="card-header bg-white border-bottom p-4">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-bold">
+                            Lô A1
+                        </span>
+                        <span class="badge bg-light text-muted border rounded-pill small">Sâm 1 năm tuổi</span>
+                    </div>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small" id="status-zone-a1">
+                        <i class="bi bi-check-circle-fill me-1"></i>Sẵn sàng
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-1">Phân Khu Ươm Sâm Hom & Hạt</h5>
+                <small class="text-muted d-block"><i class="bi bi-geo-alt-fill text-warning me-1"></i>Vườn Đỉnh Tu Mơ Rông • 1.500m ASL</small>
+            </div>
+
+            <!-- Actuators List (Disabled by default in Auto Mode) -->
+            <div class="card-body p-4 flex-grow-1 d-flex flex-column gap-3">
+                <!-- Actuator 1: Bơm Phun Sương -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #059669;">
+                            <i class="bi bi-water fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Bơm Phun Sương</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Van vi hạt • RELAY-ACT-A01</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-pump-a1" disabled onchange="toggleDevice('Bơm Phun Sương Lô A1', this)">
+                    </div>
+                </div>
+
+                <!-- Actuator 2: Đèn Sưởi Sinh Học -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #d97706;">
+                            <i class="bi bi-brightness-high-fill fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Đèn Sưởi Sinh Học</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Sưởi ấm khi đêm lạnh &lt; 12°C</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-light-a1" disabled onchange="toggleDevice('Đèn Sưởi Lô A1', this)">
+                    </div>
+                </div>
+
+                <!-- Actuator 3: Màn Che Tán Rừng -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #0284c7;">
+                            <i class="bi bi-clouds fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Màn Che Tán Rừng</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Lưới che giảm nắng 75%</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-canopy-a1" disabled onchange="toggleDevice('Màn Che Lô A1', this)">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Emergency Stop Footer -->
+            <div class="card-footer bg-white border-top p-4">
+                <button type="button" class="btn btn-outline-danger rounded-pill w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#emergencyConfirmModal" data-zone="Lô A1">
+                    <i class="bi bi-slash-circle-fill"></i>
+                    <span>Ngắt Khẩn Cấp Khu Vực</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- ZONE 2: Phân Khu Lô A2 (Vườn Đỉnh Tu Mơ Rông)           -->
+    <!-- ======================================================== -->
+    <div class="col-lg-6 col-xl-4">
+        <div class="card rounded-4 border-0 shadow-sm bg-white h-100 d-flex flex-column overflow-hidden">
+            <!-- Card Header -->
+            <div class="card-header bg-white border-bottom p-4">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-bold">
+                            Lô A2
+                        </span>
+                        <span class="badge bg-light text-muted border rounded-pill small">Sâm 3 năm tuổi</span>
+                    </div>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small" id="status-zone-a2">
+                        <i class="bi bi-check-circle-fill me-1"></i>Sẵn sàng
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-1">Vùng Tích Lũy Củ & Đốt Rễ</h5>
+                <small class="text-muted d-block"><i class="bi bi-geo-alt-fill text-warning me-1"></i>Vườn Đỉnh Tu Mơ Rông • 1.500m ASL</small>
+            </div>
+
+            <!-- Actuators List (Disabled by default in Auto Mode) -->
+            <div class="card-body p-4 flex-grow-1 d-flex flex-column gap-3">
+                <!-- Actuator 1: Bơm Phun Sương Áp Lực -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #059669;">
+                            <i class="bi bi-water fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Bơm Phun Sương Áp Lực</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Van điện từ • RELAY-ACT-A02</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-pump-a2" disabled onchange="toggleDevice('Bơm Áp Lực Lô A2', this)">
+                    </div>
+                </div>
+
+                <!-- Actuator 2: Đèn Sưởi Chống Đọng Nước -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #d97706;">
+                            <i class="bi bi-brightness-high-fill fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Đèn Sưởi Chống Đọng Sương</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Chống nấm lá sương mai ban đêm</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-light-a2" disabled onchange="toggleDevice('Đèn Sưởi Lô A2', this)">
+                    </div>
+                </div>
+
+                <!-- Actuator 3: Quạt Đối Lưu Vi Khí Hậu -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #7c3aed;">
+                            <i class="bi bi-wind fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Quạt Đối Lưu Tầng Thấp</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Động cơ DC 24V lưu thông khí</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-fan-a2" disabled onchange="toggleDevice('Quạt Đối Lưu Lô A2', this)">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Emergency Stop Footer -->
+            <div class="card-footer bg-white border-top p-4">
+                <button type="button" class="btn btn-outline-danger rounded-pill w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#emergencyConfirmModal" data-zone="Lô A2">
+                    <i class="bi bi-slash-circle-fill"></i>
+                    <span>Ngắt Khẩn Cấp Khu Vực</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- ZONE 3: Phân Khu Lô B1 (Vườn Trà Linh - Nam Trà My)     -->
+    <!-- ======================================================== -->
+    <div class="col-lg-6 col-xl-4">
+        <div class="card rounded-4 border-0 shadow-sm bg-white h-100 d-flex flex-column overflow-hidden">
+            <!-- Card Header -->
+            <div class="card-header bg-white border-bottom p-4">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 fw-bold">
+                            Lô B1
+                        </span>
+                        <span class="badge bg-light text-muted border rounded-pill small">Sâm 5+ năm tuổi</span>
+                    </div>
+                    <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-2 py-1 small" id="status-zone-b1">
+                        <i class="bi bi-activity me-1"></i>Đang tưới sương
+                    </span>
+                </div>
+                <h5 class="fw-bold text-dark mb-1">Vùng Sâm Củ Dược Liệu Quý</h5>
+                <small class="text-muted d-block"><i class="bi bi-geo-alt-fill text-warning me-1"></i>Vườn Trà Linh • Đỉnh Măng Lùng 1.850m</small>
+            </div>
+
+            <!-- Actuators List (Disabled by default in Auto Mode) -->
+            <div class="card-body p-4 flex-grow-1 d-flex flex-column gap-3">
+                <!-- Actuator 1: Trạm Bơm Sương Nước Suối -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between" style="border-left: 3px solid #10b981 !important;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #059669;">
+                            <i class="bi bi-water fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Trạm Bơm Sương Tự Nhiên</span>
+                            <small class="text-success fw-medium" style="font-size: 0.75rem;">RELAY-ACT-B01 • 4.2 L/phút</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-pump-b1" checked disabled onchange="toggleDevice('Bơm Lô B1', this)">
+                    </div>
+                </div>
+
+                <!-- Actuator 2: Hệ Thống Đèn Sưởi Sương Muối -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #d97706;">
+                            <i class="bi bi-brightness-high-fill fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Đèn Sưởi Sương Muối</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Bảo vệ tán hoa sâm đỉnh núi cao</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-light-b1" disabled onchange="toggleDevice('Đèn Sưởi Lô B1', this)">
+                    </div>
+                </div>
+
+                <!-- Actuator 3: Còi Báo Động & Đèn Chiếu Sáng -->
+                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #dc2626;">
+                            <i class="bi bi-shield-lock-fill fs-5"></i>
+                        </div>
+                        <div>
+                            <span class="fw-bold text-dark d-block">Đèn Chiếu Sáng Vùng Trồng</span>
+                            <small class="text-muted" style="font-size: 0.75rem;">Chiếu sáng bảo vệ an ninh ca đêm</small>
+                        </div>
+                    </div>
+                    <div class="form-check form-switch form-switch-lg mb-0">
+                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-alarm-b1" disabled onchange="toggleDevice('Đèn An Ninh Lô B1', this)">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Emergency Stop Footer -->
+            <div class="card-footer bg-white border-top p-4">
+                <button type="button" class="btn btn-outline-danger rounded-pill w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#emergencyConfirmModal" data-zone="Lô B1">
+                    <i class="bi bi-slash-circle-fill"></i>
+                    <span>Ngắt Khẩn Cấp Khu Vực</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- EMERGENCY STOP CONFIRMATION MODAL                        -->
+<!-- ======================================================== -->
+<div class="modal fade" id="emergencyConfirmModal" tabindex="-1" aria-labelledby="emergencyConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-body p-5 text-center">
+                <!-- Visuals: Large warning icon -->
+                <div class="mb-3">
+                    <i class="bi bi-exclamation-triangle-fill text-danger" style="font-size: 4rem;"></i>
+                </div>
+
+                <!-- Text: Bold title & descriptive text -->
+                <h4 class="fw-bold fs-4 text-dark mb-2" id="emergencyConfirmModalLabel">Xác Nhận Ngắt Khẩn Cấp</h4>
+                <p class="text-muted mb-0">
+                    Bạn có chắc chắn muốn ngắt toàn bộ hệ thống bơm và điện tại khu vực này? Hành động này sẽ dừng mọi luồng tưới tự động.
+                </p>
+                <div class="mt-2" id="modalZoneBadgeContainer">
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 fw-semibold" id="modalTargetZoneBadge">
+                        Khu vực: Lô A1
+                    </span>
+                </div>
+
+                <!-- Footer/Actions: Two large touch-friendly buttons -->
+                <div class="d-flex justify-content-center gap-3 mt-4">
+                    <button type="button" class="btn btn-light btn-lg rounded-pill px-5 shadow-sm" data-bs-dismiss="modal">
+                        Hủy
+                    </button>
+                    <button type="button" class="btn btn-danger btn-lg rounded-pill px-5 shadow-sm" id="btnConfirmEmergencyStop" onclick="executeEmergencyStop()">
+                        Ngắt Toàn Bộ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Simple Toast for Farmer Feedback -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+    <div id="actionToast" class="toast align-items-center text-white bg-dark border-0 rounded-4 shadow" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex p-2">
+            <div class="toast-body d-flex align-items-center gap-2" id="toastMessage">
+                <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                <span>Thao tác thành công.</span>
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // ========================================================
+        // 1. MASTER OVERRIDE TOGGLE WORKFLOW
+        // ========================================================
+        const masterSwitch = document.getElementById('master-override-switch');
+        const overrideBadge = document.getElementById('override-status-badge');
+        const deviceSwitches = document.querySelectorAll('.device-switch');
+
+        if (masterSwitch) {
+            masterSwitch.addEventListener('change', function () {
+                if (this.checked) {
+                    // Manual Override Mode: Unlock all individual device switches
+                    deviceSwitches.forEach(sw => {
+                        sw.disabled = false;
+                    });
+
+                    // Update Status Badge to Warning/Yellow Theme
+                    if (overrideBadge) {
+                        overrideBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2";
+                        overrideBadge.textContent = "👉 Chế độ: Ghi Đè Thủ Công (Manual Override)";
+                    }
+
+                    showFarmerToast("Đã kích hoạt Ghi Đè Thủ Công! Các công tắc thiết bị đã được mở khóa.");
+                } else {
+                    // Auto Mode: Lock all individual device switches
+                    deviceSwitches.forEach(sw => {
+                        sw.disabled = true;
+                    });
+
+                    // Revert Status Badge to Default/Light Theme
+                    if (overrideBadge) {
+                        overrideBadge.className = "badge bg-light text-secondary border rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2";
+                        overrideBadge.innerHTML = '<i class="bi bi-cpu me-1 text-success"></i>Chế độ: Tự Động';
+                    }
+
+                    showFarmerToast("Đã chuyển về Chế độ Tự Động. Các công tắc thủ công đã bị khóa an toàn.");
+                }
+            });
+        }
+
+        // ========================================================
+        // 2. DEVICE TOGGLE HANDLER (MANUAL MODE)
+        // ========================================================
+        function toggleDevice(deviceName, switchEl) {
+            const status = switchEl.checked ? "ĐÃ BẬT" : "ĐÃ TẮT";
+            showFarmerToast(`${deviceName}: ${status}`);
+        }
+
+        // ========================================================
+        // 3. EMERGENCY STOP WORKFLOW
+        // ========================================================
+        let activeEmergencyZone = 'Lô A1';
+        const emergencyModalEl = document.getElementById('emergencyConfirmModal');
+
+        if (emergencyModalEl) {
+            emergencyModalEl.addEventListener('show.bs.modal', function (event) {
+                const triggerBtn = event.relatedTarget;
+                if (triggerBtn) {
+                    activeEmergencyZone = triggerBtn.getAttribute('data-zone') || 'Khu vực';
+                    const badge = document.getElementById('modalTargetZoneBadge');
+                    if (badge) {
+                        badge.textContent = `Khu vực: ${activeEmergencyZone}`;
+                    }
+                }
+            });
+        }
+
+        function executeEmergencyStop() {
+            const zoneName = activeEmergencyZone;
+            if (zoneName === 'Lô A1') {
+                document.getElementById('switch-pump-a1').checked = false;
+                document.getElementById('switch-light-a1').checked = false;
+                document.getElementById('switch-canopy-a1').checked = false;
+                document.getElementById('status-zone-a1').className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small";
+                document.getElementById('status-zone-a1').innerHTML = '<i class="bi bi-slash-circle-fill me-1"></i>Đã ngắt khẩn cấp';
+            } else if (zoneName === 'Lô A2') {
+                document.getElementById('switch-pump-a2').checked = false;
+                document.getElementById('switch-light-a2').checked = false;
+                document.getElementById('switch-fan-a2').checked = false;
+                document.getElementById('status-zone-a2').className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small";
+                document.getElementById('status-zone-a2').innerHTML = '<i class="bi bi-slash-circle-fill me-1"></i>Đã ngắt khẩn cấp';
+            } else if (zoneName === 'Lô B1') {
+                document.getElementById('switch-pump-b1').checked = false;
+                document.getElementById('switch-light-b1').checked = false;
+                document.getElementById('switch-alarm-b1').checked = false;
+                document.getElementById('status-zone-b1').className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small";
+                document.getElementById('status-zone-b1').innerHTML = '<i class="bi bi-slash-circle-fill me-1"></i>Đã ngắt khẩn cấp';
+            }
+
+            // Dismiss modal
+            const modalInstance = bootstrap.Modal.getInstance(emergencyModalEl) || new bootstrap.Modal(emergencyModalEl);
+            if (modalInstance) {
+                modalInstance.hide();
+            }
+
+            showFarmerToast(`Đã NGẮT KHẨN CẤP toàn bộ thiết bị tại ${zoneName}!`, true);
+        }
+
+        // ========================================================
+        // 4. TOAST FEEDBACK HELPER
+        // ========================================================
+        function showFarmerToast(msg, isDanger = false) {
+            const toastEl = document.getElementById('actionToast');
+            const toastMsg = document.getElementById('toastMessage');
+            if (toastEl && toastMsg) {
+                const icon = isDanger 
+                    ? '<i class="bi bi-exclamation-octagon-fill text-danger fs-5"></i>' 
+                    : '<i class="bi bi-check-circle-fill text-success fs-5"></i>';
+                toastMsg.innerHTML = `${icon}<span>${msg}</span>`;
+                const toast = new bootstrap.Toast(toastEl, { delay: 3500 });
+                toast.show();
+            }
+        }
+    </script>
+}

@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IGMS.Infrastructure;
 
 /// <summary>
-/// Registers Infrastructure layer services (MQTT, SignalR) into the DI container.
+/// Registers Infrastructure layer services (MQTT, SignalR, Auth) into the DI container.
 /// </summary>
 public static class DependencyInjection
 {
@@ -17,6 +17,10 @@ public static class DependencyInjection
         // Register MQTT consumer as hosted background service
         services.AddHostedService<MqttTelemetryConsumerService>();
 
+        // Register Authentication service
+        services.AddScoped<IAuthService, AuthService>();
+
         return services;
     }
 }
+
