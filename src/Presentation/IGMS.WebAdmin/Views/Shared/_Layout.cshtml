@@ -80,6 +80,11 @@
                             <i class="bi bi-people-fill"></i>
                             <span>Quản Lý Người Dùng</span>
                         </a>
+                        <a class="nav-link @(currentController == "AuditLogs" ? "active" : "")" 
+                           asp-controller="AuditLogs" asp-action="Index">
+                            <i class="bi bi-journal-text"></i>
+                            <span>Nhật Ký (Audit Logs)</span>
+                        </a>
                     </nav>
                 }
             </div>
@@ -149,6 +154,11 @@
                                asp-controller="User" asp-action="Index">
                                 <i class="bi bi-people-fill"></i>
                                 <span>Quản Lý Người Dùng</span>
+                            </a>
+                            <a class="nav-link @(currentController == "AuditLogs" ? "active" : "")" 
+                               asp-controller="AuditLogs" asp-action="Index">
+                                <i class="bi bi-journal-text"></i>
+                                <span>Nhật Ký (Audit Logs)</span>
                             </a>
                         </nav>
                     }

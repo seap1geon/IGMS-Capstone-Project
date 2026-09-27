@@ -50,6 +50,7 @@ public class DeviceController : Controller
                 Status = "Offline", // Default status
                 AssignedGardenName = gardenName
             });
+            AuditLogsController.AddLog("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Đăng ký thiết bị mới: {model.MacAddress}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
             TempData["SuccessMessage"] = "Thêm thiết bị mới thành công.";
             return RedirectToAction(nameof(Index));
         }

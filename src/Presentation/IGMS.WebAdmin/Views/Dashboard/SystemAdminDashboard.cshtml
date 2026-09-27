@@ -70,14 +70,69 @@
     <div class="row">
         <div class="col-12">
             <div class="bento-card">
-                <div class="bento-header fw-semibold">
-                    <i class="bi bi-activity text-emerald me-1"></i>
-                    Tình Trạng Hệ Thống (System Health)
+                <div class="bento-header fw-semibold d-flex justify-content-between align-items-center">
+                    <div>
+                        <i class="bi bi-activity text-emerald me-1"></i>
+                        Tình Trạng Hệ Thống (System Health)
+                    </div>
+                    <div id="mqtt-status-badge" class="badge bg-secondary-subtle text-secondary px-3 py-2 border">
+                        Checking...
+                    </div>
                 </div>
                 <div class="bento-body">
-                    <p class="text-muted">Hệ thống đang hoạt động ổn định. Broker MQTT (EMQX) kết nối bình thường.</p>
+                    <p class="text-muted mb-2">Hệ thống giám sát trạng thái của MQTT Broker (EMQX/Mosquitto) qua giao thức TCP (Port 1883).</p>
+                    <div class="d-flex align-items-center gap-3 mt-3">
+                        <div class="p-3 rounded bg-light border d-flex flex-column align-items-center" style="width: 150px;">
+                            <span class="small text-muted fw-bold text-uppercase mb-1">Host</span>
+                            <span class="fs-6 font-monospace">127.0.0.1</span>
+                        </div>
+                        <div class="p-3 rounded bg-light border d-flex flex-column align-items-center" style="width: 150px;">
+                            <span class="small text-muted fw-bold text-uppercase mb-1">Port</span>
+                            <span class="fs-6 font-monospace">1883</span>
+                        </div>
+                        <div class="p-3 rounded bg-light border d-flex flex-column align-items-center" style="width: 150px;">
+                            <span class="small text-muted fw-bold text-uppercase mb-1">Ping Latency</span>
+                            <span id="mqtt-latency" class="fs-6 font-monospace fw-medium text-dark">-- ms</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        function checkMqttStatus() {
+            fetch('/Dashboard/CheckMqttStatus')
+                .then(response => response.json())
+                .then(data => {
+                    const badge = document.getElementById('mqtt-status-badge');
+                    const latency = document.getElementById('mqtt-latency');
+                    
+                    if (data.status === 'Online') {
+                        badge.className = 'badge bg-success-subtle text-success border-success-subtle px-3 py-2 border';
+                        badge.innerHTML = '<span class="pulse-dot-green me-2"></span>MQTT Broker: Online';
+                        latency.textContent = data.latency + ' ms';
+                        latency.className = 'fs-6 font-monospace fw-medium text-success';
+                        document.getElementById('global-mqtt-badge').className = 'badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fw-medium';
+                        document.getElementById('global-mqtt-badge').innerHTML = '<span class="pulse-dot-green"></span><span class="d-none d-md-inline">MQTT: Online (1883)</span><span class="d-inline d-md-none">MQTT</span>';
+                    } else {
+                        badge.className = 'badge bg-danger-subtle text-danger border-danger-subtle px-3 py-2 border';
+                        badge.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>MQTT Broker: Offline';
+                        latency.textContent = 'Timeout';
+                        latency.className = 'fs-6 font-monospace fw-medium text-danger';
+                        document.getElementById('global-mqtt-badge').className = 'badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fw-medium';
+                        document.getElementById('global-mqtt-badge').innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i><span class="d-none d-md-inline">MQTT: Offline</span><span class="d-inline d-md-none">Offline</span>';
+                    }
+                })
+                .catch(error => console.error('Error checking MQTT status:', error));
+        }
+
+        // Check on load
+        checkMqttStatus();
+        
+        // Then check every 10 seconds
+        setInterval(checkMqttStatus, 10000);
+    </script>
+}

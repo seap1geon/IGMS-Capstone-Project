@@ -80,6 +80,7 @@ public class UserController : Controller
                 {
                     await _userManager.AddToRoleAsync(user, model.Role);
                 }
+                AuditLogsController.AddLog("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Tạo mới tài khoản: {model.Email}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
                 TempData["SuccessMessage"] = "User created successfully.";
                 return RedirectToAction(nameof(Index));
             }
@@ -142,6 +143,7 @@ public class UserController : Controller
                     await _userManager.AddToRoleAsync(user, model.Role);
                 }
 
+                AuditLogsController.AddLog("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Cập nhật tài khoản: {user.Email}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
                 TempData["SuccessMessage"] = "User updated successfully.";
                 return RedirectToAction(nameof(Index));
             }
@@ -168,6 +170,7 @@ public class UserController : Controller
         user.IsActive = !user.IsActive;
         await _userManager.UpdateAsync(user);
 
+        AuditLogsController.AddLog("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Đổi trạng thái tài khoản {user.Email} thành {(user.IsActive ? "Active" : "Inactive")}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
         TempData["SuccessMessage"] = $"User status changed to {(user.IsActive ? "Active" : "Inactive")}.";
         return RedirectToAction(nameof(Index));
     }

@@ -51,6 +51,7 @@ public class GardenController : Controller
                 ParcelsCount = 0,
                 ManagerName = manager?.Text?.Split(" (")[0]
             });
+            AuditLogsController.AddLog("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Tạo mới vùng trồng: {model.Name}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
             TempData["SuccessMessage"] = "Thêm vùng trồng mới thành công.";
             return RedirectToAction(nameof(Index));
         }
@@ -90,6 +91,7 @@ public class GardenController : Controller
                 var manager = _mockManagers.FirstOrDefault(m => m.Value == model.ManagerId);
                 garden.ManagerName = manager?.Text?.Split(" (")[0];
                 
+                AuditLogsController.AddLog("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Cập nhật vùng trồng: {model.Name}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
                 TempData["SuccessMessage"] = "Cập nhật thông tin vùng trồng thành công.";
             }
             return RedirectToAction(nameof(Index));
