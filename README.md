@@ -245,6 +245,25 @@ dotnet run
 
 ```
 
+### 7.6 Farm Manager Parcel API and Telemetry
+
+Start WebApi and WebAdmin in separate terminals after configuring a valid SQL Server connection string and JWT key in `src/Presentation/IGMS.WebApi/appsettings.json`:
+
+```bash
+dotnet run --project src/Presentation/IGMS.WebApi
+dotnet run --project src/Presentation/IGMS.WebAdmin
+```
+
+WebAdmin uses the WebApi base URL configured in `src/Presentation/IGMS.WebAdmin/appsettings.json` (default: `http://localhost:50654`). Sign in with a `FarmManager` account. The `/Garden` and `/Parcel` pages call the authenticated API instead of writing static or local-only data. A manager can create a garden with initial parcels or leave it empty and add parcels later. Clicking a garden name opens its child parcel list. Parcel API routes are `GET/POST /api/parcels`, `GET/PUT/DELETE /api/parcels/{id}`, and `GET /api/gardens/assigned`. New gardens and parcels are scoped to the signed-in manager; the unassigned demo gardens are available to FarmManager accounts. Parcel irrigation threshold and cultivation status are stored on `Parcels`.
+
+Apply the `AddParcelCultivationSettings` migration before using the updated application:
+
+```bash
+dotnet ef database update --project src/Infrastructure/IGMS.Persistence --startup-project src/Presentation/IGMS.WebApi
+```
+
+On an empty database, WebApi seeds three demo gardens, four parcels, and a simulator device on startup after migrations have been applied. The simulator publishes MQTT telemetry. The WebApi consumer validates the device code and garden against registered devices, persists accepted readings to `TelemetryLogs`, and the Nodes page reads the latest saved values through the API. By default, the simulator uses device code `ESP32_ZONE_A_02` and garden ID `1`. Configure `IGMS_DEVICE_ID`, `IGMS_GARDEN_ID`, `IGMS_MQTT_HOST`, `IGMS_MQTT_PORT`, and `IGMS_TELEMETRY_INTERVAL_MS` environment variables to match a different registered device or broker. Replace the placeholder connection password and JWT signing key before running the services.
+
 ---
 
 ## 🛡️ 8. GitFlow Branching & Quality Gates
