@@ -67,6 +67,18 @@
                         <span>Thiết Bị (Devices)</span>
                     </a>
                 </nav>
+
+                @if (User.IsInRole("SystemAdmin"))
+                {
+                    <div class="nav-label mt-3">Hệ Thống (System)</div>
+                    <nav class="nav flex-column">
+                        <a class="nav-link @(currentController == "User" ? "active" : "")" 
+                           asp-controller="User" asp-action="Index">
+                            <i class="bi bi-people-fill"></i>
+                            <span>Quản Lý Người Dùng</span>
+                        </a>
+                    </nav>
+                }
             </div>
 
             <!-- Sidebar Footer / Plant & Environment Meta -->
@@ -122,6 +134,18 @@
                             <span>Thiết Bị (Devices)</span>
                         </a>
                     </nav>
+
+                    @if (User.IsInRole("SystemAdmin"))
+                    {
+                        <div class="nav-label mt-3">Hệ Thống (System)</div>
+                        <nav class="nav flex-column">
+                            <a class="nav-link @(currentController == "User" ? "active" : "")" 
+                               asp-controller="User" asp-action="Index">
+                                <i class="bi bi-people-fill"></i>
+                                <span>Quản Lý Người Dùng</span>
+                            </a>
+                        </nav>
+                    }
                 </div>
             </div>
         </div>
