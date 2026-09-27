@@ -307,3 +307,164 @@ html, body {
 .choices[data-type*="select-one"] .choices__button {
   margin-right: 0.5rem;
 }
+
+/* Action Buttons (Table Icons) */
+.btn-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: all 0.2s ease;
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.btn-action:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.btn-action-edit:hover {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.btn-action-lock:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.btn-action-unlock:hover {
+  background: #d1fae5;
+  color: #059669;
+}
+
+/* ======================================================== */
+/* Dark Mode Theme Variables & Overrides                      */
+/* ======================================================== */
+[data-theme="dark"] {
+  --igms-bg-light: #0f172a; /* Slate 900 */
+  --igms-border-color: #334155; /* Slate 700 */
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] html, 
+[data-theme="dark"] body {
+  background-color: var(--igms-bg-light) !important;
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] main, 
+[data-theme="dark"] .top-navbar,
+[data-theme="dark"] footer,
+[data-theme="dark"] .bento-header,
+[data-theme="dark"] .bento-body,
+[data-theme="dark"] .modal-header.bento-modal-header,
+[data-theme="dark"] .modal-footer.bento-modal-footer,
+[data-theme="dark"] .table-modern thead th,
+[data-theme="dark"] .choices__inner,
+[data-theme="dark"] .choices__list--dropdown,
+[data-theme="dark"] .choices__list--dropdown .choices__input {
+  background-color: #1e293b; /* Slate 800 */
+  color: #f8fafc;
+  border-color: #334155;
+}
+
+[data-theme="dark"] h1, [data-theme="dark"] .h1,
+[data-theme="dark"] h2, [data-theme="dark"] .h2,
+[data-theme="dark"] h3, [data-theme="dark"] .h3,
+[data-theme="dark"] h4, [data-theme="dark"] .h4,
+[data-theme="dark"] h5, [data-theme="dark"] .h5,
+[data-theme="dark"] h6, [data-theme="dark"] .h6,
+[data-theme="dark"] label,
+[data-theme="dark"] .breadcrumb-item.active {
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .top-navbar,
+[data-theme="dark"] footer,
+[data-theme="dark"] .bento-card {
+  background-color: #1e293b;
+}
+
+[data-theme="dark"] .text-dark,
+[data-theme="dark"] .text-muted,
+[data-theme="dark"] .breadcrumb-item a {
+  color: #94a3b8 !important;
+}
+
+[data-theme="dark"] .table-modern tbody td {
+  border-bottom: 1px solid #334155;
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .table-modern tbody tr:hover {
+  background-color: #0f172a;
+}
+
+[data-theme="dark"] .btn-light {
+  background-color: #334155;
+  color: #f8fafc !important;
+  border: none;
+}
+[data-theme="dark"] .btn-light:hover {
+  background-color: #475569;
+}
+
+[data-theme="dark"] .dropdown-menu {
+  background-color: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .dropdown-item {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .dropdown-item:hover {
+  background-color: #334155;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] .form-check-input {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .form-control:focus,
+[data-theme="dark"] .form-select:focus {
+  background-color: #0f172a !important;
+  border-color: var(--igms-accent) !important;
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .form-control::placeholder {
+  color: #64748b !important;
+}
+
+[data-theme="dark"] .btn-action {
+  background: #1e293b;
+  color: #94a3b8;
+  border-color: #334155;
+}
+[data-theme="dark"] .btn-action:hover {
+  background: #334155;
+  color: #f1f5f9;
+}
+[data-theme="dark"] .btn-action-edit:hover {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fbbf24;
+}
+[data-theme="dark"] .btn-action-lock:hover {
+  background: rgba(220, 38, 38, 0.2);
+  color: #f87171;
+}
+[data-theme="dark"] .btn-action-unlock:hover {
+  background: rgba(5, 150, 105, 0.2);
+  color: #34d399;
+}

@@ -25,6 +25,13 @@
             </span>
         </div>
 
+        <!-- Dark Mode Toggle -->
+        <div class="position-relative">
+            <button id="darkModeToggle" class="btn btn-light rounded-circle border-0 text-secondary d-flex align-items-center justify-content-center p-0" style="width: 38px; height: 38px;" title="Chế độ Tối/Sáng">
+                <i class="bi bi-moon-stars fs-6"></i>
+            </button>
+        </div>
+
         <!-- Notification Bell -->
         <div class="position-relative">
             <button class="btn btn-light rounded-circle border-0 text-secondary d-flex align-items-center justify-content-center p-0" style="width: 38px; height: 38px;" title="Thông báo cảnh báo vi khí hậu">
@@ -51,7 +58,13 @@
                 <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#"><i class="bi bi-person text-secondary"></i><span>Hồ sơ kỹ thuật viên</span></a></li>
                 <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#"><i class="bi bi-sliders text-secondary"></i><span>Cấu hình ngưỡng vi khí hậu</span></a></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger" href="#"><i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span></a></li>
+                <li>
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                        <button type="submit" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger bg-transparent border-0 w-100 text-start">
+                            <i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span>
+                        </button>
+                    </form>
+                </li>
             </ul>
         </div>
     </div>

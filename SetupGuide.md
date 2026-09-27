@@ -36,14 +36,22 @@ dotnet ef database update --project src/Infrastructure/IGMS.Persistence --startu
 > **Kết quả mong muốn**: Báo `Done.` màu xanh. Lúc này toàn bộ 7 bảng dữ liệu đã được tự động tạo trong SQL Server của bạn.
 ---
 ## ▶️ 4. Chạy Thử Hệ Thống (Run & Test)
-Bạn cần mở 2 cửa sổ Terminal (PowerShell) để chạy song song Backend API và Hardware Simulator (Giả lập phần cứng).
+Bạn có thể mở các cửa sổ Terminal (PowerShell) để chạy song song các project khác nhau.
 **Cửa sổ 1 - Khởi chạy Backend WebAPI:**
 ```bash
 cd src/Presentation/IGMS.WebApi
 dotnet run
 ```
-👉 Truy cập Swagger UI để test API tại: http://localhost:5000/swagger
-**Cửa sổ 2 - Khởi chạy Simulator (Phát dữ liệu ảo):**
+👉 Truy cập Swagger UI để test API tại: http://localhost:5033/swagger
+
+**Cửa sổ 2 - Khởi chạy WebAdmin (Giao diện quản lý):**
+```bash
+cd src/Presentation/IGMS.WebAdmin
+dotnet run
+```
+👉 Truy cập UI Admin tại: http://localhost:5197 (Hệ thống sẽ tự động chuyển hướng đến trang Login).
+
+**Cửa sổ 3 - Khởi chạy Simulator (Phát dữ liệu ảo):**
 ```bash
 cd tools/IGMS.HardwareSimulator
 dotnet run
