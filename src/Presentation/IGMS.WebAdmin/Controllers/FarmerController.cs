@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace IGMS.WebAdmin.Controllers;
 
 [Route("Farmer/[action]")]
-[Authorize(Roles = "Farmer")]
+[Authorize(Roles = "Farmer,SystemAdmin")]
 public class FarmerController : Controller
 {
     private readonly IGMSDbContext _db;
@@ -26,25 +26,44 @@ public class FarmerController : Controller
     [Route("~/Farmer/Index")]
     public IActionResult Index()
     {
+        SetPageContext();
         return View();
     }
 
     [HttpGet]
     public IActionResult Devices()
     {
+        SetPageContext();
         return View();
     }
 
     [HttpGet]
     public IActionResult Alerts()
     {
+        SetPageContext();
         return View();
     }
 
     [HttpGet]
     public IActionResult Reports()
     {
+        SetPageContext();
         return View();
+    }
+
+    private void SetPageContext()
+    {
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var user = userId is null ? null : _db.Users.AsNoTracking().FirstOrDefault(u => u.Id == userId && u.IsActive);
+        var garden = user?.AssignedGardenId is int gardenId
+            ? _db.Gardens.AsNoTracking().FirstOrDefault(g => g.Id == gardenId && !g.IsDeleted)
+            : null;
+
+        ViewBag.CurrentUserName = user?.FullName ?? User.Identity?.Name ?? "Người dùng";
+        ViewBag.CurrentUserRole = User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : "Nông hộ";
+        ViewBag.GardenName = garden?.Name ?? "Chưa được gán vườn";
+        ViewBag.GardenLocation = garden?.Location ?? "";
+        ViewBag.GardenElevation = garden?.ElevationMeters;
     }
 
     // JSON endpoints for the Farmer Razor pages. They use the same Identity cookie
@@ -164,7 +183,23 @@ public class FarmerController : Controller
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new UnauthorizedAccessException();
         var gardenId = await _db.Users.Where(u => u.Id == userId && u.IsActive).Select(u => u.AssignedGardenId).SingleOrDefaultAsync(cancellationToken);
-        return gardenId ?? throw new InvalidOperationException("The farmer is not assigned to a garden.");
+        if (gardenId.HasValue)
+        {
+            return gardenId.Value;
+        }
+
+        // System administrators are not ordinarily assigned to a garden. Until the
+        // UI adds a garden picker, show the first active garden as an admin preview.
+        if (User.IsInRole("SystemAdmin"))
+        {
+            var fallbackGardenId = await _db.Gardens.Where(g => !g.IsDeleted).OrderBy(g => g.Id).Select(g => (int?)g.Id).FirstOrDefaultAsync(cancellationToken);
+            if (fallbackGardenId.HasValue)
+            {
+                return fallbackGardenId.Value;
+            }
+        }
+
+        throw new InvalidOperationException("The farmer is not assigned to a garden.");
     }
 }
 

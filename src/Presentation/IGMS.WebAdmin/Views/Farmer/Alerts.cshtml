@@ -235,6 +235,47 @@
 
 @section Scripts {
     <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const container = document.getElementById('alerts-container');
+            const emptyState = document.getElementById('empty-alert-state');
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            const severityClass = severity => severity?.toLowerCase() === 'critical' ? 'danger' : severity?.toLowerCase() === 'warning' ? 'warning' : 'info';
+            const formatTime = value => new Date(value).toLocaleString('vi-VN');
+            const updateCounters = count => {
+                document.querySelectorAll('#alert-counter, .alert-counter-mobile').forEach(item => { item.textContent = count; item.style.display = count ? '' : 'none'; });
+                const summary = document.getElementById('summary-unread-count');
+                if (summary) summary.innerHTML = count ? `<i class="bi bi-exclamation-octagon-fill"></i><span>${count} sự cố cần xử lý</span>` : '<i class="bi bi-check-circle-fill"></i><span>Tất cả đã xử lý xong</span>';
+            };
+            async function loadAlerts() {
+                const response = await fetch('/Farmer/AlertsData?acknowledged=false', { credentials: 'same-origin' });
+                if (!response.ok) return;
+                const data = await response.json();
+                container.replaceChildren();
+                updateCounters(data.totalCount);
+                emptyState.classList.toggle('d-none', data.totalCount !== 0);
+                data.items.forEach(alert => {
+                    const color = severityClass(alert.severity);
+                    const card = document.createElement('div');
+                    card.className = `card border-0 shadow-sm mb-2 rounded-4 p-3 alert-card ${alert.severity.toLowerCase()} unread-alert`;
+                    card.role = 'button';
+                    const title = document.createElement('h6'); title.className = 'fw-bold text-dark mb-1'; title.textContent = alert.alertType;
+                    const message = document.createElement('p'); message.className = 'text-muted mb-0 small'; message.textContent = alert.message;
+                    const acknowledge = document.createElement('button'); acknowledge.className = `btn btn-sm btn-outline-${color} rounded-pill`; acknowledge.textContent = 'Đã xử lý';
+                    acknowledge.addEventListener('click', async event => {
+                        event.stopPropagation();
+                        const result = await fetch(`/Farmer/AcknowledgeAlert?id=${alert.id}`, { method: 'POST', credentials: 'same-origin', headers: { 'RequestVerificationToken': token } });
+                        if (result.ok) loadAlerts();
+                    });
+                    const header = document.createElement('div'); header.className = 'd-flex align-items-center justify-content-between gap-2 mb-2';
+                    header.innerHTML = `<span class="badge bg-${color} ${color === 'warning' ? 'text-dark' : 'text-white'} rounded-pill">${alert.severity}</span><small class="text-muted">${formatTime(alert.triggeredAt)}</small>`;
+                    const body = document.createElement('div'); body.append(title, message);
+                    const row = document.createElement('div'); row.className = 'd-flex align-items-center justify-content-between gap-3'; row.append(body, acknowledge);
+                    card.append(header, row); container.append(card);
+                });
+            }
+            loadAlerts();
+        });
+
         // State Management
         let currentActiveAlertCard = null;
         let currentActionUrl = '';

@@ -170,29 +170,12 @@
             const ctx = document.getElementById('monthlySensorChart');
             if (!ctx) return;
 
-            // 1. Mock 30-day labels
             const daysLabels = [];
-            for (let i = 1; i <= 30; i++) {
-                daysLabels.push(`${i < 10 ? '0' + i : i}/09`);
-            }
-
-            // 2. Mock 30-day dataset values
-            // Soil moisture: around 68 - 82%
-            const soilMoistureData = [
-                72, 74, 73, 71, 68, 67, 75, 76, 78, 77, 
-                75, 73, 72, 70, 71, 74, 76, 79, 81, 80, 
-                78, 76, 74, 72, 73, 75, 77, 78, 76, 75
-            ];
-
-            // Temperature: around 18.5 - 24.5°C
-            const temperatureData = [
-                21.5, 22.0, 22.8, 23.5, 24.2, 23.8, 21.0, 20.5, 21.2, 22.1,
-                22.7, 23.4, 24.0, 24.5, 23.9, 22.2, 21.8, 21.0, 20.6, 21.4,
-                22.3, 23.0, 23.5, 24.1, 23.6, 22.4, 21.9, 22.5, 22.8, 22.5
-            ];
+            const soilMoistureData = [];
+            const temperatureData = [];
 
             // 3. Initialize multiline Line Chart
-            new Chart(ctx, {
+            const chart = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: daysLabels,
@@ -300,6 +283,18 @@
                     }
                 }
             });
+
+            const to = new Date();
+            const from = new Date(to); from.setDate(from.getDate() - 30);
+            fetch(`/Farmer/EnvironmentReport?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`, { credentials: 'same-origin' })
+                .then(response => response.ok ? response.json() : Promise.reject(response))
+                .then(points => {
+                    chart.data.labels = points.map(point => new Date(point.date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }));
+                    chart.data.datasets[0].data = points.map(point => point.soilMoisture);
+                    chart.data.datasets[1].data = points.map(point => point.airTemperature);
+                    chart.update();
+                })
+                .catch(() => console.warn('Không thể tải dữ liệu báo cáo.'));
         });
     </script>
 }

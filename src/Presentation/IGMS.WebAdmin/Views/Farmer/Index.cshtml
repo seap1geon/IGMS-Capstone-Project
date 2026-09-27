@@ -1,6 +1,10 @@
 @{
     Layout = "_LayoutFarmer";
     ViewData["Title"] = "Tổng quan Nhà Nông";
+    var gardenName = ViewBag.GardenName as string ?? "Chưa được gán vườn";
+    var gardenLocation = ViewBag.GardenLocation as string ?? "";
+    var elevation = ViewBag.GardenElevation as double?;
+    var farmerName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
 }
 
 <style>
@@ -36,13 +40,13 @@
             <div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                     <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold">
-                        <i class="bi bi-geo-alt-fill me-1"></i>Phân Khu A1 - Vườn Đỉnh Tu Mơ Rông
+                        <i class="bi bi-geo-alt-fill me-1"></i>@gardenName
                     </span>
                     <span class="badge bg-light text-muted border rounded-pill px-3 py-1 small">
-                        Cao độ: 1.500m ASL
+                        Cao độ: @(elevation?.ToString("N0") ?? "--")m ASL
                     </span>
                 </div>
-                <h2 class="mb-1 fw-bold text-dark" style="letter-spacing: -0.03em;">Xin chào, Bác Năm!</h2>
+                <h2 class="mb-1 fw-bold text-dark" style="letter-spacing: -0.03em;">Xin chào, @farmerName!</h2>
                 <p class="text-secondary mb-0 small lh-base">
                     Hệ thống quan trắc sâm Ngọc Linh đang truyền dữ liệu vi khí hậu trực tiếp từ cảm biến ESP32 về trạm giám sát.
                 </p>
@@ -74,7 +78,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-soil-moisture">70.4</span></h2>
+                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-soil-moisture">--</span></h2>
                 <span class="fs-5 text-secondary fw-semibold">%</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-success small fw-medium" id="soil-feedback">
@@ -94,7 +98,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-temp">17.4</span></h2>
+                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-temp">--</span></h2>
                 <span class="fs-5 text-secondary fw-semibold">°C</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-muted small">
@@ -114,7 +118,7 @@
                 </div>
             </div>
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-humidity">88</span></h2>
+                <h2 class="mb-0 fw-bold text-dark fs-1 value-pulse"><span id="farmer-humidity">--</span></h2>
                 <span class="fs-5 text-secondary fw-semibold">%</span>
             </div>
             <div class="d-flex align-items-center gap-1 text-info small fw-medium">
@@ -135,7 +139,7 @@
             </div>
             <div class="d-flex align-items-baseline gap-2 mb-2">
                 <h2 class="mb-0 fw-bold fs-2 value-pulse" id="pumpStatusWrapper" style="color: #475569;">
-                    <span id="farmer-pump-status">Đang Tắt</span>
+                    <span id="farmer-pump-status">Chưa có dữ liệu</span>
                 </h2>
             </div>
             <div class="d-flex align-items-center gap-1 small fw-medium text-success" id="pumpSubStatus">
@@ -294,7 +298,32 @@
                 }
             }
 
-            startFarmerSignalR();
+            // The first page load and refreshes come from the cookie-authenticated
+            // Web Admin backend. SignalR remains an optional enhancement.
+            async function loadDashboard() {
+                try {
+                    const response = await fetch('/Farmer/DashboardData', { credentials: 'same-origin' });
+                    if (!response.ok) throw new Error('Unable to load dashboard data.');
+                    const data = await response.json();
+                    updateFarmerMetrics({
+                        soilMoisture: data.soilMoisture,
+                        airTemp: data.airTemperature,
+                        airHumidity: data.airHumidity,
+                        pumpStatus: data.latestCommandAction === 'ON' ? 'Đang Bật' : 'Đang Tắt'
+                    });
+                    updateStreamBadge('Dữ liệu mới nhất', 'bg-success-subtle text-success border-success-subtle', false);
+                    document.querySelectorAll('#alert-counter, .alert-counter-mobile').forEach(counter => {
+                        counter.textContent = data.unacknowledgedAlertCount;
+                        counter.style.display = data.unacknowledgedAlertCount ? '' : 'none';
+                    });
+                } catch (error) {
+                    console.warn(error);
+                    updateStreamBadge('Không thể tải dữ liệu', 'bg-danger-subtle text-danger border-danger-subtle', false);
+                }
+            }
+
+            loadDashboard();
+            setInterval(loadDashboard, 5000);
         })();
     </script>
 }
