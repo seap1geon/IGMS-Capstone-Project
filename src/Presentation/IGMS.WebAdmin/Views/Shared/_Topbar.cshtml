@@ -40,10 +40,10 @@
         <!-- User Profile Dropdown -->
         <div class="dropdown">
             <button class="btn btn-link p-0 text-decoration-none dropdown-toggle d-flex align-items-center gap-2 text-dark border-0" type="button" id="userMenuButton" data-bs-toggle="dropdown" aria-expanded="false">
-                <div class="avatar-circle">AD</div>
+                <div class="avatar-circle">@(User.Identity?.Name?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Substring(0, 1).ToUpperInvariant() ?? "FM")</div>
                 <div class="d-none d-md-block text-start lh-sm">
-                    <div class="fw-semibold small text-dark">Admin Farm</div>
-                    <div class="text-muted" style="font-size: 0.7rem;">Kỹ sư Nông nghiệp</div>
+                    <div class="fw-semibold small text-dark">@User.Identity?.Name</div>
+                    <div class="text-muted" style="font-size: 0.7rem;">FarmManager</div>
                 </div>
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 mt-2 py-2" aria-labelledby="userMenuButton" style="min-width: 220px;">
@@ -51,7 +51,7 @@
                 <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#"><i class="bi bi-person text-secondary"></i><span>Hồ sơ kỹ thuật viên</span></a></li>
                 <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#"><i class="bi bi-sliders text-secondary"></i><span>Cấu hình ngưỡng vi khí hậu</span></a></li>
                 <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger" href="#"><i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span></a></li>
+                <li><form asp-controller="Account" asp-action="Logout" method="post"><button type="submit" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger"><i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span></button></form></li>
             </ul>
         </div>
     </div>
