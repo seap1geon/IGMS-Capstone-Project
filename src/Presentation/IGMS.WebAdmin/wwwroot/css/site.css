@@ -364,13 +364,40 @@ html, body {
 [data-theme="dark"] .bento-body,
 [data-theme="dark"] .modal-header.bento-modal-header,
 [data-theme="dark"] .modal-footer.bento-modal-footer,
-[data-theme="dark"] .table-modern thead th,
 [data-theme="dark"] .choices__inner,
 [data-theme="dark"] .choices__list--dropdown,
 [data-theme="dark"] .choices__list--dropdown .choices__input {
   background-color: #1e293b; /* Slate 800 */
   color: #f8fafc;
   border-color: #334155;
+}
+
+[data-theme="dark"] .bg-white {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .bg-light {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+
+[data-theme="dark"] .card {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+[data-theme="dark"] .card-header {
+  background-color: #1e293b !important;
+  border-bottom-color: #334155 !important;
+}
+
+[data-theme="dark"] .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: #f1f5f9;
+  --bs-table-hover-bg: #0f172a;
+  --bs-table-hover-color: #f1f5f9;
+  color: #f1f5f9 !important;
 }
 
 [data-theme="dark"] h1, [data-theme="dark"] .h1,
@@ -396,13 +423,23 @@ html, body {
   color: #94a3b8 !important;
 }
 
-[data-theme="dark"] .table-modern tbody td {
-  border-bottom: 1px solid #334155;
+[data-theme="dark"] .table-modern thead th,
+[data-theme="dark"] .table thead th,
+[data-theme="dark"] .table thead.bg-light th {
+  background-color: #0f172a !important;
+  color: #94a3b8 !important;
+  border-bottom: 1px solid #334155 !important;
+}
+
+[data-theme="dark"] .table-modern tbody td,
+[data-theme="dark"] .table tbody td {
+  border-bottom: 1px solid #334155 !important;
   color: #f1f5f9 !important;
 }
 
-[data-theme="dark"] .table-modern tbody tr:hover {
-  background-color: #0f172a;
+[data-theme="dark"] .table-modern tbody tr:hover,
+[data-theme="dark"] .table tbody tr:hover {
+  background-color: #0f172a !important;
 }
 
 [data-theme="dark"] .btn-light {

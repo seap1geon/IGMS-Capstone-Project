@@ -56,11 +56,14 @@
                         <i class="bi bi-tree-fill"></i>
                         <span>Vùng Trồng (Gardens)</span>
                     </a>
-                    <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
-                       asp-controller="Parcel" asp-action="Index">
-                        <i class="bi bi-grid-3x3-gap-fill"></i>
-                        <span>Lô Canh Tác (Parcels)</span>
-                    </a>
+                    @if (!User.IsInRole("SystemAdmin"))
+                    {
+                        <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
+                           asp-controller="Parcel" asp-action="Index">
+                            <i class="bi bi-grid-3x3-gap-fill"></i>
+                            <span>Lô Canh Tác (Parcels)</span>
+                        </a>
+                    }
                     <a class="nav-link @(currentController == "Device" ? "active" : "")" 
                        asp-controller="Device" asp-action="Index">
                         <i class="bi bi-cpu-fill"></i>
@@ -123,11 +126,14 @@
                             <i class="bi bi-tree-fill"></i>
                             <span>Vùng Trồng (Gardens)</span>
                         </a>
-                        <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
-                           asp-controller="Parcel" asp-action="Index">
-                            <i class="bi bi-grid-3x3-gap-fill"></i>
-                            <span>Lô Canh Tác (Parcels)</span>
-                        </a>
+                        @if (!User.IsInRole("SystemAdmin"))
+                        {
+                            <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
+                               asp-controller="Parcel" asp-action="Index">
+                                <i class="bi bi-grid-3x3-gap-fill"></i>
+                                <span>Lô Canh Tác (Parcels)</span>
+                            </a>
+                        }
                         <a class="nav-link @(currentController == "Device" ? "active" : "")" 
                            asp-controller="Device" asp-action="Index">
                             <i class="bi bi-cpu-fill"></i>

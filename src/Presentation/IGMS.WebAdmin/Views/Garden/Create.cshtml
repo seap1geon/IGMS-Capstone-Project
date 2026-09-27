@@ -1,0 +1,60 @@
+@model IGMS.WebAdmin.Models.GardenCreateViewModel
+@{
+    ViewData["Title"] = "Thêm Vùng Trồng";
+}
+
+<div class="container-fluid px-4">
+    <h1 class="mt-4">Thêm Vùng Trồng</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item"><a asp-action="Index">Vùng Trồng</a></li>
+        <li class="breadcrumb-item active">Thêm mới</li>
+    </ol>
+
+    <div class="bento-card mb-4 w-50 mx-auto">
+        <div class="bento-header fw-semibold">
+            <i class="fas fa-plus-circle me-1 text-emerald"></i>
+            Thông tin Vùng Trồng
+        </div>
+        <div class="bento-body">
+            <form asp-action="Create" method="post">
+                <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                <div class="mb-4">
+                    <label asp-for="Name" class="form-label fw-medium">Tên Vườn</label>
+                    <input asp-for="Name" class="form-control" placeholder="Ví dụ: Vườn Sâm Ngọc Linh Đỉnh A" />
+                    <span asp-validation-for="Name" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Location" class="form-label fw-medium">Vị trí / Địa chỉ</label>
+                    <input asp-for="Location" class="form-control" placeholder="Ví dụ: Huyện Nam Trà My, Quảng Nam" />
+                    <span asp-validation-for="Location" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="AreaSquareMeters" class="form-label fw-medium">Diện tích (m²)</label>
+                    <input asp-for="AreaSquareMeters" class="form-control" type="number" step="0.1" />
+                    <span asp-validation-for="AreaSquareMeters" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="ManagerId" class="form-label fw-medium">Phân công Quản lý (FarmManager)</label>
+                    <select asp-for="ManagerId" asp-items="Model.AvailableManagers" class="form-select searchable-select">
+                        <option value="">-- Chọn Quản lý --</option>
+                    </select>
+                    <span asp-validation-for="ManagerId" class="text-danger"></span>
+                    <div class="form-text text-muted">Người này sẽ có toàn quyền điều hành việc tưới tiêu và luống trồng trong vườn này.</div>
+                </div>
+
+                <div class="d-flex justify-content-between pt-3">
+                    <a asp-action="Index" class="btn btn-light border px-4">Hủy</a>
+                    <button type="submit" class="btn btn-primary-igms px-4">Tạo Vùng Trồng</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
