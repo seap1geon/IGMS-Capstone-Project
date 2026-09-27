@@ -16,6 +16,9 @@ public class IrrigationCommandLog : BaseEntity
     public string Action { get; set; } = string.Empty; // ON, OFF
     public int DurationSec { get; set; }
     public string Status { get; set; } = "Pending"; // Pending, SUCCESS, FAILED, TIMEOUT
+    public string CommandSource { get; set; } = "Manual"; // Manual, Automatic
+    public string? RequestedByUserId { get; set; }
+    public string? FailureReason { get; set; }
     public DateTime? ExecutedAt { get; set; }
     public DateTime CommandSentAt { get; set; } = DateTime.UtcNow;
 

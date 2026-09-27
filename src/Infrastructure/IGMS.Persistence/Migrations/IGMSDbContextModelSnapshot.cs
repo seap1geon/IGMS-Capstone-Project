@@ -33,6 +33,10 @@ namespace IGMS.Persistence.Migrations
                     b.Property<DateTime?>("AcknowledgedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("AcknowledgedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("AlertType")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -79,6 +83,8 @@ namespace IGMS.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("GardenId", "TriggeredAt");
+
+                    b.HasIndex("GardenId", "IsAcknowledged", "TriggeredAt");
 
                     b.ToTable("AlertLogs", (string)null);
                 });
@@ -423,6 +429,11 @@ namespace IGMS.Persistence.Migrations
                     b.Property<DateTime>("CommandSentAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("CommandSource")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -440,6 +451,10 @@ namespace IGMS.Persistence.Migrations
                     b.Property<DateTime?>("ExecutedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<int>("GardenId")
                         .HasColumnType("int");
 
@@ -448,6 +463,10 @@ namespace IGMS.Persistence.Migrations
 
                     b.Property<int>("RelayId")
                         .HasColumnType("int");
+
+                    b.Property<string>("RequestedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -465,7 +484,7 @@ namespace IGMS.Persistence.Migrations
                     b.HasIndex("CommandId")
                         .IsUnique();
 
-                    b.HasIndex("GardenId");
+                    b.HasIndex("GardenId", "DeviceId", "CommandSentAt");
 
                     b.ToTable("IrrigationCommandLogs", (string)null);
                 });

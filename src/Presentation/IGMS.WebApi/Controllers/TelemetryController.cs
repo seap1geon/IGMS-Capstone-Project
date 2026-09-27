@@ -1,5 +1,6 @@
 using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IGMS.WebApi.Controllers;
@@ -9,6 +10,7 @@ namespace IGMS.WebApi.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "SystemAdmin,FarmManager")]
 public class TelemetryController : ControllerBase
 {
     private readonly ITelemetryRepository _telemetryRepository;

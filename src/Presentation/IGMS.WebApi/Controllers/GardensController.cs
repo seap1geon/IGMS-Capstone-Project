@@ -1,5 +1,6 @@
 using IGMS.Domain.Entities;
 using IGMS.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +11,7 @@ namespace IGMS.WebApi.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "SystemAdmin,FarmManager")]
 public class GardensController : ControllerBase
 {
     private readonly IGMSDbContext _dbContext;
