@@ -1,880 +1,96 @@
+@model IEnumerable<IGMS.WebAdmin.Models.DeviceListViewModel>
 @{
-    ViewData["Title"] = "Quản lý Thiết Bị IoT";
+    ViewData["Title"] = "Device Management";
 }
 
-<style>
-    /* Subtle background flash animation for real-time telemetry updates */
-    @@keyframes telemetryGlow {
-        0% {
-            background-color: rgba(16, 185, 129, 0.28);
-            border-radius: 8px;
-        }
-        100% {
-            background-color: transparent;
-        }
+<div class="container-fluid px-4">
+    <h1 class="mt-4">Thiết Bị (Devices)</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
+        <li class="breadcrumb-item active">Thiết Bị</li>
+    </ol>
+
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
     }
 
-    .telemetry-flash {
-        animation: telemetryGlow 1.4s ease-out;
-        padding: 3px 6px;
-        margin: -3px -6px;
-    }
-</style>
-
-<!-- Page Header Section -->
-<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
-    <div class="d-flex align-items-center gap-3">
-        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 44px; height: 44px;">
-            <i class="bi bi-cpu-fill fs-4"></i>
-        </div>
-        <div>
-            <h4 class="mb-0 fw-bold text-dark">Quản lý Thiết Bị IoT (Nodes)</h4>
-            <p class="text-muted small mb-0">Giám sát trạng thái kết nối MQTT, cảm biến vi khí hậu ESP32 và relay van tưới tự động</p>
-        </div>
-    </div>
-    <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill small d-inline-flex align-items-center gap-2 shadow-sm" id="hub-connection-badge">
-            <span class="spinner-grow spinner-grow-sm text-success" role="status" style="width: 8px; height: 8px;"></span>
-            <span>SignalR: Đang kết nối...</span>
-        </span>
-        <button type="button" class="btn btn-success rounded-pill shadow-sm px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#addDeviceModal">
-            <i class="bi bi-plus-lg"></i>
-            <span>Thêm Thiết Bị</span>
-        </button>
-    </div>
-</div>
-
-<!-- Bento Box Table Card -->
-<div class="card border-0 rounded-4 shadow-sm overflow-hidden bg-white mb-4">
-    <!-- Card Header / Table Controls -->
-    <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div class="d-flex align-items-center gap-2">
-            <span class="fw-bold text-dark">Danh Sách Trạm & Cảm Biến IoT</span>
-            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 small fw-semibold" id="count-online">
-                4 Online
-            </span>
-            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 small fw-semibold" id="count-offline">
-                1 Offline
-            </span>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <div class="input-group input-group-sm" style="max-width: 260px;">
-                <span class="input-group-text bg-light border-end-0 text-muted rounded-start-3">
-                    <i class="bi bi-search"></i>
-                </span>
-                <input type="text" class="form-control bg-light border-start-0 rounded-end-3" placeholder="Tìm theo mã hoặc lô...">
+    <div class="bento-card mb-4">
+        <div class="bento-header d-flex justify-content-between align-items-center">
+            <div class="fw-semibold">
+                <i class="fas fa-microchip me-1 text-emerald"></i>
+                Danh sách Thiết bị phần cứng
             </div>
+            <a asp-action="Create" class="btn btn-primary-igms btn-sm">
+                <i class="fas fa-plus me-1"></i> Thêm Thiết bị
+            </a>
         </div>
-    </div>
-
-    <!-- Data Grid (Table) -->
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0" style="border-collapse: separate; border-spacing: 0;">
-            <thead class="bg-light">
-                <tr class="text-muted text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0;">
-                    <th scope="col" class="py-3 px-4 border-0">Mã Thiết Bị</th>
-                    <th scope="col" class="py-3 px-4 border-0">Loại Thiết Bị</th>
-                    <th scope="col" class="py-3 px-4 border-0">Vị Trí (Lô)</th>
-                    <th scope="col" class="py-3 px-4 border-0 text-center">Trạng Thái</th>
-                    <th scope="col" class="py-3 px-4 border-0">Telemetry Cuối</th>
-                    <th scope="col" class="py-3 px-4 border-0 text-end">Thao Tác</th>
-                </tr>
-            </thead>
-            <tbody>
-                <!-- Row 1: ESP32_ZONE_A_01 (Sensor Node) -->
-                <tr data-device-row="ESP32_ZONE_A_01">
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #f0fdf4; color: #16a34a;">
-                                <i class="bi bi-broadcast"></i>
-                            </div>
-                            <div>
-                                <span class="fw-bold font-monospace text-dark d-block" style="font-size: 0.85rem;">ESP32_ZONE_A_01</span>
-                                <small class="text-muted" style="font-size: 0.725rem;">Cảm biến Đất & Vi Khí Hậu</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-3 py-1 fw-semibold">
-                            <i class="bi bi-moisture me-1"></i>Sensor Node
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark fw-medium small">Lô A1 - Cây 1 năm tuổi</span>
-                            <span class="text-muted small" style="font-size: 0.725rem;">Vườn Đỉnh Tu Mơ Rông</span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-center">
-                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-semibold" id="status-badge-ESP32_ZONE_A_01">
-                            <i class="bi bi-wifi me-1"></i>Online
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column" id="telemetry-wrapper-ESP32_ZONE_A_01">
-                            <span class="text-dark small fw-semibold" id="telemetry-ESP32_ZONE_A_01" data-device-id="ESP32_ZONE_A_01">
-                                Độ ẩm: 68.2% | Nhiệt độ: 19.5°C | Pin: 92%
-                            </span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-2" style="font-size: 0.725rem;">
-                                <span><i class="bi bi-clock-history"></i> <span id="time-ESP32_ZONE_A_01">10 giây trước</span></span>
-                                <span>•</span>
-                                <span class="text-success"><i class="bi bi-reception-4"></i> RSSI <span id="rssi-ESP32_ZONE_A_01">-62</span> dBm</span>
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-end">
-                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;"
-                                data-bs-toggle="modal" 
-                                data-bs-target="#deviceDetailsModal"
-                                data-device-id="ESP32_ZONE_A_01"
-                                data-device-name="Cảm biến Đất & Vi Khí Hậu"
-                                data-device-type="Sensor"
-                                data-zone-id="1"
-                                data-mqtt-topic="igms/v1/garden-a/zone-1/telemetry"
-                                data-mac="24:6F:28:B4:7A:1C"
-                                data-battery="92%"
-                                data-signal="-62 dBm"
-                                data-status="Online"
-                                title="Xem chi tiết & Cấu hình">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- Row 2: RELAY-ACT-A01 (Actuator Relay) -->
-                <tr data-device-row="RELAY-ACT-A01">
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #fefce8; color: #ca8a04;">
-                                <i class="bi bi-toggle2-on"></i>
-                            </div>
-                            <div>
-                                <span class="fw-bold font-monospace text-dark d-block" style="font-size: 0.85rem;">RELAY-ACT-A01</span>
-                                <small class="text-muted" style="font-size: 0.725rem;">Van Điện Từ Phun Sương Lô A1</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 fw-semibold">
-                            <i class="bi bi-lightning-charge-fill me-1"></i>Actuator Relay
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark fw-medium small">Lô A1 - Cây 1 năm tuổi</span>
-                            <span class="text-muted small" style="font-size: 0.725rem;">Vườn Đỉnh Tu Mơ Rông</span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-center">
-                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-semibold" id="status-badge-RELAY-ACT-A01">
-                            <i class="bi bi-wifi me-1"></i>Online
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column" id="telemetry-wrapper-RELAY-ACT-A01">
-                            <span class="text-dark small fw-semibold" id="telemetry-RELAY-ACT-A01" data-device-id="RELAY-ACT-A01">
-                                Trạng thái: Đang Tắt | Tự động hóa: Sẵn sàng
-                            </span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-2" style="font-size: 0.725rem;">
-                                <span><i class="bi bi-clock-history"></i> <span id="time-RELAY-ACT-A01">1 phút trước</span></span>
-                                <span>•</span>
-                                <span>Nguồn AC 220V</span>
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-end">
-                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;"
-                                data-bs-toggle="modal" 
-                                data-bs-target="#deviceDetailsModal"
-                                data-device-id="RELAY-ACT-A01"
-                                data-device-name="Van Điện Từ Phun Sương Lô A1"
-                                data-device-type="Relay"
-                                data-zone-id="1"
-                                data-mqtt-topic="igms/v1/garden-a/zone-1/command"
-                                data-mac="30:AE:A4:07:9B:44"
-                                data-battery="AC Mains"
-                                data-signal="-58 dBm"
-                                data-status="Online"
-                                title="Xem chi tiết & Cấu hình">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- Row 3: ESP32_ZONE_A_02 (Sensor Node) -->
-                <tr data-device-row="ESP32_ZONE_A_02">
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #f0fdf4; color: #16a34a;">
-                                <i class="bi bi-broadcast"></i>
-                            </div>
-                            <div>
-                                <span class="fw-bold font-monospace text-dark d-block" style="font-size: 0.85rem;">ESP32_ZONE_A_02</span>
-                                <small class="text-muted" style="font-size: 0.725rem;">Cảm biến Đất Sâu & Tán Che</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-3 py-1 fw-semibold">
-                            <i class="bi bi-moisture me-1"></i>Sensor Node
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark fw-medium small">Lô A2 - Cây 3 năm tuổi</span>
-                            <span class="text-muted small" style="font-size: 0.725rem;">Vườn Đỉnh Tu Mơ Rông</span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-center">
-                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-semibold" id="status-badge-ESP32_ZONE_A_02">
-                            <i class="bi bi-wifi me-1"></i>Online
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column" id="telemetry-wrapper-ESP32_ZONE_A_02">
-                            <span class="text-dark small fw-semibold" id="telemetry-ESP32_ZONE_A_02" data-device-id="ESP32_ZONE_A_02">
-                                Độ ẩm: 62.4% | Nhiệt độ: 18.8°C | Pin: 85%
-                            </span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-2" style="font-size: 0.725rem;">
-                                <span><i class="bi bi-clock-history"></i> <span id="time-ESP32_ZONE_A_02">3 phút trước</span></span>
-                                <span>•</span>
-                                <span class="text-success"><i class="bi bi-reception-3"></i> RSSI <span id="rssi-ESP32_ZONE_A_02">-68</span> dBm</span>
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-end">
-                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;"
-                                data-bs-toggle="modal" 
-                                data-bs-target="#deviceDetailsModal"
-                                data-device-id="ESP32_ZONE_A_02"
-                                data-device-name="Cảm biến Đất Sâu & Tán Che"
-                                data-device-type="Sensor"
-                                data-zone-id="2"
-                                data-mqtt-topic="igms/v1/garden-a/zone-2/telemetry"
-                                data-mac="24:6F:28:C2:11:90"
-                                data-battery="85%"
-                                data-signal="-68 dBm"
-                                data-status="Online"
-                                title="Xem chi tiết & Cấu hình">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- Row 4: ESP32_ZONE_B_01 (Sensor - Offline) -->
-                <tr data-device-row="ESP32_ZONE_B_01">
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #fef2f2; color: #dc2626;">
-                                <i class="bi bi-wifi-off"></i>
-                            </div>
-                            <div>
-                                <span class="fw-bold font-monospace text-dark d-block" style="font-size: 0.85rem;">ESP32_ZONE_B_01</span>
-                                <small class="text-muted" style="font-size: 0.725rem;">Node Khí Hậu Vùng Sâm Trà Linh</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-3 py-1 fw-semibold">
-                            <i class="bi bi-moisture me-1"></i>Sensor Node
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark fw-medium small">Lô B1 - Cây 5+ năm tuổi</span>
-                            <span class="text-muted small" style="font-size: 0.725rem;">Vườn Trà Linh - Nam Trà My</span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-center">
-                        <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-3 py-1 fw-semibold" id="status-badge-ESP32_ZONE_B_01">
-                            <i class="bi bi-exclamation-circle-fill me-1"></i>Offline
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column" id="telemetry-wrapper-ESP32_ZONE_B_01">
-                            <span class="text-danger small fw-semibold" id="telemetry-ESP32_ZONE_B_01" data-device-id="ESP32_ZONE_B_01">
-                                Mất kết nối • Pin cuối: 14% (Cạn pin)
-                            </span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-2" style="font-size: 0.725rem;">
-                                <span><i class="bi bi-clock-history"></i> <span id="time-ESP32_ZONE_B_01">2 giờ trước</span></span>
-                                <span>•</span>
-                                <span>Cần kiểm tra tấm pin mặt trời</span>
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-end">
-                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;"
-                                data-bs-toggle="modal" 
-                                data-bs-target="#deviceDetailsModal"
-                                data-device-id="ESP32_ZONE_B_01"
-                                data-device-name="Node Khí Hậu Vùng Sâm Trà Linh"
-                                data-device-type="Sensor"
-                                data-zone-id="3"
-                                data-mqtt-topic="igms/v1/garden-b/zone-1/telemetry"
-                                data-mac="A4:CF:12:88:5E:2B"
-                                data-battery="14% (Yếu)"
-                                data-signal="Mất tín hiệu"
-                                data-status="Offline"
-                                title="Xem chi tiết & Cấu hình">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- Row 5: RELAY-ACT-B01 (Actuator Relay) -->
-                <tr data-device-row="RELAY-ACT-B01">
-                    <td class="py-3 px-4 border-0">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #fefce8; color: #ca8a04;">
-                                <i class="bi bi-toggle2-on"></i>
-                            </div>
-                            <div>
-                                <span class="fw-bold font-monospace text-dark d-block" style="font-size: 0.85rem;">RELAY-ACT-B01</span>
-                                <small class="text-muted" style="font-size: 0.725rem;">Trạm Bơm Áp Lực Sâm Trà Linh</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-0">
-                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 fw-semibold">
-                            <i class="bi bi-lightning-charge-fill me-1"></i>Actuator Relay
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-0">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark fw-medium small">Lô B1 - Cây 5+ năm tuổi</span>
-                            <span class="text-muted small" style="font-size: 0.725rem;">Vườn Trà Linh - Nam Trà My</span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-0 text-center">
-                        <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-semibold" id="status-badge-RELAY-ACT-B01">
-                            <i class="bi bi-wifi me-1"></i>Online
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-0">
-                        <div class="d-flex flex-column" id="telemetry-wrapper-RELAY-ACT-B01">
-                            <span class="text-dark small fw-semibold" id="telemetry-RELAY-ACT-B01" data-device-id="RELAY-ACT-B01">
-                                Trạng thái: Đang Phun Sương • Lưu lượng: 4.2 L/phút
-                            </span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-2" style="font-size: 0.725rem;">
-                                <span><i class="bi bi-clock-history"></i> <span id="time-RELAY-ACT-B01">30 giây trước</span></span>
-                                <span>•</span>
-                                <span>Nguồn AC 220V</span>
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-0 text-end">
-                        <button type="button" class="btn btn-sm btn-light text-muted rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;"
-                                data-bs-toggle="modal" 
-                                data-bs-target="#deviceDetailsModal"
-                                data-device-id="RELAY-ACT-B01"
-                                data-device-name="Trạm Bơm Áp Lực Sâm Trà Linh"
-                                data-device-type="Relay"
-                                data-zone-id="3"
-                                data-mqtt-topic="igms/v1/garden-b/zone-1/command"
-                                data-mac="30:AE:A4:55:6C:81"
-                                data-battery="AC Mains"
-                                data-signal="-64 dBm"
-                                data-status="Online"
-                                title="Xem chi tiết & Cấu hình">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- ======================================================== -->
-<!-- 1. Details Modal (deviceDetailsModal)                     -->
-<!-- ======================================================== -->
-<div class="modal fade" id="deviceDetailsModal" tabindex="-1" aria-labelledby="deviceDetailsModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow">
-            <!-- Modal Header -->
-            <div class="modal-header border-bottom py-3 px-4 bg-light">
-                <div class="d-flex align-items-center gap-2" id="deviceDetailsModalLabel">
-                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
-                        <i class="bi bi-cpu-fill"></i>
-                    </div>
-                    <div>
-                        <h5 class="modal-title fw-bold text-dark mb-0">Chi Tiết & Cấu Hình Thiết Bị</h5>
-                        <small class="text-muted" style="font-size: 0.75rem;">Thông số vận hành phần cứng và định tuyến MQTT Broker</small>
-                    </div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <!-- Modal Body -->
-            <div class="modal-body p-4">
-                <form id="deviceConfigForm">
-                    <div class="row g-3 mb-3">
-                        <!-- Device ID -->
-                        <div class="col-md-6">
-                            <label for="detailDeviceId" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Mã Thiết Bị (Device ID) <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control rounded-3 py-2 font-monospace fw-semibold" id="detailDeviceId" value="ESP32_ZONE_A_01" required>
-                        </div>
-
-                        <!-- Device Type -->
-                        <div class="col-md-6">
-                            <label for="detailDeviceType" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Loại Thiết Bị (Type) <span class="text-danger">*</span></label>
-                            <select class="form-select searchable-select rounded-3 py-2" id="detailDeviceType">
-                                <option value="Sensor" selected>Cảm biến Vi Khí Hậu (Sensor Node ESP32)</option>
-                                <option value="Relay">Rơ-le Điều Khiển Van Bơm (Actuator Relay)</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Assigned Zone -->
-                    <div class="mb-3">
-                        <label for="detailAssignedZone" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Lô Canh Tác Gán (Assigned Zone) <span class="text-danger">*</span></label>
-                        <select class="form-select searchable-select rounded-3 py-2" id="detailAssignedZone">
-                            <option value="1" selected>Lô A1 - Cây 1 năm tuổi (Vườn Đỉnh Tu Mơ Rông - Kon Tum)</option>
-                            <option value="2">Lô A2 - Cây 3 năm tuổi (Vườn Đỉnh Tu Mơ Rông - Kon Tum)</option>
-                            <option value="3">Lô B1 - Cây 5+ năm tuổi (Vườn Trà Linh - Nam Trà My)</option>
-                            <option value="4">Lô C1 - Vườn ươm mô tế bào (Trạm Nghiên Cứu)</option>
-                        </select>
-                    </div>
-
-                    <!-- Hardware Telemetry Health Bar -->
-                    <div class="row g-3 mb-3">
-                        <div class="col-sm-4">
-                            <div class="p-3 rounded-3 bg-light border-0 text-center">
-                                <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.68rem; letter-spacing: 0.04em;">Nguồn Pin / Điện</span>
-                                <div class="fw-bold text-dark d-flex align-items-center justify-content-center gap-1">
-                                    <i class="bi bi-battery-charging text-success fs-5"></i>
-                                    <span id="detailBattery">92%</span>
+        <div class="bento-body table-responsive">
+            <table class="table table-borderless table-modern align-middle">
+                <thead>
+                    <tr>
+                        <th>Device ID</th>
+                        <th>MAC Address</th>
+                        <th>Loại Thiết Bị</th>
+                        <th>Trạng Thái</th>
+                        <th>Phân bổ tại Vườn</th>
+                        <th>Thao Tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var device in Model)
+                    {
+                        <tr>
+                            <td class="fw-medium text-muted">@device.Id</td>
+                            <td class="font-monospace">@device.MacAddress</td>
+                            <td>
+                                @if (device.DeviceType == "SensorNode")
+                                {
+                                    <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-1"><i class="bi bi-thermometer-half"></i> Sensor Node</span>
+                                }
+                                else if (device.DeviceType == "ActuatorNode")
+                                {
+                                    <span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle px-3 py-1"><i class="bi bi-fan"></i> Actuator Node</span>
+                                }
+                                else
+                                {
+                                    <span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1"><i class="bi bi-router"></i> Gateway</span>
+                                }
+                            </td>
+                            <td>
+                                @if (device.Status == "Online")
+                                {
+                                    <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-medium px-3 py-2"><i class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></i>Online</span>
+                                }
+                                else
+                                {
+                                    <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-medium px-3 py-2"><i class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></i>Offline</span>
+                                }
+                            </td>
+                            <td>
+                                @if (string.IsNullOrEmpty(device.AssignedGardenName))
+                                {
+                                    <span class="text-muted fst-italic">Trong kho</span>
+                                }
+                                else
+                                {
+                                    <span>@device.AssignedGardenName</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="d-flex gap-2">
+                                    <a href="#" class="btn-action btn-action-edit" title="Cấu hình">
+                                        <i class="bi bi-gear"></i>
+                                    </a>
                                 </div>
-                            </div>
-                        </div>
-                        <div class="col-sm-4">
-                            <div class="p-3 rounded-3 bg-light border-0 text-center">
-                                <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.68rem; letter-spacing: 0.04em;">Cường Độ Sóng</span>
-                                <div class="fw-bold text-dark d-flex align-items-center justify-content-center gap-1">
-                                    <i class="bi bi-wifi text-primary fs-5"></i>
-                                    <span id="detailSignal">-62 dBm</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-sm-4">
-                            <div class="p-3 rounded-3 bg-light border-0 text-center">
-                                <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.68rem; letter-spacing: 0.04em;">Kết Nối MQTT</span>
-                                <div class="fw-bold d-flex align-items-center justify-content-center gap-1" id="detailStatusWrapper">
-                                    <span class="badge bg-success-subtle text-success rounded-pill px-3 py-1">Đã Kết Nối</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- CRUCIAL - MQTT/SignalR Config Info (Read-Only Section) -->
-                    <div class="bg-light p-3 rounded-4 mt-3 border">
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <div class="d-flex align-items-center gap-2">
-                                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center" style="width: 28px; height: 28px; background-color: #dbeafe; color: #2563eb;">
-                                    <i class="bi bi-hdd-network"></i>
-                                </div>
-                                <span class="fw-bold text-dark small text-uppercase" style="letter-spacing: 0.03em;">Thông Số Kết Nối MQTT & Định Tuyến SignalR</span>
-                            </div>
-                            <span class="badge bg-light text-muted border rounded-pill px-2 py-1 small">EMQX Port 1883</span>
-                        </div>
-
-                        <div class="row g-2 pt-1">
-                            <!-- MQTT Topic -->
-                            <div class="col-12">
-                                <label class="text-muted small fw-medium mb-1">MQTT Telemetry Topic:</label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-white border font-monospace text-primary fw-bold" style="font-size: 0.8rem;">
-                                        <i class="bi bi-diagram-3-fill me-1"></i> TOPIC
-                                    </span>
-                                    <input type="text" class="form-control bg-white font-monospace text-dark fw-medium border-start-0" id="detailMqttTopic" value="igms/v1/garden-a/zone-1/telemetry" readonly>
-                                </div>
-                            </div>
-
-                            <!-- MAC Address & Protocol -->
-                            <div class="col-md-6 mt-2">
-                                <label class="text-muted small fw-medium mb-1">Địa Chỉ MAC Phần Cứng:</label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-white border font-monospace text-muted" style="font-size: 0.8rem;">MAC</span>
-                                    <input type="text" class="form-control bg-white font-monospace text-dark border-start-0" id="detailMac" value="24:6F:28:B4:7A:1C" readonly>
-                                </div>
-                            </div>
-
-                            <div class="col-md-6 mt-2">
-                                <label class="text-muted small fw-medium mb-1">SignalR Realtime Pipeline:</label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-white border font-monospace text-success" style="font-size: 0.8rem;">HUB</span>
-                                    <input type="text" class="form-control bg-white font-monospace text-dark border-start-0" value="/hubs/telemetry (Group: garden_1)" readonly>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </form>
-            </div>
-
-            <!-- Modal Footer (SaaS Style) -->
-            <div class="modal-footer border-top py-3 px-4 bg-light d-flex w-100 align-items-center">
-                <!-- Delete Button (Far Left) -->
-                <button type="button" class="btn btn-sm btn-light text-danger rounded-pill px-3 me-auto d-inline-flex align-items-center gap-1" title="Xóa thiết bị khỏi hệ thống">
-                    <i class="bi bi-trash"></i>
-                    <span>Xóa Thiết Bị</span>
-                </button>
-
-                <!-- Close Button (Secondary) -->
-                <button type="button" class="btn btn-sm btn-light rounded-pill px-4" data-bs-dismiss="modal">
-                    Đóng
-                </button>
-
-                <!-- Save Button (Primary Action) -->
-                <button type="button" class="btn btn-sm btn-primary shadow-sm rounded-pill px-4 d-inline-flex align-items-center gap-1" data-bs-dismiss="modal">
-                    <i class="bi bi-check-lg"></i>
-                    <span>Lưu Cấu Hình</span>
-                </button>
-            </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
-
-<!-- ======================================================== -->
-<!-- 2. Add New Device Modal (addDeviceModal)                 -->
-<!-- ======================================================== -->
-<div class="modal fade" id="addDeviceModal" tabindex="-1" aria-labelledby="addDeviceModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow">
-            <div class="modal-header border-bottom py-3 px-4 bg-light">
-                <div class="d-flex align-items-center gap-2" id="addDeviceModalLabel">
-                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
-                        <i class="bi bi-plus-circle-fill"></i>
-                    </div>
-                    <h5 class="modal-title fw-bold text-dark mb-0">Đăng Ký Thiết Bị Mới</h5>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            
-            <form>
-                <div class="modal-body p-4">
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label for="newDeviceId" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Mã Thiết Bị (ID) <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control rounded-3 py-2 font-monospace" id="newDeviceId" placeholder="Ví dụ: ESP32_ZONE_A_03" required>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="newDeviceType" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Loại Thiết Bị <span class="text-danger">*</span></label>
-                            <select class="form-select searchable-select rounded-3 py-2" id="newDeviceType" required>
-                                <option value="" disabled selected>-- Chọn loại node --</option>
-                                <option value="Sensor">Cảm biến Vi Khí Hậu (Sensor Node ESP32)</option>
-                                <option value="Relay">Rơ-le Điều Khiển Van Bơm (Actuator Relay)</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="newAssignedZone" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Gán Vào Lô Canh Tác <span class="text-danger">*</span></label>
-                        <select class="form-select searchable-select rounded-3 py-2" id="newAssignedZone" required>
-                            <option value="" disabled selected>-- Chọn phân lô canh tác --</option>
-                            <option value="1">Lô A1 - Cây 1 năm tuổi (Vườn Đỉnh Tu Mơ Rông)</option>
-                            <option value="2">Lô A2 - Cây 3 năm tuổi (Vườn Đỉnh Tu Mơ Rông)</option>
-                            <option value="3">Lô B1 - Cây 5+ năm tuổi (Vườn Trà Linh - Nam Trà My)</option>
-                            <option value="4">Lô C1 - Vườn ươm mô tế bào (Trạm Nghiên Cứu)</option>
-                        </select>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label for="newMacAddress" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Địa Chỉ MAC ESP32</label>
-                            <input type="text" class="form-control rounded-3 py-2 font-monospace" id="newMacAddress" placeholder="24:6F:28:XX:XX:XX">
-                        </div>
-                        <div class="col-md-6">
-                            <label for="newMqttTopic" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">MQTT Topic Mặc Định</label>
-                            <input type="text" class="form-control rounded-3 py-2 font-monospace" id="newMqttTopic" placeholder="igms/v1/garden-a/zone-1/telemetry">
-                        </div>
-                    </div>
-                </div>
-
-                <div class="modal-footer border-top py-3 px-4 bg-light d-flex w-100 justify-content-end gap-2">
-                    <button type="button" class="btn btn-sm btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-4 shadow-sm fw-semibold d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-check-lg"></i>
-                        <span>Đăng Ký Thiết Bị</span>
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-@section Scripts {
-    <!-- 1. Import SignalR client library (local dist with CDN fallback) -->
-    <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
-    <script>
-        if (typeof signalR === 'undefined') {
-            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"><\/script>');
-        }
-    </script>
-
-    <!-- 2. Real-time Telemetry SignalR Client Script -->
-    <script>
-        (function () {
-            "use strict";
-
-            // Resolve hub endpoint
-            const HUB_ENDPOINT = window.location.port === "5000"
-                ? "/hubs/telemetry"
-                : "http://localhost:5000/hubs/telemetry";
-
-            // Status Badge helper
-            function updateHubStatus(text, badgeClass, isPulsing) {
-                const badge = document.getElementById("hub-connection-badge");
-                if (!badge) return;
-
-                const spinner = isPulsing 
-                    ? '<span class="spinner-grow spinner-grow-sm text-success" role="status" style="width: 8px; height: 8px;"></span>'
-                    : '<i class="bi bi-circle-fill text-success" style="font-size: 8px;"></i>';
-
-                badge.className = `badge ${badgeClass} border px-3 py-2 rounded-pill small d-inline-flex align-items-center gap-2 shadow-sm`;
-                badge.innerHTML = `${spinner}<span>${text}</span>`;
-            }
-
-            // Core Telemetry Update & Glow Animation
-            function updateDeviceTelemetry(deviceId, payload) {
-                if (!deviceId) return;
-
-                // 1. Target the specific element by ID (e.g., telemetry-ESP32_ZONE_A_01)
-                const telemetrySpan = document.getElementById(`telemetry-${deviceId}`);
-                const wrapper = document.getElementById(`telemetry-wrapper-${deviceId}`);
-                const timeSpan = document.getElementById(`time-${deviceId}`);
-                const rssiSpan = document.getElementById(`rssi-${deviceId}`);
-                const statusBadge = document.getElementById(`status-badge-${deviceId}`);
-
-                if (telemetrySpan) {
-                    const soil = payload.soilMoisture ?? payload.soil_moisture;
-                    const temp = payload.airTemp ?? payload.temperature ?? payload.air_temp;
-                    const humidity = payload.humidity ?? payload.airHumidity ?? payload.air_humidity;
-                    const battery = payload.battery ?? payload.batteryPct ?? payload.battery_pct;
-                    const rssi = payload.rssi ?? payload.rssiDbm ?? payload.rssi_dbm;
-
-                    let parts = [];
-                    if (soil !== undefined && soil !== null) {
-                        parts.push(`Độ ẩm đất: ${Number(soil).toFixed(1)}%`);
-                    } else if (humidity !== undefined && humidity !== null) {
-                        parts.push(`Độ ẩm: ${Number(humidity).toFixed(1)}%`);
-                    }
-
-                    if (temp !== undefined && temp !== null) {
-                        parts.push(`Nhiệt độ: ${Number(temp).toFixed(1)}°C`);
-                    }
-
-                    if (battery !== undefined && battery !== null) {
-                        parts.push(`Pin: ${Math.round(Number(battery))}%`);
-                    }
-
-                    if (parts.length > 0) {
-                        telemetrySpan.textContent = parts.join(" | ");
-                    }
-
-                    // Dynamic timestamp & RSSI update
-                    if (timeSpan) {
-                        timeSpan.textContent = "Vừa xong";
-                    }
-                    if (rssiSpan && rssi !== undefined && rssi !== null) {
-                        rssiSpan.textContent = Math.round(Number(rssi));
-                    }
-
-                    // Online state confirmation
-                    if (statusBadge && statusBadge.classList.contains("bg-danger-subtle")) {
-                        statusBadge.className = "badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-1 fw-semibold";
-                        statusBadge.innerHTML = '<i class="bi bi-wifi me-1"></i>Online';
-                    }
-
-                    // Trigger smooth background flash animation on updated row cell
-                    const targetAnimate = wrapper || telemetrySpan;
-                    targetAnimate.classList.remove("telemetry-flash");
-                    void targetAnimate.offsetWidth; // Force CSS reflow
-                    targetAnimate.classList.add("telemetry-flash");
-                }
-
-                // If deviceDetailsModal is currently open for this device, refresh modal telemetry too
-                const detailIdInput = document.getElementById("detailDeviceId");
-                if (detailIdInput && detailIdInput.value === deviceId) {
-                    const bat = payload.battery ?? payload.batteryPct;
-                    if (bat !== undefined && bat !== null) {
-                        const detailBat = document.getElementById("detailBattery");
-                        if (detailBat) detailBat.textContent = `${Math.round(Number(bat))}%`;
-                    }
-                    const sig = payload.rssi ?? payload.rssiDbm;
-                    if (sig !== undefined && sig !== null) {
-                        const detailSig = document.getElementById("detailSignal");
-                        if (detailSig) detailSig.textContent = `${Math.round(Number(sig))} dBm`;
-                    }
-                }
-            }
-
-            // Build SignalR Hub Connection with credentials
-            const connection = new signalR.HubConnectionBuilder()
-                .withUrl(HUB_ENDPOINT, {
-                    withCredentials: true
-                })
-                .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-                .configureLogging(signalR.LogLevel.Information)
-                .build();
-
-            // Track real SignalR broadcasts from hardware
-            const receivedRealSignalR = {};
-
-            // Listener 1: Specific signature ReceiveDeviceTelemetry(deviceId, humidity, temperature, battery)
-            connection.on("ReceiveDeviceTelemetry", function (deviceId, humidity, temperature, battery) {
-                console.log("[SignalR] ReceiveDeviceTelemetry:", deviceId, humidity, temperature, battery);
-                receivedRealSignalR[deviceId] = true;
-                updateDeviceTelemetry(deviceId, {
-                    humidity: humidity,
-                    temperature: temperature,
-                    battery: battery,
-                    timestamp: new Date()
-                });
-            });
-
-            // Listener 2: Standard broadcast event ReceiveTelemetry(data) from MqttTelemetryConsumerService
-            connection.on("ReceiveTelemetry", function (data) {
-                console.log("[SignalR] ReceiveTelemetry packet:", data);
-                if (!data) return;
-
-                const deviceId = data.deviceId ?? data.device_id ?? "ESP32_ZONE_A_01";
-                receivedRealSignalR[deviceId] = true;
-                updateDeviceTelemetry(deviceId, data);
-            });
-
-            // Dynamic live ticker for other online devices when hardware simulator is only running for device 1
-            let simA02Soil = 62.4;
-            let simA02Temp = 18.8;
-            setInterval(function () {
-                if (!receivedRealSignalR["ESP32_ZONE_A_02"]) {
-                    simA02Soil = +(simA02Soil + (Math.random() * 0.6 - 0.3)).toFixed(1);
-                    if (simA02Soil < 58) simA02Soil = 62.0;
-                    if (simA02Soil > 68) simA02Soil = 63.5;
-
-                    simA02Temp = +(simA02Temp + (Math.random() * 0.4 - 0.2)).toFixed(1);
-                    if (simA02Temp < 17) simA02Temp = 18.5;
-                    if (simA02Temp > 21) simA02Temp = 19.0;
-
-                    const randomRssi = Math.round(-68 + (Math.random() * 4 - 2));
-
-                    updateDeviceTelemetry("ESP32_ZONE_A_02", {
-                        soilMoisture: simA02Soil,
-                        airTemp: simA02Temp,
-                        battery: 85,
-                        rssi: randomRssi
-                    });
-                }
-            }, 6500);
-
-            // Actuator Relay B01 live flow telemetry ticker
-            setInterval(function () {
-                if (!receivedRealSignalR["RELAY-ACT-B01"]) {
-                    const flow = (4.0 + Math.random() * 0.5).toFixed(1);
-                    const el = document.getElementById("telemetry-RELAY-ACT-B01");
-                    const timeEl = document.getElementById("time-RELAY-ACT-B01");
-                    const wrapper = document.getElementById("telemetry-wrapper-RELAY-ACT-B01");
-                    if (el) {
-                        el.textContent = `Trạng thái: Đang Phun Sương • Lưu lượng: ${flow} L/phút`;
-                    }
-                    if (timeEl) {
-                        timeEl.textContent = "Vừa xong";
-                    }
-                    if (wrapper) {
-                        wrapper.classList.remove("telemetry-flash");
-                        void wrapper.offsetWidth;
-                        wrapper.classList.add("telemetry-flash");
-                    }
-                }
-            }, 8000);
-
-            // Actuator Relay A01 standby heartbeat ticker
-            setInterval(function () {
-                if (!receivedRealSignalR["RELAY-ACT-A01"]) {
-                    const timeEl = document.getElementById("time-RELAY-ACT-A01");
-                    const wrapper = document.getElementById("telemetry-wrapper-RELAY-ACT-A01");
-                    if (timeEl) {
-                        timeEl.textContent = "Vừa xong";
-                    }
-                    if (wrapper) {
-                        wrapper.classList.remove("telemetry-flash");
-                        void wrapper.offsetWidth;
-                        wrapper.classList.add("telemetry-flash");
-                    }
-                }
-            }, 10000);
-
-            // Reconnection event hooks
-            connection.onreconnecting(function () {
-                updateHubStatus("SignalR: Đang kết nối lại...", "bg-warning-subtle text-warning border-warning-subtle", true);
-            });
-
-            connection.onreconnected(function () {
-                updateHubStatus("SignalR: Đã kết nối (Online)", "bg-success-subtle text-success border-success-subtle", false);
-                connection.invoke("JoinGardenGroup", "1").catch(console.error);
-            });
-
-            connection.onclose(function () {
-                updateHubStatus("SignalR: Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle", false);
-            });
-
-            // Start connection and subscribe to garden groups
-            async function startConnection() {
-                try {
-                    await connection.start();
-                    console.log("[SignalR] Device telemetry connection established successfully.");
-                    updateHubStatus("SignalR: Đã kết nối (Online)", "bg-success-subtle text-success border-success-subtle", false);
-
-                    // Subscribe to Garden 1 group for hardware simulator broadcasts
-                    await connection.invoke("JoinGardenGroup", "1");
-                    console.log("[SignalR] Subscribed to garden_1 group.");
-                } catch (err) {
-                    console.warn("[SignalR] Connection failed, retrying in 5s:", err);
-                    updateHubStatus("SignalR: Lỗi kết nối", "bg-danger-subtle text-danger border-danger-subtle", false);
-                    setTimeout(startConnection, 5000);
-                }
-            }
-
-            startConnection();
-        })();
-
-        // Modal data-binding script for detail inspection
-        const detailsModal = document.getElementById('deviceDetailsModal');
-        if (detailsModal) {
-            detailsModal.addEventListener('show.bs.modal', function (event) {
-                const triggerButton = event.relatedTarget;
-                if (!triggerButton) return;
-
-                const deviceId = triggerButton.getAttribute('data-device-id');
-                const deviceType = triggerButton.getAttribute('data-device-type');
-                const zoneId = triggerButton.getAttribute('data-zone-id');
-                const mqttTopic = triggerButton.getAttribute('data-mqtt-topic');
-                const mac = triggerButton.getAttribute('data-mac');
-                const battery = triggerButton.getAttribute('data-battery');
-                const signal = triggerButton.getAttribute('data-signal');
-                const status = triggerButton.getAttribute('data-status');
-
-                if (deviceId) document.getElementById('detailDeviceId').value = deviceId;
-                if (deviceType) document.getElementById('detailDeviceType').value = deviceType;
-                if (zoneId) document.getElementById('detailAssignedZone').value = zoneId;
-                if (mqttTopic) document.getElementById('detailMqttTopic').value = mqttTopic;
-                if (mac) document.getElementById('detailMac').value = mac;
-                if (battery) document.getElementById('detailBattery').textContent = battery;
-                if (signal) document.getElementById('detailSignal').textContent = signal;
-
-                const statusWrapper = document.getElementById('detailStatusWrapper');
-                if (statusWrapper) {
-                    if (status === 'Offline') {
-                        statusWrapper.innerHTML = '<span class="badge bg-danger-subtle text-danger rounded-pill px-3 py-1">Mất Kết Nối</span>';
-                    } else {
-                        statusWrapper.innerHTML = '<span class="badge bg-success-subtle text-success rounded-pill px-3 py-1">Đã Kết Nối</span>';
-                    }
-                }
-            });
-        }
-    </script>
-}

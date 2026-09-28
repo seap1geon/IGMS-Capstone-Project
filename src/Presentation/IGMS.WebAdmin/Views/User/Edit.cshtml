@@ -1,0 +1,67 @@
+@model IGMS.WebAdmin.Models.EditUserViewModel
+@{
+    ViewData["Title"] = "Edit User";
+}
+
+<div class="container-fluid px-4">
+    <h1 class="mt-4">Edit User</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
+        <li class="breadcrumb-item"><a asp-action="Index">Users</a></li>
+        <li class="breadcrumb-item active">Edit</li>
+    </ol>
+
+    <div class="bento-card mb-4 w-50 mx-auto">
+        <div class="bento-header fw-semibold">
+            <i class="fas fa-user-edit me-1 text-emerald"></i>
+            Update User Details
+        </div>
+        <div class="bento-body">
+            <form asp-action="Edit" method="post">
+                <input type="hidden" asp-for="Id" />
+                <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Email" class="form-label">Email (Read Only)</label>
+                    <input asp-for="Email" class="form-control" readonly />
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="FullName" class="form-label">Full Name</label>
+                    <input asp-for="FullName" class="form-control" />
+                    <span asp-validation-for="FullName" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Role" class="form-label fw-medium">Role</label>
+                    <select asp-for="Role" asp-items="Model.Roles" class="form-select searchable-select">
+                        <option value="">-- Select Role --</option>
+                    </select>
+                    <span asp-validation-for="Role" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="AssignedGardenId" class="form-label fw-medium">Assigned Garden (Optional)</label>
+                    <select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="form-select searchable-select">
+                        <option value="">-- None --</option>
+                    </select>
+                    <span asp-validation-for="AssignedGardenId" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4 form-check form-switch pt-2">
+                    <input asp-for="IsActive" class="form-check-input" role="switch" id="isActiveSwitch" />
+                    <label asp-for="IsActive" class="form-check-label ms-2" for="isActiveSwitch">Is Active Account</label>
+                </div>
+
+                <div class="d-flex justify-content-between pt-3">
+                    <a asp-action="Index" class="btn btn-light border px-4">Cancel</a>
+                    <button type="submit" class="btn btn-primary-igms px-4">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

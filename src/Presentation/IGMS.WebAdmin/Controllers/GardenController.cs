@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace IGMS.WebAdmin.Controllers;
 
-[Authorize(Roles = "FarmManager")]
+[Authorize(Roles = "SystemAdmin,FarmManager")]
 public class GardenController : Controller
 {
     private readonly IHttpClientFactory _httpClientFactory;
