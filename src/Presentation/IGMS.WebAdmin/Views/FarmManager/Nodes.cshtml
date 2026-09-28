@@ -14,6 +14,7 @@
     var selectedDevice = nodesList.FirstOrDefault();
     var managedGardenIds = ViewBag.ManagedGardenIds as IEnumerable<int> ?? Array.Empty<int>();
     var hubBaseUrl = ViewBag.WebApiHubBaseUrl as string ?? "https://localhost:50653";
+    var telemetryTokenUrl = Url.Action("TelemetryToken", "FarmManager") ?? "/FarmManager/TelemetryToken";
 
     var availableRules = ViewBag.AvailableRules as IEnumerable<IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel> ?? new List<IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel>();
     var ownedGardens = ViewBag.OwnedGardens as IEnumerable<IGMS.Domain.Entities.Garden> ?? new List<IGMS.Domain.Entities.Garden>();
@@ -137,6 +138,9 @@
         </div>
     </div>
 
+    <div class="d-flex justify-content-end mb-2">
+        <span id="telemetry-connection-status" class="badge rounded-pill bg-secondary-subtle text-secondary border px-3 py-2">Đang kết nối dữ liệu cảm biến…</span>
+    </div>
     <!-- Node Cards Grid with Dynamic Telemetry DOM IDs -->
     <div class="row g-4 mb-4">
         @if (!nodesList.Any())
@@ -275,6 +279,68 @@
                         </div>
                     </div>
                 </div>
+
+                @if (selectedDeviceId == node.Id)
+                {
+                    <div class="col-12 col-xl-8">
+                        <section class="card border-0 rounded-4 shadow-sm h-100">
+                            <div class="card-header bg-white border-0 pt-4 px-4">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <div>
+                                        <h5 class="fw-bold mb-1">Lịch sử thông số · @node.DeviceCode</h5>
+                                        <small class="text-muted">Tối đa 10 lần đo, mỗi lần cách nhau 5 giây · lấy từ dữ liệu đã lưu</small>
+                                    </div>
+                                    <span class="badge rounded-pill bg-primary-subtle text-primary border">@node.RecentReadings.Count / 10 lần đo</span>
+                                </div>
+                            </div>
+                            <div class="card-body px-4 pt-2">
+                                @if (node.RecentReadings.Count == 0)
+                                {
+                                    <div class="text-center text-muted py-5">
+                                        <i class="bi bi-clock-history fs-2 d-block mb-2"></i>
+                                        Chưa có đủ dữ liệu lịch sử. Các lần đo sẽ xuất hiện khi simulator hoặc thiết bị gửi dữ liệu và WebAPI lưu vào SQL.
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-hover align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Thời gian</th>
+                                                    <th>Ẩm đất</th>
+                                                    <th>Nhiệt độ</th>
+                                                    <th>Ẩm không khí</th>
+                                                    <th>Ánh sáng</th>
+                                                    <th>Pin</th>
+                                                    <th>RSSI</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var reading in node.RecentReadings)
+                                                {
+                                                    <tr>
+                                                        <td class="text-nowrap">@DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM HH:mm")</td>
+                                                        <td>@reading.SoilMoisture.ToString("F1")%</td>
+                                                        <td>@reading.AirTemp.ToString("F1")°C</td>
+                                                        <td>@reading.AirHumidity.ToString("F1")%</td>
+                                                        <td>@reading.LightLux.ToString("N0") lux</td>
+                                                        <td>@reading.BatteryPct%</td>
+                                                        <td>@reading.RssiDbm dBm</td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    @if (node.RecentReadings.Count < 10)
+                                    {
+                                        <small class="text-muted d-block mt-3">Hiện có @node.RecentReadings.Count mốc đo trong 50 giây gần nhất; hệ thống không tạo số liệu giả để lấp các mốc còn thiếu.</small>
+                                    }
+                                }
+                            </div>
+                        </section>
+                    </div>
+                }
 
                 <!-- MODAL CHỈNH SỬA THIẾT BỊ -->
                 <div class="modal fade" id="editDeviceModal-@node.Id" tabindex="-1" aria-hidden="true">
@@ -452,6 +518,110 @@
         }
     </div>
 </div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script>
+        (() => {
+            const hubBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hubBaseUrl));
+            const tokenUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(telemetryTokenUrl));
+            const gardenIds = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(nodesList.Select(n => n.GardenId).Distinct().ToArray()));
+            const status = document.getElementById("telemetry-connection-status");
+
+            function setStatus(text, css) {
+                if (!status) return;
+                status.textContent = text;
+                status.className = `badge rounded-pill ${css} border px-3 py-2`;
+            }
+
+            function value(data, ...keys) {
+                for (const key of keys) {
+                    if (data[key] !== undefined && data[key] !== null) return data[key];
+                }
+                return null;
+            }
+
+            function updateText(id, raw, decimals = 1) {
+                const element = document.getElementById(id);
+                if (element && raw !== null) {
+                    const number = Number(raw);
+                    element.textContent = Number.isFinite(number) ? number.toFixed(decimals) : raw;
+                }
+            }
+
+            async function start() {
+                if (!window.signalR) {
+                    setStatus("Không tải được thư viện dữ liệu trực tiếp", "bg-danger-subtle text-danger");
+                    return;
+                }
+
+                try {
+                    const tokenResponse = await fetch(tokenUrl, { credentials: "same-origin" });
+                    if (!tokenResponse.ok) throw new Error(`Không lấy được token (${tokenResponse.status})`);
+                    const token = (await tokenResponse.json()).accessToken;
+                    if (!token) throw new Error("Phiên đăng nhập không có access token WebAPI");
+
+                    const hubUrl = `${hubBaseUrl.replace(/\/$/, "")}/hubs/telemetry`;
+                    const connection = new signalR.HubConnectionBuilder()
+                        .withUrl(hubUrl, { accessTokenFactory: () => token })
+                        .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+                        .build();
+
+                    const joinGardens = async () => {
+                        for (const gardenId of gardenIds) {
+                            await connection.invoke("JoinGardenGroup", String(gardenId));
+                        }
+                    };
+
+                    connection.on("ReceiveTelemetry", data => {
+                        const deviceCode = value(data, "deviceId", "device_id");
+                        const gardenId = String(value(data, "gardenId", "garden_id"));
+                        if (!deviceCode) return;
+
+                        document.querySelectorAll(".node-card[data-device-code]").forEach(card => {
+                            if (card.dataset.deviceCode !== String(deviceCode) || card.dataset.gardenId !== gardenId) return;
+                            const soilElement = card.querySelector("[id^='live-soil-']");
+                            const nodeId = soilElement?.id.replace("live-soil-", "");
+                            if (!nodeId) return;
+
+                            updateText(`live-soil-${nodeId}`, value(data, "soilMoisture", "soil_moisture"));
+                            updateText(`live-temp-${nodeId}`, value(data, "airTemp", "air_temp"));
+                            updateText(`live-humidity-${nodeId}`, value(data, "airHumidity", "air_humidity", "humidity"));
+                            updateText(`live-light-${nodeId}`, value(data, "lightLux", "light_lux", "light"), 0);
+
+                            const badge = document.getElementById(`live-status-badge-${nodeId}`);
+                            if (badge) {
+                                badge.innerHTML = '<i class="bi bi-dot"></i>Online';
+                                badge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold";
+                            }
+                        });
+                    });
+
+                    connection.onreconnecting(() => setStatus("Đang kết nối lại…", "bg-warning-subtle text-warning"));
+                    connection.onreconnected(async () => {
+                        try {
+                            await joinGardens();
+                            setStatus("Đang nhận dữ liệu cảm biến", "bg-success-subtle text-success");
+                        } catch (error) {
+                            console.error("Không đăng ký được nhóm nhận telemetry:", error);
+                            setStatus("Không có quyền nhận dữ liệu của vườn", "bg-danger-subtle text-danger");
+                        }
+                    });
+                    connection.onclose(() => setStatus("Mất kết nối dữ liệu cảm biến", "bg-danger-subtle text-danger"));
+
+                    await connection.start();
+                    await joinGardens();
+                    setStatus("Đang nhận dữ liệu cảm biến", "bg-success-subtle text-success");
+                } catch (error) {
+                    console.error("Không thể kết nối luồng telemetry:", error);
+                    setStatus("Chưa kết nối được dữ liệu cảm biến", "bg-danger-subtle text-danger");
+                }
+            }
+
+            start();
+        })();
+    </script>
+}
 
 <!-- Modal: Thêm Thiết Bị Mới -->
 <div class="modal fade" id="addDeviceModal" tabindex="-1" aria-hidden="true">

@@ -1,5 +1,4 @@
 using IGMS.Persistence;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Authorization;
 
@@ -11,20 +10,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Persistence Layer (DbContext + ASP.NET Core Identity)
 builder.Services.AddPersistenceServices(builder.Configuration);
-builder.Services.AddAuthentication(options =>
-    {
-        options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-    })
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/Account/Login";
-        options.AccessDeniedPath = "/Account/AccessDenied";
-        options.Cookie.Name = "IGMS.WebAdmin.Auth";
-        options.SlidingExpiration = true;
-    });
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {
@@ -88,7 +73,7 @@ app.UseAuthorization();
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Dashboard}/{action=Index}/{id?}");
+    pattern: "{controller=Account}/{action=Login}/{id?}");
 
 app.Run();
 
