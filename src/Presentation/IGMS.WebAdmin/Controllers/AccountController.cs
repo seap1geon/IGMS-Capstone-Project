@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Net.Http.Json;
+using IGMS.Application.DTOs.Auth;
 using IGMS.Domain.Entities;
 using IGMS.WebAdmin.Models;
 using Microsoft.AspNetCore.Authentication;
@@ -18,15 +20,18 @@ public class AccountController : Controller
 {
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<AccountController> _logger;
 
     public AccountController(
         SignInManager<ApplicationUser> signInManager,
         UserManager<ApplicationUser> userManager,
+        IHttpClientFactory httpClientFactory,
         ILogger<AccountController> logger)
     {
         _signInManager = signInManager;
         _userManager = userManager;
+        _httpClientFactory = httpClientFactory;
         _logger = logger;
     }
 
@@ -35,15 +40,20 @@ public class AccountController : Controller
     // ========================
     [HttpGet]
     [AllowAnonymous]
-    public IActionResult Login(string? returnUrl = null)
+    public async Task<IActionResult> Login(string? returnUrl = null)
     {
-        // If already authenticated, redirect to dashboard
         if (User.Identity?.IsAuthenticated == true)
         {
+            var signedInUser = await _userManager.GetUserAsync(User);
+            if (signedInUser != null)
+            {
+                return LocalRedirect(await GetRoleLandingUrlAsync(signedInUser));
+            }
+
             return RedirectToAction("Index", "Dashboard");
         }
 
-        return View(new LoginViewModel { ReturnUrl = returnUrl ?? Url.Action("Index", "Dashboard") });
+        return View(new LoginViewModel { ReturnUrl = returnUrl });
     }
 
     // ========================
@@ -74,8 +84,48 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
+            try
+            {
+                var apiClient = _httpClientFactory.CreateClient("IGMS.WebApi");
+                using var apiResponse = await apiClient.PostAsJsonAsync("api/auth/login", new LoginRequestDto
+                {
+                    Email = model.Email,
+                    Password = model.Password
+                });
+
+                if (!apiResponse.IsSuccessStatusCode)
+                {
+                    await _signInManager.SignOutAsync();
+                    _logger.LogWarning("WebApi rejected login for {Email} with status {StatusCode}.", model.Email, apiResponse.StatusCode);
+                    TempData["LoginError"] = "Không thể xác thực với WebAPI. Hãy kiểm tra tài khoản và thử lại.";
+                    return View(model);
+                }
+
+                var authResponse = await apiResponse.Content.ReadFromJsonAsync<AuthResponseDto>();
+                if (string.IsNullOrWhiteSpace(authResponse?.AccessToken))
+                {
+                    await _signInManager.SignOutAsync();
+                    _logger.LogError("WebApi returned an empty access token for {Email}.", model.Email);
+                    TempData["LoginError"] = "WebAPI không trả về access token. Hãy khởi động lại WebAPI.";
+                    return View(model);
+                }
+
+                // Re-issue the Identity cookie with the JWT claim used by WebAdmin's API clients.
+                await _signInManager.SignInWithClaimsAsync(
+                    user,
+                    model.RememberMe,
+                    new[] { new Claim("access_token", authResponse.AccessToken) });
+            }
+            catch (HttpRequestException ex)
+            {
+                await _signInManager.SignOutAsync();
+                _logger.LogError(ex, "Could not obtain a JWT from WebApi for {Email}.", model.Email);
+                TempData["LoginError"] = "Không kết nối được WebAPI để lấy quyền truy cập dữ liệu. Hãy kiểm tra WebAPI.";
+                return View(model);
+            }
+
             _logger.LogInformation("User {Email} logged in via Web Admin.", model.Email);
-            return LocalRedirect(model.ReturnUrl ?? Url.Action("Index", "Dashboard")!);
+            return LocalRedirect(await GetRoleLandingUrlAsync(user, model.ReturnUrl));
         }
 
         if (result.IsLockedOut)
@@ -169,5 +219,52 @@ public class AccountController : Controller
     public IActionResult AccessDenied()
     {
         return View();
+    }
+
+    private async Task<string> GetRoleLandingUrlAsync(ApplicationUser user, string? returnUrl = null)
+    {
+        if (await _userManager.IsInRoleAsync(user, "FarmManager"))
+        {
+            if (IsLocalReturnUrlInArea(returnUrl, "FarmManager"))
+            {
+                return returnUrl!;
+            }
+
+            return Url.Action("Index", "FarmManager") ?? "/FarmManager";
+        }
+
+        if (await _userManager.IsInRoleAsync(user, "Farmer"))
+        {
+            if (IsLocalReturnUrlInArea(returnUrl, "Farmer"))
+            {
+                return returnUrl!;
+            }
+
+            return Url.Action("Index", "Farmer") ?? "/Farmer";
+        }
+
+        if (await _userManager.IsInRoleAsync(user, "SystemAdmin"))
+        {
+            if (IsLocalReturnUrlInArea(returnUrl, "Dashboard"))
+            {
+                return returnUrl!;
+            }
+
+            return Url.Action("Index", "Dashboard") ?? "/Dashboard";
+        }
+
+        return Url.Action("Index", "Dashboard") ?? "/Dashboard";
+    }
+
+    private bool IsLocalReturnUrlInArea(string? returnUrl, string controller)
+    {
+        if (!Url.IsLocalUrl(returnUrl))
+        {
+            return false;
+        }
+
+        var path = returnUrl!.TrimStart('/');
+        return path.Equals(controller, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith(controller + "/", StringComparison.OrdinalIgnoreCase);
     }
 }

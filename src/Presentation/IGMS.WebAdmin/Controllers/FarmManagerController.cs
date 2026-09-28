@@ -393,19 +393,51 @@ public class FarmManagerController : Controller
     [HttpGet]
     public async Task<IActionResult> Nodes(int? gardenId, int? parcelId, int? deviceId)
     {
-        var query = GetScopedDevices()
-            .Include(d => d.Garden)
-            .Include(d => d.Parcel)
-            .AsQueryable();
+        List<GardenResponseDto> gardens;
+        List<ParcelResponseDto> parcels;
+        var deviceRecords = new Dictionary<int, (ParcelDeviceDto Device, string GardenName, string? ParcelName)>();
+        try
+        {
+            var client = CreateApiClient();
+            gardens = await client.GetFromJsonAsync<List<GardenResponseDto>>("api/gardens") ?? new();
+            parcels = await client.GetFromJsonAsync<List<ParcelResponseDto>>("api/parcels") ?? new();
 
-        if (gardenId.HasValue) query = query.Where(d => d.GardenId == gardenId.Value);
-        if (parcelId.HasValue) query = query.Where(d => d.ParcelId == parcelId.Value);
-        if (deviceId.HasValue) query = query.Where(d => d.Id == deviceId.Value);
-        var devices = await query.OrderBy(d => d.Garden!.Name).ThenBy(d => d.Parcel!.Name).ThenBy(d => d.DeviceCode).ToListAsync();
+            // Parcels API includes devices already attached to each parcel. Add unassigned
+            // devices from the same authorized API scope so the Nodes page matches Parcels.
+            foreach (var parcel in parcels)
+            {
+                foreach (var device in parcel.Devices)
+                    deviceRecords[device.Id] = (device, parcel.GardenName, parcel.Name);
+            }
+
+            foreach (var garden in gardens)
+            {
+                var unassignedDevices = await client.GetFromJsonAsync<List<ParcelDeviceDto>>(
+                    $"api/devices/assignable?gardenId={garden.Id}") ?? new();
+                foreach (var device in unassignedDevices)
+                    deviceRecords.TryAdd(device.Id, (device, garden.Name, null));
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "Failed to load managed devices from IGMS WebApi");
+            TempData["ErrorMessage"] = "Không tải được thông tin thiết bị từ WebAPI. Hãy kiểm tra WebAPI và đăng nhập lại nếu phiên đã hết hạn.";
+            return View(new List<DeviceNodeViewModel>());
+        }
+
+        var authorizedDevices = deviceRecords.Values.AsEnumerable();
+        if (gardenId.HasValue) authorizedDevices = authorizedDevices.Where(d => d.Device.GardenId == gardenId.Value);
+        if (parcelId.HasValue) authorizedDevices = authorizedDevices.Where(d => d.Device.ParcelId == parcelId.Value);
+        if (deviceId.HasValue) authorizedDevices = authorizedDevices.Where(d => d.Device.Id == deviceId.Value);
+        var devices = authorizedDevices
+            .OrderBy(d => d.GardenName)
+            .ThenBy(d => d.ParcelName)
+            .ThenBy(d => d.Device.DeviceCode)
+            .ToList();
 
         if ((gardenId.HasValue || parcelId.HasValue || deviceId.HasValue) && devices.Count == 0) return NotFound();
 
-        var deviceCodes = devices.Select(d => d.DeviceCode).ToList();
+        var deviceCodes = devices.Select(d => d.Device.DeviceCode).ToList();
 
         // Get latest telemetry records
         var latestTelemetry = await _context.TelemetryLogs
@@ -416,16 +448,17 @@ public class FarmManagerController : Controller
 
         var telemetryMap = latestTelemetry.Where(t => t != null).ToDictionary(t => t!.DeviceId, t => t!);
 
-        var nodeModels = devices.Select(d =>
+        var nodeModels = devices.Select(record =>
         {
+            var d = record.Device;
             telemetryMap.TryGetValue(d.DeviceCode, out var tel);
             return new DeviceNodeViewModel
             {
                 Id = d.Id,
                 GardenId = d.GardenId,
-                GardenName = d.Garden?.Name ?? "Vườn Đỉnh Tu Mơ Rông",
+                GardenName = record.GardenName,
                 ParcelId = d.ParcelId,
-                ParcelName = d.Parcel?.Name,
+                ParcelName = record.ParcelName,
                 DeviceCode = d.DeviceCode,
                 DeviceType = d.DeviceType ?? "SensorNode",
                 Status = d.Status,
@@ -446,10 +479,12 @@ public class FarmManagerController : Controller
 
         if (deviceId.HasValue && nodeModels.Count == 1)
         {
-            nodeModels[0].RecentReadings = await _context.TelemetryLogs.AsNoTracking()
+            var historyEnd = DateTime.UtcNow;
+            var historyStart = historyEnd.AddSeconds(-50);
+            var telemetryHistory = await _context.TelemetryLogs.AsNoTracking()
                 .Where(t => t.DeviceId == nodeModels[0].DeviceCode && t.GardenId == nodeModels[0].GardenId)
+                .Where(t => t.Timestamp >= historyStart && t.Timestamp <= historyEnd)
                 .OrderByDescending(t => t.Timestamp)
-                .Take(30)
                 .Select(t => new DeviceTelemetryPointViewModel
                 {
                     Timestamp = t.Timestamp,
@@ -461,21 +496,48 @@ public class FarmManagerController : Controller
                     RssiDbm = t.RssiDbm,
                     DataSource = t.DataSource
                 })
+                .Take(5000)
                 .ToListAsync();
+
+            // Select one genuine SQL reading at or before each 5-second mark.
+            // If the simulator/device has not been running long enough, show only
+            // the history that actually exists instead of inventing measurements.
+            var sampledReadings = new List<DeviceTelemetryPointViewModel>();
+            var usedReadingTimes = new HashSet<DateTime>();
+            for (var interval = 0; interval < 10; interval++)
+            {
+                var targetTime = historyEnd.AddSeconds(-interval * 5);
+                var reading = telemetryHistory.FirstOrDefault(t =>
+                    t.Timestamp <= targetTime && usedReadingTimes.Add(t.Timestamp));
+
+                if (reading != null)
+                {
+                    sampledReadings.Add(reading);
+                }
+            }
+
+            nodeModels[0].RecentReadings = sampledReadings;
         }
 
         ViewBag.SelectedGardenId = gardenId;
         ViewBag.SelectedParcelId = parcelId;
         ViewBag.SelectedDeviceId = deviceId;
-        ViewBag.SelectedGardenName = devices.FirstOrDefault()?.Garden?.Name;
-        ViewBag.SelectedParcelName = devices.FirstOrDefault()?.Parcel?.Name;
+        ViewBag.SelectedGardenName = devices.Count > 0 ? devices[0].GardenName : null;
+        ViewBag.SelectedParcelName = devices.Count > 0 ? devices[0].ParcelName : null;
         ViewBag.WebApiHubBaseUrl = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
             ["WebApi:HubBaseUrl"] ?? "https://localhost:50653";
-        ViewBag.ManagedGardenIds = await GetScopedGardens().Select(g => g.Id).ToListAsync();
+        ViewBag.ManagedGardenIds = gardens.Select(g => g.Id).ToList();
         ViewBag.AvailableRules = _rulesStore;
         ViewBag.ActuatorTypes = _actuatorTypes;
-        ViewBag.OwnedGardens = await GetScopedGardens().ToListAsync();
-        ViewBag.OwnedParcels = await GetScopedParcels().ToListAsync();
+        ViewBag.OwnedGardens = gardens.Select(g => new Garden
+        {
+            Id = g.Id,
+            Name = g.Name,
+            Location = g.Location,
+            ElevationMeters = g.ElevationMeters,
+            MediaPath = g.MediaPath
+        }).ToList();
+        ViewBag.OwnedParcels = parcels.Select(ToParcel).ToList();
         return View(nodeModels);
     }
 
