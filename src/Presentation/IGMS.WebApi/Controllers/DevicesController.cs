@@ -1,5 +1,7 @@
 using IGMS.Domain.Entities;
+using IGMS.Application.DTOs;
 using IGMS.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,6 +12,7 @@ namespace IGMS.WebApi.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class DevicesController : ControllerBase
 {
     private readonly IGMSDbContext _dbContext;
@@ -20,9 +23,17 @@ public class DevicesController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "SystemAdmin,FarmManager")]
     public async Task<IActionResult> GetAll([FromQuery] int? gardenId)
     {
         var query = _dbContext.Devices.AsQueryable();
+
+        if (User.IsInRole("FarmManager"))
+        {
+            if (!int.TryParse(User.FindFirst("garden_id")?.Value, out var assignedGardenId)) return Forbid();
+            if (gardenId.HasValue && gardenId.Value != assignedGardenId) return Forbid();
+            query = query.Where(d => d.GardenId == assignedGardenId && !d.IsDeleted);
+        }
 
         if (gardenId.HasValue)
             query = query.Where(d => d.GardenId == gardenId.Value);
@@ -31,9 +42,50 @@ public class DevicesController : ControllerBase
         return Ok(devices);
     }
 
+    [HttpGet("assignable")]
+    [Authorize(Roles = "FarmManager")]
+    public async Task<ActionResult<IReadOnlyList<ParcelDeviceDto>>> GetAssignable(
+        [FromQuery] int gardenId,
+        [FromQuery] int? parcelId,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : (int?)null;
+        var canManageGarden = await _dbContext.Gardens.AnyAsync(g => !g.IsDeleted && g.Id == gardenId &&
+            ((userId != null && g.CreatedBy == userId) || (assignedGardenId.HasValue && g.Id == assignedGardenId.Value)),
+            cancellationToken);
+        if (!canManageGarden) return Forbid();
+
+        var devices = await _dbContext.Devices.AsNoTracking()
+            .Where(d => d.GardenId == gardenId && !d.IsDeleted &&
+                        (d.ParcelId == null || d.ParcelId == parcelId))
+            .OrderBy(d => d.DeviceCode)
+            .Select(d => new ParcelDeviceDto
+            {
+                Id = d.Id,
+                GardenId = d.GardenId,
+                DeviceCode = d.DeviceCode,
+                DeviceType = d.DeviceType,
+                Status = d.Status,
+                ParcelId = d.ParcelId,
+                InstallDate = d.InstallDate,
+                FirmwareVersion = d.FirmwareVersion,
+                Description = d.Description
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(devices);
+    }
+
     [HttpGet("{id}")]
+    [Authorize(Roles = "SystemAdmin,FarmManager")]
     public async Task<IActionResult> GetById(int id)
     {
+        if (User.IsInRole("FarmManager") &&
+            (!int.TryParse(User.FindFirst("garden_id")?.Value, out var assignedGardenId) ||
+             !await _dbContext.Devices.AnyAsync(d => d.Id == id && d.GardenId == assignedGardenId && !d.IsDeleted)))
+            return Forbid();
+
         var device = await _dbContext.Devices
             .Include(d => d.Garden)
             .FirstOrDefaultAsync(d => d.Id == id);
@@ -43,6 +95,7 @@ public class DevicesController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "SystemAdmin")]
     public async Task<IActionResult> Create([FromBody] Device device)
     {
         device.CreatedAt = DateTime.UtcNow;
@@ -52,6 +105,7 @@ public class DevicesController : ControllerBase
     }
 
     [HttpPut("{id}")]
+    [Authorize(Roles = "SystemAdmin")]
     public async Task<IActionResult> Update(int id, [FromBody] Device device)
     {
         var existing = await _dbContext.Devices.FindAsync(id);
@@ -69,6 +123,7 @@ public class DevicesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
+    [Authorize(Roles = "SystemAdmin")]
     public async Task<IActionResult> Delete(int id)
     {
         var device = await _dbContext.Devices.FindAsync(id);

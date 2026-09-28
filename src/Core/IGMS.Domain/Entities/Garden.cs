@@ -14,6 +14,7 @@ public class Garden : BaseEntity
     public double? Longitude { get; set; }
     public double? ElevationMeters { get; set; }
     public string? Description { get; set; }
+    public string? MediaPath { get; set; }
 
     // Navigation properties
     public ICollection<Parcel> Parcels { get; set; } = new List<Parcel>();

@@ -16,11 +16,11 @@ class Program
     private static IMqttClient? _mqttClient;
 
     // Simulated device config
-    private const string DeviceId = "ESP32_ZONE_A_01";
-    private const int GardenId = 1;
-    private const string BrokerHost = "localhost";
-    private const int BrokerPort = 1883;
-    private const int TelemetryIntervalMs = 5000;
+    private static readonly string DeviceId = Environment.GetEnvironmentVariable("IGMS_DEVICE_ID") ?? "ESP32_ZONE_A_02";
+    private static readonly int GardenId = ReadIntSetting("IGMS_GARDEN_ID", 1);
+    private static readonly string BrokerHost = Environment.GetEnvironmentVariable("IGMS_MQTT_HOST") ?? "localhost";
+    private static readonly int BrokerPort = ReadIntSetting("IGMS_MQTT_PORT", 1883);
+    private static readonly int TelemetryIntervalMs = ReadIntSetting("IGMS_TELEMETRY_INTERVAL_MS", 5000);
 
     static async Task Main(string[] args)
     {
@@ -82,6 +82,7 @@ class Program
     {
         var telemetry = new
         {
+            data_source = "Simulator",
             device_id = DeviceId,
             garden_id = GardenId,
             timestamp = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
@@ -172,6 +173,11 @@ class Program
     {
         return min + (_random.NextDouble() * (max - min));
     }
+
+    private static int ReadIntSetting(string name, int defaultValue) =>
+        int.TryParse(Environment.GetEnvironmentVariable(name), out var value) && value > 0
+            ? value
+            : defaultValue;
 }
 
 /// <summary>

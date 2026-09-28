@@ -18,6 +18,7 @@ public class TelemetryLog : BaseEntity
     public double LightLux { get; set; }
     public int BatteryPct { get; set; }
     public int RssiDbm { get; set; }
+    public string DataSource { get; set; } = "Unknown";
 
     // Navigation properties
     public Garden Garden { get; set; } = null!;

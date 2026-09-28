@@ -115,9 +115,40 @@ public class MqttTelemetryConsumerService : BackgroundService
         var telemetryDto = JsonSerializer.Deserialize<TelemetryDto>(payload);
         if (telemetryDto == null) return;
 
+        if (string.IsNullOrWhiteSpace(telemetryDto.DeviceId) ||
+            telemetryDto.Timestamp < new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc) ||
+            telemetryDto.Timestamp > DateTime.UtcNow.AddMinutes(5) ||
+            telemetryDto.SoilMoisture is < 0 or > 100 ||
+            telemetryDto.AirHumidity is < 0 or > 100 ||
+            telemetryDto.AirTemp is < -80 or > 80 ||
+            telemetryDto.LightLux < 0 ||
+            telemetryDto.BatteryPct is < 0 or > 100 ||
+            telemetryDto.RssiDbm is < -150 or > 0)
+        {
+            _logger.LogWarning("Rejected invalid telemetry payload for device {DeviceId}", telemetryDto.DeviceId);
+            return;
+        }
+
         // Persist to database via scoped service
         using var scope = _scopeFactory.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<ITelemetryRepository>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<IGMS.Persistence.IGMSDbContext>();
+
+        var registeredDevice = await dbContext.Devices.FirstOrDefaultAsync(
+            d => d.DeviceCode == telemetryDto.DeviceId && d.GardenId == telemetryDto.GardenId && !d.IsDeleted);
+        if (registeredDevice == null)
+        {
+            _logger.LogWarning("Rejected telemetry from unregistered device {DeviceId} for garden {GardenId}",
+                telemetryDto.DeviceId, telemetryDto.GardenId);
+            return;
+        }
+
+        if (registeredDevice.Status == "Pending")
+        {
+            registeredDevice.Status = "Active";
+            registeredDevice.UpdatedAt = DateTime.UtcNow;
+            await dbContext.SaveChangesAsync();
+        }
 
         var telemetryLog = new TelemetryLog
         {
@@ -129,8 +160,13 @@ public class MqttTelemetryConsumerService : BackgroundService
             AirHumidity = telemetryDto.AirHumidity,
             LightLux = telemetryDto.LightLux,
             BatteryPct = telemetryDto.BatteryPct,
-            RssiDbm = telemetryDto.RssiDbm
+            RssiDbm = telemetryDto.RssiDbm,
+            DataSource = string.Equals(telemetryDto.DataSource, "Simulator", StringComparison.OrdinalIgnoreCase)
+                ? "Simulator"
+                : "Device"
         };
+
+        telemetryDto.DataSource = telemetryLog.DataSource;
 
         await repository.AddAsync(telemetryLog);
 

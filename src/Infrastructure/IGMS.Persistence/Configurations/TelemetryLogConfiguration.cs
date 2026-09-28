@@ -15,6 +15,7 @@ public class TelemetryLogConfiguration : IEntityTypeConfiguration<TelemetryLog>
         builder.Property(t => t.AirTemp).HasPrecision(5, 2);
         builder.Property(t => t.AirHumidity).HasPrecision(5, 2);
         builder.Property(t => t.LightLux).HasPrecision(8, 2);
+        builder.Property(t => t.DataSource).IsRequired().HasMaxLength(20).HasDefaultValue("Unknown");
 
         builder.HasOne(t => t.Garden)
             .WithMany(g => g.TelemetryLogs)

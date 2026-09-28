@@ -34,4 +34,7 @@ public class TelemetryDto
 
     [JsonPropertyName("rssi_dbm")]
     public int RssiDbm { get; set; }
+
+    [JsonPropertyName("data_source")]
+    public string DataSource { get; set; } = "Device";
 }

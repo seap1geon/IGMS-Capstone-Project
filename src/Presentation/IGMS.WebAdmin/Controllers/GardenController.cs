@@ -1,103 +1,107 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using IGMS.Application.DTOs;
 using IGMS.WebAdmin.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace IGMS.WebAdmin.Controllers;
 
-[Authorize(Roles = "SystemAdmin")]
+[Authorize(Roles = "SystemAdmin,FarmManager")]
 public class GardenController : Controller
 {
-    // Mock Data
-    private static List<GardenListViewModel> _gardens = new List<GardenListViewModel>
-    {
-        new GardenListViewModel { Id = 1, Name = "Vườn Sâm Đỉnh Ngọc Linh A", Location = "Quảng Nam", AreaSquareMeters = 5000, ParcelsCount = 3, ManagerName = "Nguyen Van A" },
-        new GardenListViewModel { Id = 2, Name = "Vườn Sâm Kon Tum B", Location = "Kon Tum", AreaSquareMeters = 3000, ParcelsCount = 2, ManagerName = "Le Thi B" }
-    };
+    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ILogger<GardenController> _logger;
 
-    private static List<SelectListItem> _mockManagers = new List<SelectListItem>
+    public GardenController(IHttpClientFactory httpClientFactory, ILogger<GardenController> logger)
     {
-        new SelectListItem { Value = "manager1_id", Text = "Nguyen Van A (manager_a@igms.vn)" },
-        new SelectListItem { Value = "manager2_id", Text = "Le Thi B (manager_b@igms.vn)" }
-    };
-
-    public IActionResult Index()
-    {
-        return View(_gardens);
+        _httpClientFactory = httpClientFactory;
+        _logger = logger;
     }
 
-    public IActionResult Create()
+    [HttpGet]
+    public async Task<IActionResult> Index()
     {
-        var model = new GardenCreateViewModel
+        try
         {
-            AvailableManagers = _mockManagers
-        };
-        return View(model);
+            var gardens = await Api().GetFromJsonAsync<List<GardenResponseDto>>("api/gardens") ?? new();
+            return View(new GardenPageViewModel { Gardens = gardens });
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "Unable to load gardens from WebApi");
+            TempData["ErrorMessage"] = "Không tải được danh sách vườn từ WebApi.";
+            return View(new GardenPageViewModel());
+        }
     }
 
     [HttpPost]
-    public IActionResult Create(GardenCreateViewModel model)
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(GardenUpsertDto request)
     {
-        if (ModelState.IsValid)
+        if (!ModelState.IsValid)
         {
-            var newId = _gardens.Any() ? _gardens.Max(g => g.Id) + 1 : 1;
-            var manager = _mockManagers.FirstOrDefault(m => m.Value == model.ManagerId);
-            _gardens.Add(new GardenListViewModel
-            {
-                Id = newId,
-                Name = model.Name,
-                Location = model.Location,
-                AreaSquareMeters = model.AreaSquareMeters,
-                ParcelsCount = 0,
-                ManagerName = manager?.Text?.Split(" (")[0]
-            });
-            AuditLogsController.AddLog("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Tạo mới vùng trồng: {model.Name}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-            TempData["SuccessMessage"] = "Thêm vùng trồng mới thành công.";
+            TempData["ErrorMessage"] = "Thông tin vườn chưa hợp lệ. Vui lòng kiểm tra tên, vị trí và các lô ban đầu.";
             return RedirectToAction(nameof(Index));
         }
-        
-        model.AvailableManagers = _mockManagers;
-        return View(model);
-    }
 
-    public IActionResult Edit(int id)
-    {
-        var garden = _gardens.FirstOrDefault(g => g.Id == id);
-        if (garden == null) return NotFound();
-
-        var model = new GardenEditViewModel
-        {
-            Id = garden.Id,
-            Name = garden.Name,
-            Location = garden.Location,
-            AreaSquareMeters = garden.AreaSquareMeters,
-            ManagerId = _mockManagers.FirstOrDefault(m => m.Text.StartsWith(garden.ManagerName ?? ""))?.Value ?? "",
-            AvailableManagers = _mockManagers
-        };
-        return View(model);
+        await SendMutationAsync(() => Api().PostAsJsonAsync("api/gardens", request), "Tạo vườn thành công.", "Không thể tạo vườn.");
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
-    public IActionResult Edit(GardenEditViewModel model)
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(int id, GardenUpsertDto request)
     {
-        if (ModelState.IsValid)
+        if (!ModelState.IsValid)
         {
-            var garden = _gardens.FirstOrDefault(g => g.Id == model.Id);
-            if (garden != null)
+            TempData["ErrorMessage"] = "Thông tin vườn chưa hợp lệ.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        await SendMutationAsync(() => Api().PutAsJsonAsync($"api/gardens/{id}", request), "Đã cập nhật vườn.", "Không thể cập nhật vườn.");
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(int id)
+    {
+        await SendMutationAsync(() => Api().DeleteAsync($"api/gardens/{id}"), "Đã xóa vườn và các lô/thiết bị trực thuộc.", "Không thể xóa vườn.");
+        return RedirectToAction(nameof(Index));
+    }
+
+    private HttpClient Api()
+    {
+        var client = _httpClientFactory.CreateClient("IGMS.WebApi");
+        var token = User.FindFirst("access_token")?.Value;
+        if (!string.IsNullOrWhiteSpace(token)) client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private async Task SendMutationAsync(Func<Task<HttpResponseMessage>> send, string success, string failure)
+    {
+        try
+        {
+            using var response = await send();
+            if (response.IsSuccessStatusCode)
             {
-                garden.Name = model.Name;
-                garden.Location = model.Location;
-                garden.AreaSquareMeters = model.AreaSquareMeters;
-                var manager = _mockManagers.FirstOrDefault(m => m.Value == model.ManagerId);
-                garden.ManagerName = manager?.Text?.Split(" (")[0];
-                
-                AuditLogsController.AddLog("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Cập nhật vùng trồng: {model.Name}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-                TempData["SuccessMessage"] = "Cập nhật thông tin vùng trồng thành công.";
+                TempData["SuccessMessage"] = success;
+                return;
             }
-            return RedirectToAction(nameof(Index));
+
+            TempData["ErrorMessage"] = response.StatusCode switch
+            {
+                System.Net.HttpStatusCode.Unauthorized => "Phiên đăng nhập hết hạn. Hãy đăng nhập lại.",
+                System.Net.HttpStatusCode.Forbidden => "Bạn không có quyền quản lý vườn này.",
+                System.Net.HttpStatusCode.NotFound => "Không tìm thấy vườn.",
+                _ => failure
+            };
         }
-        
-        model.AvailableManagers = _mockManagers;
-        return View(model);
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "Garden mutation failed because WebApi is unavailable");
+            TempData["ErrorMessage"] = "Không kết nối được WebApi.";
+        }
     }
 }
