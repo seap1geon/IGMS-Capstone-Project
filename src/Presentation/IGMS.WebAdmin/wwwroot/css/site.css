@@ -362,8 +362,6 @@ html, body {
 [data-theme="dark"] footer,
 [data-theme="dark"] .bento-header,
 [data-theme="dark"] .bento-body,
-[data-theme="dark"] .modal-header.bento-modal-header,
-[data-theme="dark"] .modal-footer.bento-modal-footer,
 [data-theme="dark"] .choices__inner,
 [data-theme="dark"] .choices__list--dropdown,
 [data-theme="dark"] .choices__list--dropdown .choices__input {
@@ -385,11 +383,28 @@ html, body {
 [data-theme="dark"] .card {
   background-color: #1e293b !important;
   border-color: #334155 !important;
+  color: #f1f5f9 !important;
 }
 
 [data-theme="dark"] .card-header {
   background-color: #1e293b !important;
   border-bottom-color: #334155 !important;
+}
+
+[data-theme="dark"] .modal-content {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] .modal-header,
+[data-theme="dark"] .modal-footer {
+  border-color: #334155 !important;
+  background-color: #0f172a !important;
+}
+
+[data-theme="dark"] .btn-close {
+  filter: invert(1) grayscale(100%) brightness(200%);
 }
 
 [data-theme="dark"] .table {

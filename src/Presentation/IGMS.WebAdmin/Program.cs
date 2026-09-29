@@ -14,7 +14,7 @@ builder.Services.AddPersistenceServices(builder.Configuration);
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:50654");
+    client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033");
 });
 
 // MVC with global [Authorize] filter — all pages require login by default
