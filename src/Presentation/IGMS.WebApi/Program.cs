@@ -6,7 +6,7 @@ using IGMS.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-
+using Microsoft.EntityFrameworkCore;
 var builder = WebApplication.CreateBuilder(args);
 
 // =============================================
@@ -127,8 +127,16 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 // =============================================
-// Database Seeding (Default Admin Account)
+// Database Migrations & Seeding
 // =============================================
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<IGMSDbContext>();
+    
+    // Tự động apply các file migration (tạo bảng) vào DB thật
+    await db.Database.MigrateAsync();
+}
+
 await DatabaseSeeder.SeedDefaultAdminAsync(app.Services);
 await DatabaseSeeder.SeedDemoFarmDataAsync(app.Services);
 
