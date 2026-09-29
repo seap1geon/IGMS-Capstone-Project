@@ -114,7 +114,7 @@ public class TelemetryController : ControllerBase
         }));
     }
 
-    public async Task<bool> CanAccessGardenAsync(int gardenId)
+    private async Task<bool> CanAccessGardenAsync(int gardenId)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : (int?)null;
