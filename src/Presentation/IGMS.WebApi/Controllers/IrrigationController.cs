@@ -2,6 +2,8 @@ using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
 using IGMS.Persistence;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IGMS.WebApi.Controllers;
@@ -11,6 +13,7 @@ namespace IGMS.WebApi.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
+[Authorize(Roles = "SystemAdmin,FarmManager")]
 public class IrrigationController : ControllerBase
 {
     private readonly IMqttService _mqttService;
@@ -51,6 +54,8 @@ public class IrrigationController : ControllerBase
             Action = request.Action,
             DurationSec = request.DurationSec,
             Status = "Pending",
+            CommandSource = "Manual",
+            RequestedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier),
             CommandSentAt = DateTime.UtcNow
         };
 

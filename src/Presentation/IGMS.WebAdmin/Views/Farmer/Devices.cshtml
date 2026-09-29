@@ -387,6 +387,61 @@
 
 @section Scripts {
     <script>
+        document.addEventListener('DOMContentLoaded', async () => {
+            const grid = document.querySelector('.row.g-4');
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            const master = document.getElementById('master-override-switch');
+            if (!grid) return;
+
+            try {
+                const response = await fetch('/Farmer/DashboardData', { credentials: 'same-origin' });
+                if (!response.ok) throw new Error('Unable to load devices.');
+                const data = await response.json();
+                grid.replaceChildren();
+                if (!data.devices.length) {
+                    grid.innerHTML = '<div class="col-12"><div class="alert alert-light border rounded-4">Chưa có thiết bị nào được gán cho vườn này.</div></div>';
+                    return;
+                }
+
+                data.devices.forEach(device => {
+                    const column = document.createElement('div'); column.className = 'col-lg-6 col-xl-4';
+                    const card = document.createElement('div'); card.className = 'card rounded-4 border-0 shadow-sm bg-white h-100';
+                    const header = document.createElement('div'); header.className = 'card-header bg-white border-bottom p-4';
+                    const name = document.createElement('h5'); name.className = 'fw-bold text-dark mb-1'; name.textContent = device.deviceCode;
+                    const meta = document.createElement('small'); meta.className = 'text-muted d-block';
+                    meta.textContent = `${device.deviceType || 'Thiết bị thực địa'} • ${device.lastReadingAt ? `Cập nhật ${new Date(device.lastReadingAt).toLocaleString('vi-VN')}` : 'Chưa có dữ liệu'}`;
+                    const status = document.createElement('span'); status.className = `badge ${device.status === 'Active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'} rounded-pill px-2 py-1 small`;
+                    status.textContent = device.status === 'Active' ? 'Sẵn sàng' : device.status;
+                    header.append(status, name, meta);
+
+                    const body = document.createElement('div'); body.className = 'card-body p-4';
+                    const reading = document.createElement('p'); reading.className = 'text-muted small';
+                    reading.textContent = `Độ ẩm đất: ${device.soilMoisture?.toFixed(1) ?? '--'}% • Nhiệt độ: ${device.airTemperature?.toFixed(1) ?? '--'}°C`;
+                    const control = document.createElement('div'); control.className = 'actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between';
+                    const label = document.createElement('span'); label.className = 'fw-bold text-dark'; label.textContent = 'Bơm / van tưới (Relay 1)';
+                    const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.className = 'form-check-input device-switch'; toggle.disabled = true;
+                    toggle.addEventListener('change', async () => {
+                        toggle.disabled = true;
+                        try {
+                            const result = await fetch('/Farmer/CreateIrrigationCommand', {
+                                method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                                body: JSON.stringify({ deviceId: device.deviceCode, relayId: 1, action: toggle.checked ? 'ON' : 'OFF', durationSec: toggle.checked ? 900 : 1 })
+                            });
+                            if (!result.ok) throw new Error('Command rejected.');
+                            showFarmerToast(`${device.deviceCode}: lệnh ${toggle.checked ? 'BẬT' : 'TẮT'} đã được gửi.`);
+                        } catch (error) {
+                            toggle.checked = !toggle.checked;
+                            showFarmerToast('Không thể gửi lệnh điều khiển.', true);
+                        } finally { toggle.disabled = !master.checked; }
+                    });
+                    control.append(label, toggle); body.append(reading, control); card.append(header, body); column.append(card); grid.append(column);
+                });
+                master?.addEventListener('change', () => document.querySelectorAll('.device-switch').forEach(toggle => toggle.disabled = !master.checked));
+            } catch (error) {
+                grid.innerHTML = '<div class="col-12"><div class="alert alert-danger rounded-4">Không thể tải danh sách thiết bị.</div></div>';
+            }
+        });
+
         // ========================================================
         // 1. MASTER OVERRIDE TOGGLE WORKFLOW
         // ========================================================

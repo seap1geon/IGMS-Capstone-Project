@@ -12,7 +12,7 @@ namespace IGMS.WebApi.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Roles = "SystemAdmin,FarmManager")]
 public class DevicesController : ControllerBase
 {
     private readonly IGMSDbContext _dbContext;

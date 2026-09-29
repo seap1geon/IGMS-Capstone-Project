@@ -13,7 +13,7 @@ namespace IGMS.WebApi.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "FarmManager")]
+[Authorize(Roles = "SystemAdmin,FarmManager")]
 public class TelemetryController : ControllerBase
 {
     private readonly ITelemetryRepository _telemetryRepository;
@@ -116,6 +116,7 @@ public class TelemetryController : ControllerBase
 
     private async Task<bool> CanAccessGardenAsync(int gardenId)
     {
+        if (User.IsInRole("SystemAdmin")) return true;
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : (int?)null;
         return await _dbContext.Gardens.AnyAsync(g => g.Id == gardenId && !g.IsDeleted &&
@@ -133,6 +134,13 @@ public class TelemetryController : ControllerBase
 
     private async Task<List<int>> GetAccessibleGardenIdsAsync(CancellationToken cancellationToken)
     {
+        if (User.IsInRole("SystemAdmin"))
+        {
+            return await _dbContext.Gardens.AsNoTracking()
+                .Where(g => !g.IsDeleted)
+                .Select(g => g.Id)
+                .ToListAsync(cancellationToken);
+        }
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : (int?)null;
         return await _dbContext.Gardens.AsNoTracking()

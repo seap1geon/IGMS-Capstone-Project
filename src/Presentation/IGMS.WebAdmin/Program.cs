@@ -1,4 +1,7 @@
 using IGMS.Persistence;
+using IGMS.Application.Interfaces;
+using IGMS.Infrastructure.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Authorization;
 
@@ -10,7 +13,9 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Persistence Layer (DbContext + ASP.NET Core Identity)
 builder.Services.AddPersistenceServices(builder.Configuration);
-
+// The Web Admin owns farmer-initiated irrigation commands. The telemetry consumer
+// remains hosted by WebApi, so only the MQTT publisher is registered here.
+builder.Services.AddSingleton<IMqttService, MqttPublisherService>();
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {

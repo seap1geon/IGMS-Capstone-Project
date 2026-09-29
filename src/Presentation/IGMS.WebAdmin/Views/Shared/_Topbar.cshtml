@@ -1,3 +1,8 @@
+@{
+    var displayName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
+    var displayRole = ViewBag.CurrentUserRole as string ?? "Tài khoản";
+    var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(name => char.ToUpperInvariant(name[0])));
+}
 <!-- Top Navbar (Shared Component) -->
 <header class="top-navbar shadow-sm d-flex align-items-center justify-content-between">
     <div class="d-flex align-items-center gap-3">
@@ -47,10 +52,10 @@
         <!-- User Profile Dropdown -->
         <div class="dropdown">
             <button class="btn btn-link p-0 text-decoration-none dropdown-toggle d-flex align-items-center gap-2 text-dark border-0" type="button" id="userMenuButton" data-bs-toggle="dropdown" aria-expanded="false">
-                <div class="avatar-circle">AD</div>
+                <div class="avatar-circle">@initials</div>
                 <div class="d-none d-md-block text-start lh-sm">
-                    <div class="fw-semibold small text-dark">Admin Farm</div>
-                    <div class="text-muted" style="font-size: 0.7rem;">Kỹ sư Nông nghiệp</div>
+                    <div class="fw-semibold small text-dark">@displayName</div>
+                    <div class="text-muted" style="font-size: 0.7rem;">@displayRole</div>
                 </div>
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 mt-2 py-2" aria-labelledby="userMenuButton" style="min-width: 220px;">
@@ -60,6 +65,7 @@
                 <li><hr class="dropdown-divider"></li>
                 <li>
                     <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                        @Html.AntiForgeryToken()
                         <button type="submit" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger bg-transparent border-0 w-100 text-start">
                             <i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span>
                         </button>

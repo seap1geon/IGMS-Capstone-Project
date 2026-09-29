@@ -14,6 +14,7 @@ public class AlertLogConfiguration : IEntityTypeConfiguration<AlertLog>
         builder.Property(a => a.AlertType).IsRequired().HasMaxLength(100);
         builder.Property(a => a.Message).IsRequired().HasMaxLength(1000);
         builder.Property(a => a.Severity).IsRequired().HasMaxLength(50);
+        builder.Property(a => a.AcknowledgedByUserId).HasMaxLength(450);
 
         builder.HasOne(a => a.Garden)
             .WithMany(g => g.AlertLogs)
@@ -21,5 +22,6 @@ public class AlertLogConfiguration : IEntityTypeConfiguration<AlertLog>
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(a => new { a.GardenId, a.TriggeredAt });
+        builder.HasIndex(a => new { a.GardenId, a.IsAcknowledged, a.TriggeredAt });
     }
 }

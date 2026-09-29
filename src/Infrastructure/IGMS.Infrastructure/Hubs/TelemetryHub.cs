@@ -1,8 +1,8 @@
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.Extensions.Logging;
 using IGMS.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 
 namespace IGMS.Infrastructure.Hubs;
@@ -30,7 +30,6 @@ public class TelemetryHub : Hub
     {
         if (!await CanAccessGardenAsync(gardenId))
             throw new HubException("You are not assigned to this garden.");
-
         await Groups.AddToGroupAsync(Context.ConnectionId, $"garden_{gardenId}");
         _logger.LogInformation("Client {ConnectionId} joined garden group {GardenId}", Context.ConnectionId, gardenId);
     }
@@ -42,13 +41,17 @@ public class TelemetryHub : Hub
     {
         if (!await CanAccessGardenAsync(gardenId))
             throw new HubException("You are not assigned to this garden.");
-
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"garden_{gardenId}");
         _logger.LogInformation("Client {ConnectionId} left garden group {GardenId}", Context.ConnectionId, gardenId);
     }
 
     public override async Task OnConnectedAsync()
     {
+        var assignedGardenId = Context.User?.FindFirstValue("garden_id");
+        if (!string.IsNullOrWhiteSpace(assignedGardenId))
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"garden_{assignedGardenId}");
+        }
         _logger.LogInformation("Client connected: {ConnectionId}", Context.ConnectionId);
         await base.OnConnectedAsync();
     }
