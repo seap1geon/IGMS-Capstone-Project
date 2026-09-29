@@ -32,7 +32,7 @@
             
             <h3 class="fw-bold text-dark mb-2">Xin chào, Quản Lý Vùng Trồng!</h3>
             <p class="text-muted mb-4 lead fs-6" style="max-width: 680px; line-height: 1.6;">
-                Hệ thống vi khí hậu và kịch bản tự động hóa đang vận hành ổn định trên toàn bộ <strong>@(ViewBag.GardenCount ?? 1) vườn sâm</strong> và <strong>@(ViewBag.ParcelCount ?? 4) lô chuyên canh</strong>. Không ghi nhận cảnh báo khẩn cấp nào trong 24 giờ qua.
+                    Dữ liệu đang được tải từ WebApi cho <strong>@(ViewBag.GardenCount ?? 0) vườn sâm</strong> và <strong>@(ViewBag.ParcelCount ?? 0) lô canh tác</strong> thuộc phạm vi tài khoản của bạn.
             </p>
 
             <!-- Status Pills -->
@@ -41,10 +41,10 @@
                     <i class="bi bi-tree-fill text-success"></i>@(ViewBag.GardenCount ?? 1) Vườn Sâm
                 </span>
                 <span class="badge bg-light text-dark border rounded-pill px-3 py-2 fw-medium d-inline-flex align-items-center gap-2">
-                    <i class="bi bi-cpu-fill text-primary"></i>@(ViewBag.NodeCount ?? 4) Nút IoT Trực Tuyến
+                    <i class="bi bi-cpu-fill text-primary"></i>@(ViewBag.NodeCount ?? 0) Thiết Bị IoT
                 </span>
                 <span class="badge bg-light text-dark border rounded-pill px-3 py-2 fw-medium d-inline-flex align-items-center gap-2">
-                    <i class="bi bi-sliders text-warning"></i>3 Luật Tưới AI Kích Hoạt
+                    <i class="bi bi-bounding-box text-warning"></i>@(((double)(ViewBag.TotalArea ?? 0d)).ToString("N0")) m² tổng diện tích lô
                 </span>
             </div>
         </div>
@@ -75,7 +75,7 @@
             </div>
             
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="fw-bold text-dark mb-0 tracking-tight">@(ViewBag.GardenCount ?? 1)</h2>
+                <h2 class="fw-bold text-dark mb-0 tracking-tight">@(ViewBag.GardenCount ?? 0)</h2>
                 <span class="text-muted small">Vùng Trồng</span>
             </div>
             
@@ -103,7 +103,7 @@
             </div>
             
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="fw-bold text-dark mb-0 tracking-tight">@(ViewBag.ParcelCount ?? 4)</h2>
+                <h2 class="fw-bold text-dark mb-0 tracking-tight">@(ViewBag.ParcelCount ?? 0)</h2>
                 <span class="text-muted small">Phân Khu Canh Tác</span>
             </div>
             
@@ -131,8 +131,8 @@
             </div>
             
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="fw-bold text-dark mb-0 tracking-tight">@(ViewBag.NodeCount ?? 4)</h2>
-                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 small fw-semibold">Online Sẵn Sàng</span>
+                <h2 class="fw-bold text-dark mb-0 tracking-tight">@(ViewBag.NodeCount ?? 0)</h2>
+                <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5 small fw-semibold">Thiết bị trong vườn quản lý</span>
             </div>
             
             <p class="text-muted small mb-3" style="font-size: 0.8rem; line-height: 1.4;">

@@ -278,6 +278,9 @@ namespace IGMS.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("ParcelId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -295,6 +298,8 @@ namespace IGMS.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("GardenId");
+
+                    b.HasIndex("ParcelId");
 
                     b.ToTable("Devices", (string)null);
                 });
@@ -391,6 +396,10 @@ namespace IGMS.Persistence.Migrations
 
                     b.Property<double?>("Longitude")
                         .HasColumnType("float");
+
+                    b.Property<string>("MediaPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -506,12 +515,25 @@ namespace IGMS.Persistence.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("CultivationStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)")
+                        .HasDefaultValue("Growing");
+
                     b.Property<string>("Description")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
                     b.Property<int>("GardenId")
                         .HasColumnType("int");
+
+                    b.Property<double>("IrrigationThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(5, 2)
+                        .HasColumnType("float(5)")
+                        .HasDefaultValue(65.0);
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -520,6 +542,9 @@ namespace IGMS.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("PlantCount")
+                        .HasColumnType("int");
 
                     b.Property<string>("SoilType")
                         .HasMaxLength(100)
@@ -562,6 +587,13 @@ namespace IGMS.Persistence.Migrations
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DataSource")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Unknown");
 
                     b.Property<string>("DeviceId")
                         .IsRequired()
@@ -738,7 +770,14 @@ namespace IGMS.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("IGMS.Domain.Entities.Parcel", "Parcel")
+                        .WithMany("Devices")
+                        .HasForeignKey("ParcelId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Garden");
+
+                    b.Navigation("Parcel");
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.FarmingJournal", b =>
@@ -872,6 +911,8 @@ namespace IGMS.Persistence.Migrations
 
             modelBuilder.Entity("IGMS.Domain.Entities.Parcel", b =>
                 {
+                    b.Navigation("Devices");
+
                     b.Navigation("FarmingJournals");
                 });
 #pragma warning restore 612, 618

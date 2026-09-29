@@ -56,17 +56,37 @@
                         <i class="bi bi-tree-fill"></i>
                         <span>Vùng Trồng (Gardens)</span>
                     </a>
-                    <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
-                       asp-controller="Parcel" asp-action="Index">
-                        <i class="bi bi-grid-3x3-gap-fill"></i>
-                        <span>Lô Canh Tác (Parcels)</span>
-                    </a>
+                    @if (!User.IsInRole("SystemAdmin"))
+                    {
+                        <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
+                           asp-controller="Parcel" asp-action="Index">
+                            <i class="bi bi-grid-3x3-gap-fill"></i>
+                            <span>Lô Canh Tác (Parcels)</span>
+                        </a>
+                    }
                     <a class="nav-link @(currentController == "Device" ? "active" : "")" 
                        asp-controller="Device" asp-action="Index">
                         <i class="bi bi-cpu-fill"></i>
                         <span>Thiết Bị (Devices)</span>
                     </a>
                 </nav>
+
+                @if (User.IsInRole("SystemAdmin"))
+                {
+                    <div class="nav-label mt-3">Hệ Thống (System)</div>
+                    <nav class="nav flex-column">
+                        <a class="nav-link @(currentController == "User" ? "active" : "")" 
+                           asp-controller="User" asp-action="Index">
+                            <i class="bi bi-people-fill"></i>
+                            <span>Quản Lý Người Dùng</span>
+                        </a>
+                        <a class="nav-link @(currentController == "AuditLogs" ? "active" : "")" 
+                           asp-controller="AuditLogs" asp-action="Index">
+                            <i class="bi bi-journal-text"></i>
+                            <span>Nhật Ký (Audit Logs)</span>
+                        </a>
+                    </nav>
+                }
             </div>
 
             <!-- Sidebar Footer / Plant & Environment Meta -->
@@ -111,17 +131,37 @@
                             <i class="bi bi-tree-fill"></i>
                             <span>Vùng Trồng (Gardens)</span>
                         </a>
-                        <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
-                           asp-controller="Parcel" asp-action="Index">
-                            <i class="bi bi-grid-3x3-gap-fill"></i>
-                            <span>Lô Canh Tác (Parcels)</span>
-                        </a>
+                        @if (!User.IsInRole("SystemAdmin"))
+                        {
+                            <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
+                               asp-controller="Parcel" asp-action="Index">
+                                <i class="bi bi-grid-3x3-gap-fill"></i>
+                                <span>Lô Canh Tác (Parcels)</span>
+                            </a>
+                        }
                         <a class="nav-link @(currentController == "Device" ? "active" : "")" 
                            asp-controller="Device" asp-action="Index">
                             <i class="bi bi-cpu-fill"></i>
                             <span>Thiết Bị (Devices)</span>
                         </a>
                     </nav>
+
+                    @if (User.IsInRole("SystemAdmin"))
+                    {
+                        <div class="nav-label mt-3">Hệ Thống (System)</div>
+                        <nav class="nav flex-column">
+                            <a class="nav-link @(currentController == "User" ? "active" : "")" 
+                               asp-controller="User" asp-action="Index">
+                                <i class="bi bi-people-fill"></i>
+                                <span>Quản Lý Người Dùng</span>
+                            </a>
+                            <a class="nav-link @(currentController == "AuditLogs" ? "active" : "")" 
+                               asp-controller="AuditLogs" asp-action="Index">
+                                <i class="bi bi-journal-text"></i>
+                                <span>Nhật Ký (Audit Logs)</span>
+                            </a>
+                        </nav>
+                    }
                 </div>
             </div>
         </div>

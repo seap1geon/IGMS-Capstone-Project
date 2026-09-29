@@ -1,379 +1,129 @@
+@model IGMS.WebAdmin.Models.GardenPageViewModel
 @{
     ViewData["Title"] = "Quản lý Vườn sâm";
+    var gardens = Model.Gardens;
 }
 
-<!-- Page Header Section -->
-<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
-    <div class="d-flex align-items-center gap-3">
-        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 44px; height: 44px;">
-            <i class="bi bi-tree-fill fs-4"></i>
-        </div>
-        <div>
-            <h4 class="mb-0 fw-bold text-dark">Quản lý Vườn sâm</h4>
-            <p class="text-muted small mb-0">Danh sách vùng trồng và phân khu sinh thái sâm Ngọc Linh</p>
-        </div>
-    </div>
-    <div>
-        <button type="button" class="btn btn-success rounded-3 px-3 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#gardenModal">
-            <i class="bi bi-plus-lg"></i>
-            <span>Thêm Vườn Mới</span>
-        </button>
-    </div>
-</div>
+<div class="container-fluid px-0">
+    @if (TempData["SuccessMessage"] != null) { <div class="alert alert-success alert-dismissible fade show">@TempData["SuccessMessage"]<button class="btn-close" data-bs-dismiss="alert"></button></div> }
+    @if (TempData["ErrorMessage"] != null) { <div class="alert alert-danger alert-dismissible fade show">@TempData["ErrorMessage"]<button class="btn-close" data-bs-dismiss="alert"></button></div> }
 
-<!-- Bento Box Table Card -->
-<div class="card border-0 rounded-4 shadow-sm overflow-hidden bg-white mb-4">
-    <!-- Card Header / Table Controls -->
-    <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div class="d-flex align-items-center gap-2">
-            <span class="fw-bold text-dark">Danh Sách Vùng Trồng</span>
-            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small">
-                3 vườn đang hoạt động
-            </span>
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-3 p-2 bg-success-subtle text-success"><i class="bi bi-tree-fill fs-4"></i></div>
+            <div><h4 class="mb-0 fw-bold">Quản lý Vườn sâm</h4><p class="text-muted small mb-0">Mỗi vườn có thể có nhiều lô; bạn có thể thêm lô ngay hoặc bổ sung sau.</p></div>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <div class="input-group input-group-sm" style="max-width: 250px;">
-                <span class="input-group-text bg-light border-end-0 text-muted rounded-start-3">
-                    <i class="bi bi-search"></i>
-                </span>
-                <input type="text" class="form-control bg-light border-start-0 rounded-end-3" placeholder="Tìm theo tên hoặc vị trí...">
-            </div>
-        </div>
+        <button class="btn btn-success rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#createGardenModal"><i class="bi bi-plus-lg me-1"></i>Thêm Vườn Mới</button>
     </div>
 
-    <!-- Data Grid (Table) -->
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0" style="border-collapse: separate; border-spacing: 0;">
-            <thead class="bg-light">
-                <tr class="text-muted text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0;">
-                    <th scope="col" class="py-3 px-4 border-0">Mã Vườn</th>
-                    <th scope="col" class="py-3 px-4 border-0">Tên Vườn Sâm</th>
-                    <th scope="col" class="py-3 px-4 border-0">Vị Trí / Độ Cao</th>
-                    <th scope="col" class="py-3 px-4 border-0">Diện Tích</th>
-                    <th scope="col" class="py-3 px-4 border-0">Trạng Thái</th>
-                    <th scope="col" class="py-3 px-4 border-0 text-end">Thao Tác</th>
-                </tr>
-            </thead>
-            <tbody>
-                <!-- Row 1: Vườn Đỉnh Tu Mơ Rông -->
-                <tr>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-light text-dark border fw-medium px-2 py-1">GD-01</span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background-color: #f0fdf4; color: #16a34a;">
-                                <i class="bi bi-flower1"></i>
-                            </div>
-                            <div>
-                                <span class="fw-semibold text-dark d-block">Vườn Đỉnh Tu Mơ Rông</span>
-                                <small class="text-muted" style="font-size: 0.75rem;">Phân khu A1 - Rừng nguyên sinh</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark small fw-medium">Xã Tê Xăng, Tu Mơ Rông, Kon Tum</span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
-                                <i class="bi bi-geo-alt-fill text-warning"></i> 1.500m ASL
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="fw-semibold text-dark">2.5 ha</span>
-                        <small class="text-muted d-block" style="font-size: 0.75rem;">4 Lô canh tác</small>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
-                            <i class="bi bi-check-circle-fill me-1"></i>Đang canh tác
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-end">
-                        <!-- Subtle Action Icon Button replacing cluttered Edit/Delete -->
-                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;" 
-                                title="Xem chi tiết & thao tác" 
-                                data-bs-toggle="modal" 
-                                data-bs-target="#gardenDetailsModal">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3"><div class="card border-0 shadow-sm rounded-4 p-4"><small class="text-muted text-uppercase">Vườn được quản lý</small><strong class="fs-2">@gardens.Count</strong></div></div>
+        <div class="col-sm-6 col-xl-3"><div class="card border-0 shadow-sm rounded-4 p-4"><small class="text-muted text-uppercase">Tổng số lô trực thuộc</small><strong class="fs-2">@gardens.Sum(g => g.ParcelCount)</strong></div></div>
+    </div>
 
-                <!-- Row 2: Vườn Trà Linh - Nam Trà My -->
-                <tr>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-light text-dark border fw-medium px-2 py-1">GD-02</span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background-color: #ecfeff; color: #0891b2;">
-                                <i class="bi bi-flower1"></i>
-                            </div>
-                            <div>
-                                <span class="fw-semibold text-dark d-block">Vườn Trà Linh - Nam Trà My</span>
-                                <small class="text-muted" style="font-size: 0.75rem;">Phân khu B2 - Đỉnh Măng Lùng</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark small fw-medium">Xã Trà Linh, Nam Trà My, Quảng Nam</span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
-                                <i class="bi bi-geo-alt-fill text-warning"></i> 1.850m ASL
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="fw-semibold text-dark">4.0 ha</span>
-                        <small class="text-muted d-block" style="font-size: 0.75rem;">6 Lô canh tác</small>
-                    </td>
-                    <td class="py-3 px-4 border-bottom">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">
-                            <i class="bi bi-check-circle-fill me-1"></i>Đang canh tác
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-bottom text-end">
-                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;" 
-                                title="Xem chi tiết & thao tác" 
-                                data-bs-toggle="modal" 
-                                data-bs-target="#gardenDetailsModal">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
-
-                <!-- Row 3: Research & Seed Nursery -->
-                <tr>
-                    <td class="py-3 px-4 border-0">
-                        <span class="badge bg-light text-dark border fw-medium px-2 py-1">GD-03</span>
-                    </td>
-                    <td class="py-3 px-4 border-0">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background-color: #fefce8; color: #ca8a04;">
-                                <i class="bi bi-flower1"></i>
-                            </div>
-                            <div>
-                                <span class="fw-semibold text-dark d-block">Trạm Nghiên Cứu Giống Sâm Ngọc Linh</span>
-                                <small class="text-muted" style="font-size: 0.75rem;">Vườn ươm mô & cây mẹ di truyền</small>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-0">
-                        <div class="d-flex flex-column">
-                            <span class="text-dark small fw-medium">Khối 2, TT Đắk Tô, Kon Tum</span>
-                            <span class="text-muted small d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
-                                <i class="bi bi-geo-alt-fill text-warning"></i> 1.350m ASL
-                            </span>
-                        </div>
-                    </td>
-                    <td class="py-3 px-4 border-0">
-                        <span class="fw-semibold text-dark">1.2 ha</span>
-                        <small class="text-muted d-block" style="font-size: 0.75rem;">2 Lô ươm giống</small>
-                    </td>
-                    <td class="py-3 px-4 border-0">
-                        <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-3 py-1">
-                            <i class="bi bi-info-circle-fill me-1"></i>Ươm giống
-                        </span>
-                    </td>
-                    <td class="py-3 px-4 border-0 text-end">
-                        <button type="button" class="btn btn-sm btn-light text-secondary rounded-circle border shadow-sm p-0 d-inline-flex align-items-center justify-content-center" 
-                                style="width: 34px; height: 34px;" 
-                                title="Xem chi tiết & thao tác" 
-                                data-bs-toggle="modal" 
-                                data-bs-target="#gardenDetailsModal">
-                            <i class="bi bi-three-dots-vertical"></i>
-                        </button>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center">
+            <strong>Danh sách vùng trồng</strong><span class="badge bg-success-subtle text-success">@gardens.Count vườn</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr><th class="px-4">Mã vườn</th><th>Tên vườn</th><th>Vị trí / Độ cao</th><th>Diện tích các lô</th><th>Lô trực thuộc</th><th class="text-end px-4">Thao tác</th></tr></thead>
+                <tbody>
+                    @if (!gardens.Any())
+                    {
+                        <tr><td colspan="6" class="text-center py-5"><i class="bi bi-tree fs-1 text-muted"></i><p class="fw-semibold mt-2 mb-1">Chưa có vùng trồng</p><p class="text-muted small">Tạo vườn trống để thêm lô sau, hoặc khai báo một vài lô ngay trong biểu mẫu.</p></td></tr>
+                    }
+                    @foreach (var garden in gardens)
+                    {
+                        <tr>
+                            <td class="px-4"><span class="badge bg-light text-dark border">GD-@garden.Id.ToString("D2")</span></td>
+                            <td><a class="fw-semibold text-decoration-none" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">@garden.Name</a><small class="d-block text-muted">Mở danh sách lô thuộc vườn này</small></td>
+                            <td>@(garden.Location ?? "Chưa cập nhật")<small class="d-block text-muted">@(garden.ElevationMeters.HasValue ? $"{garden.ElevationMeters:N0} m ASL" : "Chưa có độ cao")</small></td>
+                            <td>@((garden.TotalParcelAreaSquareMeters / 10000d).ToString("N2")) ha<small class="d-block text-muted">Tính từ diện tích các lô</small></td>
+                            <td><a class="badge bg-primary-subtle text-primary text-decoration-none" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">@garden.ParcelCount lô · Xem / thêm</a></td>
+                            <td class="text-end px-4">
+                                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editGarden-@garden.Id">Chỉnh sửa</button>
+                                <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteGarden-@garden.Id">Xóa</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
-<!-- ======================================================== -->
-<!-- 1. NEW: Garden Details Modal (Clean Read-Only View)       -->
-<!-- ======================================================== -->
-<div class="modal fade" id="gardenDetailsModal" tabindex="-1" aria-labelledby="gardenDetailsModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow">
-            <!-- Modal Header -->
-            <div class="modal-header border-bottom py-3 px-4 bg-light">
-                <div class="d-flex align-items-center gap-2" id="gardenDetailsModalLabel">
-                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
-                        <i class="bi bi-tree-fill"></i>
-                    </div>
-                    <div>
-                        <h5 class="modal-title fw-bold text-dark mb-0">Hồ Sơ Vùng Trồng Sâm</h5>
-                        <small class="text-muted" style="font-size: 0.75rem;">Thông tin thổ nhưỡng và quy hoạch sinh thái</small>
-                    </div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <!-- Modal Body (Clean Read-Only Bento Grid & DL List) -->
+<div class="modal fade" id="createGardenModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content border-0 rounded-4 shadow">
+        <div class="modal-header"><h5 class="modal-title fw-bold">Thêm vườn sâm</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <form asp-action="Create" method="post">
             <div class="modal-body p-4">
-                <!-- Top Overview Banner -->
-                <div class="p-3 rounded-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background-color: #f8fafc; border: 1px solid #e2e8f0;">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-3 d-flex align-items-center justify-content-center shadow-sm" style="width: 52px; height: 52px; background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: white;">
-                            <i class="bi bi-flower1 fs-3"></i>
-                        </div>
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <h5 class="mb-0 fw-bold text-dark">Vườn Đỉnh Tu Mơ Rông</h5>
-                                <span class="badge bg-light text-dark border fw-semibold">GD-01</span>
-                            </div>
-                            <span class="text-muted small">Phân khu A1 - Vùng lõi rừng phòng hộ sâm Ngọc Linh</span>
-                        </div>
-                    </div>
-                    <div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-2 fw-semibold">
-                            <i class="bi bi-check-circle-fill me-1"></i>Đang Canh Tác
-                        </span>
-                    </div>
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label">Tên vườn *</label><input name="Name" class="form-control" maxlength="200" required /></div>
+                    <div class="col-md-6"><label class="form-label">Vị trí</label><input name="Location" class="form-control" maxlength="500" /></div>
+                    <div class="col-md-6"><label class="form-label">Độ cao (m ASL)</label><input name="ElevationMeters" class="form-control" type="number" min="0" max="9000" step="1" /></div>
+                    <div class="col-12"><label class="form-label">Mô tả</label><textarea name="Description" class="form-control" rows="2" maxlength="1000"></textarea></div>
                 </div>
-
-                <!-- Bento Info Grid -->
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <div class="p-3 rounded-3 bg-light border-0 h-100">
-                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Vị Trí Địa Lý Lâm Phần</span>
-                            <div class="text-dark fw-medium d-flex align-items-start gap-2">
-                                <i class="bi bi-geo-alt-fill text-danger mt-1"></i>
-                                <span>Xã Tê Xăng, Huyện Tu Mơ Rông, Tỉnh Kon Tum</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="p-3 rounded-3 bg-light border-0 h-100">
-                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Độ Cao Vùng Trồng</span>
-                            <div class="text-dark fw-medium d-flex align-items-center gap-2">
-                                <i class="bi bi-clouds-fill text-info"></i>
-                                <span class="fw-bold">1.500m ASL</span>
-                                <span class="text-muted small">(Khí hậu ẩm lạnh cận ôn đới)</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="p-3 rounded-3 bg-light border-0 h-100">
-                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Quy Mô & Phân Lô</span>
-                            <div class="text-dark fw-medium d-flex align-items-center gap-2">
-                                <i class="bi bi-grid-3x3-gap-fill text-success"></i>
-                                <span class="fw-bold">2.5 Hecta</span>
-                                <span class="text-muted small">(Gồm 4 Lô canh tác A1, A2, A3, A4)</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="p-3 rounded-3 bg-light border-0 h-100">
-                            <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Trang Thiết Bị IoT</span>
-                            <div class="text-dark fw-medium d-flex align-items-center gap-2">
-                                <i class="bi bi-cpu-fill text-primary"></i>
-                                <span>2 Node cảm biến ESP32, 1 Trạm bơm sương tự động</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Description / Agronomic Characteristics -->
-                <div class="p-3 rounded-3 bg-light border-0">
-                    <span class="text-muted small fw-semibold text-uppercase d-block mb-1" style="font-size: 0.7rem; letter-spacing: 0.04em;">Đặc Điểm Thổ Nhưỡng & Tán Rừng</span>
-                    <p class="text-secondary small mb-0 lh-base">
-                        Đất mùn núi cao giàu dưỡng chất hữu cơ, tầng thảm mục dày > 20cm, độ ẩm trung bình tự nhiên luôn duy trì từ 70% đến 85%. Tán rừng nguyên sinh che bóng đạt 70-80%, ánh sáng khuếch tán lý tưởng cho quá trình tích lũy hợp chất Saponin trong củ sâm Ngọc Linh.
-                    </p>
-                </div>
+                <hr />
+                <div class="d-flex justify-content-between align-items-center mb-2"><div><strong>Lô ban đầu (không bắt buộc)</strong><small class="d-block text-muted">Để trống nếu muốn tạo vườn trước và thêm lô sau.</small></div><button type="button" id="addInitialParcel" class="btn btn-sm btn-outline-success"><i class="bi bi-plus-lg"></i> Thêm dòng lô</button></div>
+                <div id="initialParcelRows"></div>
             </div>
-
-            <!-- Modal Footer: Actions Refactored -->
-            <div class="modal-footer border-top py-3 px-4 bg-light d-flex w-100 align-items-center">
-                <!-- Delete Button (Far Left) -->
-                <button type="button" class="btn btn-sm btn-light text-danger rounded-pill px-3 me-auto d-inline-flex align-items-center gap-1" title="Xóa vùng trồng">
-                    <i class="bi bi-trash"></i>
-                    <span>Xóa Vườn</span>
-                </button>
-
-                <!-- Close Button (Secondary) -->
-                <button type="button" class="btn btn-sm btn-light rounded-pill px-4" data-bs-dismiss="modal">
-                    Đóng
-                </button>
-
-                <!-- Edit Button (Primary Action) -->
-                <button type="button" class="btn btn-sm btn-primary rounded-pill px-4 shadow-sm d-inline-flex align-items-center gap-1" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#gardenModal">
-                    <i class="bi bi-pencil"></i>
-                    <span>Chỉnh Sửa Vườn</span>
-                </button>
-            </div>
-        </div>
-    </div>
+            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button class="btn btn-success" type="submit">Tạo vườn</button></div>
+        </form>
+    </div></div>
 </div>
 
-<!-- ======================================================== -->
-<!-- 2. Add/Edit Garden Bootstrap 5 Modal                     -->
-<!-- ======================================================== -->
-<div class="modal fade" id="gardenModal" tabindex="-1" aria-labelledby="gardenModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 rounded-4 shadow">
-            <div class="modal-header border-bottom py-3 px-4 bg-light">
-                <div class="d-flex align-items-center gap-2" id="gardenModalLabel">
-                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 34px; height: 34px;">
-                        <i class="bi bi-tree-fill"></i>
-                    </div>
-                    <h5 class="modal-title fw-bold text-dark mb-0">Thêm / Chỉnh Sửa Vườn Sâm</h5>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+@foreach (var garden in gardens)
+{
+    <div class="modal fade" id="editGarden-@garden.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 rounded-4 shadow">
+        <div class="modal-header"><h5 class="modal-title fw-bold">Chỉnh sửa vườn</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <form asp-action="Edit" asp-route-id="@garden.Id" method="post">
+            <div class="modal-body p-4">
+                <div class="mb-3"><label class="form-label">Tên vườn *</label><input name="Name" class="form-control" value="@garden.Name" maxlength="200" required /></div>
+                <div class="mb-3"><label class="form-label">Vị trí</label><input name="Location" class="form-control" value="@garden.Location" maxlength="500" /></div>
+                <div class="mb-3"><label class="form-label">Độ cao (m ASL)</label><input name="ElevationMeters" class="form-control" type="number" min="0" max="9000" step="1" value="@garden.ElevationMeters" /></div>
+                <div><label class="form-label">Mô tả</label><textarea name="Description" class="form-control" rows="3" maxlength="1000">@garden.Description</textarea></div>
+                <input type="hidden" name="InitialParcels[0].Name" value="" />
             </div>
-            
-            <form>
-                <div class="modal-body p-4">
-                    <!-- Garden Name -->
-                    <div class="mb-3">
-                        <label for="gardenName" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Tên Vườn Sâm <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control rounded-3 py-2" id="gardenName" placeholder="Ví dụ: Vườn Đỉnh Tu Mơ Rông" required>
-                    </div>
+            <div class="modal-footer"><a class="btn btn-outline-primary me-auto" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">Xem các lô</a><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Lưu</button></div>
+        </form>
+    </div></div></div>
+    <div class="modal fade" id="deleteGarden-@garden.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 rounded-4">
+        <div class="modal-header"><h5 class="modal-title text-danger">Xóa vườn?</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">Xóa <strong>@garden.Name</strong> sẽ ẩn cả @garden.ParcelCount lô và thiết bị trực thuộc khỏi hệ thống.</div>
+        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">Hủy</button><form asp-action="Delete" asp-route-id="@garden.Id" method="post"><button class="btn btn-danger">Xóa vườn</button></form></div>
+    </div></div></div>
+}
 
-                    <!-- Location Address -->
-                    <div class="mb-3">
-                        <label for="gardenLocation" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Vị Trí / Địa Chỉ Lâm Phần <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control rounded-3 py-2" id="gardenLocation" placeholder="Ví dụ: Xã Tê Xăng, Huyện Tu Mơ Rông, Kon Tum" required>
-                    </div>
-
-                    <div class="row g-3 mb-3">
-                        <!-- Altitude -->
-                        <div class="col-sm-6">
-                            <label for="gardenAltitude" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Độ Cao Vùng Trồng</label>
-                            <div class="input-group">
-                                <input type="number" class="form-control rounded-start-3 py-2" id="gardenAltitude" placeholder="1500" min="500" max="3000">
-                                <span class="input-group-text bg-light text-muted rounded-end-3 small">m ASL</span>
-                            </div>
-                        </div>
-
-                        <!-- Area -->
-                        <div class="col-sm-6">
-                            <label for="gardenArea" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Tổng Diện Tích</label>
-                            <div class="input-group">
-                                <input type="number" step="0.1" class="form-control rounded-start-3 py-2" id="gardenArea" placeholder="2.5" min="0.1">
-                                <span class="input-group-text bg-light text-muted rounded-end-3 small">ha</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Description / Forest Canopy Notes -->
-                    <div class="mb-0">
-                        <label for="gardenDescription" class="form-label text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em;">Mô Tả & Tán Rừng Che Phủ</label>
-                        <textarea class="form-control rounded-3" id="gardenDescription" rows="3" placeholder="Đất mùn nhiều dưỡng chất, độ dốc 15-20 độ, tán che 70-80%..."></textarea>
-                    </div>
-                </div>
-
-                <div class="modal-footer border-top py-3 px-4 bg-light">
-                    <button type="button" class="btn btn-light rounded-3 px-3 py-2 border text-muted fw-semibold" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-success rounded-3 px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2">
-                        <i class="bi bi-check-lg"></i>
-                        <span>Lưu Vườn Sâm</span>
-                    </button>
-                </div>
-            </form>
-        </div>
+<template id="initialParcelTemplate">
+    <div class="row g-2 align-items-end border rounded-3 p-2 mb-2 initial-parcel-row">
+        <div class="col-md-5"><label class="form-label small">Tên lô</label><input class="form-control" data-field="Name" placeholder="Ví dụ: Lô A1" /></div>
+        <div class="col-md-3"><label class="form-label small">Diện tích (m²)</label><input class="form-control" type="number" min="0.01" step="1" data-field="AreaSquareMeters" /></div>
+        <div class="col-md-2"><label class="form-label small">Ngưỡng tưới (%)</label><input class="form-control" type="number" min="0" max="100" step="0.1" value="65" data-field="IrrigationThreshold" /></div>
+        <div class="col-md-2"><button class="btn btn-outline-danger w-100 remove-initial-parcel" type="button">Bỏ dòng</button></div>
     </div>
-</div>
+</template>
+
+@section Scripts {
+<script>
+    (() => {
+        const rows = document.getElementById('initialParcelRows');
+        const template = document.getElementById('initialParcelTemplate');
+        let nextIndex = 0;
+        document.getElementById('addInitialParcel')?.addEventListener('click', () => {
+            const fragment = template.content.cloneNode(true);
+            fragment.querySelectorAll('[data-field]').forEach(input => input.name = `InitialParcels[${nextIndex}].${input.dataset.field}`);
+            rows.appendChild(fragment);
+            nextIndex++;
+        });
+        document.querySelector('#createGardenModal form')?.addEventListener('submit', () => {
+            rows.querySelectorAll('.initial-parcel-row').forEach((row, index) => {
+                row.querySelectorAll('[data-field]').forEach(input => input.name = `InitialParcels[${index}].${input.dataset.field}`);
+            });
+        });
+        rows?.addEventListener('click', event => {
+            if (event.target.closest('.remove-initial-parcel')) event.target.closest('.initial-parcel-row').remove();
+        });
+    })();
+</script>
+}

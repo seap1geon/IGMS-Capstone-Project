@@ -16,6 +16,11 @@ builder.Services.AddPersistenceServices(builder.Configuration);
 // The Web Admin owns farmer-initiated irrigation commands. The telemetry consumer
 // remains hosted by WebApi, so only the MQTT publisher is registered here.
 builder.Services.AddSingleton<IMqttService, MqttPublisherService>();
+builder.Services.AddAuthorization();
+builder.Services.AddHttpClient("IGMS.WebApi", client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:50654");
+});
 
 // MVC with global [Authorize] filter — all pages require login by default
 builder.Services.AddControllersWithViews(options =>
@@ -74,7 +79,7 @@ app.UseAuthorization();
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Dashboard}/{action=Index}/{id?}");
+    pattern: "{controller=Account}/{action=Login}/{id?}");
 
 app.Run();
 

@@ -1,0 +1,138 @@
+@model IGMS.WebAdmin.Models.DashboardViewModel
+@{
+    ViewData["Title"] = "System Dashboard";
+}
+
+<div class="container-fluid px-4">
+    <h1 class="mt-4">Tổng Quan Hệ Thống</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item active">Dashboard</li>
+    </ol>
+
+    <div class="row g-4 mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="bento-card h-100 p-4 position-relative overflow-hidden" style="background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-muted fw-semibold text-uppercase small mb-1">Người Dùng</div>
+                        <h2 class="fw-bold mb-0 text-dark">@Model.TotalUsers</h2>
+                    </div>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 48px; height: 48px;">
+                        <i class="bi bi-people-fill text-primary fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="bento-card h-100 p-4 position-relative overflow-hidden" style="background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-success fw-semibold text-uppercase small mb-1">Vùng Trồng</div>
+                        <h2 class="fw-bold mb-0 text-dark">@Model.TotalGardens</h2>
+                    </div>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 48px; height: 48px;">
+                        <i class="bi bi-tree-fill text-success fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="bento-card h-100 p-4 position-relative overflow-hidden" style="background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-warning fw-semibold text-uppercase small mb-1">Thiết Bị (Hardware)</div>
+                        <h2 class="fw-bold mb-0 text-dark">@Model.TotalDevices</h2>
+                    </div>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 48px; height: 48px;">
+                        <i class="bi bi-cpu-fill text-warning fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-xl-3 col-md-6">
+            <div class="bento-card h-100 p-4 position-relative overflow-hidden" style="background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);">
+                <div class="d-flex align-items-center justify-content-between">
+                    <div>
+                        <div class="text-info fw-semibold text-uppercase small mb-1">Đang Online</div>
+                        <h2 class="fw-bold mb-0 text-dark">@Model.OnlineDevices / @Model.TotalDevices</h2>
+                    </div>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 48px; height: 48px;">
+                        <i class="bi bi-broadcast text-info fs-4"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row">
+        <div class="col-12">
+            <div class="bento-card">
+                <div class="bento-header fw-semibold d-flex justify-content-between align-items-center">
+                    <div>
+                        <i class="bi bi-activity text-emerald me-1"></i>
+                        Tình Trạng Hệ Thống (System Health)
+                    </div>
+                    <div id="mqtt-status-badge" class="badge bg-secondary-subtle text-secondary px-3 py-2 border">
+                        Checking...
+                    </div>
+                </div>
+                <div class="bento-body">
+                    <p class="text-muted mb-2">Hệ thống giám sát trạng thái của MQTT Broker (EMQX/Mosquitto) qua giao thức TCP (Port 1883).</p>
+                    <div class="d-flex align-items-center gap-3 mt-3">
+                        <div class="p-3 rounded bg-light border d-flex flex-column align-items-center" style="width: 150px;">
+                            <span class="small text-muted fw-bold text-uppercase mb-1">Host</span>
+                            <span class="fs-6 font-monospace">127.0.0.1</span>
+                        </div>
+                        <div class="p-3 rounded bg-light border d-flex flex-column align-items-center" style="width: 150px;">
+                            <span class="small text-muted fw-bold text-uppercase mb-1">Port</span>
+                            <span class="fs-6 font-monospace">1883</span>
+                        </div>
+                        <div class="p-3 rounded bg-light border d-flex flex-column align-items-center" style="width: 150px;">
+                            <span class="small text-muted fw-bold text-uppercase mb-1">Ping Latency</span>
+                            <span id="mqtt-latency" class="fs-6 font-monospace fw-medium text-dark">-- ms</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function checkMqttStatus() {
+            fetch('/Dashboard/CheckMqttStatus')
+                .then(response => response.json())
+                .then(data => {
+                    const badge = document.getElementById('mqtt-status-badge');
+                    const latency = document.getElementById('mqtt-latency');
+                    
+                    if (data.status === 'Online') {
+                        badge.className = 'badge bg-success-subtle text-success border-success-subtle px-3 py-2 border';
+                        badge.innerHTML = '<span class="pulse-dot-green me-2"></span>MQTT Broker: Online';
+                        latency.textContent = data.latency + ' ms';
+                        latency.className = 'fs-6 font-monospace fw-medium text-success';
+                        document.getElementById('global-mqtt-badge').className = 'badge rounded-pill bg-success-subtle text-success border border-success-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fw-medium';
+                        document.getElementById('global-mqtt-badge').innerHTML = '<span class="pulse-dot-green"></span><span class="d-none d-md-inline">MQTT: Online (1883)</span><span class="d-inline d-md-none">MQTT</span>';
+                    } else {
+                        badge.className = 'badge bg-danger-subtle text-danger border-danger-subtle px-3 py-2 border';
+                        badge.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i>MQTT Broker: Offline';
+                        latency.textContent = 'Timeout';
+                        latency.className = 'fs-6 font-monospace fw-medium text-danger';
+                        document.getElementById('global-mqtt-badge').className = 'badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 d-inline-flex align-items-center gap-2 fw-medium';
+                        document.getElementById('global-mqtt-badge').innerHTML = '<i class="bi bi-exclamation-triangle-fill"></i><span class="d-none d-md-inline">MQTT: Offline</span><span class="d-inline d-md-none">Offline</span>';
+                    }
+                })
+                .catch(error => console.error('Error checking MQTT status:', error));
+        }
+
+        // Check on load
+        checkMqttStatus();
+        
+        // Then check every 10 seconds
+        setInterval(checkMqttStatus, 10000);
+    </script>
+}
