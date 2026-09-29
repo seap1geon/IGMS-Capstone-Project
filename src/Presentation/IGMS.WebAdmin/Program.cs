@@ -11,20 +11,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Persistence Layer (DbContext + ASP.NET Core Identity)
 builder.Services.AddPersistenceServices(builder.Configuration);
-builder.Services.AddAuthentication(options =>
-    {
-        options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultAuthenticateScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-        options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-    })
-    .AddCookie(options =>
-    {
-        options.LoginPath = "/Account/Login";
-        options.AccessDeniedPath = "/Account/AccessDenied";
-        options.Cookie.Name = "IGMS.WebAdmin.Auth";
-        options.SlidingExpiration = true;
-    });
+
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {
@@ -46,6 +33,7 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LoginPath = "/Account/Login";
     options.LogoutPath = "/Account/Logout";
     options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.Name = "IGMS.WebAdmin.Auth";
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = true;
     options.Cookie.HttpOnly = true;
