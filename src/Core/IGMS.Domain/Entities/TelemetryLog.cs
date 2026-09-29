@@ -12,10 +12,11 @@ public class TelemetryLog : BaseEntity
     public string DeviceId { get; set; } = string.Empty;
     public int GardenId { get; set; }
     public DateTime Timestamp { get; set; }
-    public double SoilMoisture { get; set; }
-    public double AirTemp { get; set; }
-    public double AirHumidity { get; set; }
-    public double LightLux { get; set; }
+    // SQL Server columns are REAL (4-byte floating point), so these use float.
+    public float SoilMoisture { get; set; }
+    public float AirTemp { get; set; }
+    public float AirHumidity { get; set; }
+    public float LightLux { get; set; }
     public int BatteryPct { get; set; }
     public int RssiDbm { get; set; }
     public string DataSource { get; set; } = "Unknown";

@@ -21,7 +21,7 @@
         </div>
         <div>
             <h4 class="mb-0 fw-bold text-dark">Báo Cáo Phân Tích & Xu Hướng</h4>
-            <p class="text-muted small mb-0">Theo dõi 30 ngày qua, phát hiện dị thường & bù trôi cảm biến bằng AI</p>
+            <p class="text-muted small mb-0">Tổng hợp dữ liệu telemetry, cảnh báo và lệnh tưới thực tế của vườn được giao.</p>
         </div>
     </div>
     
@@ -29,7 +29,7 @@
     <div class="d-flex align-items-center gap-2">
         <span class="badge bg-light text-secondary border rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
             <i class="bi bi-calendar3 text-primary"></i>
-            <span>30 ngày qua (Chu kỳ vụ Thu)</span>
+            <span id="reportPeriod">30 ngày gần nhất</span>
         </span>
         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-2" onclick="window.print()">
             <i class="bi bi-printer me-1"></i>In báo cáo
@@ -54,14 +54,11 @@
             </div>
             
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="fw-bold text-dark mb-0 tracking-tight">22.5°C</h2>
-                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">
-                    <i class="bi bi-arrow-down-right me-1"></i>-0.8°C
-                </span>
+                <h2 id="averageTemperature" class="fw-bold text-dark mb-0 tracking-tight">--</h2>
             </div>
             
             <p class="text-muted small mb-0" style="font-size: 0.8rem; line-height: 1.4;">
-                Mát mẻ, duy trì ổn định trong biên độ tối ưu sinh học cho sâm Ngọc Linh (18.0°C – 24.5°C).
+                Trung bình từ các bản ghi telemetry trong 30 ngày gần nhất.
             </p>
         </div>
     </div>
@@ -79,14 +76,11 @@
             </div>
             
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="fw-bold text-dark mb-0 tracking-tight">4 lần</h2>
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 small fw-semibold">
-                    <i class="bi bi-robot me-1"></i>AI Tự Xử Lý
-                </span>
+                <h2 id="alertCount" class="fw-bold text-dark mb-0 tracking-tight">--</h2>
             </div>
             
             <p class="text-muted small mb-0" style="font-size: 0.8rem; line-height: 1.4;">
-                4 lần phát hiện độ ẩm giảm sâu vào giữa trưa hanh khô — AI đã tự động kích hoạt van tưới bù ẩm.
+                <span id="alertDescription">Đang tải dữ liệu cảnh báo...</span>
             </p>
         </div>
     </div>
@@ -104,14 +98,11 @@
             </div>
             
             <div class="d-flex align-items-baseline gap-2 mb-2">
-                <h2 class="fw-bold text-dark mb-0 tracking-tight">99%</h2>
-                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">
-                    <i class="bi bi-check2-circle me-1"></i>Chuẩn hóa
-                </span>
+                <h2 id="sensorQuality" class="fw-bold text-dark mb-0 tracking-tight">--</h2>
             </div>
             
             <p class="text-muted small mb-0" style="font-size: 0.8rem; line-height: 1.4;">
-                Thuật toán bù trôi cảm biến (Sensor Drift Compensation) đã tự động cân chỉnh 2 lần tại Lô B1.
+                <span id="qualityDescription">Tỷ lệ bản ghi có giá trị cảm biến hợp lệ.</span>
             </p>
         </div>
     </div>
@@ -146,17 +137,15 @@
     </div>
 </div>
 
-<!-- Extra AI Insights Note -->
+<!-- Actual data summary -->
 <div class="card rounded-4 border-0 shadow-sm bg-light p-3">
     <div class="d-flex align-items-start gap-3">
         <div class="p-2 rounded-circle bg-white text-primary shadow-xs">
             <i class="bi bi-lightbulb-fill fs-5"></i>
         </div>
         <div>
-            <span class="fw-bold text-dark d-block small">Nhận định AI Nông Nghiệp:</span>
-            <small class="text-muted" style="line-height: 1.5;">
-                Dữ liệu 30 ngày cho thấy tán rừng tự nhiên tại Đỉnh Tu Mơ Rông và Trà Linh giữ nhiệt rất tốt. Các đợt sương muối đầu mùa đã được bộ sưởi xử lý dứt điểm, không ghi nhận đốm nâu hay thối nhũn đốt sâm.
-            </small>
+            <span class="fw-bold text-dark d-block small">Tóm tắt dữ liệu:</span>
+            <small id="reportSummary" class="text-muted" style="line-height: 1.5;">Đang tải dữ liệu báo cáo...</small>
         </div>
     </div>
 </div>
@@ -295,6 +284,26 @@
                     chart.update();
                 })
                 .catch(() => console.warn('Không thể tải dữ liệu báo cáo.'));
+
+            fetch('/Farmer/ReportSummary', { credentials: 'same-origin' })
+                .then(response => response.ok ? response.json() : Promise.reject(response))
+                .then(summary => {
+                    const decimal = value => value == null ? '--' : Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+                    document.getElementById('averageTemperature').textContent = summary.averageAirTemperature == null ? '--' : `${decimal(summary.averageAirTemperature)}°C`;
+                    document.getElementById('alertCount').textContent = `${summary.alertCount} lần`;
+                    document.getElementById('sensorQuality').textContent = summary.sensorDataQuality == null ? '--' : `${decimal(summary.sensorDataQuality)}%`;
+                    document.getElementById('alertDescription').textContent = `${summary.acknowledgedAlertCount}/${summary.alertCount} cảnh báo đã được xác nhận.`;
+                    document.getElementById('qualityDescription').textContent = summary.telemetryCount === 0 ? 'Chưa có dữ liệu telemetry trong kỳ.' : `${summary.telemetryCount} bản ghi telemetry đã được kiểm tra.`;
+                    const start = new Date(summary.periodStartUtc).toLocaleDateString('vi-VN');
+                    const end = new Date(summary.periodEndUtc).toLocaleDateString('vi-VN');
+                    document.getElementById('reportPeriod').textContent = `${start} – ${end}`;
+                    document.getElementById('reportSummary').textContent = summary.telemetryCount === 0
+                        ? 'Chưa nhận được dữ liệu telemetry trong 30 ngày gần nhất.'
+                        : `Đã tổng hợp ${summary.telemetryCount} bản ghi: độ ẩm đất trung bình ${decimal(summary.averageSoilMoisture)}%, nhiệt độ ${decimal(summary.averageAirTemperature)}°C, độ ẩm không khí ${decimal(summary.averageAirHumidity)}%. Có ${summary.successfulCommandCount} lệnh tưới thành công.`;
+                })
+                .catch(() => {
+                    document.getElementById('reportSummary').textContent = 'Không thể tải dữ liệu báo cáo. Vui lòng thử lại.';
+                });
         });
     </script>
 }

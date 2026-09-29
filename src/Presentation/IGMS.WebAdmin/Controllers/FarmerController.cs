@@ -134,8 +134,40 @@ public class FarmerController : Controller
         if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Choose a valid range up to 92 days." });
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var points = await _db.TelemetryLogs.AsNoTracking().Where(t => t.GardenId == gardenId && t.Timestamp >= from && t.Timestamp <= to).GroupBy(t => t.Timestamp.Date).OrderBy(g => g.Key)
-            .Select(g => new EnvironmentReportPoint(g.Key, g.Average(t => t.SoilMoisture), g.Average(t => t.AirTemp), g.Average(t => t.AirHumidity), g.Average(t => t.LightLux))).ToListAsync(cancellationToken);
+            .Select(g => new EnvironmentReportPoint(g.Key, g.Average(t => (double)t.SoilMoisture), g.Average(t => (double)t.AirTemp), g.Average(t => (double)t.AirHumidity), g.Average(t => (double)t.LightLux))).ToListAsync(cancellationToken);
         return Json(points);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ReportSummary(CancellationToken cancellationToken)
+    {
+        var gardenId = await GetGardenIdAsync(cancellationToken);
+        var periodEndUtc = DateTime.UtcNow;
+        var periodStartUtc = periodEndUtc.Date.AddDays(-29);
+        var telemetry = _db.TelemetryLogs.AsNoTracking()
+            .Where(t => t.GardenId == gardenId && t.Timestamp >= periodStartUtc && t.Timestamp <= periodEndUtc);
+
+        var telemetryCount = await telemetry.CountAsync(cancellationToken);
+        var validTelemetryCount = await telemetry.CountAsync(t =>
+            t.SoilMoisture >= 0 && t.SoilMoisture <= 100 &&
+            t.AirHumidity >= 0 && t.AirHumidity <= 100 &&
+            t.AirTemp >= -40 && t.AirTemp <= 85, cancellationToken);
+        var alertQuery = _db.AlertLogs.AsNoTracking()
+            .Where(a => !a.IsDeleted && a.GardenId == gardenId && a.TriggeredAt >= periodStartUtc && a.TriggeredAt <= periodEndUtc);
+        var commandQuery = _db.IrrigationCommandLogs.AsNoTracking()
+            .Where(c => !c.IsDeleted && c.GardenId == gardenId && c.CommandSentAt >= periodStartUtc && c.CommandSentAt <= periodEndUtc);
+
+        return Json(new FarmerReportSummaryDto(
+            periodStartUtc,
+            periodEndUtc,
+            telemetryCount,
+            telemetryCount == 0 ? null : Math.Round(await telemetry.AverageAsync(t => (double)t.AirTemp, cancellationToken), 1),
+            telemetryCount == 0 ? null : Math.Round(await telemetry.AverageAsync(t => (double)t.SoilMoisture, cancellationToken), 1),
+            telemetryCount == 0 ? null : Math.Round(await telemetry.AverageAsync(t => (double)t.AirHumidity, cancellationToken), 1),
+            telemetryCount == 0 ? null : Math.Round(validTelemetryCount * 100d / telemetryCount, 1),
+            await alertQuery.CountAsync(cancellationToken),
+            await alertQuery.CountAsync(a => a.IsAcknowledged, cancellationToken),
+            await commandQuery.CountAsync(c => c.Status == "SUCCESS", cancellationToken)));
     }
 
     [HttpGet]
@@ -210,5 +242,6 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int 
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);
 public sealed record IrrigationCommandResponse(string CommandId, string Status);
 public sealed record EnvironmentReportPoint(DateTime Date, double SoilMoisture, double AirTemperature, double AirHumidity, double LightLux);
+public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime PeriodEndUtc, int TelemetryCount, double? AverageAirTemperature, double? AverageSoilMoisture, double? AverageAirHumidity, double? SensorDataQuality, int AlertCount, int AcknowledgedAlertCount, int SuccessfulCommandCount);
 public sealed record FarmerJournalDto(long Id, int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, string? UserId);
 public sealed record UpsertFarmerJournalRequest(int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
