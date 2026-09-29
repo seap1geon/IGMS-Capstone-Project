@@ -19,7 +19,7 @@ builder.Services.AddSingleton<IMqttService, MqttPublisherService>();
 builder.Services.AddAuthorization();
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:50654");
+    client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033");
 });
 
 // MVC with global [Authorize] filter — all pages require login by default
@@ -37,6 +37,7 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.LoginPath = "/Account/Login";
     options.LogoutPath = "/Account/Logout";
     options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.Name = "IGMS.WebAdmin.Auth";
     options.ExpireTimeSpan = TimeSpan.FromHours(8);
     options.SlidingExpiration = true;
     options.Cookie.HttpOnly = true;

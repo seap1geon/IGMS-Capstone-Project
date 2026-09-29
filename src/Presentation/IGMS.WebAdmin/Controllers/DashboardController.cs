@@ -35,20 +35,11 @@ public class DashboardController : Controller
         {
             stopwatch.Start();
             using var client = new System.Net.Sockets.TcpClient();
-            var result = client.BeginConnect(host, port, null, null);
-            var success = result.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(timeoutMs));
-
+            using var cts = new CancellationTokenSource(timeoutMs);
+            await client.ConnectAsync(host, port, cts.Token);
             stopwatch.Stop();
 
-            if (success)
-            {
-                client.EndConnect(result);
-                return Json(new { status = "Online", latency = stopwatch.ElapsedMilliseconds });
-            }
-            else
-            {
-                return Json(new { status = "Offline", latency = 0 });
-            }
+            return Json(new { status = "Online", latency = stopwatch.ElapsedMilliseconds });
         }
         catch (Exception)
         {
