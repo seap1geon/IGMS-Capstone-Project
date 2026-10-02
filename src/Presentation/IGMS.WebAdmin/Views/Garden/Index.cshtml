@@ -13,7 +13,9 @@
             <div class="rounded-3 p-2 bg-success-subtle text-success"><i class="bi bi-tree-fill fs-4"></i></div>
             <div><h4 class="mb-0 fw-bold">Quản lý Vườn sâm</h4><p class="text-muted small mb-0">Mỗi vườn có thể có nhiều lô; bạn có thể thêm lô ngay hoặc bổ sung sau.</p></div>
         </div>
-        <button class="btn btn-success rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#createGardenModal"><i class="bi bi-plus-lg me-1"></i>Thêm Vườn Mới</button>
+        <button class="btn btn-success rounded-pill px-4 py-2 shadow-sm fw-medium d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createGardenModal">
+            <i class="bi bi-plus-circle-fill"></i> Tạo Vườn Mới
+        </button>
     </div>
 
     <div class="row g-3 mb-4">
@@ -42,8 +44,14 @@
                             <td>@((garden.TotalParcelAreaSquareMeters / 10000d).ToString("N2")) ha<small class="d-block text-muted">Tính từ diện tích các lô</small></td>
                             <td><a class="badge bg-primary-subtle text-primary text-decoration-none" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">@garden.ParcelCount lô · Xem / thêm</a></td>
                             <td class="text-end px-4">
-                                <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editGarden-@garden.Id">Chỉnh sửa</button>
-                                <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#deleteGarden-@garden.Id">Xóa</button>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button class="btn btn-sm btn-light text-primary rounded-pill px-3 fw-medium d-flex align-items-center gap-1 border" data-bs-toggle="modal" data-bs-target="#editGarden-@garden.Id">
+                                        <i class="bi bi-pencil-square"></i> Sửa
+                                    </button>
+                                    <button class="btn btn-sm btn-light text-danger rounded-pill px-3 fw-medium d-flex align-items-center gap-1 border" data-bs-toggle="modal" data-bs-target="#deleteGarden-@garden.Id">
+                                        <i class="bi bi-trash3-fill"></i> Xóa
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     }
@@ -68,7 +76,10 @@
                 <div class="d-flex justify-content-between align-items-center mb-2"><div><strong>Lô ban đầu (không bắt buộc)</strong><small class="d-block text-muted">Để trống nếu muốn tạo vườn trước và thêm lô sau.</small></div><button type="button" id="addInitialParcel" class="btn btn-sm btn-outline-success"><i class="bi bi-plus-lg"></i> Thêm dòng lô</button></div>
                 <div id="initialParcelRows"></div>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button class="btn btn-success" type="submit">Tạo vườn</button></div>
+            <div class="modal-footer border-top-0 pt-0">
+                <button type="button" class="btn btn-light rounded-pill px-4 fw-medium border" data-bs-dismiss="modal">Hủy</button>
+                <button class="btn btn-success rounded-pill px-4 fw-medium shadow-sm" type="submit">Tạo vườn</button>
+            </div>
         </form>
     </div></div>
 </div>
@@ -85,13 +96,26 @@
                 <div><label class="form-label">Mô tả</label><textarea name="Description" class="form-control" rows="3" maxlength="1000">@garden.Description</textarea></div>
                 <input type="hidden" name="InitialParcels[0].Name" value="" />
             </div>
-            <div class="modal-footer"><a class="btn btn-outline-primary me-auto" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">Xem các lô</a><button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button><button class="btn btn-primary" type="submit">Lưu</button></div>
+            <div class="modal-footer border-top-0 pt-0">
+                <a class="btn btn-light text-primary rounded-pill px-4 fw-medium border me-auto" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">
+                    <i class="bi bi-grid"></i> Xem các lô
+                </a>
+                <button type="button" class="btn btn-light rounded-pill px-4 fw-medium border" data-bs-dismiss="modal">Đóng</button>
+                <button class="btn btn-primary rounded-pill px-4 fw-medium shadow-sm" type="submit">Lưu thay đổi</button>
+            </div>
         </form>
     </div></div></div>
     <div class="modal fade" id="deleteGarden-@garden.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 rounded-4">
         <div class="modal-header"><h5 class="modal-title text-danger">Xóa vườn?</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body">Xóa <strong>@garden.Name</strong> sẽ ẩn cả @garden.ParcelCount lô và thiết bị trực thuộc khỏi hệ thống.</div>
-        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">Hủy</button><form asp-action="Delete" asp-route-id="@garden.Id" method="post"><button class="btn btn-danger">Xóa vườn</button></form></div>
+        <div class="modal-footer border-top-0 pt-0">
+            <button class="btn btn-light rounded-pill px-4 fw-medium border" data-bs-dismiss="modal">Hủy</button>
+            <form asp-action="Delete" asp-route-id="@garden.Id" method="post">
+                <button class="btn btn-danger rounded-pill px-4 fw-medium shadow-sm d-flex align-items-center gap-2">
+                    <i class="bi bi-trash3"></i> Xác nhận xóa
+                </button>
+            </form>
+        </div>
     </div></div></div>
 }
 
