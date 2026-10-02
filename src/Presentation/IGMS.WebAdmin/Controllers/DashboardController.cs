@@ -1,20 +1,29 @@
+using IGMS.Persistence;
 using IGMS.WebAdmin.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace IGMS.WebAdmin.Controllers;
 
 public class DashboardController : Controller
 {
-    public IActionResult Index()
+    private readonly IGMSDbContext _context;
+
+    public DashboardController(IGMSDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<IActionResult> Index()
     {
         if (User.IsInRole("SystemAdmin"))
         {
             var model = new DashboardViewModel
             {
-                TotalUsers = 5,
-                TotalGardens = 2,
-                TotalDevices = 3,
-                OnlineDevices = 2
+                TotalUsers = await _context.Users.CountAsync(),
+                TotalGardens = await _context.Gardens.CountAsync(),
+                TotalDevices = await _context.Devices.CountAsync(),
+                OnlineDevices = await _context.Devices.CountAsync(d => d.Status == "Online" || d.Status == "Active")
             };
             return View("SystemAdminDashboard", model);
         }
