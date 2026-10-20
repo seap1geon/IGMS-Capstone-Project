@@ -1,6 +1,11 @@
-/* Google Fonts Import */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+/* Bundled Inter variable font includes Vietnamese glyphs and all UI weights. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: optional;
+  src: url('../fonts/inter/InterVariable.woff2') format('woff2');
+}
 
 :root {
   --igms-font: 'Inter', system-ui, -apple-system, sans-serif;
@@ -544,3 +549,7 @@ html, body {
   background: rgba(5, 150, 105, 0.2);
   color: #34d399;
 }
+/* Shared topbar also appears in layouts that use the DOM-ready theme fallback. */
+#darkModeToggle .theme-sun { display: none; }
+html[data-theme="dark"] #darkModeToggle .theme-sun { display: inline; }
+html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }

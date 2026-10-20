@@ -14,6 +14,7 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
     {
     }
 
+    public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
     public DbSet<Garden> Gardens => Set<Garden>();
     public DbSet<Parcel> Parcels => Set<Parcel>();
     public DbSet<Device> Devices => Set<Device>();
@@ -21,6 +22,7 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
     public DbSet<AlertLog> AlertLogs => Set<AlertLog>();
     public DbSet<IrrigationCommandLog> IrrigationCommandLogs => Set<IrrigationCommandLog>();
     public DbSet<FarmingJournal> FarmingJournals => Set<FarmingJournal>();
+    public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,9 +1,11 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using IGMS.Application;
 using IGMS.Infrastructure;
 using IGMS.Infrastructure.Hubs;
 using IGMS.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Microsoft.EntityFrameworkCore;
@@ -89,6 +91,14 @@ builder.Services.AddAuthentication(options =>
         // Allow SignalR to receive the JWT via query string
         options.Events = new JwtBearerEvents
         {
+            OnTokenValidated = async context =>
+            {
+                var users = context.HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<IGMS.Domain.Entities.ApplicationUser>>();
+                var user = await users.GetUserAsync(context.Principal!);
+                if (user == null || !user.IsActive ||
+                    context.Principal!.FindFirst("security_stamp")?.Value != user.SecurityStamp)
+                    context.Fail("Account or session is no longer valid. Please sign in again.");
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -103,6 +113,22 @@ builder.Services.AddAuthentication(options =>
     });
 
 builder.Services.AddAuthorization();
+
+// Rate Limiting (Brute-force protection for Auth endpoints)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("AuthRateLimit", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 
 // CORS - Allow frontend and mobile clients
 builder.Services.AddCors(options =>
@@ -138,7 +164,8 @@ using (var scope = app.Services.CreateScope())
 }
 
 await DatabaseSeeder.SeedDefaultAdminAsync(app.Services);
-await DatabaseSeeder.SeedDemoFarmDataAsync(app.Services);
+if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("DemoData:Enabled"))
+    await DatabaseSeeder.SeedDemoFarmDataAsync(app.Services);
 
 // =============================================
 // Middleware Pipeline
@@ -158,6 +185,8 @@ app.UseCors("CorsPolicy");
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHub<TelemetryHub>("/hubs/telemetry");

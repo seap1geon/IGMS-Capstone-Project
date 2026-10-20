@@ -11,7 +11,7 @@
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
         <div class="d-flex align-items-center gap-3">
             <div class="rounded-3 p-2 bg-success-subtle text-success"><i class="bi bi-tree-fill fs-4"></i></div>
-            <div><h4 class="mb-0 fw-bold">Quản lý Vườn sâm</h4><p class="text-muted small mb-0">Mỗi vườn có thể có nhiều lô; bạn có thể thêm lô ngay hoặc bổ sung sau.</p></div>
+            <div><h4 class="mb-0 fw-bold">Quản lý Vườn sâm</h4><p class="text-muted small mb-0">@(User.IsInRole("SystemAdmin") ? "Quản lý thông tin vùng trồng. Phân công người quản lý tại trang Người dùng." : "Mỗi vườn có thể có nhiều lô; bạn có thể thêm lô ngay hoặc bổ sung sau.")</p></div>
         </div>
         <button class="btn btn-success rounded-pill px-4 py-2 shadow-sm fw-medium d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createGardenModal">
             <i class="bi bi-plus-circle-fill"></i> Tạo Vườn Mới
@@ -33,16 +33,16 @@
                 <tbody>
                     @if (!gardens.Any())
                     {
-                        <tr><td colspan="6" class="text-center py-5"><i class="bi bi-tree fs-1 text-muted"></i><p class="fw-semibold mt-2 mb-1">Chưa có vùng trồng</p><p class="text-muted small">Tạo vườn trống để thêm lô sau, hoặc khai báo một vài lô ngay trong biểu mẫu.</p></td></tr>
+                        <tr><td colspan="6" class="text-center py-5"><i class="bi bi-tree fs-1 text-muted"></i><p class="fw-semibold mt-2 mb-1">Chưa có vùng trồng</p><p class="text-muted small">@(User.IsInRole("SystemAdmin") ? "Tạo vùng trồng, sau đó phân công người quản lý." : "Tạo vườn trống để thêm lô sau, hoặc khai báo một vài lô ngay trong biểu mẫu.")</p></td></tr>
                     }
                     @foreach (var garden in gardens)
                     {
                         <tr>
                             <td class="px-4"><span class="badge bg-light text-dark border">GD-@garden.Id.ToString("D2")</span></td>
-                            <td><a class="fw-semibold text-decoration-none" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">@garden.Name</a><small class="d-block text-muted">Mở danh sách lô thuộc vườn này</small></td>
+                            <td>@if (User.IsInRole("SystemAdmin")) { <strong>@garden.Name</strong> } else { <a class="fw-semibold text-decoration-none" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">@garden.Name</a><small class="d-block text-muted">Mở danh sách lô thuộc vườn này</small> }</td>
                             <td>@(garden.Location ?? "Chưa cập nhật")<small class="d-block text-muted">@(garden.ElevationMeters.HasValue ? $"{garden.ElevationMeters:N0} m ASL" : "Chưa có độ cao")</small></td>
                             <td>@((garden.TotalParcelAreaSquareMeters / 10000d).ToString("N2")) ha<small class="d-block text-muted">Tính từ diện tích các lô</small></td>
-                            <td><a class="badge bg-primary-subtle text-primary text-decoration-none" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">@garden.ParcelCount lô · Xem / thêm</a></td>
+                            <td>@if (User.IsInRole("SystemAdmin")) { <span class="badge bg-success-subtle text-success">@garden.ParcelCount lô</span> } else { <a class="badge bg-primary-subtle text-primary text-decoration-none" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">@garden.ParcelCount lô · Xem / thêm</a> }</td>
                             <td class="text-end px-4">
                                 <div class="d-flex justify-content-end gap-2">
                                     <button class="btn btn-sm btn-light text-primary rounded-pill px-3 fw-medium d-flex align-items-center gap-1 border" data-bs-toggle="modal" data-bs-target="#editGarden-@garden.Id">
@@ -72,9 +72,11 @@
                     <div class="col-md-6"><label class="form-label">Độ cao (m ASL)</label><input name="ElevationMeters" class="form-control" type="number" min="0" max="9000" step="1" /></div>
                     <div class="col-12"><label class="form-label">Mô tả</label><textarea name="Description" class="form-control" rows="2" maxlength="1000"></textarea></div>
                 </div>
+                @if (!User.IsInRole("SystemAdmin")) {
                 <hr />
                 <div class="d-flex justify-content-between align-items-center mb-2"><div><strong>Lô ban đầu (không bắt buộc)</strong><small class="d-block text-muted">Để trống nếu muốn tạo vườn trước và thêm lô sau.</small></div><button type="button" id="addInitialParcel" class="btn btn-sm btn-outline-success"><i class="bi bi-plus-lg"></i> Thêm dòng lô</button></div>
                 <div id="initialParcelRows"></div>
+                }
             </div>
             <div class="modal-footer border-top-0 pt-0">
                 <button type="button" class="btn btn-light rounded-pill px-4 fw-medium border" data-bs-dismiss="modal">Hủy</button>
@@ -141,7 +143,7 @@
             nextIndex++;
         });
         document.querySelector('#createGardenModal form')?.addEventListener('submit', () => {
-            rows.querySelectorAll('.initial-parcel-row').forEach((row, index) => {
+            rows?.querySelectorAll('.initial-parcel-row').forEach((row, index) => {
                 row.querySelectorAll('[data-field]').forEach(input => input.name = `InitialParcels[${index}].${input.dataset.field}`);
             });
         });

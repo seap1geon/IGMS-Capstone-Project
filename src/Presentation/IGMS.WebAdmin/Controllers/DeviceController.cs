@@ -1,61 +1,61 @@
+using IGMS.Domain.Entities;
+using IGMS.Persistence;
 using IGMS.WebAdmin.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
-
+using Microsoft.EntityFrameworkCore;
 namespace IGMS.WebAdmin.Controllers;
-
 [Authorize(Roles = "SystemAdmin")]
-public class DeviceController : Controller
+public class DeviceController(IGMSDbContext db, AdminDeviceService devices) : Controller
 {
-    // Mock Data
-    private static List<DeviceListViewModel> _devices = new List<DeviceListViewModel>
+    public async Task<IActionResult> Index(string? q, string? status)
     {
-        new DeviceListViewModel { Id = "DEV-001", MacAddress = "00:1B:44:11:3A:B7", DeviceType = "SensorNode", Status = "Online", AssignedGardenName = "Vườn Sâm Đỉnh Ngọc Linh A" },
-        new DeviceListViewModel { Id = "DEV-002", MacAddress = "00:1B:44:11:3A:B8", DeviceType = "ActuatorNode", Status = "Offline", AssignedGardenName = "Vườn Sâm Đỉnh Ngọc Linh A" },
-        new DeviceListViewModel { Id = "DEV-003", MacAddress = "00:1B:44:11:3A:C1", DeviceType = "Gateway", Status = "Online", AssignedGardenName = null }
-    };
-
-    private static List<SelectListItem> _mockGardens = new List<SelectListItem>
-    {
-        new SelectListItem { Value = "1", Text = "Vườn Sâm Đỉnh Ngọc Linh A" },
-        new SelectListItem { Value = "2", Text = "Vườn Sâm Kon Tum B" }
-    };
-
-    public IActionResult Index()
-    {
-        return View(_devices);
+        var list = await devices.ListAsync();
+        if (!string.IsNullOrWhiteSpace(q)) list = list.Where(d => $"{d.DeviceCode} {d.DeviceType} {d.AssignedGardenName}".Contains(q.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!string.IsNullOrEmpty(status)) list = list.Where(d => d.Status == status).ToList();
+        return View(new DevicePageViewModel { Devices = list, Query = q, Status = status });
     }
-
-    public IActionResult Create()
+    [HttpGet] public async Task<IActionResult> Create() => View(await Populate(new()));
+    [HttpGet] public async Task<IActionResult> Edit(int id)
     {
-        var model = new DeviceCreateViewModel
-        {
-            Gardens = _mockGardens
-        };
-        return View(model);
+        var d = await db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted && !d.Garden.IsDeleted);
+        if (d == null) return NotFound();
+        return View("Create", await Populate(new() { Id = d.Id, DeviceCode = d.DeviceCode, DeviceType = d.DeviceType ?? "SensorNode", AssignedGardenId = d.GardenId, Description = d.Description, Disabled = d.Status == "Disabled" }));
     }
-
-    [HttpPost]
-    public IActionResult Create(DeviceCreateViewModel model)
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> Create(DeviceCreateViewModel model) => Save(model, false);
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> Edit(DeviceCreateViewModel model) => Save(model, true);
+    private async Task<IActionResult> Save(DeviceCreateViewModel model, bool edit)
     {
-        if (ModelState.IsValid)
+        if (!edit) model.Id = 0;
+        var d = edit ? await db.Devices.FirstOrDefaultAsync(d => d.Id == model.Id && !d.IsDeleted) : new Device();
+        if (d == null) return NotFound();
+        if (!await db.Gardens.AnyAsync(g => g.Id == model.AssignedGardenId && !g.IsDeleted)) ModelState.AddModelError(nameof(model.AssignedGardenId), "Vườn không tồn tại hoặc đã ngừng sử dụng.");
+        if (await db.Devices.AnyAsync(x => x.DeviceCode == model.DeviceCode && (!edit || x.Id != model.Id))) ModelState.AddModelError(nameof(model.DeviceCode), "Mã thiết bị đã tồn tại (kể cả thiết bị đã xóa).");
+        if (edit && d.DeviceCode != model.DeviceCode) ModelState.AddModelError(nameof(model.DeviceCode), "Không đổi mã sau đăng ký để bảo toàn lịch sử dữ liệu.");
+        if (edit && d.ParcelId.HasValue && d.GardenId != model.AssignedGardenId) ModelState.AddModelError(nameof(model.AssignedGardenId), "Thiết bị đang gắn với lô. Cần tháo khỏi lô trước khi đổi vườn.");
+        if (!ModelState.IsValid) return View("Create", await Populate(model));
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        d.DeviceCode = model.DeviceCode; d.DeviceType = model.DeviceType.Trim(); d.GardenId = model.AssignedGardenId;
+        d.Description = model.Description?.Trim(); d.Status = model.Disabled ? "Disabled" : edit && d.Status != "Disabled" ? d.Status : "Pending";
+        d.UpdatedAt = DateTime.UtcNow; d.UpdatedBy = User.Identity?.Name;
+        if (!edit) { d.CreatedBy = User.Identity?.Name; db.Devices.Add(d); }
+        try
         {
-            var gardenName = _mockGardens.FirstOrDefault(g => g.Value == model.AssignedGardenId?.ToString())?.Text;
-            _devices.Add(new DeviceListViewModel
-            {
-                Id = "DEV-" + new Random().Next(100, 999),
-                MacAddress = model.MacAddress,
-                DeviceType = model.DeviceType,
-                Status = "Offline", // Default status
-                AssignedGardenName = gardenName
-            });
-            AuditLogsController.AddLog("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Đăng ký thiết bị mới: {model.MacAddress}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-            TempData["SuccessMessage"] = "Thêm thiết bị mới thành công.";
-            return RedirectToAction(nameof(Index));
+            await HttpContext.RecordAuditAsync(edit ? "UPDATE" : "CREATE", User.Identity?.Name ?? "Unknown", $"{(edit ? "Cập nhật" : "Đăng ký")} thiết bị {d.DeviceCode}; vườn #{d.GardenId}; {(model.Disabled ? "ngừng sử dụng" : "cho phép kết nối")}.");
+            await transaction.CommitAsync();
         }
-
-        model.Gardens = _mockGardens;
-        return View(model);
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(); db.ChangeTracker.Clear();
+            ModelState.AddModelError("", "Không lưu được thiết bị. Kiểm tra mã trùng hoặc dữ liệu vừa thay đổi và thử lại.");
+            return View("Create", await Populate(model));
+        }
+        TempData["SuccessMessage"] = "Đã lưu thiết bị. Trạng thái kết nối được xác định từ dữ liệu thực nhận.";
+        return RedirectToAction(nameof(Index));
+    }
+    private async Task<DeviceCreateViewModel> Populate(DeviceCreateViewModel m)
+    {
+        m.Gardens = await db.Gardens.Where(g => !g.IsDeleted).OrderBy(g => g.Name).Select(g => new SelectListItem(g.Name, g.Id.ToString())).ToListAsync(); return m;
     }
 }

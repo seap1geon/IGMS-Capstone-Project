@@ -1,96 +1,16 @@
-@model IEnumerable<IGMS.WebAdmin.Models.DeviceListViewModel>
-@{
-    ViewData["Title"] = "Device Management";
-}
-
-<div class="container-fluid px-4">
-    <h1 class="mt-4">Thiết Bị (Devices)</h1>
-    <ol class="breadcrumb mb-4">
-        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
-        <li class="breadcrumb-item active">Thiết Bị</li>
-    </ol>
-
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-
-    <div class="bento-card mb-4">
-        <div class="bento-header d-flex justify-content-between align-items-center">
-            <div class="fw-semibold">
-                <i class="fas fa-microchip me-1 text-emerald"></i>
-                Danh sách Thiết bị phần cứng
-            </div>
-            <a asp-action="Create" class="btn btn-primary-igms btn-sm">
-                <i class="fas fa-plus me-1"></i> Thêm Thiết bị
-            </a>
-        </div>
-        <div class="bento-body table-responsive">
-            <table class="table table-borderless table-modern align-middle">
-                <thead>
-                    <tr>
-                        <th>Device ID</th>
-                        <th>MAC Address</th>
-                        <th>Loại Thiết Bị</th>
-                        <th>Trạng Thái</th>
-                        <th>Phân bổ tại Vườn</th>
-                        <th>Thao Tác</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var device in Model)
-                    {
-                        <tr>
-                            <td class="fw-medium text-muted">@device.Id</td>
-                            <td class="font-monospace">@device.MacAddress</td>
-                            <td>
-                                @if (device.DeviceType == "SensorNode")
-                                {
-                                    <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-1"><i class="bi bi-thermometer-half"></i> Sensor Node</span>
-                                }
-                                else if (device.DeviceType == "ActuatorNode")
-                                {
-                                    <span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle px-3 py-1"><i class="bi bi-fan"></i> Actuator Node</span>
-                                }
-                                else
-                                {
-                                    <span class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-1"><i class="bi bi-router"></i> Gateway</span>
-                                }
-                            </td>
-                            <td>
-                                @if (device.Status == "Online")
-                                {
-                                    <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-medium px-3 py-2"><i class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></i>Online</span>
-                                }
-                                else
-                                {
-                                    <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-medium px-3 py-2"><i class="bi bi-circle-fill me-1" style="font-size: 0.5rem;"></i>Offline</span>
-                                }
-                            </td>
-                            <td>
-                                @if (string.IsNullOrEmpty(device.AssignedGardenName))
-                                {
-                                    <span class="text-muted fst-italic">Trong kho</span>
-                                }
-                                else
-                                {
-                                    <span>@device.AssignedGardenName</span>
-                                }
-                            </td>
-                            <td>
-                                <div class="d-flex gap-2">
-                                    <a href="#" class="btn-action btn-action-edit" title="Cấu hình">
-                                        <i class="bi bi-gear"></i>
-                                    </a>
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
+@model IGMS.WebAdmin.Models.DevicePageViewModel
+@inject IGMS.WebAdmin.Services.AdminDeviceService Monitor
+@{ ViewData["Title"] = "Quản lý thiết bị"; }
+<div class="admin-page">
+<div class="admin-heading"><div><span class="admin-eyebrow">TÀI NGUYÊN HỆ THỐNG</span><h1>Thiết bị & kết nối</h1><p>Quản lý phần cứng và theo dõi dữ liệu thực nhận.</p></div><a asp-action="Create" class="btn btn-success rounded-pill px-4"><i class="bi bi-plus-lg me-2"></i>Đăng ký thiết bị</a></div>
+@if (TempData["SuccessMessage"] != null) { <div class="alert alert-success" role="status">@TempData["SuccessMessage"]</div> }
+<div class="admin-note mb-4"><i class="bi bi-info-circle me-2"></i>Online khi nhận dữ liệu phần cứng trong @Monitor.OfflineAfterSeconds giây gần nhất. Mô phỏng không được tính là kết nối phần cứng. <a asp-action="Index" class="text-success fw-semibold">Làm mới</a></div>
+<div class="admin-panel">
+<form method="get" class="admin-toolbar"><div class="flex-grow-1"><label for="deviceSearch" class="visually-hidden">Tìm thiết bị</label><input id="deviceSearch" name="q" value="@Model.Query" class="form-control" placeholder="Tìm mã thiết bị, loại hoặc vườn…" /></div><div><label for="deviceStatus" class="visually-hidden">Trạng thái</label><select id="deviceStatus" name="status" class="form-select"><option value="">Tất cả trạng thái</option>@foreach (var status in new[] { ("Pending", "Chờ kết nối"), ("Online", "Đang kết nối"), ("Offline", "Mất kết nối"), ("Disabled", "Ngừng sử dụng") }) { <option value="@status.Item1" selected="@(Model.Status == status.Item1)">@status.Item2</option> }</select></div><button class="btn btn-success">Lọc</button><a asp-action="Index" class="btn btn-outline-secondary">Xóa lọc</a></form>
+<div class="table-responsive"><table class="table align-middle admin-table mb-0"><thead><tr><th>Thiết bị</th><th>Vườn triển khai</th><th>Kết nối phần cứng</th><th>Dữ liệu nhận gần nhất</th><th class="text-end">Thao tác</th></tr></thead><tbody>
+@if (Model.Devices.Count == 0) { <tr><td colspan="5"><div class="admin-empty"><i class="bi bi-cpu"></i><h5>Chưa có thiết bị phù hợp</h5><p>Đăng ký thiết bị mới hoặc thay đổi bộ lọc để xem danh sách.</p></div></td></tr> }
+@foreach (var d in Model.Devices) { <tr><td><strong class="font-monospace">@d.DeviceCode</strong><small class="d-block text-muted">@d.DeviceType @(!string.IsNullOrWhiteSpace(d.FirmwareVersion) ? $"· FW {d.FirmwareVersion}" : "")</small></td><td>@d.AssignedGardenName<small class="d-block text-muted">Mã vườn: @d.GardenId @(d.ParcelId.HasValue ? $"· Lô #{d.ParcelId}" : "· Chưa gắn lô")</small></td><td><span class="badge rounded-pill bg-@(d.StatusColor)-subtle text-@d.StatusColor px-3 py-2">@d.StatusLabel</span></td><td><span>@(d.LastReceivedAt.HasValue ? d.LastReceivedAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") : "Chưa có dữ liệu phần cứng")</span>@if (d.LastSimulatedAt.HasValue) { <small class="d-block text-secondary">Mô phỏng: @d.LastSimulatedAt.Value.AddHours(7).ToString("dd/MM HH:mm:ss")</small> }</td><td class="text-end"><a asp-action="Edit" asp-route-id="@d.Id" class="btn btn-sm btn-outline-success rounded-pill"><i class="bi bi-gear me-1"></i>Cấu hình</a></td></tr> }
+</tbody></table></div><div class="p-3 text-muted small border-top">@Model.Devices.Count thiết bị · Thời gian UTC+7</div>
+</div>
+<div class="admin-panel p-4 mt-4"><h5 class="fw-bold"><i class="bi bi-diagram-3 me-2 text-success"></i>Hướng dẫn kết nối</h5><p class="text-muted small">Đăng ký thiết bị trước khi gửi dữ liệu. WebAPI tiếp nhận MQTT và lưu dữ liệu; trang quản trị đọc dữ liệu đã nhận.</p><div class="row g-3"><div class="col-md-6"><small class="text-muted">Topic gửi dữ liệu</small><code class="admin-code">igms/telemetry/{garden_id}/{device_id}</code></div><div class="col-md-6"><small class="text-muted">Trường nhận diện trong bản tin</small><code class="admin-code">device_id · garden_id · timestamp (UTC)</code></div></div><p class="small text-muted mt-3 mb-0">Bản tin cần đủ các chỉ số cảm biến theo tài liệu tích hợp. Không dùng dữ liệu mô phỏng để xác nhận phần cứng đã hoạt động.</p></div>
 </div>

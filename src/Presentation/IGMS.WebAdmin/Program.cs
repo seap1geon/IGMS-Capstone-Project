@@ -1,9 +1,13 @@
+using System.Threading.RateLimiting;
 using IGMS.Persistence;
+using Microsoft.EntityFrameworkCore;
 using IGMS.Application.Interfaces;
 using IGMS.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,10 +17,50 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Persistence Layer (DbContext + ASP.NET Core Identity)
 builder.Services.AddPersistenceServices(builder.Configuration);
+builder.Services.AddScoped<Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<IGMS.Domain.Entities.ApplicationUser>,
+    IGMS.WebAdmin.Services.GardenClaimsPrincipalFactory>();
+builder.Services.Configure<Microsoft.AspNetCore.Identity.SecurityStampValidatorOptions>(options =>
+{
+    options.OnRefreshingPrincipal = context =>
+    {
+        // Identity periodically rebuilds the cookie. Retain the API session claims
+        // while the factory reloads roles and garden assignment from the database.
+        if (context.NewPrincipal?.Identity is System.Security.Claims.ClaimsIdentity identity && context.CurrentPrincipal != null)
+            foreach (var claim in context.CurrentPrincipal.Claims.Where(c => c.Type is "access_token" or "refresh_token"))
+                identity.AddClaim(claim);
+        return Task.CompletedTask;
+    };
+});
 // The Web Admin owns farmer-initiated irrigation commands. The telemetry consumer
 // remains hosted by WebApi, so only the MQTT publisher is registered here.
 builder.Services.AddSingleton<IMqttService, MqttPublisherService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddAuthorization();
+builder.Services.AddScoped<IGMS.WebAdmin.Services.AdminDeviceService>();
+
+// Rate Limiting (Brute-force protection for WebAdmin Login)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
+        await context.HttpContext.Response.WriteAsync(
+            "Bạn đã gửi quá nhiều yêu cầu xác thực. Vui lòng đợi 1 phút rồi thử lại.", cancellationToken);
+    };
+
+    options.AddPolicy("AuthRateLimit", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033");
@@ -42,6 +86,18 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<IGMS.Domain.Entities.ApplicationUser>>();
+        var user = await signIn.ValidateSecurityStampAsync(context.Principal);
+        if (user == null || !user.IsActive)
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(Microsoft.AspNetCore.Identity.IdentityConstants.ApplicationScheme);
+            return;
+        }
+        await Microsoft.AspNetCore.Identity.SecurityStampValidator.ValidatePrincipalAsync(context);
+    };
 });
 
 // Google OAuth 2.0 (External Login)
@@ -60,6 +116,12 @@ if (!string.IsNullOrEmpty(googleClientId) && !string.IsNullOrEmpty(googleClientS
 
 var app = builder.Build();
 
+// Keep the standalone admin portal ready even when WebApi has not started yet.
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<IGMSDbContext>().Database.MigrateAsync();
+}
+
 // =============================================
 // Middleware Pipeline
 // =============================================
@@ -75,7 +137,10 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
     ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
 });
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseStaticFiles();
 
 app.UseRouting();
@@ -83,9 +148,16 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.UseRateLimiter();
+
+app.MapControllerRoute(
+    name: "login",
+    pattern: "",
+    defaults: new { controller = "Account", action = "Login" });
+
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Account}/{action=Login}/{id?}");
+    pattern: "{controller}/{action=Index}/{id?}");
 
 app.Run();
 

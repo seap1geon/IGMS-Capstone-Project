@@ -20,6 +20,12 @@ public static class DependencyInjection
         // Register Authentication service
         services.AddScoped<IAuthService, AuthService>();
 
+        // Register Email service
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
+
+        // Register Refresh Token cleanup background service
+        services.AddHostedService<TokenCleanupBackgroundService>();
+
         return services;
     }
 }

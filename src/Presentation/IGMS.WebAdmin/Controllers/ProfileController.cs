@@ -1,5 +1,8 @@
 using IGMS.Domain.Entities;
 using IGMS.WebAdmin.Models;
+using IGMS.Application.Interfaces;
+using Microsoft.AspNetCore.Authentication;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -13,17 +16,20 @@ public class ProfileController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly UrlEncoder _urlEncoder;
+    private readonly IAuthService _authService;
 
     private const string AuthenticatorUriFormat = "otpauth://totp/{0}:{1}?secret={2}&issuer={0}&digits=6";
 
     public ProfileController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
-        UrlEncoder urlEncoder)
+        UrlEncoder urlEncoder,
+        IAuthService authService)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _urlEncoder = urlEncoder;
+        _authService = authService;
     }
 
     [HttpGet]
@@ -57,8 +63,14 @@ public class ProfileController : Controller
         {
             user.FullName = model.FullName;
             user.PhoneNumber = model.PhoneNumber;
-            await _userManager.UpdateAsync(user);
-            await _signInManager.RefreshSignInAsync(user);
+            var result = await _userManager.UpdateAsync(user);
+            if (!result.Succeeded)
+            {
+                TempData["ErrorMessage"] = string.Join("; ", result.Errors.Select(e => e.Description));
+                return RedirectToAction(nameof(Index));
+            }
+            await RefreshSessionAsync(user);
+            if (User.IsInRole("SystemAdmin")) await HttpContext.RecordAuditAsync("UPDATE", user.Email ?? "Unknown", "Cập nhật hồ sơ cá nhân");
             TempData["SuccessMessage"] = "Hồ sơ của bạn đã được cập nhật thành công.";
         }
         return RedirectToAction(nameof(Index));
@@ -87,12 +99,12 @@ public class ProfileController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        await _signInManager.RefreshSignInAsync(user);
+        await RefreshSessionAsync(user);
         
         // Audit log if Admin
         if (User.IsInRole("SystemAdmin"))
         {
-            AuditLogsController.AddLog("UPDATE", user.Email ?? "admin", "Đã đổi mật khẩu cá nhân", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+            await HttpContext.RecordAuditAsync("UPDATE", user.Email ?? "admin", "Đã đổi mật khẩu cá nhân", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
         }
         
         TempData["SuccessMessage"] = "Đổi mật khẩu thành công.";
@@ -105,8 +117,13 @@ public class ProfileController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return NotFound();
 
-        await _userManager.ResetAuthenticatorKeyAsync(user);
         var unformattedKey = await _userManager.GetAuthenticatorKeyAsync(user);
+        if (string.IsNullOrWhiteSpace(unformattedKey))
+        {
+            await _userManager.ResetAuthenticatorKeyAsync(user);
+            unformattedKey = await _userManager.GetAuthenticatorKeyAsync(user);
+            await RefreshSessionAsync(user);
+        }
         if(unformattedKey == null) return NotFound();
 
         string email = user.Email ?? "";
@@ -144,10 +161,11 @@ public class ProfileController : Controller
         }
 
         await _userManager.SetTwoFactorEnabledAsync(user, true);
+        await RefreshSessionAsync(user);
         
         if (User.IsInRole("SystemAdmin"))
         {
-            AuditLogsController.AddLog("UPDATE", user.Email ?? "admin", "Đã bật bảo mật 2 lớp (2FA)", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+            await HttpContext.RecordAuditAsync("UPDATE", user.Email ?? "admin", "Đã bật bảo mật 2 lớp (2FA)", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
         }
 
         TempData["SuccessMessage"] = "Bảo mật 2 lớp (2FA) đã được kích hoạt thành công.";
@@ -168,13 +186,27 @@ public class ProfileController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        await RefreshSessionAsync(user);
+
         if (User.IsInRole("SystemAdmin"))
         {
-            AuditLogsController.AddLog("WARN", user.Email ?? "admin", "Đã tắt bảo mật 2 lớp (2FA)", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+            await HttpContext.RecordAuditAsync("WARN", user.Email ?? "admin", "Đã tắt bảo mật 2 lớp (2FA)", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
         }
 
         TempData["SuccessMessage"] = "Đã tắt bảo mật 2 lớp (2FA).";
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task RefreshSessionAsync(ApplicationUser user)
+    {
+        var auth = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        var response = await _authService.GenerateTokenForUserAsync(user,
+            HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString());
+        var previousToken = User.FindFirstValue("refresh_token");
+        if (!string.IsNullOrWhiteSpace(previousToken))
+            await _authService.RevokeRefreshTokenAsync(user.Id, previousToken);
+        await _signInManager.SignInWithClaimsAsync(user, auth.Properties ?? new AuthenticationProperties(),
+            new[] { new Claim("access_token", response.AccessToken), new Claim("refresh_token", response.RefreshToken) });
     }
 
     private string FormatKey(string unformattedKey)

@@ -1,37 +1,36 @@
+using IGMS.Domain.Entities;
+using IGMS.Persistence;
 using IGMS.WebAdmin.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
+using Microsoft.EntityFrameworkCore;
 namespace IGMS.WebAdmin.Controllers;
-
 [Authorize(Roles = "SystemAdmin")]
-public class AuditLogsController : Controller
+public class AuditLogsController(IGMSDbContext db) : Controller
 {
-    // Global static list to act as Mock DB for the session
-    private static List<AuditLogViewModel> _mockLogs = new List<AuditLogViewModel>
+    private IQueryable<AdminAuditLog> Filter(string? q, string? actionFilter, DateTime? from, DateTime? to)
     {
-        new AuditLogViewModel { Timestamp = DateTime.Now.AddMinutes(-5), Action = "CREATE", Actor = "admin@igms.vn", Description = "Đã thêm thiết bị mới DEV-003 vào hệ thống", IpAddress = "192.168.1.45" },
-        new AuditLogViewModel { Timestamp = DateTime.Now.AddMinutes(-120), Action = "UPDATE", Actor = "admin@igms.vn", Description = "Cập nhật quyền truy cập cho user: farmmanager1", IpAddress = "192.168.1.45" },
-        new AuditLogViewModel { Timestamp = DateTime.Now.AddDays(-1), Action = "DELETE", Actor = "admin@igms.vn", Description = "Xóa thiết bị lỗi DEV-999 khỏi cơ sở dữ liệu", IpAddress = "14.248.90.11" },
-        new AuditLogViewModel { Timestamp = DateTime.Now.AddDays(-2), Action = "WARN", Actor = "SYSTEM", Description = "Đăng nhập sai mật khẩu 5 lần từ địa chỉ IP lạ", IpAddress = "113.190.22.5" }
-    };
-
-    public IActionResult Index()
-    {
-        var logs = _mockLogs.OrderByDescending(l => l.Timestamp).ToList();
-        return View(logs);
+        var logs = db.AdminAuditLogs.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(q)) logs = logs.Where(l => l.Actor.Contains(q) || l.Description.Contains(q));
+        if (!string.IsNullOrWhiteSpace(actionFilter)) logs = logs.Where(l => l.Action == actionFilter);
+        // Date inputs represent calendar dates in Vietnam / Bangkok (UTC+7).
+        if (from.HasValue) { var start = DateTime.SpecifyKind(from.Value.Date.AddHours(-7), DateTimeKind.Utc); logs = logs.Where(l => l.Timestamp >= start); }
+        if (to.HasValue) { var end = DateTime.SpecifyKind(to.Value.Date.AddDays(1).AddHours(-7), DateTimeKind.Utc); logs = logs.Where(l => l.Timestamp < end); }
+        return logs;
     }
-
-    // Helper method to add logs from other controllers
-    public static void AddLog(string action, string actor, string description, string ipAddress = "127.0.0.1")
+    public async Task<IActionResult> Index(string? q, string? actionFilter, DateTime? from, DateTime? to, int page = 1)
     {
-        _mockLogs.Add(new AuditLogViewModel
-        {
-            Timestamp = DateTime.Now,
-            Action = action,
-            Actor = actor,
-            Description = description,
-            IpAddress = ipAddress
-        });
+        var logs = Filter(q, actionFilter, from, to); var total = await logs.CountAsync();
+        var pages = Math.Max(1, (int)Math.Ceiling(total / 30d)); page = Math.Clamp(page, 1, pages);
+        return View(new AdminAuditPage { Logs = await logs.OrderByDescending(l => l.Timestamp).ThenByDescending(l => l.Id).Skip((page-1)*30).Take(30).ToListAsync(), Query = q, ActionFilter = actionFilter, From = from, To = to, Page = page, TotalPages = pages, Total = total });
+    }
+    public async Task<IActionResult> Export(string? q, string? actionFilter, DateTime? from, DateTime? to)
+    {
+        var query = Filter(q, actionFilter, from, to);
+        if (await query.CountAsync() > 10000) { TempData["ErrorMessage"] = "Vui lòng thu hẹp bộ lọc để xuất tối đa 10.000 dòng."; return RedirectToAction(nameof(Index), new { q, actionFilter, from, to }); }
+        var logs = await query.OrderByDescending(l => l.Timestamp).ThenByDescending(l => l.Id).ToListAsync();
+        var rows = new List<string[]> { new[] { "Thời gian (UTC+7)", "Thao tác", "Tài khoản", "Nội dung", "IP" } };
+        rows.AddRange(logs.Select(l => new[] { l.Timestamp.AddHours(7).ToString("yyyy-MM-dd HH:mm:ss"), l.Action, l.Actor, l.Description, l.IpAddress }));
+        return File(AdminSpreadsheet.Create(rows), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"IGMS-NhatKy-{DateTime.UtcNow:yyyyMMdd-HHmm}.xlsx");
     }
 }

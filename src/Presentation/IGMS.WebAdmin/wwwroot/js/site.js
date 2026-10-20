@@ -17,36 +17,46 @@ function initChoices() {
 document.addEventListener('DOMContentLoaded', initChoices);
 document.addEventListener('shown.bs.modal', initChoices);
 
-// Dark Mode Toggle Logic
+// Restore a saved theme when Back/Forward reuses an earlier document.
+function restoreSavedTheme() {
+    let theme;
+    try { theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch { return; }
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.style.colorScheme = theme;
+}
+window.addEventListener('pagereveal', restoreSavedTheme);
+window.addEventListener('pageshow', event => { if (event.persisted) restoreSavedTheme(); });
+
+// The layout applies the theme before first paint. Only wire up user actions here.
 document.addEventListener('DOMContentLoaded', () => {
     const toggleBtn = document.getElementById('darkModeToggle');
-    if (toggleBtn) {
-        // Load theme from localStorage
-        const currentTheme = localStorage.getItem('theme') || 'light';
-        document.documentElement.setAttribute('data-theme', currentTheme);
-        updateToggleIcon(currentTheme);
-
-        toggleBtn.addEventListener('click', () => {
-            let theme = document.documentElement.getAttribute('data-theme');
-            if (theme === 'dark') {
-                theme = 'light';
-            } else {
-                theme = 'dark';
-            }
-            document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem('theme', theme);
-            updateToggleIcon(theme);
-        });
+    if (!toggleBtn) return;
+    const root = document.documentElement;
+    // Fallback for layouts that do not yet use the early initializer.
+    if (!root.hasAttribute('data-theme')) {
+        let savedTheme = 'light';
+        try { savedTheme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch { }
+        root.setAttribute('data-theme', savedTheme);
+        root.style.colorScheme = savedTheme;
     }
-
-    function updateToggleIcon(theme) {
-        const icon = document.querySelector('#darkModeToggle i');
-        if (icon) {
-            if (theme === 'dark') {
-                icon.className = 'bi bi-sun-fill fs-6 text-warning';
-            } else {
-                icon.className = 'bi bi-moon-stars fs-6 text-secondary';
-            }
+    const updateLabel = () => {
+        const dark = root.getAttribute('data-theme') === 'dark';
+        toggleBtn.setAttribute('aria-pressed', String(dark));
+        toggleBtn.setAttribute('aria-label', dark ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối');
+        // Keep older layouts with a single icon working as well.
+        if (!toggleBtn.querySelector('.theme-moon')) {
+            const icon = toggleBtn.querySelector('i');
+            if (icon) icon.className = dark ? 'bi bi-sun-fill fs-6 text-warning' : 'bi bi-moon-stars fs-6';
         }
-    }
+    };
+    updateLabel();
+    window.addEventListener('pageshow', updateLabel);
+    window.addEventListener('pagereveal', updateLabel);
+    toggleBtn.addEventListener('click', () => {
+        const theme = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', theme);
+        root.style.colorScheme = theme;
+        try { localStorage.setItem('theme', theme); } catch { }
+        updateLabel();
+    });
 });
