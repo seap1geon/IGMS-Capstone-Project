@@ -97,7 +97,7 @@ public class MqttTelemetryConsumerService : BackgroundService
         {
             if (topic.StartsWith("igms/telemetry/"))
             {
-                await HandleTelemetryAsync(payload);
+                if (!e.ApplicationMessage.Retain) await HandleTelemetryAsync(payload, topic);
             }
             else if (topic.EndsWith("/ack"))
             {
@@ -110,12 +110,25 @@ public class MqttTelemetryConsumerService : BackgroundService
         }
     }
 
-    private async Task HandleTelemetryAsync(string payload)
+    private async Task HandleTelemetryAsync(string payload, string topic)
     {
+        using var document = JsonDocument.Parse(payload);
+        var requiredFields = new[] { "device_id", "garden_id", "timestamp", "soil_moisture", "air_temp", "air_humidity", "light_lux", "battery_pct", "rssi_dbm" };
+        if (requiredFields.Any(field => !document.RootElement.TryGetProperty(field, out _)))
+        {
+            _logger.LogWarning("Rejected incomplete telemetry on topic {Topic}", topic);
+            return;
+        }
         var telemetryDto = JsonSerializer.Deserialize<TelemetryDto>(payload);
         if (telemetryDto == null) return;
 
-        if (string.IsNullOrWhiteSpace(telemetryDto.DeviceId) ||
+        if ((!string.Equals(telemetryDto.DataSource, "Device", StringComparison.OrdinalIgnoreCase) &&
+             !string.Equals(telemetryDto.DataSource, "Simulator", StringComparison.OrdinalIgnoreCase)) ||
+            topic != $"igms/telemetry/{telemetryDto.GardenId}/{telemetryDto.DeviceId}" ||
+            telemetryDto.Timestamp.Kind != DateTimeKind.Utc ||
+            !double.IsFinite(telemetryDto.SoilMoisture) || !double.IsFinite(telemetryDto.AirTemp) ||
+            !double.IsFinite(telemetryDto.AirHumidity) || !double.IsFinite(telemetryDto.LightLux) ||
+            string.IsNullOrWhiteSpace(telemetryDto.DeviceId) ||
             telemetryDto.Timestamp < new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc) ||
             telemetryDto.Timestamp > DateTime.UtcNow.AddMinutes(5) ||
             telemetryDto.SoilMoisture is < 0 or > 100 ||
@@ -135,7 +148,7 @@ public class MqttTelemetryConsumerService : BackgroundService
         var dbContext = scope.ServiceProvider.GetRequiredService<IGMS.Persistence.IGMSDbContext>();
 
         var registeredDevice = await dbContext.Devices.FirstOrDefaultAsync(
-            d => d.DeviceCode == telemetryDto.DeviceId && d.GardenId == telemetryDto.GardenId && !d.IsDeleted);
+            d => d.DeviceCode == telemetryDto.DeviceId && d.GardenId == telemetryDto.GardenId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status != "Disabled");
         if (registeredDevice == null)
         {
             _logger.LogWarning("Rejected telemetry from unregistered device {DeviceId} for garden {GardenId}",
@@ -143,7 +156,7 @@ public class MqttTelemetryConsumerService : BackgroundService
             return;
         }
 
-        if (registeredDevice.Status == "Pending")
+        if (registeredDevice.Status == "Pending" && !string.Equals(telemetryDto.DataSource, "Simulator", StringComparison.OrdinalIgnoreCase))
         {
             registeredDevice.Status = "Active";
             registeredDevice.UpdatedAt = DateTime.UtcNow;

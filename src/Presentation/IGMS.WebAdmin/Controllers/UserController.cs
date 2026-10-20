@@ -61,8 +61,10 @@ public class UserController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CreateUserViewModel model)
     {
+        await ValidateAssignmentAsync(model.Role, model.AssignedGardenId);
         if (ModelState.IsValid)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
             var user = new ApplicationUser
             {
                 UserName = model.Email,
@@ -78,9 +80,16 @@ public class UserController : Controller
             {
                 if (!string.IsNullOrEmpty(model.Role))
                 {
-                    await _userManager.AddToRoleAsync(user, model.Role);
+                    var roleResult = await _userManager.AddToRoleAsync(user, model.Role);
+                    if (!roleResult.Succeeded)
+                    {
+                        foreach (var error in roleResult.Errors) ModelState.AddModelError(string.Empty, error.Description);
+                        await PopulateRolesAndGardens(model);
+                        return View(model);
+                    }
                 }
-                AuditLogsController.AddLog("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Tạo mới tài khoản: {model.Email}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+                await HttpContext.RecordAuditAsync("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Tạo tài khoản {model.Email}; quyền {model.Role}; vườn {model.AssignedGardenId?.ToString() ?? "chưa phân công"}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+                await transaction.CommitAsync();
                 TempData["SuccessMessage"] = "User created successfully.";
                 return RedirectToAction(nameof(Index));
             }
@@ -126,8 +135,14 @@ public class UserController : Controller
         var user = await _userManager.FindByIdAsync(model.Id);
         if (user == null) return NotFound();
 
+        model.Email = user.Email ?? string.Empty;
+        await ValidateAssignmentAsync(model.Role, model.AssignedGardenId);
+        if (user.Id == _userManager.GetUserId(User) && (!model.IsActive || model.Role != "SystemAdmin"))
+            ModelState.AddModelError(string.Empty, "Bạn không thể tự khóa hoặc gỡ quyền quản trị của mình.");
+
         if (ModelState.IsValid)
         {
+            await using var transaction = await _context.Database.BeginTransactionAsync();
             user.FullName = model.FullName;
             user.IsActive = model.IsActive;
             user.AssignedGardenId = model.AssignedGardenId;
@@ -138,12 +153,18 @@ public class UserController : Controller
                 var currentRoles = await _userManager.GetRolesAsync(user);
                 var removeResult = await _userManager.RemoveFromRolesAsync(user, currentRoles);
                 
-                if (removeResult.Succeeded && !string.IsNullOrEmpty(model.Role))
+                var roleResult = removeResult.Succeeded
+                    ? await _userManager.AddToRoleAsync(user, model.Role)
+                    : removeResult;
+                if (!roleResult.Succeeded)
                 {
-                    await _userManager.AddToRoleAsync(user, model.Role);
+                    foreach (var error in roleResult.Errors) ModelState.AddModelError(string.Empty, error.Description);
+                    await PopulateRolesAndGardens(model);
+                    return View(model);
                 }
-
-                AuditLogsController.AddLog("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Cập nhật tài khoản: {user.Email}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+                await _userManager.UpdateSecurityStampAsync(user);
+                await HttpContext.RecordAuditAsync("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Cập nhật tài khoản {user.Email}; quyền {model.Role}; vườn {model.AssignedGardenId?.ToString() ?? "chưa phân công"}; hoạt động: {model.IsActive}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+                await transaction.CommitAsync();
                 TempData["SuccessMessage"] = "User updated successfully.";
                 return RedirectToAction(nameof(Index));
             }
@@ -166,13 +187,32 @@ public class UserController : Controller
 
         var user = await _userManager.FindByIdAsync(id);
         if (user == null) return NotFound();
+        if (user.Id == _userManager.GetUserId(User))
+        {
+            TempData["ErrorMessage"] = "Bạn không thể tự khóa tài khoản đang đăng nhập.";
+            return RedirectToAction(nameof(Index));
+        }
 
         user.IsActive = !user.IsActive;
-        await _userManager.UpdateAsync(user);
+        var result = await _userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+        {
+            TempData["ErrorMessage"] = string.Join("; ", result.Errors.Select(e => e.Description));
+            return RedirectToAction(nameof(Index));
+        }
+        await _userManager.UpdateSecurityStampAsync(user);
 
-        AuditLogsController.AddLog("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Đổi trạng thái tài khoản {user.Email} thành {(user.IsActive ? "Active" : "Inactive")}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+        await HttpContext.RecordAuditAsync("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Đổi trạng thái tài khoản {user.Email} thành {(user.IsActive ? "Active" : "Inactive")}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
         TempData["SuccessMessage"] = $"User status changed to {(user.IsActive ? "Active" : "Inactive")}.";
         return RedirectToAction(nameof(Index));
+    }
+
+    private async Task ValidateAssignmentAsync(string role, int? gardenId)
+    {
+        if (string.IsNullOrWhiteSpace(role) || !await _roleManager.RoleExistsAsync(role))
+            ModelState.AddModelError("Role", "Vai trò không hợp lệ.");
+        if (gardenId.HasValue && !await _context.Gardens.AnyAsync(g => g.Id == gardenId && !g.IsDeleted))
+            ModelState.AddModelError("AssignedGardenId", "Vườn được chọn không tồn tại.");
     }
 
     private async Task PopulateRolesAndGardens(dynamic model)
@@ -184,7 +224,7 @@ public class UserController : Controller
             Text = r.Name
         }).ToList();
 
-        var gardens = await _context.Gardens.ToListAsync();
+        var gardens = await _context.Gardens.Where(g => !g.IsDeleted).ToListAsync();
         model.Gardens = gardens.Select(g => new SelectListItem
         {
             Value = g.Id.ToString(),

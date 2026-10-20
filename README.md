@@ -55,16 +55,16 @@ For farmers and farm managers of Ngoc Linh Ginseng seeking optimized cultivation
 
 ---
 
-## 👥 3. Engineering Team & Responsibilities (4 Members)
+## 👥 3. Engineering Team & Responsibilities
 
-Following internal team restructuring, the engineering team operates with 4 core members covering the full SDLC[cite: 1]:
+The engineering team has **4 members**: 3 from the SE (Software Engineering) track handling the full SDLC, and 1 from the IC IoT class focusing on hardware/firmware while also supporting the SE team with Mobile UI development[cite: 1]:
 
-| Member Name | Student ID | Academic Role | Primary Responsibilities |
-| --- | --- | --- | --- |
-| **Nguyen Van Nhat Nam** | **DE190458** | **Project Leader & Architect** | Solution Architecture (.NET 8 Clean Architecture), Ingestion Pipeline, SignalR Streaming, Web Admin Portal, SRS/SDD Lead[cite: 1, 4] |
-| **Nguyen Thanh Minh** | **DE180825** | **Backend Core & IoT Integrator** | ASP.NET Core Web API, EF Core Migrations, MQTT Broker Integration, Threshold & Rules Engine[cite: 1, 4] |
-| **Pham Tuan Dung** | **DE180069** | **Mobile Lead (.NET MAUI)** | Cross-platform Mobile Client (Android/iOS), Live Telemetry Gauges, Offline SQLite Sync, Push Notifications[cite: 1, 4] |
-| **Le Xuan Son** | **DE190646** | **QA Lead & DevOps** | Docker Setup, CI/CD GitHub Actions, Unit & Integration Testing (xUnit), Test Reporting (Report 5)[cite: 1, 4] |
+| Member Name | Student ID | Track | Academic Role | Primary Responsibilities |
+| --- | --- | --- | --- | --- |
+| **Nguyen Van Nhat Nam** | **DE190458** | SE | **Project Leader, Architect & DevOps** | Solution Architecture (.NET 8 Clean Architecture), Ingestion Pipeline, SignalR Streaming, Web Admin Portal, CI/CD, SRS/SDD Lead[cite: 1, 4] |
+| **Nguyen Thanh Minh** | **DE180825** | SE | **Backend Core & IoT Integrator** | ASP.NET Core Web API, EF Core Migrations, MQTT Broker Integration, Threshold & Rules Engine[cite: 1, 4] |
+| **Le Xuan Son** | **DE190646** | SE | **Mobile Lead (.NET MAUI)** | Cross-platform Mobile Client (Android/iOS), Live Telemetry Gauges, Offline SQLite Sync, Push Notifications[cite: 1, 4] |
+| **Pham Tuan Dung** | **DE180069** | IC IoT | **Hardware Engineer & Frontend Support** | ESP32 Firmware (C/C++), Sensor Integration, Relay Control via MQTT; additionally supports the SE team with Mobile UI frontend development[cite: 1, 4] |
 
 ---
 
@@ -165,13 +165,10 @@ IGMS is developed following the **Contract-First & Simulator-Driven Development*
 ```text
 IGMS-Capstone-Project/
 ├── .github/
-│   └── workflows/
-│       ├── build-and-test.yml        # CI Pipeline (dotnet test & build verification)
-│       └── docker-publish.yml        # Container build validation
-├── docs/                             # Academic Deliverables (Report 1-5, SRS, SDD)
+│   └── workflows/                    # CI/CD pipelines (in progress)
 ├── src/
 │   ├── Core/
-│   │   ├── IGMS.Domain/              # Entities: Garden, Device, AlertLog, TelemetryLog, User
+│   │   ├── IGMS.Domain/              # Entities: Garden, Parcel, Device, AlertLog, TelemetryLog, User
 │   │   └── IGMS.Application/         # CQRS / MediatR, DTOs, Business Rules, Interfaces
 │   ├── Infrastructure/
 │   │   ├── IGMS.Persistence/         # EF Core DbContext, Migrations, SQL Repositories
@@ -182,11 +179,10 @@ IGMS-Capstone-Project/
 │       └── IGMS.MobileApp/           # .NET MAUI Cross-Platform Client (Android & iOS)
 ├── tools/
 │   └── IGMS.HardwareSimulator/       # C# Console App simulating ESP32 nodes & ACK packets
-├── tests/
-│   ├── IGMS.UnitTests/               # xUnit unit tests for rules engines and domain logic
-│   └── IGMS.IntegrationTests/        # In-memory API and MQTT Ingestion integration tests
-├── .gitignore
+├── Dockerfile.WebApi                 # Container image for the Web API
+├── Dockerfile.WebAdmin               # Container image for the Web Admin
 ├── docker-compose.yml                # Local infrastructure (EMQX Broker, SQL Server 2022)
+├── SetupGuide.md                     # Step-by-step local development setup guide (Vietnamese)
 └── README.md
 
 ```
@@ -195,74 +191,69 @@ IGMS-Capstone-Project/
 
 ## ⚡ 7. Quick Start & Local Setup
 
+> For full detailed instructions in Vietnamese, see [SetupGuide.md](./SetupGuide.md).
+
 Run the entire platform locally using the hardware simulator without requiring physical electronics[cite: 1, 8]:
 
 ### 7.1 Prerequisites
 
-* [.NET 8.0 SDK](https://www.google.com/search?q=https://dotnet.microsoft.com/download/dotnet/8.0)[cite: 1, 4]
-* [Docker Desktop](https://www.google.com/search?q=https://www.docker.com/products/docker-desktop)[cite: 1, 5]
-* [Visual Studio 2022](https://www.google.com/search?q=https://visualstudio.microsoft.com/vs/) (with *.NET desktop development* and *.NET MAUI development* workloads)[cite: 1, 5]
+* [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)[cite: 1, 4]
+* [Docker Desktop](https://www.docker.com/products/docker-desktop)[cite: 1, 5]
+* [Visual Studio 2022](https://visualstudio.microsoft.com/vs/) (with *.NET desktop development* and *.NET MAUI development* workloads)[cite: 1, 5]
+* EF Core CLI: `dotnet tool install --global dotnet-ef --version 8.0.8`
 
-### 7.2 Launch Local Infrastructure Containers
+### 7.2 Configure Environment
+
+Copy `.env.example` to `.env` and fill in your database password, JWT secret, and other required values. **Never commit real credentials to source control.**
+
+### 7.3 Launch Local Infrastructure Containers
 
 Start the EMQX MQTT Broker and Microsoft SQL Server 2022 containers[cite: 1, 8]:
 
 ```bash
 git clone https://github.com/<your-org-or-username>/IGMS-Capstone-Project.git
 cd IGMS-Capstone-Project
-
 docker compose up -d
-
 ```
 
-* **EMQX Dashboard:** `http://localhost:18083` (Credentials: `admin` / `public`)[cite: 1, 8]
-* **SQL Server:** Port `1433` (User: `sa`, Password: `YourStrong@Password123`)[cite: 1, 8]
+* **EMQX Dashboard:** `http://localhost:18083` (default credentials — change after first login)[cite: 1, 8]
+* **SQL Server:** Port `14333` (credentials configured via your `.env` file)[cite: 1, 8]
 
-### 7.3 Apply Relational Migrations
+### 7.4 Apply Relational Migrations
 
 ```bash
+dotnet build IGMS_Solution.sln
 dotnet ef database update --project src/Infrastructure/IGMS.Persistence --startup-project src/Presentation/IGMS.WebApi
-
 ```
 
-### 7.4 Run Backend Web API
+### 7.5 Run Backend Web API
 
 ```bash
 cd src/Presentation/IGMS.WebApi
 dotnet run
-
 ```
 
-* Access Swagger API documentation at: `https://localhost:7001/swagger`
+* Access Swagger API documentation at: `http://localhost:5033/swagger`
 
-### 7.5 Launch Hardware Simulator
+### 7.6 Run Web Admin Portal
+
+```bash
+cd src/Presentation/IGMS.WebAdmin
+dotnet run
+```
+
+* Access the admin UI at: `http://localhost:5197` (auto-redirects to Login page)
+
+### 7.7 Launch Hardware Simulator
 
 In a separate terminal, launch the simulator to broadcast synthetic ginseng sensor metrics and process actuation commands[cite: 1, 8]:
 
 ```bash
 cd tools/IGMS.HardwareSimulator
 dotnet run
-
 ```
 
-### 7.6 Farm Manager Parcel API and Telemetry
-
-Start WebApi and WebAdmin in separate terminals after configuring a valid SQL Server connection string and JWT key in `src/Presentation/IGMS.WebApi/appsettings.json`:
-
-```bash
-dotnet run --project src/Presentation/IGMS.WebApi
-dotnet run --project src/Presentation/IGMS.WebAdmin
-```
-
-WebAdmin uses the WebApi base URL configured in `src/Presentation/IGMS.WebAdmin/appsettings.json` (default: `http://localhost:50654`). Sign in with a `FarmManager` account. The `/Garden` and `/Parcel` pages call the authenticated API instead of writing static or local-only data. A manager can create a garden with initial parcels or leave it empty and add parcels later. Clicking a garden name opens its child parcel list. Parcel API routes are `GET/POST /api/parcels`, `GET/PUT/DELETE /api/parcels/{id}`, and `GET /api/gardens/assigned`. New gardens and parcels are scoped to the signed-in manager; the unassigned demo gardens are available to FarmManager accounts. Parcel irrigation threshold and cultivation status are stored on `Parcels`.
-
-Apply the `AddParcelCultivationSettings` migration before using the updated application:
-
-```bash
-dotnet ef database update --project src/Infrastructure/IGMS.Persistence --startup-project src/Presentation/IGMS.WebApi
-```
-
-On an empty database, WebApi seeds three demo gardens, four parcels, and a simulator device on startup after migrations have been applied. The simulator publishes MQTT telemetry. The WebApi consumer validates the device code and garden against registered devices, persists accepted readings to `TelemetryLogs`, and the Nodes page reads the latest saved values through the API. By default, the simulator uses device code `ESP32_ZONE_A_02` and garden ID `1`. Configure `IGMS_DEVICE_ID`, `IGMS_GARDEN_ID`, `IGMS_MQTT_HOST`, `IGMS_MQTT_PORT`, and `IGMS_TELEMETRY_INTERVAL_MS` environment variables to match a different registered device or broker. Replace the placeholder connection password and JWT signing key before running the services.
+The simulator publishes MQTT telemetry every 5 seconds. On an empty database, WebApi seeds demo gardens, parcels, and a simulator device on startup. Configure `IGMS_DEVICE_ID`, `IGMS_GARDEN_ID`, `IGMS_MQTT_HOST`, `IGMS_MQTT_PORT`, and `IGMS_TELEMETRY_INTERVAL_MS` environment variables to target a different registered device or broker.
 
 ---
 

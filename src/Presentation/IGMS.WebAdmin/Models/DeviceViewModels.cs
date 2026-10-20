@@ -1,34 +1,36 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc.Rendering;
-
 namespace IGMS.WebAdmin.Models;
-
 public class DeviceListViewModel
 {
-    public string Id { get; set; } = string.Empty;
-    public string MacAddress { get; set; } = string.Empty;
-    public string DeviceType { get; set; } = string.Empty; // e.g. "SensorNode", "ActuatorNode"
-    public string Status { get; set; } = string.Empty; // "Online", "Offline"
-    public string? AssignedGardenName { get; set; }
+    public int Id { get; set; }
+    public string DeviceCode { get; set; } = "";
+    public string DeviceType { get; set; } = "";
+    public string Status { get; set; } = "Pending";
+    public string AssignedGardenName { get; set; } = "";
+    public int GardenId { get; set; }
+    public DateTime? LastReceivedAt { get; set; }
+    public DateTime? LastSimulatedAt { get; set; }
+    public string? FirmwareVersion { get; set; }
+    public string? Description { get; set; }
+    public int? ParcelId { get; set; }
+    public string StatusLabel => Status switch { "Online" => "Đang kết nối", "Offline" => "Mất kết nối", "Disabled" => "Ngừng sử dụng", _ => "Chờ kết nối" };
+    public string StatusColor => Status switch { "Online" => "success", "Offline" => "danger", "Disabled" => "secondary", _ => "warning" };
 }
-
 public class DeviceCreateViewModel
 {
-    [Required(ErrorMessage = "MAC Address là bắt buộc.")]
-    [RegularExpression(@"^([0-9A-Fa-f]{2}[:-]){5}([0-9A-Fa-f]{2})$", ErrorMessage = "MAC Address không hợp lệ (VD: 00:1B:44:11:3A:B7).")]
-    public string MacAddress { get; set; } = string.Empty;
-
-    [Required(ErrorMessage = "Loại thiết bị là bắt buộc.")]
-    public string DeviceType { get; set; } = string.Empty;
-
-    public int? AssignedGardenId { get; set; }
-
-    public List<SelectListItem> DeviceTypes { get; set; } = new List<SelectListItem>
-    {
-        new SelectListItem { Value = "SensorNode", Text = "Sensor Node (Cảm biến)" },
-        new SelectListItem { Value = "ActuatorNode", Text = "Actuator Node (Điều khiển)" },
-        new SelectListItem { Value = "Gateway", Text = "Gateway (Bộ định tuyến)" }
-    };
-
-    public List<SelectListItem> Gardens { get; set; } = new List<SelectListItem>();
+    public int Id { get; set; }
+    [Required, StringLength(100), RegularExpression(@"^[A-Za-z0-9_-]+$", ErrorMessage = "Chỉ dùng chữ không dấu, số, dấu gạch ngang hoặc gạch dưới.")]
+    public string DeviceCode { get; set; } = "";
+    [Required, StringLength(100)] public string DeviceType { get; set; } = "SensorNode";
+    [Range(1, int.MaxValue, ErrorMessage = "Vui lòng chọn vườn.")] public int AssignedGardenId { get; set; }
+    [StringLength(1000)] public string? Description { get; set; }
+    public bool Disabled { get; set; }
+    public List<SelectListItem> Gardens { get; set; } = new();
+}
+public class DevicePageViewModel
+{
+    public List<DeviceListViewModel> Devices { get; set; } = new();
+    public string? Query { get; set; }
+    public string? Status { get; set; }
 }

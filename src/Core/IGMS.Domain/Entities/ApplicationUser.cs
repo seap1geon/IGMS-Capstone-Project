@@ -30,4 +30,5 @@ public class ApplicationUser : IdentityUser
     // Navigation properties
     public Garden? AssignedGarden { get; set; }
     public ICollection<FarmingJournal> FarmingJournals { get; set; } = new List<FarmingJournal>();
+    public ICollection<UserRefreshToken> RefreshTokens { get; set; } = new List<UserRefreshToken>();
 }

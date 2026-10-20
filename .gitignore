@@ -107,3 +107,13 @@ appsettings.Local.json
 Progress.md
 Setup.md
 *Plan.md
+Private.md
+
+## Local Work Folders (reports, reviews, screenshots, and test output)
+/.report*/
+/Report*/
+/artifacts/
+
+## Local Documentation and Tools
+/docs/
+/tools/

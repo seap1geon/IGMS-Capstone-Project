@@ -1,0 +1,16 @@
+@* Runs before styles or body content so a saved dark theme never starts as light. *@
+<script>
+    (() => {
+        let theme = 'light';
+        try { theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch { }
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.colorScheme = theme;
+    })();
+</script>
+<style>
+    html { background-color: #f8fafc; color-scheme: light; scrollbar-gutter: stable; }
+    html[data-theme="dark"] { background-color: #0f172a; color-scheme: dark; }
+    #darkModeToggle .theme-sun { display: none; }
+    html[data-theme="dark"] #darkModeToggle .theme-sun { display: inline; }
+    html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
+</style>

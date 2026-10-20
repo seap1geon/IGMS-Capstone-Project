@@ -12,7 +12,7 @@ public class Device : BaseEntity
     public int? ParcelId { get; set; }
     public string DeviceCode { get; set; } = string.Empty;
     public string? DeviceType { get; set; }
-    public string Status { get; set; } = "Active";
+    public string Status { get; set; } = "Pending";
     public DateTime? InstallDate { get; set; }
     public string? FirmwareVersion { get; set; }
     public string? Description { get; set; }

@@ -1,79 +1,9 @@
-@model IEnumerable<IGMS.WebAdmin.Models.AuditLogViewModel>
-@{
-    ViewData["Title"] = "Nhật Ký Hệ Thống";
-}
-
-<div class="container-fluid px-4">
-    <h1 class="mt-4">Nhật Ký Hoạt Động (Audit Logs)</h1>
-    <ol class="breadcrumb mb-4">
-        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
-        <li class="breadcrumb-item active">Logs</li>
-    </ol>
-
-    <div class="bento-card mb-4">
-        <div class="bento-header d-flex justify-content-between align-items-center">
-            <div class="fw-semibold">
-                <i class="fas fa-list-ul me-1 text-emerald"></i>
-                Lịch sử Thao tác Admin
-            </div>
-            <button class="btn btn-outline-secondary btn-sm">
-                <i class="fas fa-download me-1"></i> Xuất Excel
-            </button>
-        </div>
-        <div class="bento-body table-responsive">
-            <table class="table table-modern table-borderless align-middle">
-                <thead>
-                    <tr>
-                        <th style="width: 15%">Thời Gian</th>
-                        <th style="width: 10%">Thao Tác</th>
-                        <th style="width: 20%">Tài Khoản (Actor)</th>
-                        <th style="width: 40%">Chi Tiết (Description)</th>
-                        <th style="width: 15%">IP Address</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var log in Model)
-                    {
-                        <tr>
-                            <td class="text-muted small">
-                                <div>@log.Timestamp.ToString("dd/MM/yyyy")</div>
-                                <div class="fw-medium">@log.Timestamp.ToString("HH:mm:ss")</div>
-                            </td>
-                            <td>
-                                @if (log.Action == "CREATE")
-                                {
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="bi bi-plus-circle me-1"></i>CREATE</span>
-                                }
-                                else if (log.Action == "UPDATE")
-                                {
-                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1"><i class="bi bi-pencil-square me-1"></i>UPDATE</span>
-                                }
-                                else if (log.Action == "DELETE")
-                                {
-                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1"><i class="bi bi-trash me-1"></i>DELETE</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1"><i class="bi bi-exclamation-triangle me-1"></i>WARN</span>
-                                }
-                            </td>
-                            <td class="fw-medium text-dark">
-                                @if(log.Actor == "SYSTEM")
-                                {
-                                    <i class="bi bi-robot text-muted me-1"></i>
-                                }
-                                else
-                                {
-                                    <i class="bi bi-person-badge text-primary me-1"></i>
-                                }
-                                @log.Actor
-                            </td>
-                            <td class="text-dark">@log.Description</td>
-                            <td class="font-monospace text-muted small">@log.IpAddress</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
+@model IGMS.WebAdmin.Models.AdminAuditPage
+@{ ViewData["Title"] = "Nhật ký hệ thống"; }
+<div class="admin-page"><div class="admin-heading"><div><span class="admin-eyebrow">TRUY VẾT HOẠT ĐỘNG</span><h1>Nhật ký hệ thống</h1><p>Lịch sử thao tác được lưu bền vững, theo thời gian UTC+7.</p></div><a asp-action="Export" asp-route-q="@Model.Query" asp-route-actionFilter="@Model.ActionFilter" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-to="@Model.To?.ToString("yyyy-MM-dd")" class="btn btn-success rounded-pill px-4"><i class="bi bi-download me-2"></i>Xuất Excel</a></div>
+@if (TempData["ErrorMessage"] != null) { <div class="alert alert-warning">@TempData["ErrorMessage"]</div> }
+<div class="admin-panel"><form method="get" class="admin-toolbar align-items-end"><div class="flex-grow-1"><label for="auditQuery" class="form-label small">Tài khoản / nội dung</label><input id="auditQuery" name="q" value="@Model.Query" class="form-control" placeholder="Tìm trong nhật ký…" /></div><div><label for="auditAction" class="form-label small">Thao tác</label><select id="auditAction" name="actionFilter" class="form-select"><option value="">Tất cả</option>@foreach (var a in new[] { "CREATE", "UPDATE", "DELETE", "AUTH", "WARN" }) { <option selected="@(a == Model.ActionFilter)">@a</option> }</select></div><div><label for="auditFrom" class="form-label small">Từ ngày</label><input id="auditFrom" type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control" /></div><div><label for="auditTo" class="form-label small">Đến ngày</label><input id="auditTo" type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control" /></div><button class="btn btn-success">Lọc</button><a asp-action="Index" class="btn btn-outline-secondary">Xóa lọc</a></form>
+<div class="table-responsive"><table class="table admin-table align-middle mb-0"><thead><tr><th>Thời gian</th><th>Thao tác</th><th>Tài khoản</th><th>Nội dung</th><th>Địa chỉ IP</th></tr></thead><tbody>
+@if (!Model.Logs.Any()) { <tr><td colspan="5"><div class="admin-empty"><i class="bi bi-journal-text"></i><h5>Chưa có nhật ký phù hợp</h5><p>Thao tác mới sẽ xuất hiện tại đây. Bạn cũng có thể thay đổi bộ lọc.</p></div></td></tr> }
+@foreach (var log in Model.Logs) { <tr><td class="text-nowrap small">@log.Timestamp.AddHours(7).ToString("dd/MM/yyyy")<small class="d-block text-muted">@log.Timestamp.AddHours(7).ToString("HH:mm:ss")</small></td><td><span class="badge bg-@(log.Action == "WARN" ? "warning" : "success")-subtle text-dark">@log.Action</span></td><td class="small">@log.Actor</td><td>@log.Description</td><td class="font-monospace small">@log.IpAddress</td></tr> }
+</tbody></table></div><div class="admin-toolbar justify-content-between"><span class="small text-muted">@Model.Total bản ghi · Trang @Model.Page / @Model.TotalPages</span><div class="d-flex gap-2">@if (Model.Page > 1) { <a asp-action="Index" asp-route-q="@Model.Query" asp-route-actionFilter="@Model.ActionFilter" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-to="@Model.To?.ToString("yyyy-MM-dd")" asp-route-page="@(Model.Page - 1)" class="btn btn-sm btn-outline-secondary">Trước</a> }@if (Model.Page < Model.TotalPages) { <a asp-action="Index" asp-route-q="@Model.Query" asp-route-actionFilter="@Model.ActionFilter" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-to="@Model.To?.ToString("yyyy-MM-dd")" asp-route-page="@(Model.Page + 1)" class="btn btn-sm btn-outline-success">Sau</a> }</div></div></div></div>
