@@ -3,7 +3,7 @@
 
 "use strict";
 
-const SIGNALR_HUB_URL = "http://localhost:5000/hubs/telemetry";
+const SIGNALR_HUB_URL = "http://localhost:5033/hubs/telemetry";
 const GARDEN_ID = "1"; // Default garden to monitor
 
 // Build the SignalR connection

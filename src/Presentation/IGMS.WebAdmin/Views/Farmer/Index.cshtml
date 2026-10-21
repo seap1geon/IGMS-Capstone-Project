@@ -165,9 +165,9 @@
             "use strict";
 
             // Infer hub endpoint: port 5000 if frontend runs on another port
-            const HUB_ENDPOINT = window.location.port === "5000"
+            const HUB_ENDPOINT = window.location.port === "5033"
                 ? "/hubs/telemetry"
-                : "http://localhost:5000/hubs/telemetry";
+                : "http://localhost:5033/hubs/telemetry";
 
             // Flash visual indicator helper
             function triggerCardFlash(cardId) {

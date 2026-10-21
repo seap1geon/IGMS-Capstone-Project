@@ -181,9 +181,9 @@
             "use strict";
 
             // Resolve hub endpoint (/hubs/telemetry, or port 5000 if frontend runs on a separate port)
-            const HUB_ENDPOINT = window.location.port === "5000"
+            const HUB_ENDPOINT = window.location.port === "5033"
                 ? "/hubs/telemetry"
-                : "http://localhost:5000/hubs/telemetry";
+                : "http://localhost:5033/hubs/telemetry";
 
             // Helper to update text content of element by ID
             function updateElement(id, value) {
