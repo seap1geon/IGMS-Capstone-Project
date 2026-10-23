@@ -18,7 +18,15 @@ public static class MauiProgram
 #if DEBUG
 		builder.Logging.AddDebug();
 #endif
+        builder.Services.AddSingleton(new HttpClient
+        {
+            BaseAddress = new Uri("http://10.0.2.2:5033/")
+        });
 
-		return builder.Build();
+        builder.Services.AddSingleton<Services.AuthService>();
+        builder.Services.AddSingleton<Services.TelemetryService>();
+        builder.Services.AddSingleton<MainPage>();
+
+        return builder.Build();
 	}
 }
