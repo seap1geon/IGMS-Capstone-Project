@@ -123,6 +123,64 @@ html, body {
   z-index: 1020;
 }
 
+/* Farmer workspace refinements */
+.farmer-shell {
+  background: var(--igms-bg-light);
+}
+
+.farmer-sidebar {
+  box-shadow: 14px 0 32px rgba(6, 35, 25, 0.12);
+}
+
+.header-search {
+  width: min(29vw, 340px);
+  min-width: 220px;
+  height: 40px;
+  padding: 0 0.6rem 0 0.85rem;
+  gap: 0.55rem;
+  color: #64748b;
+  background: #f1f5f9;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease;
+}
+
+.header-search:focus-within {
+  background: #ffffff;
+  border-color: #86efac;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12);
+}
+
+.header-search .form-control {
+  min-width: 0;
+  padding: 0;
+  font-size: 0.825rem;
+  background: transparent;
+}
+
+.header-search kbd {
+  padding: 0.1rem 0.35rem;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.3rem;
+}
+
+.page-search-hidden {
+  display: none !important;
+}
+
+main {
+  min-width: 0;
+}
+
+@media (max-width: 991.98px) {
+  .top-navbar { padding: 0.7rem 1rem; }
+  main { padding: 1rem !important; }
+}
+
 /* Pulsing Status Dot */
 @keyframes pulse-green {
   0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
@@ -553,3 +611,132 @@ html, body {
 #darkModeToggle .theme-sun { display: none; }
 html[data-theme="dark"] #darkModeToggle .theme-sun { display: inline; }
 html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
+
+[data-theme="dark"] .header-search {
+  color: #94a3b8;
+  background: #0f172a;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .header-search:focus-within {
+  border-color: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.12);
+}
+
+[data-theme="dark"] .header-search .form-control {
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .header-search kbd {
+  color: #94a3b8;
+  background: #1e293b;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .actuator-box:hover,
+[data-theme="dark"] .alert-card:hover {
+  background-color: #27364a !important;
+}
+
+/* Accessible controls and predictable motion on all farmer screens. */
+.farmer-shell a:focus-visible,
+.farmer-shell button:focus-visible,
+.farmer-shell input:focus-visible,
+.farmer-shell select:focus-visible,
+.farmer-shell [role="button"]:focus-visible {
+  outline: 3px solid rgba(14, 165, 233, 0.5);
+  outline-offset: 3px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-theme="dark"] .farmer-shell .text-dark,
+[data-theme="dark"] .farmer-shell h1.text-dark,
+[data-theme="dark"] .farmer-shell h2.text-dark,
+[data-theme="dark"] .farmer-shell h3.text-dark,
+[data-theme="dark"] .farmer-shell h4.text-dark,
+[data-theme="dark"] .farmer-shell h5.text-dark,
+[data-theme="dark"] .farmer-shell h6.text-dark {
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .farmer-shell .text-muted,
+[data-theme="dark"] .farmer-shell .text-secondary {
+  color: #a8b7ca !important;
+}
+
+[data-theme="dark"] .farmer-shell .border,
+[data-theme="dark"] .farmer-shell .border-top,
+[data-theme="dark"] .farmer-shell .border-bottom {
+  border-color: #334155 !important;
+}
+
+[data-theme="dark"] .farmer-shell .bg-success-subtle {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+[data-theme="dark"] .farmer-shell .bg-warning-subtle {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+[data-theme="dark"] .farmer-shell .bg-danger-subtle {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+}
+
+/* High-contrast controls for field work in dark environments. */
+[data-theme="dark"] .farmer-shell .btn-outline-secondary {
+  color: #e2e8f0;
+  background-color: #1e293b;
+  border-color: #94a3b8;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset;
+}
+
+[data-theme="dark"] .farmer-shell .btn-outline-secondary:hover,
+[data-theme="dark"] .farmer-shell .btn-outline-secondary:active {
+  color: #ffffff;
+  background-color: #334155;
+  border-color: #38bdf8;
+}
+
+[data-theme="dark"] .farmer-shell .btn-outline-secondary:focus-visible {
+  border-color: #7dd3fc;
+  box-shadow: 0 0 0 0.25rem rgba(56, 189, 248, 0.28);
+}
+
+[data-theme="dark"] .farmer-shell .form-switch-lg .form-check-input:not(:disabled) {
+  background-color: #17243a !important;
+  border: 2px solid #8fa3bf !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+[data-theme="dark"] .farmer-shell .form-switch-lg .form-check-input:not(:disabled):checked {
+  background-color: #10b981 !important;
+  border-color: #6ee7b7 !important;
+}
+
+[data-theme="dark"] .farmer-shell #master-override-switch:checked {
+  background-color: #f59e0b !important;
+  border-color: #fde68a !important;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.18);
+}
+
+[data-theme="dark"] .farmer-shell .form-switch-lg .form-check-input:disabled {
+  background-color: #1e293b !important;
+  border-color: #52657d !important;
+  opacity: 0.68;
+}
+
+[data-theme="dark"] .farmer-shell .form-switch-lg .form-check-input:focus {
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

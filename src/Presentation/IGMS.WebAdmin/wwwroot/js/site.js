@@ -60,3 +60,36 @@ document.addEventListener('DOMContentLoaded', () => {
         updateLabel();
     });
 });
+
+// A small, page-local search keeps the header useful without sending farmers away
+// from an active monitoring or control screen.
+document.addEventListener('DOMContentLoaded', () => {
+    const search = document.getElementById('globalPageSearch');
+    if (!search) return;
+
+    const searchableItems = () => Array.from(document.querySelectorAll(
+        'main .card, main tr, main .alert-card, main .actuator-box'
+    ));
+
+    const filterPage = () => {
+        const query = search.value.trim().toLocaleLowerCase('vi-VN');
+        searchableItems().forEach(item => {
+            const matches = !query || (item.textContent || '').toLocaleLowerCase('vi-VN').includes(query);
+            item.classList.toggle('page-search-hidden', !matches);
+        });
+    };
+
+    search.addEventListener('input', filterPage);
+    search.addEventListener('search', filterPage);
+    document.addEventListener('keydown', event => {
+        if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+            event.preventDefault();
+            search.focus();
+        }
+        if (event.key === 'Escape' && document.activeElement === search) {
+            search.value = '';
+            filterPage();
+            search.blur();
+        }
+    });
+});

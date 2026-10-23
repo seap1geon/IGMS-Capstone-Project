@@ -12,6 +12,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - IGMS Nhà Nông</title>
 
+    <script>
+        // Set the saved appearance before styles paint, avoiding a light flash for
+        // farmers who work in dark mode before dawn or after sunset.
+        try {
+            document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'light');
+        } catch { document.documentElement.setAttribute('data-theme', 'light'); }
+    </script>
+
     <!-- Bootstrap 5 CSS via CDN -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
     
@@ -31,25 +39,25 @@
 </head>
 <body>
     @Html.AntiForgeryToken()
-    <div class="d-flex min-vh-100">
+    <div class="farmer-shell d-flex min-vh-100">
         <!-- ======================================================== -->
         <!-- 1. PERSISTENT FARMER SIDEBAR (Touch-Friendly & Simple)   -->
         <!-- ======================================================== -->
-        <aside class="sidebar-desktop d-none d-lg-flex flex-column flex-shrink-0" style="width: 270px;">
+        <aside class="sidebar-desktop farmer-sidebar d-none d-lg-flex flex-column flex-shrink-0" style="width: 270px;">
             <!-- Brand / Farmer Area -->
             <div class="sidebar-brand d-flex align-items-center gap-3">
                 <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm bg-white overflow-hidden" style="width: 44px; height: 44px;">
                     <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
                 </div>
                 <div>
-                    <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Nông Dân</h5>
-                    <small class="text-white-50" style="font-size: 0.725rem;">Trực tiếp canh tác sâm</small>
+                    <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Field</h5>
+                    <small class="text-white-50" style="font-size: 0.725rem;">Trung tâm canh tác thông minh</small>
                 </div>
             </div>
 
             <!-- Simplified Touch-Friendly Navigation Links (Only 3 Items) -->
             <div class="sidebar-nav flex-grow-1 pt-3">
-                <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Bảng Điều Khiển Nhanh</div>
+                <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Không gian làm việc</div>
                 <nav class="nav flex-column gap-2">
                     <!-- Item 1: Tổng quan (Dashboard) -->
                     <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Index" ? "active" : "")" 
@@ -108,13 +116,13 @@
                     <div class="rounded-3 d-flex align-items-center justify-content-center bg-white overflow-hidden shadow-sm" style="width: 38px; height: 38px;">
                         <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
                     </div>
-                    <h6 class="mb-0 fw-bold text-white">IGMS Nông Dân</h6>
+                    <h6 class="mb-0 fw-bold text-white">IGMS Field</h6>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
             </div>
             <div class="offcanvas-body p-3 d-flex flex-column">
                 <div class="sidebar-nav flex-grow-1 p-0">
-                    <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Bảng Điều Khiển Nhanh</div>
+                    <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Không gian làm việc</div>
                     <nav class="nav flex-column gap-2">
                         <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Index" ? "active" : "")" 
                            asp-controller="Farmer" asp-action="Index">
