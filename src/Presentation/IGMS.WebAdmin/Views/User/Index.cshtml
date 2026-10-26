@@ -52,7 +52,11 @@
                             <td><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">@user.Role</span></td>
                             <td>@(user.AssignedGardenName ?? "-")</td>
                             <td>
-                                @if (user.IsActive)
+                                @if (user.IsActive && user.RequiresAccountActivation)
+                                {
+                                    <span class="badge bg-warning-subtle text-warning-emphasis">Chờ kích hoạt</span>
+                                }
+                                else if (user.IsActive)
                                 {
                                     <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-medium px-3 py-2">Đang hoạt động</span>
                                 }
@@ -62,7 +66,14 @@
                                 }
                             </td>
                             <td>
-                                <div class="d-flex gap-2">
+                                <div class="d-flex gap-2 flex-wrap">
+                                    @if (user.IsActive && user.RequiresAccountActivation)
+                                    {
+                                        <form asp-action="ResendInvitation" method="post" class="m-0">
+                                            <input type="hidden" name="id" value="@user.Id" />
+                                            <button type="submit" class="btn btn-outline-primary btn-sm">Gửi lại lời mời</button>
+                                        </form>
+                                    }
                                     <a asp-action="Edit" asp-route-id="@user.Id" class="btn-action btn-action-edit" title="Chỉnh sửa">
                                         <i class="bi bi-pencil-square"></i>
                                     </a>

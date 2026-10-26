@@ -1,3 +1,4 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     ViewData["Title"] = "Real-Time Dashboard";
 }
@@ -180,10 +181,15 @@
         (function () {
             "use strict";
 
-            // Resolve hub endpoint (/hubs/telemetry, or port 5000 if frontend runs on a separate port)
-            const HUB_ENDPOINT = window.location.port === "5033"
-                ? "/hubs/telemetry"
-                : "http://localhost:5033/hubs/telemetry";
+            // Use the public API endpoint configured for this deployment.
+            const HUB_ENDPOINT = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                (Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033").TrimEnd('/') + "/hubs/telemetry"));
+            const TOKEN_ENDPOINT = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("Token", "Telemetry")));
+            async function getAccessToken() {
+                const response = await fetch(TOKEN_ENDPOINT, { credentials: "same-origin", cache: "no-store" });
+                if (!response.ok) throw new Error("Không lấy được token cho kết nối trực tiếp");
+                return (await response.json()).accessToken;
+            }
 
             // Helper to update text content of element by ID
             function updateElement(id, value) {
@@ -204,7 +210,7 @@
 
             // Build SignalR Hub Connection
             const connection = new signalR.HubConnectionBuilder()
-                .withUrl(HUB_ENDPOINT)
+                .withUrl(HUB_ENDPOINT, { accessTokenFactory: getAccessToken })
                 .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
                 .configureLogging(signalR.LogLevel.Information)
                 .build();
