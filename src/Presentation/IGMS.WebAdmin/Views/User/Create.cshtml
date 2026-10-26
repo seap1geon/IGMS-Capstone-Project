@@ -32,11 +32,7 @@
                     <span asp-validation-for="Email" class="text-danger"></span>
                 </div>
 
-                <div class="mb-3">
-                    <label asp-for="Password" class="form-label">Mật khẩu ban đầu</label>
-                    <input asp-for="Password" class="form-control" placeholder="Nhập mật khẩu ban đầu" />
-                    <span asp-validation-for="Password" class="text-danger"></span>
-                </div>
+                <p class="text-muted">Người dùng sẽ nhận email mời để xác nhận địa chỉ email và tự đặt mật khẩu. Tài khoản chưa thể đăng nhập trước khi kích hoạt.</p>
 
                 <div class="mb-4">
                     <label asp-for="Role" class="form-label fw-medium">Vai trò</label>
@@ -57,7 +53,7 @@
 
                 <div class="d-flex justify-content-between pt-3">
                     <a asp-action="Index" class="btn btn-light border px-4">Hủy</a>
-                    <button type="submit" class="btn btn-primary-igms px-4">Tạo tài khoản</button>
+                    <button type="submit" class="btn btn-primary-igms px-4">Tạo và gửi lời mời</button>
                 </div>
             </form>
         </div>

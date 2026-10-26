@@ -15,12 +15,14 @@ public class UserController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IGMSDbContext _context;
+    private readonly IGMS.Application.Interfaces.IAccountInvitationService _invitations;
 
-    public UserController(UserManager<ApplicationUser> userManager, RoleManager<ApplicationRole> roleManager, IGMSDbContext context)
+    public UserController(UserManager<ApplicationUser> userManager, RoleManager<ApplicationRole> roleManager, IGMSDbContext context, IGMS.Application.Interfaces.IAccountInvitationService invitations)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _context = context;
+        _invitations = invitations;
     }
 
     public async Task<IActionResult> Index()
@@ -41,6 +43,7 @@ public class UserController : Controller
                 Email = user.Email ?? string.Empty,
                 Role = roles.FirstOrDefault() ?? "No Role",
                 IsActive = user.IsActive,
+                RequiresAccountActivation = user.RequiresAccountActivation,
                 AssignedGardenId = user.AssignedGardenId,
                 AssignedGardenName = user.AssignedGarden?.Name
             });
@@ -59,49 +62,47 @@ public class UserController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("InvitationRateLimit")]
     public async Task<IActionResult> Create(CreateUserViewModel model)
     {
         await ValidateAssignmentAsync(model.Role, model.AssignedGardenId);
         if (ModelState.IsValid)
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync();
-            var user = new ApplicationUser
+            try
             {
-                UserName = model.Email,
-                Email = model.Email,
-                FullName = model.FullName,
-                AssignedGardenId = model.AssignedGardenId,
-                IsActive = true,
-                EmailConfirmed = true // Auto confirm since created by admin
-            };
-
-            var result = await _userManager.CreateAsync(user, model.Password);
-            if (result.Succeeded)
-            {
-                if (!string.IsNullOrEmpty(model.Role))
+                var result = await _invitations.CreateAsync(new IGMS.Application.DTOs.Auth.RegisterUserDto
                 {
-                    var roleResult = await _userManager.AddToRoleAsync(user, model.Role);
-                    if (!roleResult.Succeeded)
-                    {
-                        foreach (var error in roleResult.Errors) ModelState.AddModelError(string.Empty, error.Description);
-                        await PopulateRolesAndGardens(model);
-                        return View(model);
-                    }
-                }
-                await HttpContext.RecordAuditAsync("CREATE", User.Identity?.Name ?? "admin@igms.vn", $"Tạo tài khoản {model.Email}; quyền {model.Role}; vườn {model.AssignedGardenId?.ToString() ?? "chưa phân công"}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-                await transaction.CommitAsync();
-                TempData["SuccessMessage"] = "User created successfully.";
+                    Email = model.Email, FullName = model.FullName, Role = model.Role,
+                    AssignedGardenId = model.AssignedGardenId
+                }, User.Identity?.Name ?? "SystemAdmin");
+                TempData[result.EmailSent ? "SuccessMessage" : "ErrorMessage"] = result.Message;
                 return RedirectToAction(nameof(Index));
             }
-
-            foreach (var error in result.Errors)
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
-                ModelState.AddModelError(string.Empty, error.Description);
+                ModelState.AddModelError(string.Empty, ex.Message);
             }
         }
 
         await PopulateRolesAndGardens(model);
         return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("InvitationRateLimit")]
+    public async Task<IActionResult> ResendInvitation(string id)
+    {
+        try
+        {
+            var result = await _invitations.ResendAsync(id, User.Identity?.Name ?? "SystemAdmin");
+            TempData[result.EmailSent ? "SuccessMessage" : "ErrorMessage"] = result.Message;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]

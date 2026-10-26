@@ -35,6 +35,7 @@ builder.Services.Configure<Microsoft.AspNetCore.Identity.SecurityStampValidatorO
 // remains hosted by WebApi, so only the MQTT publisher is registered here.
 builder.Services.AddSingleton<IMqttService, MqttPublisherService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IAccountInvitationService, AccountInvitationService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<IGMS.WebAdmin.Services.AdminDeviceService>();
@@ -48,8 +49,17 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.Headers.RetryAfter = "60";
         context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
         await context.HttpContext.Response.WriteAsync(
-            "Bạn đã gửi quá nhiều yêu cầu xác thực. Vui lòng đợi 1 phút rồi thử lại.", cancellationToken);
+            "Bạn đã gửi quá nhiều yêu cầu. Vui lòng đợi 1 phút rồi thử lại.", cancellationToken);
     };
+
+    options.AddPolicy("InvitationRateLimit", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+            }));
 
     options.AddPolicy("AuthRateLimit", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
@@ -90,7 +100,7 @@ builder.Services.ConfigureApplicationCookie(options =>
     {
         var signIn = context.HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.SignInManager<IGMS.Domain.Entities.ApplicationUser>>();
         var user = await signIn.ValidateSecurityStampAsync(context.Principal);
-        if (user == null || !user.IsActive)
+        if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(Microsoft.AspNetCore.Identity.IdentityConstants.ApplicationScheme);

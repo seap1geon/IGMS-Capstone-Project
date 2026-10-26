@@ -15,9 +15,9 @@ public interface IAuthService
     Task<AuthResponseDto> LoginAsync(LoginRequestDto request, string? ipAddress = null, string? deviceInfo = null);
 
     /// <summary>
-    /// Registers a new user with the specified role.
+    /// Creates a pending account and emails an invitation; no login tokens are issued.
     /// </summary>
-    Task<AuthResponseDto> RegisterAsync(RegisterUserDto request, string? ipAddress = null, string? deviceInfo = null);
+    Task<InvitationResponseDto> RegisterAsync(RegisterUserDto request, string? ipAddress = null, string? deviceInfo = null);
 
     /// <summary>
     /// Refreshes an expired access token using a valid refresh token with token rotation.

@@ -9,6 +9,7 @@ public class UserListViewModel
     public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
+    public bool RequiresAccountActivation { get; set; }
     public bool IsActive { get; set; }
     public int? AssignedGardenId { get; set; }
     public string? AssignedGardenName { get; set; }
@@ -17,15 +18,13 @@ public class UserListViewModel
 public class CreateUserViewModel
 {
     [Required(ErrorMessage = "Full Name is required.")]
+    [StringLength(200)]
     public string FullName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Email is required.")]
     [EmailAddress(ErrorMessage = "Invalid email format.")]
+    [StringLength(256)]
     public string Email { get; set; } = string.Empty;
-
-    [Required(ErrorMessage = "Password is required.")]
-    [DataType(DataType.Password)]
-    public string Password { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Role is required.")]
     public string Role { get; set; } = string.Empty;
@@ -41,6 +40,7 @@ public class EditUserViewModel
     public string Id { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Full Name is required.")]
+    [StringLength(200)]
     public string FullName { get; set; } = string.Empty;
 
     public string Email { get; set; } = string.Empty; // Just for display
