@@ -78,7 +78,7 @@ public class AccountController : Controller
         }
 
         var user = await _userManager.FindByEmailAsync(model.Email);
-        if (user == null || !user.IsActive)
+        if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
             TempData["LoginError"] = "Invalid email or password.";
             return View(model);
@@ -163,6 +163,13 @@ public class AccountController : Controller
         if (user == null)
         {
             TempData["LoginError"] = "Phiên xác thực đã hết hạn. Vui lòng đăng nhập lại.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        if (!user.IsActive || user.RequiresAccountActivation)
+        {
+            await _signInManager.SignOutAsync();
+            TempData["LoginError"] = "Tài khoản chưa được kích hoạt hoặc đã bị khóa.";
             return RedirectToAction(nameof(Login));
         }
 
@@ -260,7 +267,7 @@ public class AccountController : Controller
         }
 
         var user = await _userManager.FindByEmailAsync(email);
-        if (user == null || !user.IsActive)
+        if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
             TempData["LoginError"] = "No active account found for this Google email. Please contact your administrator.";
             return RedirectToAction(nameof(Login));
@@ -283,10 +290,25 @@ public class AccountController : Controller
             return LocalRedirect(await GetRoleLandingUrlAsync(user, returnUrl));
         }
 
+        if (signInResult.IsLockedOut || signInResult.IsNotAllowed)
+        {
+            TempData["LoginError"] = "Tài khoản chưa được phép đăng nhập hoặc đang bị khóa.";
+            return RedirectToAction(nameof(Login));
+        }
+
         // If not already linked, link it now
         var addLoginResult = await _userManager.AddLoginAsync(user, info);
         if (addLoginResult.Succeeded)
         {
+            var linkedResult = await _signInManager.ExternalLoginSignInAsync(
+                info.LoginProvider, info.ProviderKey, isPersistent: false, bypassTwoFactor: false);
+            if (linkedResult.RequiresTwoFactor)
+                return RedirectToAction(nameof(LoginWith2fa), new { returnUrl, rememberMe = false });
+            if (!linkedResult.Succeeded)
+            {
+                TempData["LoginError"] = "Không thể đăng nhập tài khoản Google này.";
+                return RedirectToAction(nameof(Login));
+            }
             await SignInUserWithJwtAsync(user, isPersistent: false);
             await HttpContext.RecordAuditAsync("AUTH", email, "Liên kết tài khoản Google và đăng nhập thành công vào Web Admin", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
             _logger.LogInformation("Google account linked to existing user {Email}.", email);
@@ -342,7 +364,7 @@ public class AccountController : Controller
         }
 
         var user = await _userManager.FindByEmailAsync(model.Email);
-        if (user != null && user.IsActive)
+        if (user != null && user.IsActive && !user.RequiresAccountActivation)
         {
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
             var resetLink = Url.Action(nameof(ResetPassword), "Account", new { token, email = user.Email }, Request.Scheme);
@@ -409,7 +431,7 @@ public class AccountController : Controller
         }
 
         var user = await _userManager.FindByEmailAsync(model.Email);
-        if (user == null || !user.IsActive)
+        if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
             TempData["SuccessMessage"] = "Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập với mật khẩu mới.";
             return RedirectToAction(nameof(Login));

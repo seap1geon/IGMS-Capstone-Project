@@ -19,6 +19,7 @@ public static class DependencyInjection
 
         // Register Authentication service
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAccountInvitationService, AccountInvitationService>();
 
         // Register Email service
         services.AddScoped<IEmailSender, SmtpEmailSender>();

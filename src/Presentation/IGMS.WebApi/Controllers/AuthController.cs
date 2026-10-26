@@ -69,7 +69,7 @@ public class AuthController : ControllerBase
         {
             var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
             var deviceInfo = Request.Headers.UserAgent.ToString();
-            var response = await _authService.RegisterAsync(request, ipAddress, deviceInfo);
+            var response = await _authService.RegisterAsync(request, ipAddress, User.FindFirstValue(ClaimTypes.Email) ?? "SystemAdmin API");
             return CreatedAtAction(nameof(Login), response);
         }
         catch (ArgumentException ex)
@@ -80,6 +80,18 @@ public class AuthController : ControllerBase
         {
             return Conflict(new { message = ex.Message });
         }
+    }
+
+    [HttpPost("invitations/{userId}/resend")]
+    [Authorize(Roles = "SystemAdmin")]
+    public async Task<IActionResult> ResendInvitation(string userId, [FromServices] IAccountInvitationService invitations)
+    {
+        try
+        {
+            return Ok(await invitations.ResendAsync(userId, User.FindFirstValue(ClaimTypes.Email) ?? "SystemAdmin API"));
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
     }
 
     /// <summary>
@@ -170,7 +182,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto request)
     {
         var user = await _userManager.FindByEmailAsync(request.Email);
-        if (user != null && user.IsActive)
+        if (user != null && user.IsActive && !user.RequiresAccountActivation)
         {
             var token = await _userManager.GeneratePasswordResetTokenAsync(user);
 
@@ -205,7 +217,7 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequestDto request)
     {
         var user = await _userManager.FindByEmailAsync(request.Email);
-        if (user == null || !user.IsActive)
+        if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
             return Ok(new { message = "Password reset successfully." });
         }

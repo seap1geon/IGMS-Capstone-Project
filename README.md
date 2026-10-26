@@ -279,3 +279,36 @@ The development team strictly enforces the **GitFlow** branching strategy[cite: 
 Copyright (c) 2026 IGMS Engineering Team - FPT University Danang. All Rights Reserved.
 
 This software project, system architecture, and associated deliverables are developed solely for academic evaluation in the Capstone Graduation Project (CP_SEP490) at FPT University Danang[cite: 4]. No permission is granted to copy, distribute, modify, or commercialize any part of this source code and system design without explicit prior written authorization from the authors.
+
+
+## Account invitations and first-time password setup
+
+System Admin creates accounts without choosing a password, through the Users page or `POST /api/auth/register`. New accounts remain pending activation. The recipient opens `/Account/Activate`, chooses and confirms their password, and then signs in. The successful form submission confirms email ownership and consumes the invitation; opening the link alone does not activate an account.
+
+- Invitations expire after 24 hours by default. Resending invalidates the previous link and is limited to once per minute per account. Admin can resend from the Users page or `POST /api/auth/invitations/{userId}/resend`.
+- A delivery failure leaves the account pending and reports the failure to Admin. Audit records distinguish invitation creation, SMTP acceptance, delivery failure and completed activation. SMTP acceptance does not prove inbox delivery.
+- Pending accounts are rejected by web/API/Google login, token generation/refresh and password recovery. Disabled accounts cannot activate. Existing accounts retain their previous login behavior through a migration default of `RequiresAccountActivation = false`; email confirmation is enforced for newly invited accounts through the activation gate.
+- `POST /api/auth/register` now accepts `email`, `fullName`, `role`, and optional `assignedGardenId`. It returns `userId`, `emailSent`, and `message`, rather than tokens for the new user. Password input is no longer used. `emailSent: false` means the account was created but the email could not be sent; retry delivery instead of creating a duplicate account.
+
+Configure both WebAdmin and WebAPI through environment variables or untracked local configuration:
+
+| Setting | Purpose |
+| --- | --- |
+| `AccountInvitation__PublicBaseUrl` | Trusted public URL of **WebAdmin**, used by both services. Defaults to `http://localhost:5197` for local development. Set a reachable HTTPS URL for deployment. URLs are not constructed from the incoming Host header. |
+| `AccountInvitation__ExpiryHours` | Invitation lifetime, default 24 hours; supported range 1–168 hours. |
+| `Email__SmtpHost`, `Email__SmtpPort` | SMTP server and port. |
+| `Email__SmtpUser`, `Email__SmtpPass` | SMTP credentials; keep outside tracked files. |
+| `Email__SenderEmail`, `Email__SenderName`, `Email__EnableSsl` | Valid sender identity and TLS setting appropriate to the mail service. |
+
+Restart both applications with the new build. Their existing startup migration step applies `AddAccountInvitations`, adding four columns to `AspNetUsers` without marking existing users as pending. Back up deployment databases through the normal release process before applying schema changes.
+
+Run the invitation integration checks after building WebAPI:
+
+```powershell
+dotnet build src/Presentation/IGMS.WebApi
+dotnet run --project tests/IGMS.InvitationChecks
+```
+
+The checks use local SQL configuration, create and remove a uniquely named `IGMS_InvitationChecks_*` database, start isolated web/API processes, and deliver all test mail to a loopback SMTP stub. They require permission to create/drop the QA database and open local ports. They do not test delivery through a real mail provider or a real Google OAuth exchange.
+
+Validation on 26 October 2026: WebAdmin and WebAPI built successfully; the migration matched the EF model; 41 invitation checks passed with `-- --browser`, including concurrent activation and desktop/mobile overflow checks. The QA database was removed after the run. The check project reported NU1900 because NuGet vulnerability data was unavailable. Real inbox delivery and a real Google OAuth exchange remain unverified.

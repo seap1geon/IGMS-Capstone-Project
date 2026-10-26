@@ -18,6 +18,11 @@ public class ApplicationUser : IdentityUser
 
     public string? AvatarUrl { get; set; }
     public bool IsActive { get; set; } = true;
+    // False by default preserves accounts created before invitation-based onboarding.
+    public bool RequiresAccountActivation { get; set; }
+    public string? InvitationTokenHash { get; set; }
+    public DateTime? InvitationExpiresAt { get; set; }
+    public DateTime? InvitationSentAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 

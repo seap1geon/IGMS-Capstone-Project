@@ -95,7 +95,7 @@ builder.Services.AddAuthentication(options =>
             {
                 var users = context.HttpContext.RequestServices.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<IGMS.Domain.Entities.ApplicationUser>>();
                 var user = await users.GetUserAsync(context.Principal!);
-                if (user == null || !user.IsActive ||
+                if (user == null || !user.IsActive || user.RequiresAccountActivation ||
                     context.Principal!.FindFirst("security_stamp")?.Value != user.SecurityStamp)
                     context.Fail("Account or session is no longer valid. Please sign in again.");
             },
@@ -136,6 +136,8 @@ builder.Services.AddCors(options =>
     options.AddPolicy("CorsPolicy", policy =>
     {
         policy.WithOrigins(
+                    "http://localhost:5197",
+                    "https://localhost:7086",
                     "http://localhost:5002",
                     "https://localhost:7002",
                     "https://localhost:50651",

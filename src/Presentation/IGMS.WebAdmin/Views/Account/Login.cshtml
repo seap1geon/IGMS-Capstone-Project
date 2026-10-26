@@ -47,6 +47,11 @@
                 <span id="error-message"></span>
             </div>
 
+            @if (TempData["SuccessMessage"] is string success)
+            {
+                <div class="alert alert-success" role="status">@success</div>
+            }
+
             <!-- Login Form -->
             <form id="login-form" method="post" asp-action="Login" asp-controller="Account">
                 <input type="hidden" asp-for="ReturnUrl" />

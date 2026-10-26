@@ -1,3 +1,4 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     Layout = "_LayoutFarmer";
     ViewData["Title"] = "Tổng quan Nhà Nông";
@@ -164,10 +165,17 @@
         (function () {
             "use strict";
 
-            // Infer hub endpoint: port 5000 if frontend runs on another port
-            const HUB_ENDPOINT = window.location.port === "5033"
-                ? "/hubs/telemetry"
-                : "http://localhost:5033/hubs/telemetry";
+            // Use the public API endpoint configured for this deployment.
+            const HUB_ENDPOINT = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                (Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033").TrimEnd('/') + "/hubs/telemetry"));
+            const TOKEN_ENDPOINT = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("Token", "Telemetry")));
+            async function getAccessToken() {
+                const response = await fetch(TOKEN_ENDPOINT, { credentials: "same-origin", cache: "no-store" });
+                if (!response.ok) throw new Error("Không lấy được token cho kết nối trực tiếp");
+                return (await response.json()).accessToken;
+            }
+
+            const GARDEN_ID = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.FindFirst("garden_id")?.Value));
 
             // Flash visual indicator helper
             function triggerCardFlash(cardId) {
@@ -251,7 +259,7 @@
 
             // Build SignalR Hub Connection
             const connection = new signalR.HubConnectionBuilder()
-                .withUrl(HUB_ENDPOINT, { withCredentials: true })
+                .withUrl(HUB_ENDPOINT, { withCredentials: true, accessTokenFactory: getAccessToken })
                 .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
                 .configureLogging(signalR.LogLevel.Information)
                 .build();
@@ -274,23 +282,22 @@
 
             connection.onreconnected(function () {
                 updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
-                connection.invoke("JoinGardenGroup", "1").catch(console.error);
+                if (GARDEN_ID) connection.invoke("JoinGardenGroup", GARDEN_ID).catch(console.error);
             });
 
             connection.onclose(function () {
                 updateStreamBadge("SignalR: Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle", false);
             });
 
-            // Start connection and subscribe to garden_1 group
+            // Start connection and subscribe to the assigned garden
             async function startFarmerSignalR() {
                 try {
                     await connection.start();
                     console.log("[SignalR Farmer] Connected to Telemetry Hub successfully.");
                     updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
 
-                    // Join Garden 1 group for real-time broadcasts
-                    await connection.invoke("JoinGardenGroup", "1");
-                    console.log("[SignalR Farmer] Joined garden_1 group.");
+                    // The Hub also checks access to this garden.
+                    if (GARDEN_ID) await connection.invoke("JoinGardenGroup", GARDEN_ID);
                 } catch (err) {
                     console.warn("[SignalR Farmer] Connection failed, retrying in 5s:", err);
                     updateStreamBadge("SignalR: Thử lại kết nối...", "bg-danger-subtle text-danger border-danger-subtle", false);
@@ -323,6 +330,7 @@
             }
 
             loadDashboard();
+            startFarmerSignalR();
             setInterval(loadDashboard, 5000);
         })();
     </script>

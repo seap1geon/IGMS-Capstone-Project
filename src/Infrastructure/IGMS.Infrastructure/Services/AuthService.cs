@@ -20,6 +20,7 @@ namespace IGMS.Infrastructure.Services;
 /// </summary>
 public class AuthService : IAuthService
 {
+    private readonly IAccountInvitationService _invitations;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IGMSDbContext _context;
@@ -31,9 +32,10 @@ public class AuthService : IAuthService
         RoleManager<ApplicationRole> roleManager,
         IGMSDbContext context,
         IConfiguration configuration,
-        ILogger<AuthService> logger)
+        ILogger<AuthService> logger, IAccountInvitationService invitations)
     {
         _userManager = userManager;
+        _invitations = invitations;
         _roleManager = roleManager;
         _context = context;
         _configuration = configuration;
@@ -44,7 +46,7 @@ public class AuthService : IAuthService
     public async Task<AuthResponseDto> LoginAsync(LoginRequestDto request, string? ipAddress = null, string? deviceInfo = null)
     {
         var user = await _userManager.FindByEmailAsync(request.Email);
-        if (user == null || !user.IsActive)
+        if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
             throw new UnauthorizedAccessException("Invalid email or password.");
         }
@@ -77,45 +79,8 @@ public class AuthService : IAuthService
     }
 
     /// <inheritdoc />
-    public async Task<AuthResponseDto> RegisterAsync(RegisterUserDto request, string? ipAddress = null, string? deviceInfo = null)
-    {
-        // Validate role exists
-        var validRoles = new[] { "SystemAdmin", "FarmManager", "Farmer" };
-        if (!validRoles.Contains(request.Role))
-        {
-            throw new ArgumentException($"Invalid role: {request.Role}. Valid roles are: {string.Join(", ", validRoles)}");
-        }
-
-        // Check if user already exists
-        var existingUser = await _userManager.FindByEmailAsync(request.Email);
-        if (existingUser != null)
-        {
-            throw new InvalidOperationException($"User with email '{request.Email}' already exists.");
-        }
-
-        var user = new ApplicationUser
-        {
-            UserName = request.Email,
-            Email = request.Email,
-            FullName = request.FullName,
-            AssignedGardenId = request.AssignedGardenId,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        var result = await _userManager.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
-        {
-            var errors = string.Join("; ", result.Errors.Select(e => e.Description));
-            throw new InvalidOperationException($"User creation failed: {errors}");
-        }
-
-        // Assign role
-        await _userManager.AddToRoleAsync(user, request.Role);
-
-        _logger.LogInformation("User {Email} registered with role {Role}.", user.Email, request.Role);
-        return await GenerateAuthResponseAsync(user, ipAddress, deviceInfo);
-    }
+    public Task<InvitationResponseDto> RegisterAsync(RegisterUserDto request, string? ipAddress = null, string? deviceInfo = null)
+        => _invitations.CreateAsync(request, deviceInfo ?? "SystemAdmin API");
 
     /// <inheritdoc />
     public async Task<AuthResponseDto> RefreshTokenAsync(RefreshTokenRequestDto request, string? ipAddress = null)
@@ -134,7 +99,7 @@ public class AuthService : IAuthService
         }
 
         var user = await _userManager.FindByIdAsync(userId);
-        if (user == null || !user.IsActive || principal.FindFirstValue("security_stamp") != user.SecurityStamp)
+        if (user == null || !user.IsActive || user.RequiresAccountActivation || principal.FindFirstValue("security_stamp") != user.SecurityStamp)
         {
             throw new UnauthorizedAccessException("User not found or inactive.");
         }
@@ -286,6 +251,8 @@ public class AuthService : IAuthService
     /// <inheritdoc />
     public async Task<AuthResponseDto> GenerateTokenForUserAsync(ApplicationUser user, string? ipAddress = null, string? deviceInfo = null)
     {
+        if (!user.IsActive || user.RequiresAccountActivation)
+            throw new UnauthorizedAccessException("Account activation is required.");
         return await GenerateAuthResponseAsync(user, ipAddress, deviceInfo);
     }
 
