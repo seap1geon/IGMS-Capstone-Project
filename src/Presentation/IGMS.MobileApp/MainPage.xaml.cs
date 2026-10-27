@@ -1,24 +1,59 @@
-﻿namespace IGMS.MobileApp;
+using IGMS.MobileApp.Services;
+
+namespace IGMS.MobileApp;
 
 public partial class MainPage : ContentPage
 {
-	int count = 0;
+    private readonly AuthService _authService;
+    private readonly TelemetryService _telemetryService;
 
-	public MainPage()
-	{
-		InitializeComponent();
-	}
+    public MainPage(AuthService authService, TelemetryService telemetryService)
+    {
+        InitializeComponent();
+        _authService = authService;
+        _telemetryService = telemetryService;
+    }
 
-	private void OnCounterClicked(object sender, EventArgs e)
-	{
-		count++;
+    private async void OnLoginClicked(object sender, EventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(EmailEntry.Text) || string.IsNullOrWhiteSpace(PasswordEntry.Text))
+        {
+            ShowError("Enter both your email and password.");
+            return;
+        }
 
-		if (count == 1)
-			CounterBtn.Text = $"Clicked {count} time";
-		else
-			CounterBtn.Text = $"Clicked {count} times";
+        SetLoading(true);
+        try
+        {
+            await _authService.LoginAsync(EmailEntry.Text.Trim(), PasswordEntry.Text);
+            PasswordEntry.Text = string.Empty;
+            await Navigation.PushAsync(new DashboardPage(_telemetryService));
+        }
+        catch (InvalidOperationException exception)
+        {
+            ShowError(exception.Message);
+        }
+        catch (HttpRequestException)
+        {
+            ShowError("Cannot reach the IGMS API. Confirm that the Web API is running.");
+        }
+        finally
+        {
+            SetLoading(false);
+        }
+    }
 
-		SemanticScreenReader.Announce(CounterBtn.Text);
-	}
+    private void SetLoading(bool isLoading)
+    {
+        LoginButton.IsEnabled = !isLoading;
+        LoadingIndicator.IsVisible = isLoading;
+        LoadingIndicator.IsRunning = isLoading;
+        ErrorLabel.IsVisible = false;
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorLabel.Text = message;
+        ErrorLabel.IsVisible = true;
+    }
 }
-

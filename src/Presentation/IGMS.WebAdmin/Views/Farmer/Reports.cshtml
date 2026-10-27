@@ -217,7 +217,7 @@
                             callbacks: {
                                 label: function (context) {
                                     const label = context.dataset.label || '';
-                                    const val = context.parsed.y;
+                                    const val = Number(context.parsed.y).toFixed(2);
                                     return context.datasetIndex === 0
                                         ? ` ${label}: ${val}%`
                                         : ` ${label}: ${val}°C`;

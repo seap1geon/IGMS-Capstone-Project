@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="IGMS.MobileApp.DashboardPage"
+             Title="Dashboard">
+    <Grid Padding="20" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+        <Label Text="Latest device readings"
+               FontSize="26"
+               FontAttributes="Bold"
+               TextColor="#2E7D32" />
+
+        <Label x:Name="StatusLabel"
+               Grid.Row="1"
+               TextColor="#555555" />
+
+        <CollectionView x:Name="TelemetryList" Grid.Row="2">
+            <CollectionView.ItemTemplate>
+                <DataTemplate>
+                    <Frame Margin="0,4" Padding="14" BorderColor="#D5E8D4">
+                        <VerticalStackLayout Spacing="5">
+                            <Label Text="{Binding DeviceId}" FontAttributes="Bold" FontSize="18" />
+                            <Label Text="{Binding AirTemp, StringFormat='Temperature: {0:F1} °C'}" />
+                            <Label Text="{Binding AirHumidity, StringFormat='Humidity: {0:F1} %'}" />
+                            <Label Text="{Binding SoilMoisture, StringFormat='Soil moisture: {0:F1} %'}" />
+                            <Label Text="{Binding LightLux, StringFormat='Light: {0:F0} lux'}" />
+                            <Label Text="{Binding BatteryPct, StringFormat='Battery: {0}%'}" />
+                        </VerticalStackLayout>
+                    </Frame>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <Button Grid.Row="3"
+                Text="Refresh"
+                Clicked="OnRefreshClicked"
+                BackgroundColor="#2E7D32"
+                TextColor="White" />
+    </Grid>
+</ContentPage>
