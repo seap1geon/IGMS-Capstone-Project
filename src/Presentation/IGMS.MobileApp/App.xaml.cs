@@ -2,10 +2,14 @@
 
 public partial class App : Application
 {
-	public App()
+	private readonly MainPage _mainPage;
+
+	public App(MainPage mainPage)
 	{
 		InitializeComponent();
-
-		MainPage = new AppShell();
+		_mainPage = mainPage;
 	}
+
+	protected override Window CreateWindow(IActivationState? activationState) =>
+		new(new NavigationPage(_mainPage));
 }

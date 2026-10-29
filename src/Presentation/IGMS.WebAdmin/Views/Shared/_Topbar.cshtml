@@ -3,8 +3,8 @@
     var displayRole = ViewBag.CurrentUserRole as string ?? (User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : User.IsInRole("FarmManager") ? "Quản lý vùng trồng" : "Nông hộ");
     var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(name => char.ToUpperInvariant(name[0])));
 }
-<!-- Top Navbar (Shared Component) -->
-<header class="top-navbar shadow-sm d-flex align-items-center justify-content-between">
+<!-- Shared application header -->
+<header class="top-navbar d-flex align-items-center justify-content-between">
     <div class="d-flex align-items-center gap-3">
         <!-- Mobile Hamburger Button -->
         <button class="btn btn-light d-lg-none border-0 rounded-3 p-2 text-dark" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMobileOffcanvas" aria-controls="sidebarMobileOffcanvas" aria-label="Mở menu điều hướng">
@@ -16,6 +16,13 @@
             <i class="bi bi-house-door text-secondary"></i>
             <span>/</span>
             <span class="fw-semibold text-dark">@ViewData["Title"]</span>
+        </div>
+
+        <div class="header-search d-none d-xl-flex align-items-center">
+            <i class="bi bi-search"></i>
+            <input id="globalPageSearch" type="search" class="form-control border-0 shadow-none"
+                   placeholder="Tìm trong trang..." aria-label="Tìm trong trang hiện tại" />
+            <kbd class="d-none d-xxl-inline">/</kbd>
         </div>
     </div>
 
@@ -39,8 +46,9 @@
             </button>
         </div>
 
-        @if (User.IsInRole("SystemAdmin")) {
-        <a id="admin-notifications" asp-controller="Device" asp-action="Index" asp-route-status="Offline" class="btn btn-light rounded-circle position-relative" title="Thiết bị mất kết nối" aria-label="Xem thiết bị mất kết nối"><i class="bi bi-bell"></i><span id="admin-notification-count" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"></span></a>
+        @if (User.IsInRole("SystemAdmin"))
+        {
+            <a id="admin-notifications" asp-controller="Device" asp-action="Index" asp-route-status="Offline" class="btn btn-light rounded-circle position-relative" title="Thiết bị mất kết nối" aria-label="Xem thiết bị mất kết nối"><i class="bi bi-bell"></i><span id="admin-notification-count" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"></span></a>
         }
 
         @if (User.IsInRole("Farmer")) {
