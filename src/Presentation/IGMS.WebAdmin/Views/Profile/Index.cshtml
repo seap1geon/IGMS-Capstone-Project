@@ -1,5 +1,6 @@
 @model IGMS.WebAdmin.Models.ProfileViewModel
 @{
+    Layout = User.IsInRole("SystemAdmin") ? "_Layout" : User.IsInRole("FarmManager") ? "_LayoutManager" : User.IsInRole("Farmer") ? "_LayoutFarmer" : "_Layout";
     ViewData["Title"] = "Hồ sơ cá nhân";
 }
 

@@ -1,13 +1,13 @@
 @{
     var displayName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
-    var displayRole = ViewBag.CurrentUserRole as string ?? (User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : "Tài khoản");
+    var displayRole = ViewBag.CurrentUserRole as string ?? (User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : User.IsInRole("FarmManager") ? "Quản lý vùng trồng" : "Nông hộ");
     var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(name => char.ToUpperInvariant(name[0])));
 }
 <!-- Shared application header -->
 <header class="top-navbar d-flex align-items-center justify-content-between">
     <div class="d-flex align-items-center gap-3">
         <!-- Mobile Hamburger Button -->
-        <button class="btn btn-light d-lg-none border-0 rounded-3 p-2 text-dark" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMobileOffcanvas" aria-controls="sidebarMobileOffcanvas">
+        <button class="btn btn-light d-lg-none border-0 rounded-3 p-2 text-dark" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMobileOffcanvas" aria-controls="sidebarMobileOffcanvas" aria-label="Mở menu điều hướng">
             <i class="bi bi-list fs-5"></i>
         </button>
 
@@ -28,6 +28,7 @@
 
     <!-- Right Action Bar: Status & User Profile -->
     <div class="d-flex align-items-center gap-2 gap-sm-3">
+        @if (User.IsInRole("SystemAdmin")) {
         <!-- Global MQTT Status Badge -->
         <div class="d-flex align-items-center" title="Trạng thái kết nối EMQX MQTT Broker">
             <span id="global-mqtt-badge" class="badge rounded-pill bg-secondary-subtle text-secondary border px-3 py-2 d-inline-flex align-items-center gap-2 fw-medium">
@@ -37,6 +38,7 @@
             </span>
         </div>
 
+        }
         <!-- Dark Mode Toggle -->
         <div class="position-relative">
             <button id="darkModeToggle" class="btn btn-light rounded-circle border-0 text-secondary d-flex align-items-center justify-content-center p-0" style="width: 38px; height: 38px;" title="Chế độ Tối/Sáng">
@@ -48,14 +50,9 @@
         {
             <a id="admin-notifications" asp-controller="Device" asp-action="Index" asp-route-status="Offline" class="btn btn-light rounded-circle position-relative" title="Thiết bị mất kết nối" aria-label="Xem thiết bị mất kết nối"><i class="bi bi-bell"></i><span id="admin-notification-count" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none"></span></a>
         }
-        else
-        {
-            <div class="position-relative">
-                <button class="btn btn-light rounded-circle border-0 text-secondary d-flex align-items-center justify-content-center p-0" style="width:38px;height:38px" title="Thông báo cảnh báo vi khí hậu" aria-label="Xem cảnh báo vi khí hậu">
-                    <i class="bi bi-bell fs-6"></i>
-                    <span class="position-absolute top-0 start-100 translate-middle p-1 bg-danger border border-white rounded-circle"><span class="visually-hidden">New alerts</span></span>
-                </button>
-            </div>
+
+        @if (User.IsInRole("Farmer")) {
+        <a asp-controller="Farmer" asp-action="Alerts" class="btn btn-light rounded-circle" title="Cảnh báo của vườn" aria-label="Xem cảnh báo của vườn"><i class="bi bi-bell" aria-hidden="true"></i></a>
         }
         <div class="vr my-2 text-secondary opacity-25"></div>
 
@@ -70,8 +67,8 @@
             </button>
             <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 mt-2 py-2" aria-labelledby="userMenuButton" style="min-width: 220px;">
                 <li><h6 class="dropdown-header text-uppercase fw-bold text-muted" style="font-size: 0.68rem; letter-spacing: 0.05em;">Tài khoản & Thiết lập</h6></li>
-                <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" asp-controller="Profile" asp-action="Index"><i class="bi bi-person text-secondary"></i><span>Hồ sơ cá nhân (Profile)</span></a></li>
-                @if (User.IsInRole("SystemAdmin")) { <li><a class="dropdown-item py-2" asp-controller="Device" asp-action="Index"><i class="bi bi-cpu me-2"></i>Quản lý thiết bị</a></li> } else { <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#"><i class="bi bi-sliders text-secondary"></i><span>Cấu hình ngưỡng vi khí hậu</span></a></li> }
+                <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" asp-controller="Profile" asp-action="Index"><i class="bi bi-person text-secondary"></i><span>Hồ sơ cá nhân</span></a></li>
+                @if (User.IsInRole("SystemAdmin")) { <li><a class="dropdown-item py-2" asp-controller="Device" asp-action="Index"><i class="bi bi-cpu me-2"></i>Quản lý thiết bị</a></li> } else if (User.IsInRole("FarmManager")) { <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" asp-controller="FarmManager" asp-action="AutoIrrigation"><i class="bi bi-sliders text-secondary"></i><span>Quy tắc tưới tự động</span></a></li> }
                 <li><hr class="dropdown-divider"></li>
                 <li>
                     <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">

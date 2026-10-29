@@ -31,3 +31,12 @@
     @view-transition { navigation: none; }
     ::view-transition-group(*) { animation: none !important; }
 }
+
+/* Consistent, comfortable account actions across pointer and touch input. */
+.system-admin .btn-action { width:44px; height:44px; }
+.system-admin .btn-action:focus-visible { outline:3px solid #059669; outline-offset:3px; }
+.system-admin .bento-header { flex-wrap:wrap; gap:1rem; }
+@media(max-width:575px) {
+    .system-admin main > .container-fluid { padding-left:0!important; padding-right:0!important; }
+    .system-admin .bento-body .d-flex.justify-content-between { flex-wrap:wrap; gap:.75rem; }
+}

@@ -61,6 +61,35 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Preserve context for keyboard users and theme changes on every role's pages.
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.sidebar-nav a.nav-link.active:not([data-bs-toggle])').forEach(link => {
+        link.setAttribute('aria-current', 'page');
+    });
+    document.querySelectorAll('main .table-responsive').forEach(region => {
+        region.tabIndex = 0;
+        region.setAttribute('role', 'region');
+        region.setAttribute('aria-label', 'Bảng dữ liệu, cuộn ngang để xem thêm cột');
+    });
+    function updateCharts() {
+        if (!window.Chart || !Chart.instances) return;
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const color = dark ? '#b0c4b9' : '#52665e';
+        Object.values(Chart.instances).forEach(chart => {
+            if (chart.options.plugins?.legend?.labels) chart.options.plugins.legend.labels.color = color;
+            Object.values(chart.options.scales || {}).forEach(scale => {
+                if (scale.ticks) scale.ticks.color = color;
+                if (scale.title) scale.title.color = color;
+                if (scale.grid) scale.grid.color = dark ? '#3a5548' : '#dce6e0';
+            });
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) chart.options.animation = false;
+            chart.update('none');
+        });
+    }
+    updateCharts();
+    new MutationObserver(updateCharts).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
+});
+
 // A small, page-local search keeps the header useful without sending farmers away
 // from an active monitoring or control screen.
 document.addEventListener('DOMContentLoaded', () => {

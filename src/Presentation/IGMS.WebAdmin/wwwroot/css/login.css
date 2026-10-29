@@ -547,3 +547,15 @@ body {
 .mt-1 {
     margin-top: 0.25rem;
 }
+
+/* Keyboard feedback follows the visible control, including custom checkboxes. */
+.custom-checkbox .form-check-input:focus-visible ~ .checkmark,
+.login-side a:focus-visible, .login-side button:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 4px;
+}
+.custom-checkbox { min-height: 44px; }
+.password-toggle { min-width: 44px; min-height: 44px; }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+}

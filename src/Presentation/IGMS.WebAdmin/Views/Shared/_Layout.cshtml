@@ -23,7 +23,8 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @if (User.IsInRole("SystemAdmin")) { <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" /> }
 </head>
-<body class="@(User.IsInRole("SystemAdmin") ? "system-admin" : "")">
+<body class="igms-portal @(User.IsInRole("SystemAdmin") ? "system-admin" : "")">
+    <a href="#main-content" class="skip-link">Đến nội dung chính</a>
     <div class="d-flex min-vh-100">
         <!-- ======================================================== -->
         <!-- 1. PERSISTENT LEFT SIDEBAR (Dark Forest Green Theme)     -->
@@ -113,7 +114,7 @@
                     </div>
                     <h6 class="mb-0 fw-bold text-white">IGMS Admin</h6>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
             </div>
             <div class="offcanvas-body p-3 d-flex flex-column">
                 <div class="sidebar-nav flex-grow-1 p-0">
@@ -172,7 +173,7 @@
             <partial name="_Topbar" />
 
             <!-- Main Body Content Area (Clean Light Gray) -->
-            <main class="flex-grow-1 p-3 p-lg-4" style="background-color: var(--igms-bg-light);">
+            <main id="main-content" tabindex="-1" class="flex-grow-1 p-3 p-lg-4" style="background-color: var(--igms-bg-light);">
                 @RenderBody()
             </main>
 

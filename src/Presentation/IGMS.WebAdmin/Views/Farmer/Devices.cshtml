@@ -419,7 +419,7 @@
                     reading.textContent = `Độ ẩm đất: ${device.soilMoisture?.toFixed(1) ?? '--'}% • Nhiệt độ: ${device.airTemperature?.toFixed(1) ?? '--'}°C`;
                     const control = document.createElement('div'); control.className = 'actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between';
                     const label = document.createElement('span'); label.className = 'fw-bold text-dark'; label.textContent = 'Bơm / van tưới (Relay 1)';
-                    const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.className = 'form-check-input device-switch'; toggle.disabled = true;
+                    const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.setAttribute('role', 'switch'); toggle.setAttribute('aria-label', `Bơm / van tưới của ${device.deviceCode}`); toggle.className = 'form-check-input device-switch'; toggle.disabled = true;
                     toggle.addEventListener('change', async () => {
                         toggle.disabled = true;
                         try {
@@ -434,7 +434,7 @@
                             showFarmerToast('Không thể gửi lệnh điều khiển.', true);
                         } finally { toggle.disabled = !master.checked; }
                     });
-                    control.append(label, toggle); body.append(reading, control); card.append(header, body); column.append(card); grid.append(column);
+                    const switchBox = document.createElement('div'); switchBox.className = 'form-check form-switch form-switch-lg mb-0'; switchBox.append(toggle); control.append(label, switchBox); body.append(reading, control); card.append(header, body); column.append(card); grid.append(column);
                 });
                 master?.addEventListener('change', () => document.querySelectorAll('.device-switch').forEach(toggle => toggle.disabled = !master.checked));
             } catch (error) {
