@@ -553,3 +553,95 @@ html, body {
 #darkModeToggle .theme-sun { display: none; }
 html[data-theme="dark"] #darkModeToggle .theme-sun { display: inline; }
 html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
+
+/* Shared portal foundation: all three roles retain their own task navigation. */
+.igms-portal {
+  --ui-surface: #ffffff;
+  --ui-soft: #f1f5f4;
+  --ui-text: #172e26;
+  --ui-muted: #52665e;
+  --ui-line: #dce6e0;
+  --ui-primary: #047857;
+  --ui-ring: #047857;
+  color: var(--ui-text);
+  line-height: 1.6;
+}
+[data-theme="dark"] .igms-portal {
+  --ui-surface: #182d26;
+  --ui-soft: #11241d;
+  --ui-text: #edf5f0;
+  --ui-muted: #b0c4b9;
+  --ui-line: #3a5548;
+  --ui-primary: #6ee7b7;
+  --ui-ring: #6ee7b7;
+}
+.igms-portal .min-vw-0 { min-width:0; flex-basis:0; }
+.igms-portal main { min-width:0; width:100%; }
+.igms-portal main > .container-fluid,
+.igms-portal main > .admin-page { max-width:1440px; margin-inline:auto; }
+.igms-portal h1 { font-size:clamp(1.5rem,2.4vw,2rem); font-weight:750; line-height:1.25; letter-spacing:-.035em; }
+.igms-portal h2,.igms-portal h3,.igms-portal h4,.igms-portal h5 { line-height:1.35; letter-spacing:-.02em; }
+.igms-portal .text-muted,.igms-portal .text-secondary { color:var(--ui-muted)!important; }
+.igms-portal .text-emerald { color:var(--ui-primary)!important; }
+.igms-portal .top-navbar { background:var(--ui-surface); min-height:76px; gap:1rem; }
+.igms-portal .top-navbar .btn.rounded-circle { width:44px!important; height:44px!important; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.igms-portal .sidebar-nav .nav-link { min-height:46px; line-height:1.4; }
+.igms-portal .sidebar-nav .nav-link.active { background:#047857; box-shadow:none; }
+.igms-portal .sidebar-nav .nav-label { opacity:1!important; font-size:.75rem!important; }
+.igms-portal .bento-card,.igms-portal main .card { border-radius:16px!important; border:1px solid var(--ui-line)!important; box-shadow:0 2px 8px #092c2108!important; }
+.igms-portal .bento-header { background:var(--ui-surface); padding:1.25rem; display:flex; flex-wrap:wrap; gap:.75rem; }
+.igms-portal .bento-body { padding:1.25rem; }
+.igms-portal .bento-body.table-responsive { padding:0; }
+.igms-portal main .bento-card:hover { transform:none; }
+.igms-portal .btn { border-radius:10px; font-weight:600; min-height:42px; display:inline-flex; align-items:center; justify-content:center; gap:.25rem; }
+.igms-portal .btn-sm { min-height:36px; }
+.igms-portal .btn-primary-igms { background:#047857; color:#fff; box-shadow:none; }
+.igms-portal .btn-primary-igms:hover { background:#065f46; transform:none; }
+.igms-portal :is(a,button,input,select,textarea,[tabindex]):focus-visible { outline:3px solid var(--ui-ring); outline-offset:3px; }
+.igms-portal .form-control,.igms-portal .form-select { min-height:44px; border-radius:10px; border-color:#8c9f95; }
+.igms-portal .form-label { font-weight:600; }
+.igms-portal .form-text { line-height:1.6; }
+.igms-portal .igms-form-card { width:min(100%,760px); }
+.igms-portal .table { --bs-table-hover-bg:var(--ui-soft); --bs-table-hover-color:var(--ui-text); }
+.igms-portal .table th { font-size:.8rem; letter-spacing:.025em; color:var(--ui-muted); background:var(--ui-soft); white-space:nowrap; }
+.igms-portal .table td { font-size:.925rem; }
+.igms-portal .table th,.igms-portal .table td { padding:1rem; vertical-align:middle; border-color:var(--ui-line); }
+.igms-portal .badge { line-height:1.4; white-space:normal; }
+.igms-portal .breadcrumb { font-size:.875rem; row-gap:.5rem; }
+.igms-portal footer { line-height:1.6; }
+.skip-link { position:fixed; top:8px; left:16px; z-index:2000; padding:.75rem 1rem; background:#fff; color:#065f46; border:2px solid #047857; border-radius:10px; transform:translateY(-160%); }
+.skip-link:focus { transform:translateY(0); }
+[data-theme="dark"] .igms-portal :is(.bento-card,.bento-header,.bento-body,.top-navbar,footer) { background:var(--ui-surface)!important; border-color:var(--ui-line)!important; color:var(--ui-text); }
+[data-theme="dark"] .igms-portal .text-dark { color:var(--ui-text)!important; }
+[data-theme="dark"] .igms-portal .form-control::placeholder { color:#a2b8ab!important; }
+[data-theme="dark"] .igms-portal .btn-outline-success { color:#8ce5b5; border-color:#58b985; }
+[data-theme="dark"] .igms-portal .btn-outline-success:hover { background:#8ce5b5; color:#082c1e; }
+[data-theme="dark"] .igms-portal .text-warning { color:#fde68a!important; }
+[data-theme="dark"] .igms-portal .text-success { color:#6ee7b7!important; }
+[data-theme="dark"] .igms-portal .text-danger { color:#fda4af!important; }
+[data-theme="dark"] .igms-portal .text-primary { color:#93c5fd!important; }
+@media(max-width:767px) {
+  .igms-portal .top-navbar { padding:.75rem; gap:.5rem; }
+  .igms-portal main > .container-fluid { padding-inline:0!important; }
+  .igms-portal .bento-header,.igms-portal .bento-body { padding:1rem; }
+  .igms-portal main .d-flex.justify-content-between { flex-wrap:wrap; gap:.75rem; }
+  .igms-portal main .table-responsive { max-width:100%; }
+  .igms-portal main .table { min-width:580px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .igms-portal *, .igms-portal *::before, .igms-portal *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
+}
+
+/* Page-local alert and actuator hover rules must remain readable in dark mode. */
+[data-theme="dark"] .igms-portal main .alert-card,
+[data-theme="dark"] .igms-portal main .alert-card:hover,
+[data-theme="dark"] .igms-portal main .actuator-box:hover { background:var(--ui-surface)!important; color:var(--ui-text); }
+.igms-portal main .alert-card:hover,.igms-portal main .metric-trend-card:hover { transform:none; }
+.igms-portal .table-responsive:focus-visible { outline:3px solid var(--ui-ring); outline-offset:-3px; }
+
+/* Browser QA: keep status text on a dark surface instead of pastel-on-pastel. */
+[data-theme="dark"] .igms-portal .bg-success-subtle { background-color:#153d2d!important; }
+[data-theme="dark"] .igms-portal .bg-warning-subtle { background-color:#46351a!important; }
+[data-theme="dark"] .igms-portal .bg-danger-subtle { background-color:#48262f!important; }
+[data-theme="dark"] .igms-portal .bg-primary-subtle { background-color:#233d5d!important; }
+[data-theme="dark"] .igms-portal .bg-secondary-subtle { background-color:#30443b!important; }

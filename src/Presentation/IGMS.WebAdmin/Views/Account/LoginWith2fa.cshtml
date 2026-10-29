@@ -64,7 +64,7 @@
                             <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                             <path d="M7 11V7a5 5 0 0110 0v4"></path>
                         </svg>
-                        <input type="text" class="form-control" asp-for="TwoFactorCode" placeholder="vd: 123456" autocomplete="one-time-code" autofocus maxlength="7" style="font-size: 1.25rem; letter-spacing: 0.2em; text-align: center; font-weight: 600;" />
+                        <input type="text" class="form-control" asp-for="TwoFactorCode" placeholder="vd: 123456" autocomplete="one-time-code" inputmode="numeric" autofocus maxlength="7" style="font-size: 1.25rem; letter-spacing: 0.2em; text-align: center; font-weight: 600;" />
                     </div>
                     <span asp-validation-for="TwoFactorCode" class="text-danger small mt-1 d-block"></span>
                 </div>
@@ -112,7 +112,7 @@
         const sunIcon = themeSwitcher.querySelector('.sun-icon');
         const moonIcon = themeSwitcher.querySelector('.moon-icon');
         
-        const savedTheme = localStorage.getItem('igms-theme') || 'light';
+        const savedTheme = document.documentElement.getAttribute('data-theme') || 'light';
         document.documentElement.setAttribute('data-theme', savedTheme);
         updateThemeIcons(savedTheme);
         
@@ -120,7 +120,8 @@
             const currentTheme = document.documentElement.getAttribute('data-theme');
             const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
             document.documentElement.setAttribute('data-theme', newTheme);
-            localStorage.setItem('igms-theme', newTheme);
+            try { localStorage.setItem('theme', newTheme); } catch { }
+            document.documentElement.style.colorScheme = newTheme;
             updateThemeIcons(newTheme);
         });
         

@@ -118,3 +118,12 @@ Private.md
 /docs/
 /tools/
 /tests/
+
+# Shared agent workflow configuration; keep other local docs ignored.
+!/docs/
+/docs/*
+!/docs/agents/
+/docs/agents/*
+!/docs/agents/issue-tracker.md
+!/docs/agents/triage-labels.md
+!/docs/agents/domain.md
