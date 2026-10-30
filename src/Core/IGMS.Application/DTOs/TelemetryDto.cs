@@ -37,4 +37,7 @@ public class TelemetryDto
 
     [JsonPropertyName("data_source")]
     public string DataSource { get; set; } = "Device";
+
+    [JsonPropertyName("pump_status")]
+    public string? PumpStatus { get; set; }
 }

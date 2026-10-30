@@ -29,6 +29,19 @@
     .value-pulse {
         transition: color 0.3s ease;
     }
+
+    @@keyframes rowHighlight {
+        0% {
+            background-color: rgba(16, 185, 129, 0.28);
+        }
+        100% {
+            background-color: transparent;
+        }
+    }
+
+    .table-row-live {
+        animation: rowHighlight 1.8s ease-out;
+    }
 </style>
 
 <!-- 1. Bento Box Greeting Card (Decluttered & Restructured) -->
@@ -151,6 +164,55 @@
     </div>
 </div>
 
+<!-- 3. Real-Time Telemetry Stream Table (10 Most Recent Readings) -->
+<div class="card rounded-4 border-0 shadow-sm bg-white p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-3">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="background-color: #ecfdf5; color: #059669; width: 44px; height: 44px;">
+                <i class="bi bi-broadcast fs-5"></i>
+            </div>
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-1">
+                    <h5 class="fw-bold text-dark mb-0">Luồng Dữ Liệu Cảm Biến Thời Gian Thực</h5>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1">
+                        <span class="spinner-grow spinner-grow-sm" role="status" style="width: 6px; height: 6px;"></span>Live 5s
+                    </span>
+                </div>
+                <p class="text-muted small mb-0">Hiển thị trực tiếp 10 gói tin đo đạc mới nhất từ mạch phần cứng ESP32 qua SignalR & MQTT</p>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-light text-secondary border rounded-pill px-3 py-2 small fw-medium">
+                Số lượng: <strong id="stream-row-count" class="text-dark">0</strong> / 10 bản ghi
+            </span>
+        </div>
+    </div>
+
+    <div class="table-responsive rounded-3 border">
+        <table class="table table-hover align-middle mb-0" id="telemetry-stream-table">
+            <thead class="table-light">
+                <tr>
+                    <th class="py-3 px-3 text-secondary small fw-bold">Thời Gian</th>
+                    <th class="py-3 text-secondary small fw-bold">Mã Thiết Bị</th>
+                    <th class="py-3 text-secondary small fw-bold text-center">Độ Ẩm Đất</th>
+                    <th class="py-3 text-secondary small fw-bold text-center">Nhiệt Độ Rừng</th>
+                    <th class="py-3 text-secondary small fw-bold text-center">Độ Ẩm Không Khí</th>
+                    <th class="py-3 text-secondary small fw-bold text-center">Trạng Thái Van Bơm</th>
+                    <th class="py-3 px-3 text-secondary small fw-bold text-end">Tín Hiệu RSSI</th>
+                </tr>
+            </thead>
+            <tbody id="telemetry-stream-body">
+                <tr class="empty-stream-row">
+                    <td colspan="7" class="text-center py-4 text-muted small">
+                        <span class="spinner-border spinner-border-sm me-2 text-success" role="status"></span>
+                        Đang kết nối luồng dữ liệu 5 giây từ phần cứng...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
 @section Scripts {
     <!-- 1. Import SignalR client library (local dist with CDN fallback) -->
     <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
@@ -247,15 +309,128 @@
                 }
 
                 // 4. Pump Status
-                const pump = payload.pump_status ?? payload.pumpStatus;
-                if (pump !== undefined && pump !== null) {
+                const rawPump = payload.pump_status ?? payload.pumpStatus;
+                if (rawPump !== undefined && rawPump !== null) {
+                    const isRunning = (rawPump === "ĐANG TƯỚI" || rawPump === "BẬT" || rawPump === "ON" || rawPump === "Đang Bật");
                     const pumpSpan = document.getElementById("farmer-pump-status");
+                    const subStatus = document.getElementById("pumpSubStatus");
                     if (pumpSpan) {
-                        pumpSpan.textContent = pump;
+                        pumpSpan.textContent = isRunning ? "ĐANG TƯỚI" : "TẮT";
+                        if (isRunning) {
+                            pumpSpan.style.color = "#2563eb";
+                            if (subStatus) {
+                                subStatus.className = "d-flex align-items-center gap-1 small fw-medium text-primary";
+                                subStatus.innerHTML = '<i class="bi bi-water"></i><span>Đang phun sương bù ẩm</span>';
+                            }
+                        } else {
+                            pumpSpan.style.color = "#475569";
+                            if (subStatus) {
+                                subStatus.className = "d-flex align-items-center gap-1 small fw-medium text-success";
+                                subStatus.innerHTML = '<i class="bi bi-shield-check"></i><span>Chế độ tự động hóa</span>';
+                            }
+                        }
                     }
                     triggerCardFlash("card-pump");
                 }
             }
+
+            // Format time helper
+            function formatTime(isoString) {
+                if (!isoString) return new Date().toLocaleTimeString('vi-VN');
+                const d = new Date(isoString);
+                return isNaN(d) ? new Date().toLocaleTimeString('vi-VN') : d.toLocaleTimeString('vi-VN');
+            }
+
+            // Create stream table row
+            function createStreamRow(data) {
+                const time = formatTime(data.timestamp || data.Timestamp);
+                const deviceId = data.deviceId || data.device_id || data.DeviceId || 'ESP32_ZONE_A_01';
+                const soil = Number(data.soilMoisture ?? data.soil_moisture ?? data.SoilMoisture ?? 0).toFixed(1);
+                const temp = Number(data.airTemp ?? data.air_temp ?? data.AirTemp ?? 0).toFixed(1);
+                const hum = Math.round(Number(data.airHumidity ?? data.air_humidity ?? data.AirHumidity ?? 0));
+                const rssi = data.rssiDbm ?? data.rssi_dbm ?? data.RssiDbm ?? -40;
+
+                const rawPump = data.pump_status ?? data.pumpStatus ?? data.PumpStatus;
+                const isWatering = (rawPump === 'ĐANG TƯỚI' || rawPump === 'BẬT' || rawPump === 'ON' || rawPump === 'Đang Bật');
+
+                let soilBadge = "bg-success-subtle text-success border border-success-subtle";
+                if (soil < 50) soilBadge = "bg-danger-subtle text-danger border border-danger-subtle";
+                else if (soil > 85) soilBadge = "bg-warning-subtle text-warning-emphasis border border-warning-subtle";
+
+                let rssiColor = "text-success";
+                if (rssi < -75) rssiColor = "text-warning";
+                if (rssi < -85) rssiColor = "text-danger";
+
+                const tr = document.createElement('tr');
+                tr.className = 'table-row-live';
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3 font-monospace text-dark fw-medium small">${time}</td>
+                    <td class="py-2.5"><span class="badge bg-light text-dark border font-monospace px-2 py-1">${deviceId}</span></td>
+                    <td class="py-2.5 text-center"><span class="badge ${soilBadge} px-2.5 py-1 fw-bold">${soil}%</span></td>
+                    <td class="py-2.5 text-center fw-semibold text-dark">${temp}°C</td>
+                    <td class="py-2.5 text-center fw-semibold text-dark">${hum}%</td>
+                    <td class="py-2.5 text-center">
+                        ${isWatering
+                            ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1"><span class="spinner-grow spinner-grow-sm" style="width: 6px; height: 6px;"></span>ĐANG TƯỚI</span>'
+                            : '<span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1 d-inline-flex align-items-center gap-1"><i class="bi bi-circle-fill text-danger" style="font-size: 7px;"></i>TẮT</span>'}
+                    </td>
+                    <td class="py-2.5 px-3 text-end">
+                        <span class="small fw-semibold ${rssiColor}"><i class="bi bi-wifi me-1"></i>${rssi} dBm</span>
+                    </td>
+                `;
+                return tr;
+            }
+
+            // Prepend new reading and enforce strictly maximum 10 rows
+            function pushTelemetryRow(data) {
+                const tbody = document.getElementById('telemetry-stream-body');
+                if (!tbody) return;
+
+                const emptyRow = tbody.querySelector('.empty-stream-row');
+                if (emptyRow) emptyRow.remove();
+
+                const tr = createStreamRow(data);
+                tbody.prepend(tr);
+
+                const rows = tbody.querySelectorAll('tr');
+                if (rows.length > 10) {
+                    for (let i = 10; i < rows.length; i++) {
+                        rows[i].remove();
+                    }
+                }
+
+                const counter = document.getElementById('stream-row-count');
+                if (counter) {
+                    counter.textContent = Math.min(rows.length, 10);
+                }
+            }
+
+            // Load initial 10 records on page load
+            async function loadInitialTelemetry() {
+                try {
+                    const response = await fetch('/Farmer/RecentTelemetry?count=10', { credentials: 'same-origin' });
+                    if (!response.ok) return;
+                    const res = await response.json();
+                    const logs = res.logs || [];
+                    const tbody = document.getElementById('telemetry-stream-body');
+                    if (!tbody || logs.length === 0) return;
+
+                    tbody.innerHTML = '';
+                    for (let i = logs.length - 1; i >= 0; i--) {
+                        const item = { ...logs[i], pump_status: res.defaultPumpStatus };
+                        const tr = createStreamRow(item);
+                        tr.classList.remove('table-row-live');
+                        tbody.prepend(tr);
+                    }
+                    const counter = document.getElementById('stream-row-count');
+                    if (counter) counter.textContent = Math.min(logs.length, 10);
+                } catch (e) {
+                    console.warn('Could not load initial telemetry history:', e);
+                }
+            }
+
+            // Track live telemetry stream
+            let hasReceivedLiveTelemetry = false;
 
             // Build SignalR Hub Connection
             const connection = new signalR.HubConnectionBuilder()
@@ -267,12 +442,18 @@
             // Set up .on listeners for both ReceiveDashboardTelemetry and ReceiveTelemetry
             connection.on("ReceiveDashboardTelemetry", function (data) {
                 console.log("[SignalR Farmer] ReceiveDashboardTelemetry event:", data);
+                hasReceivedLiveTelemetry = true;
                 updateFarmerMetrics(data);
+                pushTelemetryRow(data);
+                updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
             });
 
             connection.on("ReceiveTelemetry", function (data) {
                 console.log("[SignalR Farmer] ReceiveTelemetry event:", data);
+                hasReceivedLiveTelemetry = true;
                 updateFarmerMetrics(data);
+                pushTelemetryRow(data);
+                updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
             });
 
             // Connection lifecycle events
@@ -281,11 +462,12 @@
             });
 
             connection.onreconnected(function () {
-                updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
+                updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
                 if (GARDEN_ID) connection.invoke("JoinGardenGroup", GARDEN_ID).catch(console.error);
             });
 
             connection.onclose(function () {
+                hasReceivedLiveTelemetry = false;
                 updateStreamBadge("SignalR: Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle", false);
             });
 
@@ -294,7 +476,7 @@
                 try {
                     await connection.start();
                     console.log("[SignalR Farmer] Connected to Telemetry Hub successfully.");
-                    updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
+                    updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
 
                     // The Hub also checks access to this garden.
                     if (GARDEN_ID) await connection.invoke("JoinGardenGroup", GARDEN_ID);
@@ -305,33 +487,41 @@
                 }
             }
 
-            // The first page load and refreshes come from the cookie-authenticated
-            // Web Admin backend. SignalR remains an optional enhancement.
+            // The first page load gets snapshot from database. Once SignalR is active,
+            // polling only refreshes alert counters to avoid overwriting live device metrics.
             async function loadDashboard() {
                 try {
                     const response = await fetch('/Farmer/DashboardData', { credentials: 'same-origin' });
                     if (!response.ok) throw new Error('Unable to load dashboard data.');
                     const data = await response.json();
-                    updateFarmerMetrics({
-                        soilMoisture: data.soilMoisture,
-                        airTemp: data.airTemperature,
-                        airHumidity: data.airHumidity,
-                        pumpStatus: data.latestCommandAction === 'ON' ? 'Đang Bật' : 'Đang Tắt'
-                    });
-                    updateStreamBadge('Dữ liệu mới nhất', 'bg-success-subtle text-success border-success-subtle', false);
+
+                    // Only update sensor & pump metrics if no live SignalR telemetry has arrived
+                    if (!hasReceivedLiveTelemetry) {
+                        updateFarmerMetrics({
+                            soilMoisture: data.soilMoisture,
+                            airTemp: data.airTemperature,
+                            airHumidity: data.airHumidity,
+                            pumpStatus: data.latestCommandAction === 'ON' ? 'ĐANG TƯỚI' : 'TẮT'
+                        });
+                        updateStreamBadge('Dữ liệu mới nhất', 'bg-success-subtle text-success border-success-subtle', false);
+                    }
+
                     document.querySelectorAll('#alert-counter, .alert-counter-mobile').forEach(counter => {
                         counter.textContent = data.unacknowledgedAlertCount;
                         counter.style.display = data.unacknowledgedAlertCount ? '' : 'none';
                     });
                 } catch (error) {
                     console.warn(error);
-                    updateStreamBadge('Không thể tải dữ liệu', 'bg-danger-subtle text-danger border-danger-subtle', false);
+                    if (!hasReceivedLiveTelemetry) {
+                        updateStreamBadge('Không thể tải dữ liệu', 'bg-danger-subtle text-danger border-danger-subtle', false);
+                    }
                 }
             }
 
+            loadInitialTelemetry();
             loadDashboard();
             startFarmerSignalR();
-            setInterval(loadDashboard, 5000);
+            setInterval(loadDashboard, 10000); // 10s poll for alert counter
         })();
     </script>
 }

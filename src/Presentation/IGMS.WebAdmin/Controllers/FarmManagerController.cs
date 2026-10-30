@@ -106,9 +106,7 @@ public class FarmManagerController : Controller
 
     private static readonly Dictionary<int, int> _deviceRuleMap = new()
     {
-        { 1, 2 }, // ESP32_ZONE_A_02 -> Rule 2
-        { 2, 3 }, // ESP32_ZONE_B_01 -> Rule 3
-        { 3, 1 }  // ACTUATOR_PUMP_01 -> Rule 1
+        { 1, 1 } // ESP32_ZONE_A_01 -> Rule 1
     };
 
     private static readonly List<ActuatorTypeOptionViewModel> _actuatorTypes = new()
@@ -208,64 +206,6 @@ public class FarmManagerController : Controller
                 await _context.SaveChangesAsync();
             }
 
-            var sampleDevices = new[]
-            {
-                new Device
-                {
-                    GardenId = defaultGarden.Id,
-                    DeviceCode = "ESP32_ZONE_A_02",
-                    DeviceType = "SensorNode",
-                    Status = "Active",
-                    FirmwareVersion = "v1.2.4-esp32",
-                    InstallDate = DateTime.UtcNow.AddMonths(-3),
-                    Description = "Cảm biến vi khí hậu & đo bức xạ tán rừng Lô A2",
-                    CreatedAt = DateTime.UtcNow,
-                    CreatedBy = CurrentUserId
-                },
-                new Device
-                {
-                    GardenId = defaultGarden.Id,
-                    DeviceCode = "ESP32_ZONE_B_01",
-                    DeviceType = "SensorNode",
-                    Status = "Active",
-                    FirmwareVersion = "v1.2.4-esp32",
-                    InstallDate = DateTime.UtcNow.AddMonths(-2),
-                    Description = "Trạm quan trắc sâm Ngọc Linh khu bảo tồn gen Lô B1",
-                    CreatedAt = DateTime.UtcNow,
-                    CreatedBy = CurrentUserId
-                },
-                new Device
-                {
-                    GardenId = defaultGarden.Id,
-                    DeviceCode = "ACTUATOR_PUMP_01",
-                    DeviceType = "Actuator",
-                    Status = "Active",
-                    FirmwareVersion = "v2.0.1-relay",
-                    InstallDate = DateTime.UtcNow.AddMonths(-4),
-                    Description = "Tủ điều khiển van điện từ 4 cổng & bơm áp lực cao",
-                    CreatedAt = DateTime.UtcNow,
-                    CreatedBy = CurrentUserId
-                }
-            };
-
-            // DeviceCode is globally unique. The API's demo seeder may already have
-            // created ESP32_ZONE_A_02, so only add sample devices whose codes are
-            // not present anywhere in the database (including soft-deleted rows).
-            var sampleDeviceCodes = sampleDevices.Select(d => d.DeviceCode).ToArray();
-            var existingDeviceCodes = await _context.Devices
-                .Where(d => sampleDeviceCodes.Contains(d.DeviceCode))
-                .Select(d => d.DeviceCode)
-                .ToListAsync();
-            var existingDeviceCodeSet = existingDeviceCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var missingSampleDevices = sampleDevices
-                .Where(d => !existingDeviceCodeSet.Contains(d.DeviceCode))
-                .ToList();
-
-            if (missingSampleDevices.Count > 0)
-            {
-                _context.Devices.AddRange(missingSampleDevices);
-                await _context.SaveChangesAsync();
-            }
         }
     }
 
@@ -295,6 +235,10 @@ public class FarmManagerController : Controller
             ViewBag.ParcelCount = parcels.Count;
             ViewBag.NodeCount = devices.Count + parcels.Sum(p => p.Devices.Count);
             ViewBag.TotalArea = parcels.Sum(p => p.AreaSquareMeters ?? 0);
+            ViewBag.FirstGardenId = gardens.FirstOrDefault()?.Id ?? 1;
+            ViewBag.WebApiHubBaseUrl = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
+                ["WebApi:HubBaseUrl"] ?? "http://localhost:5033";
+            ViewBag.TelemetryTokenUrl = Url.Action("TelemetryToken", "FarmManager") ?? "/FarmManager/TelemetryToken";
         }
         catch (HttpRequestException ex)
         {
@@ -302,9 +246,49 @@ public class FarmManagerController : Controller
             TempData["ErrorMessage"] = "Không tải được số liệu tổng quan từ WebApi. Hãy kiểm tra WebApi và phiên đăng nhập.";
             ViewBag.GardenCount = ViewBag.ParcelCount = ViewBag.NodeCount = 0;
             ViewBag.TotalArea = 0d;
+            ViewBag.FirstGardenId = 1;
         }
 
         return View();
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> RecentTelemetry(int? gardenId, int count = 10, CancellationToken cancellationToken = default)
+    {
+        var targetGardenId = gardenId ?? AssignedGardenId;
+        if (!targetGardenId.HasValue)
+        {
+            var firstGarden = await GetScopedGardens().FirstOrDefaultAsync(cancellationToken);
+            targetGardenId = firstGarden?.Id;
+        }
+
+        if (!targetGardenId.HasValue) return Json(new { logs = Array.Empty<object>(), defaultPumpStatus = "TẮT" });
+
+        count = Math.Clamp(count, 1, 50);
+        var logs = await _context.TelemetryLogs.AsNoTracking()
+            .Where(t => t.GardenId == targetGardenId.Value && !t.IsDeleted)
+            .OrderByDescending(t => t.Timestamp)
+            .Take(count)
+            .Select(t => new
+            {
+                deviceId = t.DeviceId,
+                timestamp = t.Timestamp,
+                soilMoisture = t.SoilMoisture,
+                airTemp = t.AirTemp,
+                airHumidity = t.AirHumidity,
+                lightLux = t.LightLux,
+                batteryPct = t.BatteryPct,
+                rssiDbm = t.RssiDbm
+            })
+            .ToListAsync(cancellationToken);
+
+        var latestCmd = await _context.IrrigationCommandLogs.AsNoTracking()
+            .Where(c => c.GardenId == targetGardenId.Value)
+            .OrderByDescending(c => c.CommandSentAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        var pumpStatus = latestCmd?.Action == "ON" && (latestCmd.Status == "SUCCESS" || latestCmd.Status == "Pending") ? "ĐANG TƯỚI" : "TẮT";
+
+        return Json(new { logs, defaultPumpStatus = pumpStatus });
     }
 
     /// <summary>
@@ -477,14 +461,13 @@ public class FarmManagerController : Controller
             };
         }).ToList();
 
-        if (deviceId.HasValue && nodeModels.Count == 1)
+        var targetNode = (deviceId.HasValue ? nodeModels.FirstOrDefault(n => n.Id == deviceId.Value) : null) ?? nodeModels.FirstOrDefault();
+        if (targetNode != null)
         {
-            var historyEnd = DateTime.UtcNow;
-            var historyStart = historyEnd.AddSeconds(-50);
-            var telemetryHistory = await _context.TelemetryLogs.AsNoTracking()
-                .Where(t => t.DeviceId == nodeModels[0].DeviceCode && t.GardenId == nodeModels[0].GardenId)
-                .Where(t => t.Timestamp >= historyStart && t.Timestamp <= historyEnd)
+            var readings = await _context.TelemetryLogs.AsNoTracking()
+                .Where(t => t.DeviceId == targetNode.DeviceCode && t.GardenId == targetNode.GardenId && !t.IsDeleted)
                 .OrderByDescending(t => t.Timestamp)
+                .Take(10)
                 .Select(t => new DeviceTelemetryPointViewModel
                 {
                     Timestamp = t.Timestamp,
@@ -496,27 +479,9 @@ public class FarmManagerController : Controller
                     RssiDbm = t.RssiDbm,
                     DataSource = t.DataSource
                 })
-                .Take(5000)
                 .ToListAsync();
 
-            // Select one genuine SQL reading at or before each 5-second mark.
-            // If the simulator/device has not been running long enough, show only
-            // the history that actually exists instead of inventing measurements.
-            var sampledReadings = new List<DeviceTelemetryPointViewModel>();
-            var usedReadingTimes = new HashSet<DateTime>();
-            for (var interval = 0; interval < 10; interval++)
-            {
-                var targetTime = historyEnd.AddSeconds(-interval * 5);
-                var reading = telemetryHistory.FirstOrDefault(t =>
-                    t.Timestamp <= targetTime && usedReadingTimes.Add(t.Timestamp));
-
-                if (reading != null)
-                {
-                    sampledReadings.Add(reading);
-                }
-            }
-
-            nodeModels[0].RecentReadings = sampledReadings;
+            targetNode.RecentReadings = readings;
         }
 
         ViewBag.SelectedGardenId = gardenId;

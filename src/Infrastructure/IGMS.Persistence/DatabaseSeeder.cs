@@ -66,12 +66,12 @@ public static class DatabaseSeeder
 
         tuMoRong.Devices.Add(new Device
         {
-            DeviceCode = "ESP32_ZONE_A_02",
+            DeviceCode = "ESP32_ZONE_A_01",
             DeviceType = "SensorNode",
             Status = "Active",
             FirmwareVersion = "v1.2.4-esp32",
             InstallDate = DateTime.UtcNow,
-            Description = "Node mẫu cho simulator, gắn với vườn Đỉnh Tu Mơ Rông",
+            Description = "Node phần cứng ESP32 thực tế - Cảm biến SHT3x, Độ ẩm đất & Van tưới Lô A1",
             CreatedAt = DateTime.UtcNow
         });
 

@@ -91,6 +91,37 @@ internal class LegacyFarmerDataController : Controller
     }
 
     [HttpGet]
+    public async Task<IActionResult> RecentTelemetry(int count = 10, CancellationToken cancellationToken = default)
+    {
+        var gardenId = await GetGardenIdAsync(cancellationToken);
+        count = Math.Clamp(count, 1, 50);
+        var logs = await _db.TelemetryLogs.AsNoTracking()
+            .Where(t => t.GardenId == gardenId && !t.IsDeleted)
+            .OrderByDescending(t => t.Timestamp)
+            .Take(count)
+            .Select(t => new
+            {
+                deviceId = t.DeviceId,
+                timestamp = t.Timestamp,
+                soilMoisture = t.SoilMoisture,
+                airTemp = t.AirTemp,
+                airHumidity = t.AirHumidity,
+                lightLux = t.LightLux,
+                batteryPct = t.BatteryPct,
+                rssiDbm = t.RssiDbm
+            })
+            .ToListAsync(cancellationToken);
+
+        var latestCmd = await _db.IrrigationCommandLogs.AsNoTracking()
+            .Where(c => c.GardenId == gardenId)
+            .OrderByDescending(c => c.CommandSentAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        var pumpStatus = latestCmd?.Action == "ON" && (latestCmd.Status == "SUCCESS" || latestCmd.Status == "Pending") ? "ĐANG TƯỚI" : "TẮT";
+
+        return Json(new { logs, defaultPumpStatus = pumpStatus });
+    }
+
+    [HttpGet]
     public async Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
     {
         var gardenId = await GetGardenIdAsync(cancellationToken); page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 100);
