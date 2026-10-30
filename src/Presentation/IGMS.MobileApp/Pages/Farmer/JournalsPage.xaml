@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="IGMS.MobileApp.JournalsPage">
+    <Grid Padding="20" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+        <Label Text="Nhật ký canh tác" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
+        <Button Grid.Row="1" Text="Thêm ghi chép" Clicked="OnCreateClicked" />
+        <CollectionView x:Name="JournalsList" Grid.Row="2"><CollectionView.ItemTemplate><DataTemplate><Frame Margin="0,5" Padding="14"><VerticalStackLayout Spacing="5"><Label Text="{Binding ActivityType}" FontSize="18" FontAttributes="Bold"/><Label Text="{Binding EntryDate, StringFormat='Ngày thực hiện: {0:d}'}"/><Label Text="{Binding Notes}"/><Grid ColumnDefinitions="*,*"><Button Grid.Column="0" Text="Sửa" Clicked="OnEditClicked" CommandParameter="{Binding Id}"/><Button Grid.Column="1" Text="Xóa" BackgroundColor="#6B7280" Clicked="OnDeleteClicked" CommandParameter="{Binding Id}"/></Grid></VerticalStackLayout></Frame></DataTemplate></CollectionView.ItemTemplate></CollectionView>
+    </Grid>
+</ContentPage>

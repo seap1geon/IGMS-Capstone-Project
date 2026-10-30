@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="IGMS.MobileApp.AlertsPage">
+    <Grid Padding="20" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <Label Text="Cảnh báo" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
+        <CollectionView x:Name="AlertsList" Grid.Row="1"><CollectionView.ItemTemplate><DataTemplate><Frame Margin="0,5" Padding="14"><VerticalStackLayout Spacing="5"><Label Text="{Binding AlertType}" FontSize="18" FontAttributes="Bold"/><Label Text="{Binding Message}"/><Label Text="{Binding Severity}" TextColor="#B3261E"/><Label Text="{Binding TriggeredAt, StringFormat='Ghi nhận: {0:g}'}" FontSize="12"/><Button Text="Đã xử lý" Clicked="OnAcknowledgeClicked" CommandParameter="{Binding Id}"/></VerticalStackLayout></Frame></DataTemplate></CollectionView.ItemTemplate></CollectionView>
+        <Button Grid.Row="2" Text="Làm mới" Clicked="OnRefreshClicked" />
+    </Grid>
+</ContentPage>
