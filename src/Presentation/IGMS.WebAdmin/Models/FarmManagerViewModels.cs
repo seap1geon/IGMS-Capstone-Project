@@ -89,6 +89,16 @@ public class AutoIrrigationRuleViewModel
 
     public bool IsEnabled { get; set; } = true;
     public DateTime? LastTriggered { get; set; }
+
+    // Thông số phần cứng thực tế & Đồng bộ từ xa qua MQTT xuống ESP32
+    public int? TargetDeviceId { get; set; } = 1;
+    public string TargetDeviceCode { get; set; } = "ESP32_ZONE_A_01";
+    public double DryThreshold { get; set; } = 50.0;     // Độ ẩm đất < ngưỡng này -> Tự động bật van
+    public double WetThreshold { get; set; } = 75.0;     // Độ ẩm đất >= ngưỡng này -> Tự động ngắt van
+    public int PumpDurationSeconds { get; set; } = 15;   // Thời gian tưới mỗi lần (giây)
+    public int CooldownSeconds { get; set; } = 60;       // Thời gian hồi ngấm nước (giây)
+    public DateTime? LastSyncedAt { get; set; }          // Thời điểm đồng bộ qua MQTT
+    public bool IsSynced { get; set; } = true;           // Đã đồng bộ thành công
 }
 
 /// <summary>

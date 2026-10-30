@@ -12,4 +12,10 @@ public interface IMqttService
     /// Topic: igms/actuator/{gardenId}/{deviceId}/command
     /// </summary>
     Task PublishIrrigationCommandAsync(int gardenId, string deviceId, IrrigationCommandDto command, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Publishes a remote configuration payload to the specified device.
+    /// Topic: igms/actuator/{gardenId}/{deviceId}/config
+    /// </summary>
+    Task PublishDeviceConfigAsync(int gardenId, string deviceId, object config, CancellationToken cancellationToken = default);
 }
