@@ -106,9 +106,7 @@ public class FarmManagerController : Controller
 
     private static readonly Dictionary<int, int> _deviceRuleMap = new()
     {
-        { 1, 2 }, // ESP32_ZONE_A_02 -> Rule 2
-        { 2, 3 }, // ESP32_ZONE_B_01 -> Rule 3
-        { 3, 1 }  // ACTUATOR_PUMP_01 -> Rule 1
+        { 1, 1 } // ESP32_ZONE_A_01 -> Rule 1
     };
 
     private static readonly List<ActuatorTypeOptionViewModel> _actuatorTypes = new()
@@ -208,64 +206,6 @@ public class FarmManagerController : Controller
                 await _context.SaveChangesAsync();
             }
 
-            var sampleDevices = new[]
-            {
-                new Device
-                {
-                    GardenId = defaultGarden.Id,
-                    DeviceCode = "ESP32_ZONE_A_02",
-                    DeviceType = "SensorNode",
-                    Status = "Active",
-                    FirmwareVersion = "v1.2.4-esp32",
-                    InstallDate = DateTime.UtcNow.AddMonths(-3),
-                    Description = "Cảm biến vi khí hậu & đo bức xạ tán rừng Lô A2",
-                    CreatedAt = DateTime.UtcNow,
-                    CreatedBy = CurrentUserId
-                },
-                new Device
-                {
-                    GardenId = defaultGarden.Id,
-                    DeviceCode = "ESP32_ZONE_B_01",
-                    DeviceType = "SensorNode",
-                    Status = "Active",
-                    FirmwareVersion = "v1.2.4-esp32",
-                    InstallDate = DateTime.UtcNow.AddMonths(-2),
-                    Description = "Trạm quan trắc sâm Ngọc Linh khu bảo tồn gen Lô B1",
-                    CreatedAt = DateTime.UtcNow,
-                    CreatedBy = CurrentUserId
-                },
-                new Device
-                {
-                    GardenId = defaultGarden.Id,
-                    DeviceCode = "ACTUATOR_PUMP_01",
-                    DeviceType = "Actuator",
-                    Status = "Active",
-                    FirmwareVersion = "v2.0.1-relay",
-                    InstallDate = DateTime.UtcNow.AddMonths(-4),
-                    Description = "Tủ điều khiển van điện từ 4 cổng & bơm áp lực cao",
-                    CreatedAt = DateTime.UtcNow,
-                    CreatedBy = CurrentUserId
-                }
-            };
-
-            // DeviceCode is globally unique. The API's demo seeder may already have
-            // created ESP32_ZONE_A_02, so only add sample devices whose codes are
-            // not present anywhere in the database (including soft-deleted rows).
-            var sampleDeviceCodes = sampleDevices.Select(d => d.DeviceCode).ToArray();
-            var existingDeviceCodes = await _context.Devices
-                .Where(d => sampleDeviceCodes.Contains(d.DeviceCode))
-                .Select(d => d.DeviceCode)
-                .ToListAsync();
-            var existingDeviceCodeSet = existingDeviceCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var missingSampleDevices = sampleDevices
-                .Where(d => !existingDeviceCodeSet.Contains(d.DeviceCode))
-                .ToList();
-
-            if (missingSampleDevices.Count > 0)
-            {
-                _context.Devices.AddRange(missingSampleDevices);
-                await _context.SaveChangesAsync();
-            }
         }
     }
 

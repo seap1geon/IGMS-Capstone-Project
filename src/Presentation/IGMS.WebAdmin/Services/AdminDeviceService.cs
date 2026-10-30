@@ -12,8 +12,7 @@ public class AdminDeviceService(IGMSDbContext db, IConfiguration config)
                 Id = d.Id, DeviceCode = d.DeviceCode, DeviceType = d.DeviceType ?? "Chưa xác định", Status = d.Status,
                 GardenId = d.GardenId, AssignedGardenName = d.Garden.Name, FirmwareVersion = d.FirmwareVersion,
                 Description = d.Description, ParcelId = d.ParcelId,
-                LastReceivedAt = db.TelemetryLogs.Where(t => t.DeviceId == d.DeviceCode && t.GardenId == d.GardenId && !t.IsDeleted && t.DataSource == "Device").Max(t => (DateTime?)t.CreatedAt),
-                LastSimulatedAt = db.TelemetryLogs.Where(t => t.DeviceId == d.DeviceCode && t.GardenId == d.GardenId && !t.IsDeleted && t.DataSource == "Simulator").Max(t => (DateTime?)t.CreatedAt)
+                LastReceivedAt = db.TelemetryLogs.Where(t => t.DeviceId == d.DeviceCode && t.GardenId == d.GardenId && !t.IsDeleted && t.DataSource == "Device").Max(t => (DateTime?)t.CreatedAt)
             }).ToListAsync();
         var cutoff = DateTime.UtcNow.AddSeconds(-OfflineAfterSeconds);
         foreach (var device in devices)

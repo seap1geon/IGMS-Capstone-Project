@@ -320,7 +320,7 @@
                     console.log("SignalR Telemetry connected successfully.");
                     setConnectionStatus("Connected", "bg-success-subtle text-success border-success-subtle");
 
-                    // Join Garden 1 group to receive broadcasts from hardware simulator
+                    // Join Garden 1 group to receive broadcasts from ESP32 hardware node
                     await connection.invoke("JoinGardenGroup", "1");
                     console.log("Joined garden_1 group.");
                 } catch (err) {

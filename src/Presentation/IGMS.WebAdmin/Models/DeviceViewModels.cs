@@ -10,7 +10,6 @@ public class DeviceListViewModel
     public string AssignedGardenName { get; set; } = "";
     public int GardenId { get; set; }
     public DateTime? LastReceivedAt { get; set; }
-    public DateTime? LastSimulatedAt { get; set; }
     public string? FirmwareVersion { get; set; }
     public string? Description { get; set; }
     public int? ParcelId { get; set; }
