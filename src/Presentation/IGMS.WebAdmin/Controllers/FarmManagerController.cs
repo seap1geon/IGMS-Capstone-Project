@@ -235,6 +235,10 @@ public class FarmManagerController : Controller
             ViewBag.ParcelCount = parcels.Count;
             ViewBag.NodeCount = devices.Count + parcels.Sum(p => p.Devices.Count);
             ViewBag.TotalArea = parcels.Sum(p => p.AreaSquareMeters ?? 0);
+            ViewBag.FirstGardenId = gardens.FirstOrDefault()?.Id ?? 1;
+            ViewBag.WebApiHubBaseUrl = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
+                ["WebApi:HubBaseUrl"] ?? "http://localhost:5033";
+            ViewBag.TelemetryTokenUrl = Url.Action("TelemetryToken", "FarmManager") ?? "/FarmManager/TelemetryToken";
         }
         catch (HttpRequestException ex)
         {
@@ -242,9 +246,49 @@ public class FarmManagerController : Controller
             TempData["ErrorMessage"] = "Không tải được số liệu tổng quan từ WebApi. Hãy kiểm tra WebApi và phiên đăng nhập.";
             ViewBag.GardenCount = ViewBag.ParcelCount = ViewBag.NodeCount = 0;
             ViewBag.TotalArea = 0d;
+            ViewBag.FirstGardenId = 1;
         }
 
         return View();
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> RecentTelemetry(int? gardenId, int count = 10, CancellationToken cancellationToken = default)
+    {
+        var targetGardenId = gardenId ?? AssignedGardenId;
+        if (!targetGardenId.HasValue)
+        {
+            var firstGarden = await GetScopedGardens().FirstOrDefaultAsync(cancellationToken);
+            targetGardenId = firstGarden?.Id;
+        }
+
+        if (!targetGardenId.HasValue) return Json(new { logs = Array.Empty<object>(), defaultPumpStatus = "TẮT" });
+
+        count = Math.Clamp(count, 1, 50);
+        var logs = await _context.TelemetryLogs.AsNoTracking()
+            .Where(t => t.GardenId == targetGardenId.Value && !t.IsDeleted)
+            .OrderByDescending(t => t.Timestamp)
+            .Take(count)
+            .Select(t => new
+            {
+                deviceId = t.DeviceId,
+                timestamp = t.Timestamp,
+                soilMoisture = t.SoilMoisture,
+                airTemp = t.AirTemp,
+                airHumidity = t.AirHumidity,
+                lightLux = t.LightLux,
+                batteryPct = t.BatteryPct,
+                rssiDbm = t.RssiDbm
+            })
+            .ToListAsync(cancellationToken);
+
+        var latestCmd = await _context.IrrigationCommandLogs.AsNoTracking()
+            .Where(c => c.GardenId == targetGardenId.Value)
+            .OrderByDescending(c => c.CommandSentAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        var pumpStatus = latestCmd?.Action == "ON" && (latestCmd.Status == "SUCCESS" || latestCmd.Status == "Pending") ? "ĐANG TƯỚI" : "TẮT";
+
+        return Json(new { logs, defaultPumpStatus = pumpStatus });
     }
 
     /// <summary>
@@ -417,14 +461,13 @@ public class FarmManagerController : Controller
             };
         }).ToList();
 
-        if (deviceId.HasValue && nodeModels.Count == 1)
+        var targetNode = (deviceId.HasValue ? nodeModels.FirstOrDefault(n => n.Id == deviceId.Value) : null) ?? nodeModels.FirstOrDefault();
+        if (targetNode != null)
         {
-            var historyEnd = DateTime.UtcNow;
-            var historyStart = historyEnd.AddSeconds(-50);
-            var telemetryHistory = await _context.TelemetryLogs.AsNoTracking()
-                .Where(t => t.DeviceId == nodeModels[0].DeviceCode && t.GardenId == nodeModels[0].GardenId)
-                .Where(t => t.Timestamp >= historyStart && t.Timestamp <= historyEnd)
+            var readings = await _context.TelemetryLogs.AsNoTracking()
+                .Where(t => t.DeviceId == targetNode.DeviceCode && t.GardenId == targetNode.GardenId && !t.IsDeleted)
                 .OrderByDescending(t => t.Timestamp)
+                .Take(10)
                 .Select(t => new DeviceTelemetryPointViewModel
                 {
                     Timestamp = t.Timestamp,
@@ -436,27 +479,9 @@ public class FarmManagerController : Controller
                     RssiDbm = t.RssiDbm,
                     DataSource = t.DataSource
                 })
-                .Take(5000)
                 .ToListAsync();
 
-            // Select one genuine SQL reading at or before each 5-second mark.
-            // If the simulator/device has not been running long enough, show only
-            // the history that actually exists instead of inventing measurements.
-            var sampledReadings = new List<DeviceTelemetryPointViewModel>();
-            var usedReadingTimes = new HashSet<DateTime>();
-            for (var interval = 0; interval < 10; interval++)
-            {
-                var targetTime = historyEnd.AddSeconds(-interval * 5);
-                var reading = telemetryHistory.FirstOrDefault(t =>
-                    t.Timestamp <= targetTime && usedReadingTimes.Add(t.Timestamp));
-
-                if (reading != null)
-                {
-                    sampledReadings.Add(reading);
-                }
-            }
-
-            nodeModels[0].RecentReadings = sampledReadings;
+            targetNode.RecentReadings = readings;
         }
 
         ViewBag.SelectedGardenId = gardenId;

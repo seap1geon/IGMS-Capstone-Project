@@ -30,6 +30,15 @@
         background-color: #f0f9ff !important;
         box-shadow: 0 4px 20px rgba(14, 165, 233, 0.15) !important;
     }
+
+    @@keyframes rowHighlight {
+        0% { background-color: rgba(16, 185, 129, 0.28); }
+        100% { background-color: transparent; }
+    }
+
+    .table-row-live {
+        animation: rowHighlight 1.8s ease-out;
+    }
 </style>
 
 <div class="container-fluid p-0">
@@ -280,48 +289,55 @@
                     </div>
                 </div>
 
-                @if (selectedDeviceId == node.Id)
+                @if (selectedDeviceId == node.Id || nodesList.Count == 1)
                 {
                     <div class="col-12 col-xl-8">
                         <section class="card border-0 rounded-4 shadow-sm h-100">
                             <div class="card-header bg-white border-0 pt-4 px-4">
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                                     <div>
-                                        <h5 class="fw-bold mb-1">Lịch sử thông số · @node.DeviceCode</h5>
-                                        <small class="text-muted">Tối đa 10 lần đo, mỗi lần cách nhau 5 giây · lấy từ dữ liệu đã lưu</small>
+                                        <h5 class="fw-bold mb-1 d-flex align-items-center gap-2">
+                                            <span>Lịch sử thông số · @node.DeviceCode</span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-0.5 small fw-semibold">
+                                                <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 6px; height: 6px;"></span>Live 5s
+                                            </span>
+                                        </h5>
+                                        <small class="text-muted">10 gói tin đo đạc mới nhất từ ESP32 thực địa qua SignalR & MQTT</small>
                                     </div>
-                                    <span class="badge rounded-pill bg-primary-subtle text-primary border">@node.RecentReadings.Count / 10 lần đo</span>
+                                    <span class="badge rounded-pill bg-primary-subtle text-primary border" id="node-telemetry-counter-@node.Id">@node.RecentReadings.Count / 10 lần đo</span>
                                 </div>
                             </div>
                             <div class="card-body px-4 pt-2">
-                                @if (node.RecentReadings.Count == 0)
-                                {
-                                    <div class="text-center text-muted py-5">
-                                        <i class="bi bi-clock-history fs-2 d-block mb-2"></i>
-                                        Chưa có đủ dữ liệu lịch sử. Các lần đo sẽ xuất hiện khi thiết bị thực địa gửi dữ liệu và WebAPI lưu vào SQL.
-                                    </div>
-                                }
-                                else
-                                {
-                                    <div class="table-responsive">
-                                        <table class="table table-sm table-hover align-middle mb-0">
-                                            <thead class="table-light">
-                                                <tr>
-                                                    <th>Thời gian</th>
-                                                    <th>Ẩm đất</th>
-                                                    <th>Nhiệt độ</th>
-                                                    <th>Ẩm không khí</th>
-                                                    <th>Ánh sáng</th>
-                                                    <th>Pin</th>
-                                                    <th>RSSI</th>
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle mb-0" id="node-telemetry-table-@node.Id">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th>Thời gian</th>
+                                                <th>Ẩm đất</th>
+                                                <th>Nhiệt độ</th>
+                                                <th>Ẩm không khí</th>
+                                                <th>Ánh sáng</th>
+                                                <th>Pin</th>
+                                                <th>RSSI</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="node-telemetry-tbody-@node.Id">
+                                            @if (node.RecentReadings.Count == 0)
+                                            {
+                                                <tr class="empty-telemetry-placeholder">
+                                                    <td colspan="7" class="text-center text-muted py-4 small">
+                                                        <span class="spinner-border spinner-border-sm me-2 text-success" role="status"></span>
+                                                        Đang chờ gói tin đo đạc 5 giây từ thiết bị thực địa...
+                                                    </td>
                                                 </tr>
-                                            </thead>
-                                            <tbody>
+                                            }
+                                            else
+                                            {
                                                 @foreach (var reading in node.RecentReadings)
                                                 {
                                                     <tr>
-                                                        <td class="text-nowrap">@DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM HH:mm")</td>
-                                                        <td>@reading.SoilMoisture.ToString("F1")%</td>
+                                                        <td class="text-nowrap font-monospace small">@DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss")</td>
+                                                        <td class="fw-bold text-success">@reading.SoilMoisture.ToString("F1")%</td>
                                                         <td>@reading.AirTemp.ToString("F1")°C</td>
                                                         <td>@reading.AirHumidity.ToString("F1")%</td>
                                                         <td>@reading.LightLux.ToString("N0") lux</td>
@@ -329,14 +345,10 @@
                                                         <td>@reading.RssiDbm dBm</td>
                                                     </tr>
                                                 }
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                    @if (node.RecentReadings.Count < 10)
-                                    {
-                                        <small class="text-muted d-block mt-3">Hiện có @node.RecentReadings.Count mốc đo trong 50 giây gần nhất; hệ thống không tạo số liệu giả để lấp các mốc còn thiếu.</small>
-                                    }
-                                }
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </section>
                     </div>
@@ -593,6 +605,47 @@
                             if (badge) {
                                 badge.innerHTML = '<i class="bi bi-dot"></i>Online';
                                 badge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold";
+                            }
+
+                            // Cập nhật bảng dữ liệu luồng 5s (tối đa 10 dòng)
+                            const tbody = document.getElementById(`node-telemetry-tbody-${nodeId}`);
+                            if (tbody) {
+                                const placeholder = tbody.querySelector(".empty-telemetry-placeholder");
+                                if (placeholder) placeholder.remove();
+
+                                const rawTimestamp = value(data, "timestamp", "Timestamp");
+                                const timeStr = rawTimestamp ? (new Date(rawTimestamp)).toLocaleTimeString('vi-VN') : (new Date()).toLocaleTimeString('vi-VN');
+                                const soilVal = Number(value(data, "soilMoisture", "soil_moisture") ?? 0).toFixed(1);
+                                const tempVal = Number(value(data, "airTemp", "air_temp") ?? 0).toFixed(1);
+                                const humVal = Number(value(data, "airHumidity", "air_humidity", "humidity") ?? 0).toFixed(1);
+                                const lightVal = Math.round(Number(value(data, "lightLux", "light_lux", "light") ?? 0)).toLocaleString();
+                                const batVal = Math.round(Number(value(data, "batteryPct", "battery_pct", "battery") ?? 100));
+                                const rssiVal = value(data, "rssiDbm", "rssi_dbm", "rssi") ?? -40;
+
+                                const tr = document.createElement("tr");
+                                tr.className = "table-row-live";
+                                tr.innerHTML = `
+                                    <td class="text-nowrap font-monospace small">${timeStr}</td>
+                                    <td class="fw-bold text-success">${soilVal}%</td>
+                                    <td>${tempVal}°C</td>
+                                    <td>${humVal}%</td>
+                                    <td>${lightVal} lux</td>
+                                    <td>${batVal}%</td>
+                                    <td>${rssiVal} dBm</td>
+                                `;
+                                tbody.prepend(tr);
+
+                                const rows = tbody.querySelectorAll("tr:not(.empty-telemetry-placeholder)");
+                                if (rows.length > 10) {
+                                    for (let i = 10; i < rows.length; i++) {
+                                        rows[i].remove();
+                                    }
+                                }
+
+                                const counter = document.getElementById(`node-telemetry-counter-${nodeId}`);
+                                if (counter) {
+                                    counter.textContent = `${Math.min(rows.length, 10)} / 10 lần đo`;
+                                }
                             }
                         });
                     });
