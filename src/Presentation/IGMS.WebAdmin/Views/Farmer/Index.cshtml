@@ -247,13 +247,14 @@
                 }
 
                 // 4. Pump Status
-                const pump = payload.pump_status ?? payload.pumpStatus;
-                if (pump !== undefined && pump !== null) {
+                const rawPump = payload.pump_status ?? payload.pumpStatus;
+                if (rawPump !== undefined && rawPump !== null) {
+                    const isRunning = (rawPump === "ĐANG TƯỚI" || rawPump === "BẬT" || rawPump === "ON" || rawPump === "Đang Bật");
                     const pumpSpan = document.getElementById("farmer-pump-status");
                     const subStatus = document.getElementById("pumpSubStatus");
                     if (pumpSpan) {
-                        pumpSpan.textContent = pump;
-                        if (pump === "ĐANG TƯỚI" || pump === "BẬT" || pump === "ON") {
+                        pumpSpan.textContent = isRunning ? "ĐANG TƯỚI" : "TẮT";
+                        if (isRunning) {
                             pumpSpan.style.color = "#2563eb";
                             if (subStatus) {
                                 subStatus.className = "d-flex align-items-center gap-1 small fw-medium text-primary";
@@ -271,6 +272,9 @@
                 }
             }
 
+            // Track live telemetry stream
+            let hasReceivedLiveTelemetry = false;
+
             // Build SignalR Hub Connection
             const connection = new signalR.HubConnectionBuilder()
                 .withUrl(HUB_ENDPOINT, { withCredentials: true, accessTokenFactory: getAccessToken })
@@ -281,12 +285,16 @@
             // Set up .on listeners for both ReceiveDashboardTelemetry and ReceiveTelemetry
             connection.on("ReceiveDashboardTelemetry", function (data) {
                 console.log("[SignalR Farmer] ReceiveDashboardTelemetry event:", data);
+                hasReceivedLiveTelemetry = true;
                 updateFarmerMetrics(data);
+                updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
             });
 
             connection.on("ReceiveTelemetry", function (data) {
                 console.log("[SignalR Farmer] ReceiveTelemetry event:", data);
+                hasReceivedLiveTelemetry = true;
                 updateFarmerMetrics(data);
+                updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
             });
 
             // Connection lifecycle events
@@ -295,11 +303,12 @@
             });
 
             connection.onreconnected(function () {
-                updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
+                updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
                 if (GARDEN_ID) connection.invoke("JoinGardenGroup", GARDEN_ID).catch(console.error);
             });
 
             connection.onclose(function () {
+                hasReceivedLiveTelemetry = false;
                 updateStreamBadge("SignalR: Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle", false);
             });
 
@@ -308,7 +317,7 @@
                 try {
                     await connection.start();
                     console.log("[SignalR Farmer] Connected to Telemetry Hub successfully.");
-                    updateStreamBadge("SignalR: Trực tiếp (Live)", "bg-success-subtle text-success border-success-subtle", false);
+                    updateStreamBadge("Trực tiếp từ thiết bị", "bg-success-subtle text-success border-success-subtle", false);
 
                     // The Hub also checks access to this garden.
                     if (GARDEN_ID) await connection.invoke("JoinGardenGroup", GARDEN_ID);
@@ -319,33 +328,40 @@
                 }
             }
 
-            // The first page load and refreshes come from the cookie-authenticated
-            // Web Admin backend. SignalR remains an optional enhancement.
+            // The first page load gets snapshot from database. Once SignalR is active,
+            // polling only refreshes alert counters to avoid overwriting live device metrics.
             async function loadDashboard() {
                 try {
                     const response = await fetch('/Farmer/DashboardData', { credentials: 'same-origin' });
                     if (!response.ok) throw new Error('Unable to load dashboard data.');
                     const data = await response.json();
-                    updateFarmerMetrics({
-                        soilMoisture: data.soilMoisture,
-                        airTemp: data.airTemperature,
-                        airHumidity: data.airHumidity,
-                        pumpStatus: data.latestCommandAction === 'ON' ? 'Đang Bật' : 'Đang Tắt'
-                    });
-                    updateStreamBadge('Dữ liệu mới nhất', 'bg-success-subtle text-success border-success-subtle', false);
+
+                    // Only update sensor & pump metrics if no live SignalR telemetry has arrived
+                    if (!hasReceivedLiveTelemetry) {
+                        updateFarmerMetrics({
+                            soilMoisture: data.soilMoisture,
+                            airTemp: data.airTemperature,
+                            airHumidity: data.airHumidity,
+                            pumpStatus: data.latestCommandAction === 'ON' ? 'ĐANG TƯỚI' : 'TẮT'
+                        });
+                        updateStreamBadge('Dữ liệu mới nhất', 'bg-success-subtle text-success border-success-subtle', false);
+                    }
+
                     document.querySelectorAll('#alert-counter, .alert-counter-mobile').forEach(counter => {
                         counter.textContent = data.unacknowledgedAlertCount;
                         counter.style.display = data.unacknowledgedAlertCount ? '' : 'none';
                     });
                 } catch (error) {
                     console.warn(error);
-                    updateStreamBadge('Không thể tải dữ liệu', 'bg-danger-subtle text-danger border-danger-subtle', false);
+                    if (!hasReceivedLiveTelemetry) {
+                        updateStreamBadge('Không thể tải dữ liệu', 'bg-danger-subtle text-danger border-danger-subtle', false);
+                    }
                 }
             }
 
             loadDashboard();
             startFarmerSignalR();
-            setInterval(loadDashboard, 5000);
+            setInterval(loadDashboard, 10000); // 10s poll for alert counter
         })();
     </script>
 }
