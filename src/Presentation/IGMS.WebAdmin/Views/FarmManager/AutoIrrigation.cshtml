@@ -14,7 +14,7 @@
     <!-- Page Header -->
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
         <div class="d-flex align-items-center gap-3">
-            <div class="rounded-4 p-2.5 d-flex align-items-center justify-content-center shadow-sm" style="background: linear-gradient(135deg, #ecfdf5, #d1fae5); color: #059669; width: 48px; height: 48px;">
+            <div class="rounded-4 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background: linear-gradient(135deg, #ecfdf5, #d1fae5); color: #059669; width: 48px; height: 48px;">
                 <i class="bi bi-cpu fs-3"></i>
             </div>
             <div>
@@ -23,7 +23,7 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-success rounded-pill px-4 py-2.5 fw-semibold shadow-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createRuleModal">
+            <button type="button" class="btn btn-success rounded-pill px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createRuleModal">
                 <i class="bi bi-plus-lg"></i>
                 <span>Tạo Kịch Bản Tưới Mới</span>
             </button>
@@ -42,74 +42,82 @@
     <!-- Hardware Context Bento Bar (Chỉ hiển thị thông số phần cứng thực tế) -->
     <div class="row g-3 g-md-4 mb-4">
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm p-3.5 bg-white h-100">
+            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Trạm Thiết Bị Quản Lý</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #eff6ff; color: #2563eb;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #eff6ff; color: #2563eb;">
                         <i class="bi bi-cpu-fill fs-6"></i>
                     </div>
                 </div>
-                <div class="fw-bold fs-5 text-dark font-monospace mb-1">
+                <div class="fw-bold fs-5 text-dark font-monospace mb-2">
                     @(primaryDevice?.DeviceCode ?? "ESP32_ZONE_A_01")
                 </div>
-                <div class="d-flex align-items-center gap-1.5">
-                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 small fw-semibold">
+                <div class="d-flex flex-wrap align-items-center gap-1 pt-1">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">
                         <i class="bi bi-dot"></i>Phần cứng Online
                     </span>
-                    <small class="text-muted" style="font-size: 0.75rem;">SHT3x + Đất + Van 12V</small>
+                    <span class="badge bg-light text-muted border rounded-pill px-2 py-1 small" style="font-size: 0.72rem;">
+                        SHT3x + Đất + Van
+                    </span>
                 </div>
             </div>
         </div>
 
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm p-3.5 bg-white h-100">
+            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Phân Khu Triển Khai</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #ecfdf5; color: #059669;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #ecfdf5; color: #059669;">
                         <i class="bi bi-geo-alt-fill fs-6"></i>
                     </div>
                 </div>
-                <div class="fw-bold fs-5 text-dark mb-1">
+                <div class="fw-bold fs-5 text-dark mb-2">
                     @(ownedParcels.FirstOrDefault()?.Name ?? "Lô A1")
                 </div>
-                <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;">
-                    @(ownedParcels.FirstOrDefault()?.SoilType ?? "Đất mùn hữu cơ thảm mục rừng sương mù")
-                </small>
+                <div class="pt-1">
+                    <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;" title="@(ownedParcels.FirstOrDefault()?.SoilType ?? "Đất mùn hữu cơ thảm mục rừng sương mù")">
+                        @(ownedParcels.FirstOrDefault()?.SoilType ?? "Đất mùn hữu cơ thảm mục")
+                    </small>
+                </div>
             </div>
         </div>
 
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm p-3.5 bg-white h-100">
+            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Cơ Cấu Chấp Hành</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #fef3c7; color: #d97706;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #fef3c7; color: #d97706;">
                         <i class="bi bi-water fs-6"></i>
                     </div>
                 </div>
-                <div class="fw-bold fs-5 text-dark mb-1">Van Điện Từ 12V</div>
-                <div class="d-flex align-items-center gap-1.5">
-                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 small fw-semibold">
+                <div class="fw-bold fs-5 text-dark mb-2">Van Điện Từ 12V</div>
+                <div class="d-flex flex-wrap align-items-center gap-1 pt-1">
+                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1 small fw-semibold">
                         Relay Kênh 1
                     </span>
-                    <small class="text-muted font-monospace" style="font-size: 0.75rem;">GPIO 26</small>
+                    <span class="badge bg-light text-muted border rounded-pill px-2 py-1 font-monospace small" style="font-size: 0.72rem;">
+                        GPIO 26
+                    </span>
                 </div>
             </div>
         </div>
 
         <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm p-3.5 bg-white h-100">
+            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Chế Độ Điều Khiển</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #f1f5f9; color: #475569;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #f1f5f9; color: #475569;">
                         <i class="bi bi-sliders2 fs-6"></i>
                     </div>
                 </div>
-                <div class="fw-bold fs-5 text-dark mb-1">
+                <div class="fw-bold fs-5 text-dark mb-2">
                     @(activeRulesCount > 0 ? "Tự Động (Auto-Edge)" : "Thủ Công (Manual)")
                 </div>
-                <small class="text-muted" style="font-size: 0.75rem;">
-                    <i class="bi bi-shield-check text-success me-1"></i>Đồng bộ Flash NVS vĩnh viễn
-                </small>
+                <div class="pt-1">
+                    <small class="text-success fw-medium d-block text-truncate" style="font-size: 0.75rem;">
+                        <i class="bi bi-shield-check me-1"></i>Đồng bộ Flash NVS vĩnh viễn
+                    </small>
+                </div>
             </div>
         </div>
     </div>
@@ -141,16 +149,16 @@
                         <div class="p-4 border-bottom bg-white">
                             <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
                                 <div class="d-flex align-items-center gap-3">
-                                    <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center shadow-sm" style="width: 44px; height: 44px; background-color: @(rule.IsEnabled ? "#ecfdf5" : "#f1f5f9"); color: @(rule.IsEnabled ? "#059669" : "#94a3b8");">
+                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="width: 44px; height: 44px; background-color: @(rule.IsEnabled ? "#ecfdf5" : "#f1f5f9"); color: @(rule.IsEnabled ? "#059669" : "#94a3b8");">
                                         <i class="bi bi-lightning-charge-fill fs-5"></i>
                                     </div>
                                     <div>
                                         <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
                                             <h5 class="mb-0 fw-bold text-dark">@rule.RuleName</h5>
-                                            <span class="badge bg-light text-dark border font-monospace px-2.5 py-1 small">
+                                            <span class="badge bg-light text-dark border font-monospace px-2 py-1 small">
                                                 <i class="bi bi-cpu me-1 text-primary"></i>@(rule.TargetDeviceCode ?? "ESP32_ZONE_A_01")
                                             </span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 small">
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small">
                                                 <i class="bi bi-geo-alt me-1"></i>@(rule.AppliedParcelNames?.FirstOrDefault() ?? "Lô A1")
                                             </span>
                                         </div>
@@ -164,7 +172,7 @@
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-center gap-3">
-                                    <span class="badge @(rule.IsEnabled ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border border-secondary-subtle") rounded-pill px-3 py-1.5 fw-semibold small">
+                                    <span class="badge @(rule.IsEnabled ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border border-secondary-subtle") rounded-pill px-3 py-1 fw-semibold small">
                                         <i class="bi bi-circle-fill me-1" style="font-size: 6px;"></i>@(rule.IsEnabled ? "Đang Tự Động Hóa 24/7" : "Tạm Ngừng Tự Động")
                                     </span>
                                     <form asp-action="ToggleRule" method="post" class="m-0">
@@ -186,7 +194,7 @@
                                     <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Độ Ẩm Đất Bật Tưới</span>
-                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-0.5 small fw-bold">Khô hạn</span>
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small fw-bold">Khô hạn</span>
                                         </div>
                                         <div class="d-flex align-items-baseline gap-1 my-1">
                                             <span class="fs-3 fw-bold text-danger">&lt; @rule.DryThreshold.ToString("F1")</span>
@@ -203,7 +211,7 @@
                                     <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Độ Ẩm Đất Dừng Tưới</span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 small fw-bold">Đủ ẩm</span>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-bold">Đủ ẩm</span>
                                         </div>
                                         <div class="d-flex align-items-baseline gap-1 my-1">
                                             <span class="fs-3 fw-bold text-success">&ge; @rule.WetThreshold.ToString("F1")</span>
@@ -220,7 +228,7 @@
                                     <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Thời Gian Tưới / Lần</span>
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-0.5 small fw-bold">Vi hạt</span>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 small fw-bold">Vi hạt</span>
                                         </div>
                                         <div class="d-flex align-items-baseline gap-1 my-1">
                                             <span class="fs-3 fw-bold text-primary">@rule.PumpDurationSeconds</span>
@@ -237,7 +245,7 @@
                                     <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Thời Gian Nghỉ Ngấm</span>
-                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 small fw-bold">Cooldown</span>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1 small fw-bold">Cooldown</span>
                                         </div>
                                         <div class="d-flex align-items-baseline gap-1 my-1">
                                             <span class="fs-3 fw-bold text-dark">@rule.CooldownSeconds</span>
@@ -254,18 +262,18 @@
                         <!-- Card Footer Controls -->
                         <div class="p-3 px-4 bg-white border-top d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
                             <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <span class="badge bg-light text-muted border px-2.5 py-1 small">
+                                <span class="badge bg-light text-muted border px-2 py-1 small">
                                     <i class="bi bi-clock me-1"></i>Lịch trình: @rule.ScheduleType
                                 </span>
                                 @if (rule.IsSynced)
                                 {
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 small fw-semibold">
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small fw-semibold">
                                         <i class="bi bi-check2-all me-1"></i>Đã nạp vào Flash NVS ESP32 (@(rule.LastSyncedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "Mới nhất"))
                                     </span>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 small fw-semibold">
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 small fw-semibold">
                                         <i class="bi bi-exclamation-triangle-fill me-1"></i>Chưa đồng bộ xuống thiết bị
                                     </span>
                                 }
@@ -281,7 +289,7 @@
                                 <button type="button" class="btn btn-sm btn-light text-primary border rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#editRuleModal-@rule.Id">
                                     <i class="bi bi-pencil-square me-1"></i>Chỉnh Sửa Ngưỡng
                                 </button>
-                                <button type="button" class="btn btn-sm btn-light text-danger border rounded-pill px-2.5" data-bs-toggle="modal" data-bs-target="#deleteRuleModal-@rule.Id" title="Xóa kịch bản">
+                                <button type="button" class="btn btn-sm btn-light text-danger border rounded-pill px-2" data-bs-toggle="modal" data-bs-target="#deleteRuleModal-@rule.Id" title="Xóa kịch bản">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </div>
@@ -332,9 +340,9 @@
 
                                         <!-- Khung cấu hình thông số tự động hóa -->
                                         <div class="col-12">
-                                            <div class="p-3.5 rounded-4 bg-light border-0">
+                                            <div class="p-3 rounded-4 bg-light border-0">
                                                 <div class="d-flex align-items-center gap-2 mb-3">
-                                                    <div class="rounded-circle p-1.5 bg-primary text-white d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">
+                                                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">
                                                         <i class="bi bi-gear-fill" style="font-size: 11px;"></i>
                                                     </div>
                                                     <h6 class="fw-bold text-dark mb-0">Cấu Hình Ngưỡng Tự Động Hóa Thực Tế (Lưu Vào Flash NVS)</h6>
@@ -396,7 +404,7 @@
                                                 {
                                                     var isChecked = rule.AppliedParcelIds != null && rule.AppliedParcelIds.Contains(parcel.Id);
                                                     <div class="col-md-6">
-                                                        <div class="form-check card p-2.5 m-0 bg-light border-0 rounded-3">
+                                                        <div class="form-check card p-2 m-0 bg-light border-0 rounded-3">
                                                             <input class="form-check-input ms-1 me-2" type="checkbox" name="selectedParcelIds" value="@parcel.Id" id="edit-rule-@rule.Id-p-@parcel.Id" @(isChecked ? "checked" : "")>
                                                             <label class="form-check-label small fw-semibold text-dark" for="edit-rule-@rule.Id-p-@parcel.Id">
                                                                 @parcel.Name <span class="text-muted fw-normal" style="font-size: 0.75rem;">(@parcel.SoilType)</span>
@@ -497,9 +505,9 @@
 
                         <!-- Khung cấu hình ngưỡng -->
                         <div class="col-12">
-                            <div class="p-3.5 rounded-4 bg-light border-0">
+                            <div class="p-3 rounded-4 bg-light border-0">
                                 <div class="d-flex align-items-center gap-2 mb-3">
-                                    <div class="rounded-circle p-1.5 bg-success text-white d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">
+                                    <div class="rounded-circle bg-success text-white d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">
                                         <i class="bi bi-sliders" style="font-size: 11px;"></i>
                                     </div>
                                     <h6 class="fw-bold text-dark mb-0">Cấu Hình Ngưỡng Tự Động Hóa (Lưu Flash NVS ESP32)</h6>
@@ -560,7 +568,7 @@
                                 @foreach (var parcel in ownedParcels)
                                 {
                                     <div class="col-md-6">
-                                        <div class="form-check card p-2.5 m-0 bg-light border-0 rounded-3">
+                                        <div class="form-check card p-2 m-0 bg-light border-0 rounded-3">
                                             <input class="form-check-input ms-1 me-2" type="checkbox" name="selectedParcelIds" value="@parcel.Id" id="create-rule-p-@parcel.Id" @(parcel.Name == "Lô A1" ? "checked" : "")>
                                             <label class="form-check-label small fw-semibold text-dark" for="create-rule-p-@parcel.Id">
                                                 @parcel.Name <span class="text-muted fw-normal" style="font-size: 0.75rem;">(@parcel.SoilType)</span>
