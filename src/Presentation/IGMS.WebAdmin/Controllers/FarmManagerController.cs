@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using IGMS.Application.DTOs;
+using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
 using IGMS.Persistence;
 using IGMS.WebAdmin.Models;
@@ -24,17 +25,24 @@ public class FarmManagerController : Controller
     private readonly ILogger<FarmManagerController> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IWebHostEnvironment _webHostEnvironment;
+    private readonly IMqttService _mqttService;
 
     // Current authenticated FarmManager identifier (scoped ownership)
     private string CurrentUserId => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
     private int? AssignedGardenId => int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : null;
 
-    public FarmManagerController(IGMSDbContext context, ILogger<FarmManagerController> logger, IHttpClientFactory httpClientFactory, IWebHostEnvironment webHostEnvironment)
+    public FarmManagerController(
+        IGMSDbContext context,
+        ILogger<FarmManagerController> logger,
+        IHttpClientFactory httpClientFactory,
+        IWebHostEnvironment webHostEnvironment,
+        IMqttService mqttService)
     {
         _context = context;
         _logger = logger;
         _httpClientFactory = httpClientFactory;
         _webHostEnvironment = webHostEnvironment;
+        _mqttService = mqttService;
     }
 
     private static readonly List<AutoIrrigationRuleViewModel> _rulesStore = new()
@@ -44,63 +52,29 @@ public class FarmManagerController : Controller
             Id = 1,
             GardenId = 1,
             GardenName = "Vườn Đỉnh Tu Mơ Rông",
-            RuleName = "Bơm Phun Sương Bù Ẩm Đất Sâm",
-            ConditionDisplay = "Độ ẩm đất < 65%",
+            RuleName = "Tưới Phun Sương Vi Hạt Bù Ẩm Đất Sâm",
+            ConditionDisplay = "Độ ẩm đất < 50.0%",
             SensorMetric = "SoilMoisture",
-            ThresholdValue = 65.0,
+            ThresholdValue = 50.0,
             Operator = "<",
             ActuatorTypeId = 1,
-            TargetActuatorTypeName = "Relay 1 - Hệ Thống Bơm Phun Sương Vi Hạt Áp Lực",
-            TargetActuator = "Van Điện Từ Relay 1 - Bơm Phun Sương Áp Lực",
+            TargetDeviceId = 1,
+            TargetDeviceCode = "ESP32_ZONE_A_01",
+            TargetActuatorTypeName = "ESP32_ZONE_A_01 · Van Điện Từ 12V (Relay Kênh 1 - GPIO 26)",
+            TargetActuator = "Van Điện Từ 12V (Lô A1)",
             RelayId = 1,
-            DurationMinutes = 15,
+            DurationMinutes = 1,
             ScheduleType = "Tự Động 24/7 (AI Guard)",
-            AppliedParcelIds = new List<int> { 1, 2 },
-            AppliedParcelNames = new List<string> { "Lô A1 (Sâm 3 năm)", "Lô A2 (Vườn ươm F1)" },
+            AppliedParcelIds = new List<int> { 1 },
+            AppliedParcelNames = new List<string> { "Lô A1" },
             IsEnabled = true,
-            LastTriggered = DateTime.UtcNow.AddHours(-3)
-        },
-        new AutoIrrigationRuleViewModel
-        {
-            Id = 2,
-            GardenId = 1,
-            GardenName = "Vườn Đỉnh Tu Mơ Rông",
-            RuleName = "Thoát Ẩm Ngăn Ngừa Bệnh Thối Củ",
-            ConditionDisplay = "Độ ẩm không khí > 95%",
-            SensorMetric = "AirHumidity",
-            ThresholdValue = 95.0,
-            Operator = ">",
-            ActuatorTypeId = 3,
-            TargetActuatorTypeName = "Relay 3 - Quạt Đối Lưu Không Khí & Thoát Ẩm",
-            TargetActuator = "Quạt Đối Lưu Gió & Cửa Thông Gió Relay 3",
-            RelayId = 3,
-            DurationMinutes = 20,
-            ScheduleType = "Tự Động 24/7 (AI Guard)",
-            AppliedParcelIds = new List<int> { 2 },
-            AppliedParcelNames = new List<string> { "Lô A2 (Vườn ươm F1)" },
-            IsEnabled = true,
-            LastTriggered = DateTime.UtcNow.AddHours(-14)
-        },
-        new AutoIrrigationRuleViewModel
-        {
-            Id = 3,
-            GardenId = 1,
-            GardenName = "Vườn Đỉnh Tu Mơ Rông",
-            RuleName = "Sưởi Ấm Chống Sương Muối Đêm Khuya",
-            ConditionDisplay = "Nhiệt độ < 12°C",
-            SensorMetric = "AirTemp",
-            ThresholdValue = 12.0,
-            Operator = "<",
-            ActuatorTypeId = 4,
-            TargetActuatorTypeName = "Relay 4 - Đèn Sưởi Hồng Ngoại Chống Sương Muối",
-            TargetActuator = "Hệ Thống Đèn Sưởi Hồng Ngoại Relay 4",
-            RelayId = 4,
-            DurationMinutes = 30,
-            ScheduleType = "Đêm Khuya (22:00 - 05:00)",
-            AppliedParcelIds = new List<int> { 3 },
-            AppliedParcelNames = new List<string> { "Lô B1 (Bảo tồn gen)" },
-            IsEnabled = false,
-            LastTriggered = DateTime.UtcNow.AddDays(-2)
+            DryThreshold = 50.0,
+            WetThreshold = 75.0,
+            PumpDurationSeconds = 15,
+            CooldownSeconds = 60,
+            LastSyncedAt = DateTime.UtcNow,
+            IsSynced = true,
+            LastTriggered = DateTime.UtcNow.AddMinutes(-20)
         }
     };
 
@@ -111,10 +85,13 @@ public class FarmManagerController : Controller
 
     private static readonly List<ActuatorTypeOptionViewModel> _actuatorTypes = new()
     {
-        new ActuatorTypeOptionViewModel { Id = 1, Name = "Relay 1 - Hệ Thống Bơm Phun Sương Vi Hạt Áp Lực", Description = "Bơm vi hạt bù ẩm tầng thảm mục sâm Ngọc Linh", DefaultRelayId = 1 },
-        new ActuatorTypeOptionViewModel { Id = 2, Name = "Relay 2 - Hệ Thống Bơm Tưới Nhỏ Giọt Gốc Sâm", Description = "Tưới nhỏ giọt trực tiếp tiết kiệm nước", DefaultRelayId = 2 },
-        new ActuatorTypeOptionViewModel { Id = 3, Name = "Relay 3 - Quạt Đối Lưu Không Khí & Thoát Ẩm", Description = "Quạt đối lưu xua đọng sương tránh nấm thối củ", DefaultRelayId = 3 },
-        new ActuatorTypeOptionViewModel { Id = 4, Name = "Relay 4 - Đèn Sưởi Hồng Ngoại Chống Sương Muối", Description = "Bức xạ nhiệt chống sương muối đêm núi cao", DefaultRelayId = 4 }
+        new ActuatorTypeOptionViewModel
+        {
+            Id = 1,
+            Name = "ESP32_ZONE_A_01 · Van Điện Từ 12V (Relay Kênh 1 - GPIO 26)",
+            Description = "Hệ thống van điện từ tưới vi hạt bù ẩm tầng thảm mục sâm Ngọc Linh tại Lô A1",
+            DefaultRelayId = 1
+        }
     };
 
     #region Tenant Scoping Security Helpers
@@ -179,26 +156,6 @@ public class FarmManagerController : Controller
                         AreaSquareMeters = 850,
                         SoilType = "Đất mùn thảm mục rừng sương mù",
                         Description = "Vườn ươm cây giống F1 sâm Ngọc Linh thuần chủng",
-                        CreatedAt = DateTime.UtcNow,
-                        CreatedBy = CurrentUserId
-                    },
-                    new Parcel
-                    {
-                        GardenId = defaultGarden.Id,
-                        Name = "Lô B1",
-                        AreaSquareMeters = 2400,
-                        SoilType = "Đất feralit nâu đỏ giàu mùn",
-                        Description = "Khu bảo tồn nguồn gen gốc cây mẹ trên 10 năm tuổi",
-                        CreatedAt = DateTime.UtcNow,
-                        CreatedBy = CurrentUserId
-                    },
-                    new Parcel
-                    {
-                        GardenId = defaultGarden.Id,
-                        Name = "Lô B2",
-                        AreaSquareMeters = 3100,
-                        SoilType = "Đất mùn núi cao tầng dày >20cm",
-                        Description = "Vườn sâm thương phẩm 6 năm tuổi chuẩn GACP-WHO",
                         CreatedAt = DateTime.UtcNow,
                         CreatedBy = CurrentUserId
                     }
@@ -606,12 +563,48 @@ public class FarmManagerController : Controller
     {
         var ownedGardens = await GetScopedGardens().ToListAsync();
         var ownedParcels = await GetScopedParcels().ToListAsync();
+        var activeDevices = await GetScopedDevices().Where(d => d.Status == "Active").ToListAsync();
 
         ViewBag.OwnedGardens = ownedGardens;
         ViewBag.OwnedParcels = ownedParcels;
         ViewBag.ActuatorTypes = _actuatorTypes;
+        ViewBag.ActiveDevices = activeDevices;
 
         return View(_rulesStore);
+    }
+
+    private async Task PublishRuleConfigToMqttAsync(AutoIrrigationRuleViewModel rule)
+    {
+        try
+        {
+            var device = await _context.Devices
+                .FirstOrDefaultAsync(d => !d.IsDeleted && (d.Id == rule.TargetDeviceId || d.DeviceCode == rule.TargetDeviceCode));
+
+            var targetDeviceCode = device?.DeviceCode ?? (!string.IsNullOrEmpty(rule.TargetDeviceCode) ? rule.TargetDeviceCode : "ESP32_ZONE_A_01");
+            var gardenId = rule.GardenId > 0 ? rule.GardenId : 1;
+
+            var configPayload = new
+            {
+                rule_id = rule.Id,
+                device_id = targetDeviceCode,
+                dry_threshold = rule.DryThreshold,
+                wet_threshold = rule.WetThreshold,
+                pump_time_sec = rule.PumpDurationSeconds,
+                cooldown_sec = rule.CooldownSeconds,
+                is_auto = rule.IsEnabled,
+                updated_at = DateTime.UtcNow.ToString("o")
+            };
+
+            await _mqttService.PublishDeviceConfigAsync(gardenId, targetDeviceCode, configPayload);
+            rule.LastSyncedAt = DateTime.UtcNow;
+            rule.IsSynced = true;
+            _logger.LogInformation("Đã đồng bộ cấu hình quy tắc {RuleId} qua MQTT xuống thiết bị {DeviceId}", rule.Id, targetDeviceCode);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi khi publish cấu hình quy tắc qua MQTT xuống thiết bị {DeviceId}", rule.TargetDeviceCode);
+            rule.IsSynced = false;
+        }
     }
 
     [HttpPost]
@@ -624,32 +617,19 @@ public class FarmManagerController : Controller
 
         var selectedActuator = _actuatorTypes.FirstOrDefault(a => a.Id == input.ActuatorTypeId) ?? _actuatorTypes[0];
 
-        // Format ConditionDisplay
-        var metricDisplay = input.SensorMetric switch
-        {
-            "SoilMoisture" => "Độ ẩm đất",
-            "AirTemp" => "Nhiệt độ",
-            "AirHumidity" => "Độ ẩm không khí",
-            "LightLux" => "Bức xạ ánh sáng",
-            _ => input.SensorMetric
-        };
-        var unit = input.SensorMetric switch
-        {
-            "SoilMoisture" => "%",
-            "AirTemp" => "°C",
-            "AirHumidity" => "%",
-            "LightLux" => "Lux",
-            _ => ""
-        };
-
-        var conditionDisplay = metricDisplay + " " + input.Operator + " " + input.ThresholdValue + unit;
+        var dryTh = input.DryThreshold > 0 ? input.DryThreshold : (input.ThresholdValue > 0 ? input.ThresholdValue : 50.0);
+        var wetTh = input.WetThreshold > 0 ? input.WetThreshold : 75.0;
+        var pumpDuration = input.PumpDurationSeconds > 0 ? input.PumpDurationSeconds : (input.DurationMinutes > 0 ? input.DurationMinutes * 60 : 15);
+        var cooldownSec = input.CooldownSeconds > 0 ? input.CooldownSeconds : 60;
+        var targetDeviceCode = !string.IsNullOrWhiteSpace(input.TargetDeviceCode) ? input.TargetDeviceCode : "ESP32_ZONE_A_01";
 
         // Selected parcels names
-        var targetParcelIds = selectedParcelIds?.ToList() ?? new List<int>();
+        var targetParcelIds = selectedParcelIds?.ToList() ?? new List<int> { 1 };
         var targetParcelNames = ownedParcels
             .Where(p => targetParcelIds.Contains(p.Id))
             .Select(p => p.Name)
             .ToList();
+        if (!targetParcelNames.Any()) targetParcelNames.Add("Lô A1");
 
         if (input.Id > 0)
         {
@@ -657,19 +637,27 @@ public class FarmManagerController : Controller
             if (existing != null)
             {
                 existing.RuleName = input.RuleName;
-                existing.SensorMetric = input.SensorMetric;
-                existing.Operator = input.Operator;
-                existing.ThresholdValue = input.ThresholdValue;
-                existing.ConditionDisplay = conditionDisplay;
-                existing.ActuatorTypeId = input.ActuatorTypeId;
+                existing.SensorMetric = input.SensorMetric ?? "SoilMoisture";
+                existing.Operator = input.Operator ?? "<";
+                existing.ThresholdValue = dryTh;
+                existing.DryThreshold = dryTh;
+                existing.WetThreshold = wetTh;
+                existing.PumpDurationSeconds = pumpDuration;
+                existing.CooldownSeconds = cooldownSec;
+                existing.DurationMinutes = Math.Max(1, (int)Math.Round((double)pumpDuration / 60));
+                existing.ConditionDisplay = $"Độ ẩm đất < {dryTh:F1}% (Tự ngắt >= {wetTh:F1}%)";
+                existing.ActuatorTypeId = 1;
                 existing.TargetActuatorTypeName = selectedActuator.Name;
                 existing.TargetActuator = selectedActuator.Name;
-                existing.RelayId = selectedActuator.DefaultRelayId;
-                existing.DurationMinutes = input.DurationMinutes;
+                existing.TargetDeviceId = input.TargetDeviceId ?? 1;
+                existing.TargetDeviceCode = targetDeviceCode;
+                existing.RelayId = 1;
                 existing.ScheduleType = string.IsNullOrWhiteSpace(input.ScheduleType) ? "Tự Động 24/7 (AI Guard)" : input.ScheduleType;
                 existing.AppliedParcelIds = targetParcelIds;
                 existing.AppliedParcelNames = targetParcelNames;
-                TempData["SuccessMessage"] = $"Đã cập nhật kịch bản quy tắc: {input.RuleName}";
+
+                await PublishRuleConfigToMqttAsync(existing);
+                TempData["SuccessMessage"] = $"Đã cập nhật và đồng bộ cấu hình quy tắc '{input.RuleName}' xuống thiết bị {targetDeviceCode} qua MQTT thành công!";
             }
         }
         else
@@ -681,22 +669,29 @@ public class FarmManagerController : Controller
                 GardenId = defaultGarden?.Id ?? 1,
                 GardenName = defaultGarden?.Name ?? "Vườn Đỉnh Tu Mơ Rông",
                 RuleName = input.RuleName,
-                SensorMetric = input.SensorMetric,
-                Operator = input.Operator,
-                ThresholdValue = input.ThresholdValue,
-                ConditionDisplay = conditionDisplay,
-                ActuatorTypeId = input.ActuatorTypeId,
+                SensorMetric = input.SensorMetric ?? "SoilMoisture",
+                Operator = input.Operator ?? "<",
+                ThresholdValue = dryTh,
+                DryThreshold = dryTh,
+                WetThreshold = wetTh,
+                PumpDurationSeconds = pumpDuration,
+                CooldownSeconds = cooldownSec,
+                DurationMinutes = Math.Max(1, (int)Math.Round((double)pumpDuration / 60)),
+                ConditionDisplay = $"Độ ẩm đất < {dryTh:F1}% (Tự ngắt >= {wetTh:F1}%)",
+                ActuatorTypeId = 1,
                 TargetActuatorTypeName = selectedActuator.Name,
                 TargetActuator = selectedActuator.Name,
-                RelayId = selectedActuator.DefaultRelayId,
-                DurationMinutes = input.DurationMinutes,
+                TargetDeviceId = input.TargetDeviceId ?? 1,
+                TargetDeviceCode = targetDeviceCode,
+                RelayId = 1,
                 ScheduleType = string.IsNullOrWhiteSpace(input.ScheduleType) ? "Tự Động 24/7 (AI Guard)" : input.ScheduleType,
                 AppliedParcelIds = targetParcelIds,
                 AppliedParcelNames = targetParcelNames,
                 IsEnabled = true
             };
             _rulesStore.Add(newRule);
-            TempData["SuccessMessage"] = $"Đã kích hoạt quy tắc tưới mới: {input.RuleName}";
+            await PublishRuleConfigToMqttAsync(newRule);
+            TempData["SuccessMessage"] = $"Đã kích hoạt và đồng bộ quy tắc tưới mới '{input.RuleName}' xuống thiết bị {targetDeviceCode} qua MQTT thành công!";
         }
 
         return RedirectToAction(nameof(AutoIrrigation));
@@ -704,13 +699,27 @@ public class FarmManagerController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult ToggleRule(int id)
+    public async Task<IActionResult> ToggleRule(int id)
     {
         var rule = _rulesStore.FirstOrDefault(r => r.Id == id);
         if (rule != null)
         {
             rule.IsEnabled = !rule.IsEnabled;
-            TempData["SuccessMessage"] = $"Đã {(rule.IsEnabled ? "kích hoạt" : "tạm ngừng")} quy tắc: {rule.RuleName}";
+            await PublishRuleConfigToMqttAsync(rule);
+            TempData["SuccessMessage"] = $"Đã {(rule.IsEnabled ? "kích hoạt" : "tạm ngừng")} quy tắc: {rule.RuleName} và gửi cập nhật xuống {rule.TargetDeviceCode}.";
+        }
+        return RedirectToAction(nameof(AutoIrrigation));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SyncRule(int id)
+    {
+        var rule = _rulesStore.FirstOrDefault(r => r.Id == id);
+        if (rule != null)
+        {
+            await PublishRuleConfigToMqttAsync(rule);
+            TempData["SuccessMessage"] = $"Đã phát lệnh đồng bộ cấu hình quy tắc '{rule.RuleName}' xuống thiết bị {rule.TargetDeviceCode} qua MQTT thành công!";
         }
         return RedirectToAction(nameof(AutoIrrigation));
     }

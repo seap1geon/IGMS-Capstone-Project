@@ -63,4 +63,28 @@ public class MqttPublisherService : IMqttService
         _logger.LogInformation("Published irrigation command {CommandId} to topic {Topic}",
             command.CommandId, topic);
     }
+
+    public async Task PublishDeviceConfigAsync(int gardenId, string deviceId, object config, CancellationToken cancellationToken = default)
+    {
+        await EnsureConnectedAsync(cancellationToken);
+
+        var topic = $"igms/actuator/{gardenId}/{deviceId}/config";
+        var payload = JsonSerializer.Serialize(config, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+            WriteIndented = false
+        });
+
+        var message = new MqttApplicationMessageBuilder()
+            .WithTopic(topic)
+            .WithPayload(Encoding.UTF8.GetBytes(payload))
+            .WithQualityOfServiceLevel(MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce)
+            .WithRetainFlag(true) // Retain so reconnecting ESP32 gets the config immediately!
+            .Build();
+
+        await _mqttClient!.PublishAsync(message, cancellationToken);
+
+        _logger.LogInformation("Published device configuration to topic {Topic}: {Payload}",
+            topic, payload);
+    }
 }

@@ -4,6 +4,7 @@
 #include <time.h>
 #include <Wire.h>
 #include <Adafruit_SHT31.h>
+#include <Preferences.h>
 
 // ================= CẤU HÌNH WIFI & BROKER (THAY ĐỔI THEO MẠNG CỦA BẠN) =================
 const char* WIFI_SSID     = "YOUR_WIFI_SSID";     // Tên mạng WiFi (hoặc Hotspot điện thoại)
@@ -16,22 +17,25 @@ const int   GARDEN_ID = 1;
 
 String telemetryTopic = "igms/telemetry/" + String(GARDEN_ID) + "/" + String(DEVICE_ID);
 String commandTopic   = "igms/actuator/"  + String(GARDEN_ID) + "/" + String(DEVICE_ID) + "/command";
+String configTopic    = "igms/actuator/"  + String(GARDEN_ID) + "/" + String(DEVICE_ID) + "/config";
 String ackTopic       = "igms/actuator/"  + String(GARDEN_ID) + "/" + String(DEVICE_ID) + "/ack";
 
 #define PIN_SOIL_ANALOG 34
 #define PIN_RELAY_VALVE 26 // Kênh 1 Relay điều khiển Van 12V
 
-// ================= CẤU HÌNH TỰ ĐỘNG HÓA TƯỚI (AUTO-IRRIGATION) =================
-const float AUTO_SOIL_DRY_THRESHOLD  = 50.0;     // Độ ẩm đất < 50% -> Kích hoạt tự động tưới bù ẩm
-const float AUTO_SOIL_WET_THRESHOLD  = 75.0;     // Độ ẩm đất >= 75% -> Tự động dừng tưới
-const unsigned long AUTO_PUMP_TIME_MS = 15000;   // Thời gian tưới mỗi chu kỳ tự động (15 giây)
-const unsigned long AUTO_COOLDOWN_MS = 60000;    // Thời gian nghỉ giữa 2 lần tưới tự động (1 phút để ngấm nước)
+// ================= CẤU HÌNH TỰ ĐỘNG HÓA TƯỚI (ĐỘNG & LƯU FLASH NVS) =================
+Preferences preferences;
 
-bool isAutoMode = true;                           // Chế độ tự động hóa mặc định
-bool isValveOpen = false;                         // Trạng thái van
-unsigned long lastAutoIrrigateTime = 0;           // Mốc thời gian lần tưới tự động gần nhất
-unsigned long valveOpenTime = 0;                  // Mốc thời gian van được mở
-unsigned long valveDurationMs = 0;                // Thời lượng van cần mở
+float autoSoilDryThreshold  = 50.0;     // Độ ẩm đất < ngưỡng này -> Kích hoạt tự động tưới bù ẩm
+float autoSoilWetThreshold  = 75.0;     // Độ ẩm đất >= ngưỡng này -> Tự động dừng tưới
+unsigned long autoPumpTimeMs = 15000;   // Thời gian tưới mỗi chu kỳ tự động (15 giây)
+unsigned long autoCooldownMs = 60000;   // Thời gian nghỉ giữa 2 lần tưới tự động (1 phút để ngấm nước)
+
+bool isAutoMode = true;                 // Chế độ tự động hóa mặc định
+bool isValveOpen = false;               // Trạng thái van
+unsigned long lastAutoIrrigateTime = 0; // Mốc thời gian lần tưới tự động gần nhất
+unsigned long valveOpenTime = 0;        // Mốc thời gian van được mở
+unsigned long valveDurationMs = 0;      // Thời lượng van cần mở
 String currentCommandId = "";
 
 // Khởi tạo cảm biến SHT3x
@@ -69,39 +73,85 @@ void sendCommandAck(const char* cmdId, int relayId, const char* status) {
   client.publish(ackTopic.c_str(), ackBuffer);
 }
 
-// Xử lý khi nhận lệnh từ WebApp
+// Xử lý khi nhận gói tin MQTT từ WebApp (Lệnh tưới thủ công hoặc Cấu hình từ xa)
 void mqttCallback(char* topic, byte* payload, unsigned int length) {
   String message = "";
   for (int i = 0; i < length; i++) {
     message += (char)payload[i];
   }
-  Serial.println("\n[MQTT] 📥 Nhận lệnh từ WebApp: " + message);
+  Serial.println("\n[MQTT] 📥 Nhận tin từ topic [" + String(topic) + "]: " + message);
 
-  StaticJsonDocument<256> doc;
-  DeserializationError error = deserializeJson(doc, message);
-
-  if (!error) {
-    const char* commandId = doc["command_id"];
-    int relayId = doc["relay_id"] | 1;
-    const char* action = doc["action"];
-    int durationSec = doc["duration_sec"] | 10;
-
-    if (relayId == 1) {
-      if (String(action) == "ON") {
-        digitalWrite(PIN_RELAY_VALVE, LOW); // Đóng Relay -> MỞ VAN NƯỚC
-        isValveOpen = true;
-        valveOpenTime = millis();
-        valveDurationMs = durationSec * 1000UL;
-        currentCommandId = commandId;
-        Serial.printf(">>> 💧 [THỦ CÔNG] ĐÃ MỞ VAN ĐIỆN TỪ (Tưới %d giây) <<<\n", durationSec);
-      } else {
-        digitalWrite(PIN_RELAY_VALVE, HIGH); // Ngắt Relay -> ĐÓNG VAN
-        isValveOpen = false;
-        Serial.println(">>> 🛑 [THỦ CÔNG] ĐÃ KHÓA VAN ĐIỆN TỪ <<<");
+  // 1. XỬ LÝ GÓI TIN CẤU HÌNH TỪ XA (REMOTE CONFIG -> LƯU FLASH NVS)
+  if (String(topic) == configTopic) {
+    StaticJsonDocument<384> cfgDoc;
+    DeserializationError cfgErr = deserializeJson(cfgDoc, message);
+    if (!cfgErr) {
+      if (cfgDoc.containsKey("dry_threshold")) {
+        autoSoilDryThreshold = cfgDoc["dry_threshold"];
       }
-    }
+      if (cfgDoc.containsKey("wet_threshold")) {
+        autoSoilWetThreshold = cfgDoc["wet_threshold"];
+      }
+      if (cfgDoc.containsKey("pump_time_sec")) {
+        autoPumpTimeMs = (unsigned long)cfgDoc["pump_time_sec"] * 1000UL;
+      }
+      if (cfgDoc.containsKey("cooldown_sec")) {
+        autoCooldownMs = (unsigned long)cfgDoc["cooldown_sec"] * 1000UL;
+      }
+      if (cfgDoc.containsKey("is_auto")) {
+        isAutoMode = cfgDoc["is_auto"];
+      }
 
-    sendCommandAck(commandId, relayId, "SUCCESS");
+      // Lưu vĩnh viễn vào phân vùng bộ nhớ Flash NVS của ESP32
+      preferences.begin("irrigation", false);
+      preferences.putFloat("dry_th", autoSoilDryThreshold);
+      preferences.putFloat("wet_th", autoSoilWetThreshold);
+      preferences.putULong("pump_time", autoPumpTimeMs);
+      preferences.putULong("cooldown", autoCooldownMs);
+      preferences.putBool("is_auto", isAutoMode);
+      preferences.end();
+
+      Serial.println("\n=======================================================");
+      Serial.println("📥 [CONFIG] ĐÃ CẬP NHẬT THAM SỐ TƯỚI TỰ ĐỘNG TỪ XA!");
+      Serial.printf("-> Ngưỡng bật tưới: < %.1f%% | Ngưỡng ngắt: >= %.1f%%\n", autoSoilDryThreshold, autoSoilWetThreshold);
+      Serial.printf("-> Thời gian bơm: %lu giây | Nghỉ ngấm đất: %lu giây\n", autoPumpTimeMs / 1000, autoCooldownMs / 1000);
+      Serial.printf("-> Chế độ tự động hóa: %s\n", isAutoMode ? "🟢 BẬT" : "🔴 TẮT");
+      Serial.println("💾 ĐÃ LƯU VĨNH VIỄN VÀO FLASH NVS! KHÔNG MẤT KHI RESET!");
+      Serial.println("=======================================================\n");
+
+      sendCommandAck("CONFIG_APPLIED", 1, "SUCCESS");
+    }
+    return;
+  }
+
+  // 2. XỬ LÝ LỆNH ĐIỀU KHIỂN THỦ CÔNG (MANUAL OVERRIDE COMMAND)
+  if (String(topic) == commandTopic) {
+    StaticJsonDocument<256> doc;
+    DeserializationError error = deserializeJson(doc, message);
+
+    if (!error) {
+      const char* commandId = doc["command_id"];
+      int relayId = doc["relay_id"] | 1;
+      const char* action = doc["action"];
+      int durationSec = doc["duration_sec"] | 10;
+
+      if (relayId == 1) {
+        if (String(action) == "ON") {
+          digitalWrite(PIN_RELAY_VALVE, LOW); // Đóng Relay -> MỞ VAN NƯỚC
+          isValveOpen = true;
+          valveOpenTime = millis();
+          valveDurationMs = durationSec * 1000UL;
+          currentCommandId = commandId;
+          Serial.printf(">>> 💧 [THỦ CÔNG] ĐÃ MỞ VAN ĐIỆN TỪ (Tưới %d giây) <<<\n", durationSec);
+        } else {
+          digitalWrite(PIN_RELAY_VALVE, HIGH); // Ngắt Relay -> ĐÓNG VAN
+          isValveOpen = false;
+          Serial.println(">>> 🛑 [THỦ CÔNG] ĐÃ KHÓA VAN ĐIỆN TỪ <<<");
+        }
+      }
+
+      sendCommandAck(commandId, relayId, "SUCCESS");
+    }
   }
 }
 
@@ -127,6 +177,9 @@ void reconnectMqtt() {
     if (client.connect(clientId.c_str())) {
       Serial.println(" KET NOI THANH CONG!");
       client.subscribe(commandTopic.c_str());
+      client.subscribe(configTopic.c_str());
+      Serial.println("📡 Đã đăng ký topic lệnh: " + commandTopic);
+      Serial.println("📡 Đã đăng ký topic cấu hình từ xa: " + configTopic);
     } else {
       Serial.printf("That bai, rc=%d. Thu lai sau 5s...\n", client.state());
       delay(5000);
@@ -148,16 +201,27 @@ void setup() {
     Serial.println("\n[OK] Cảm biến SHT3x đã kết nối thành công!");
   }
 
+  // Nạp cấu hình từ bộ nhớ Flash NVS nếu đã từng lưu trước đó
+  preferences.begin("irrigation", false);
+  autoSoilDryThreshold = preferences.getFloat("dry_th", 50.0);
+  autoSoilWetThreshold = preferences.getFloat("wet_th", 75.0);
+  autoPumpTimeMs       = preferences.getULong("pump_time", 15000);
+  autoCooldownMs       = preferences.getULong("cooldown", 60000);
+  isAutoMode           = preferences.getBool("is_auto", true);
+  preferences.end();
+
+  Serial.println("\n==========================================");
+  Serial.println("🚀 HỆ THỐNG IGMS SÂM NGỌC LINH ĐÃ KHỞI CHẠY");
+  Serial.println("💾 [NVS] CẤU HÌNH NẠP TỪ BỘ NHỚ FLASH:");
+  Serial.printf("-> Ngưỡng bật tưới: < %.1f%% | Ngưỡng ngắt: >= %.1f%%\n", autoSoilDryThreshold, autoSoilWetThreshold);
+  Serial.printf("-> Thời gian bơm: %lu giây | Nghỉ ngấm: %lu giây\n", autoPumpTimeMs / 1000, autoCooldownMs / 1000);
+  Serial.printf("-> Chế độ tự động hóa: %s\n", isAutoMode ? "BẬT" : "TẮT");
+  Serial.println("==========================================\n");
+
   setupWifi();
   client.setServer(MQTT_SERVER, MQTT_PORT);
   client.setBufferSize(512);
   client.setCallback(mqttCallback);
-
-  Serial.println("\n==========================================");
-  Serial.println("🚀 HỆ THỐNG IGMS SÂM NGỌC LINH ĐÃ KHỞI CHẠY");
-  Serial.println("Chế độ: TỰ ĐỘNG HÓA TƯỚI (Auto-Irrigation)");
-  Serial.printf("Ngưỡng tưới: < %.1f%% | Ngưỡng ngắt: >= %.1f%%\n", AUTO_SOIL_DRY_THRESHOLD, AUTO_SOIL_WET_THRESHOLD);
-  Serial.println("==========================================\n");
 }
 
 void loop() {
@@ -175,12 +239,12 @@ void loop() {
 
   // ================= 1. THUẬT TOÁN TỰ ĐỘNG HÓA TƯỚI TẠI BIÊN (EDGE) =================
   if (isAutoMode) {
-    // Điều kiện KÍCH HOẠT TƯỚI: Đất khô (< 50%) VÀ Van đang đóng VÀ đã qua thời gian hồi ngấm nước
-    if (!isValveOpen && (soilMoisture < AUTO_SOIL_DRY_THRESHOLD) && (now - lastAutoIrrigateTime > AUTO_COOLDOWN_MS)) {
+    // Điều kiện KÍCH HOẠT TƯỚI: Đất khô (< autoSoilDryThreshold) VÀ Van đang đóng VÀ đã qua thời gian hồi ngấm nước
+    if (!isValveOpen && (soilMoisture < autoSoilDryThreshold) && (now - lastAutoIrrigateTime > autoCooldownMs)) {
       digitalWrite(PIN_RELAY_VALVE, LOW); // Mở van tưới
       isValveOpen = true;
       valveOpenTime = now;
-      valveDurationMs = AUTO_PUMP_TIME_MS;
+      valveDurationMs = autoPumpTimeMs;
 
       // Sinh mã lệnh tự động với định dạng AUTO-{timestamp_hex}
       currentCommandId = "AUTO-" + String((unsigned long)time(NULL), HEX);
@@ -188,21 +252,21 @@ void loop() {
 
       Serial.println("\n***************************************************");
       Serial.printf("⚡ [AUTO-IRRIGATION] ĐỘ ẨM ĐẤT %.1f%% < %.1f%%! KÍCH HOẠT TƯỚI TỰ ĐỘNG!\n",
-                    soilMoisture, AUTO_SOIL_DRY_THRESHOLD);
-      Serial.printf("Mã lệnh tự động: %s (Thời lượng: %lu giây)\n", currentCommandId.c_str(), AUTO_PUMP_TIME_MS / 1000);
+                    soilMoisture, autoSoilDryThreshold);
+      Serial.printf("Mã lệnh tự động: %s (Thời lượng: %lu giây)\n", currentCommandId.c_str(), autoPumpTimeMs / 1000);
       Serial.println("***************************************************\n");
 
       // Báo sự kiện tưới tự động lên Backend
       sendCommandAck(currentCommandId.c_str(), 1, "SUCCESS");
     }
 
-    // Điều kiện DỪNG TƯỚI: Đất đã đủ ẩm (>= 75%)
-    if (isValveOpen && (soilMoisture >= AUTO_SOIL_WET_THRESHOLD)) {
+    // Điều kiện DỪNG TƯỚI: Đất đã đủ ẩm (>= autoSoilWetThreshold)
+    if (isValveOpen && (soilMoisture >= autoSoilWetThreshold)) {
       digitalWrite(PIN_RELAY_VALVE, HIGH); // Đóng van
       isValveOpen = false;
       lastAutoIrrigateTime = now;
       Serial.printf(">>> 🌿 [AUTO-IRRIGATION] ĐẤT ĐÃ ĐẠT ĐỘ ẨM %.1f%% >= %.1f%% -> TỰ ĐỘNG DỪNG TƯỚI! <<<\n",
-                    soilMoisture, AUTO_SOIL_WET_THRESHOLD);
+                    soilMoisture, autoSoilWetThreshold);
     }
   }
 
