@@ -250,8 +250,22 @@
                 const pump = payload.pump_status ?? payload.pumpStatus;
                 if (pump !== undefined && pump !== null) {
                     const pumpSpan = document.getElementById("farmer-pump-status");
+                    const subStatus = document.getElementById("pumpSubStatus");
                     if (pumpSpan) {
                         pumpSpan.textContent = pump;
+                        if (pump === "ĐANG TƯỚI" || pump === "BẬT" || pump === "ON") {
+                            pumpSpan.style.color = "#2563eb";
+                            if (subStatus) {
+                                subStatus.className = "d-flex align-items-center gap-1 small fw-medium text-primary";
+                                subStatus.innerHTML = '<i class="bi bi-water"></i><span>Đang phun sương bù ẩm</span>';
+                            }
+                        } else {
+                            pumpSpan.style.color = "#475569";
+                            if (subStatus) {
+                                subStatus.className = "d-flex align-items-center gap-1 small fw-medium text-success";
+                                subStatus.innerHTML = '<i class="bi bi-shield-check"></i><span>Chế độ tự động hóa</span>';
+                            }
+                        }
                     }
                     triggerCardFlash("card-pump");
                 }

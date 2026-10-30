@@ -101,7 +101,7 @@ public class MqttTelemetryConsumerService : BackgroundService
             }
             else if (topic.EndsWith("/ack"))
             {
-                await HandleCommandAckAsync(payload);
+                await HandleCommandAckAsync(payload, topic);
             }
         }
         catch (Exception ex)
@@ -192,7 +192,7 @@ public class MqttTelemetryConsumerService : BackgroundService
             telemetryDto.DeviceId, telemetryDto.GardenId);
     }
 
-    private async Task HandleCommandAckAsync(string payload)
+    private async Task HandleCommandAckAsync(string payload, string topic)
     {
         var ackDto = JsonSerializer.Deserialize<CommandAckDto>(payload);
         if (ackDto == null) return;
@@ -209,6 +209,30 @@ public class MqttTelemetryConsumerService : BackgroundService
             command.Status = ackDto.Status;
             command.ExecutedAt = ackDto.ExecutedAt;
             await dbContext.SaveChangesAsync();
+        }
+        else if (ackDto.CommandId.StartsWith("AUTO-", StringComparison.OrdinalIgnoreCase))
+        {
+            // Auto-irrigation triggered by edge device (ESP32)
+            var segments = topic.Split('/');
+            var gardenId = segments.Length > 2 && int.TryParse(segments[2], out var parsedId) ? parsedId : 1;
+            var deviceId = segments.Length > 3 ? segments[3] : "ESP32_ZONE_A_01";
+
+            var autoLog = new IrrigationCommandLog
+            {
+                CommandId = ackDto.CommandId,
+                GardenId = gardenId,
+                DeviceId = deviceId,
+                RelayId = ackDto.RelayId,
+                Action = "ON",
+                DurationSec = 15,
+                Status = ackDto.Status,
+                CommandSource = "Automatic",
+                CommandSentAt = ackDto.ExecutedAt != default ? ackDto.ExecutedAt : DateTime.UtcNow,
+                ExecutedAt = ackDto.ExecutedAt != default ? ackDto.ExecutedAt : DateTime.UtcNow
+            };
+            dbContext.IrrigationCommandLogs.Add(autoLog);
+            await dbContext.SaveChangesAsync();
+            _logger.LogInformation("Auto-irrigation event recorded from edge: {CommandId}", ackDto.CommandId);
         }
 
         _logger.LogInformation("Command ACK received: {CommandId} - Status: {Status}",
