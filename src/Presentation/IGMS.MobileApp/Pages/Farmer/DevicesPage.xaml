@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="IGMS.MobileApp.DevicesPage">
+    <Grid Padding="20" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+        <Label Text="Thiết bị &amp; tưới" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
+        <CollectionView x:Name="DevicesList" Grid.Row="1">
+            <CollectionView.ItemTemplate>
+                <DataTemplate>
+                    <Frame Margin="0,5" Padding="14"><VerticalStackLayout Spacing="6">
+                        <Label Text="{Binding DeviceCode}" FontSize="18" FontAttributes="Bold" />
+                        <Label Text="{Binding DeviceType}" />
+                        <Label Text="{Binding Status}" TextColor="#2E7D32" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8"><Button Grid.Column="0" Text="Bật tưới 15 phút" Clicked="OnStartIrrigationClicked" CommandParameter="{Binding DeviceCode}"/><Button Grid.Column="1" Text="Tắt" BackgroundColor="#6B7280" Clicked="OnStopIrrigationClicked" CommandParameter="{Binding DeviceCode}"/></Grid>
+                    </VerticalStackLayout></Frame>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <Button Grid.Row="2" Text="Làm mới" Clicked="OnRefreshClicked" />
+    </Grid>
+</ContentPage>

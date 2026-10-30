@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="IGMS.MobileApp.DashboardPage"
+             Title="Dashboard">
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="14">
+            <Label Text="Tổng quan vườn" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
+            <Label x:Name="GardenLabel" FontSize="17" TextColor="#555555" />
+            <Label x:Name="StatusLabel" TextColor="#555555" />
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+                <Frame Grid.Row="0" Grid.Column="0" Padding="14"><VerticalStackLayout><Label Text="Độ ẩm đất"/><Label x:Name="SoilLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+                <Frame Grid.Row="0" Grid.Column="1" Padding="14"><VerticalStackLayout><Label Text="Nhiệt độ"/><Label x:Name="TemperatureLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+                <Frame Grid.Row="1" Grid.Column="0" Padding="14"><VerticalStackLayout><Label Text="Độ ẩm không khí"/><Label x:Name="HumidityLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+                <Frame Grid.Row="1" Grid.Column="1" Padding="14"><VerticalStackLayout><Label Text="Cảnh báo chưa xử lý"/><Label x:Name="AlertsLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+            </Grid>
+            <Label Text="Thiết bị tại vườn" FontSize="20" FontAttributes="Bold" Margin="0,8,0,0" />
+            <CollectionView x:Name="DevicesList" HeightRequest="260">
+                <CollectionView.ItemTemplate><DataTemplate><Frame Margin="0,4" Padding="12"><VerticalStackLayout><Label Text="{Binding DeviceCode}" FontAttributes="Bold"/><Label Text="{Binding DeviceType}"/><Label Text="{Binding Status}" TextColor="#2E7D32"/></VerticalStackLayout></Frame></DataTemplate></CollectionView.ItemTemplate>
+            </CollectionView>
+            <Button Text="Làm mới" Clicked="OnRefreshClicked" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

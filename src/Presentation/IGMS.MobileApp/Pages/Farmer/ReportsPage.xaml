@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="IGMS.MobileApp.ReportsPage">
+    <ScrollView><VerticalStackLayout Padding="20" Spacing="14">
+        <Label Text="Báo cáo 30 ngày" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
+        <Label x:Name="PeriodLabel" TextColor="#555555" />
+        <Frame Padding="16"><VerticalStackLayout><Label Text="Nhiệt độ trung bình"/><Label x:Name="TemperatureLabel" FontSize="28" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+        <Frame Padding="16"><VerticalStackLayout><Label Text="Độ ẩm đất trung bình"/><Label x:Name="SoilLabel" FontSize="28" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+        <Frame Padding="16"><VerticalStackLayout><Label Text="Độ ẩm không khí trung bình"/><Label x:Name="HumidityLabel" FontSize="28" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+        <Frame Padding="16"><VerticalStackLayout><Label Text="Chất lượng dữ liệu cảm biến"/><Label x:Name="QualityLabel" FontSize="28" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+        <Grid ColumnDefinitions="*,*"><Frame Grid.Column="0" Padding="14"><VerticalStackLayout><Label Text="Cảnh báo"/><Label x:Name="AlertsLabel" FontSize="24" FontAttributes="Bold"/></VerticalStackLayout></Frame><Frame Grid.Column="1" Padding="14"><VerticalStackLayout><Label Text="Lệnh tưới thành công"/><Label x:Name="CommandsLabel" FontSize="24" FontAttributes="Bold"/></VerticalStackLayout></Frame></Grid>
+        <Button Text="Làm mới báo cáo" Clicked="OnRefreshClicked" />
+    </VerticalStackLayout></ScrollView>
+</ContentPage>

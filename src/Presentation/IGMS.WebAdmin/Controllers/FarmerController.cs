@@ -11,12 +11,13 @@ namespace IGMS.WebAdmin.Controllers;
 
 [Route("Farmer/[action]")]
 [Authorize(Roles = "Farmer,SystemAdmin")]
-public class FarmerController : Controller
+[NonController]
+internal class LegacyFarmerDataController : Controller
 {
     private readonly IGMSDbContext _db;
     private readonly IMqttService _mqtt;
 
-    public FarmerController(IGMSDbContext db, IMqttService mqtt)
+    public LegacyFarmerDataController(IGMSDbContext db, IMqttService mqtt)
     {
         _db = db;
         _mqtt = mqtt;
@@ -245,3 +246,64 @@ public sealed record EnvironmentReportPoint(DateTime Date, double SoilMoisture, 
 public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime PeriodEndUtc, int TelemetryCount, double? AverageAirTemperature, double? AverageSoilMoisture, double? AverageAirHumidity, double? SensorDataQuality, int AlertCount, int AcknowledgedAlertCount, int SuccessfulCommandCount);
 public sealed record FarmerJournalDto(long Id, int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, string? UserId);
 public sealed record UpsertFarmerJournalRequest(int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
+
+/// <summary>Renders farmer pages and forwards every data request to WebApi.</summary>
+[Route("Farmer/[action]")]
+[Authorize(Roles = "Farmer,SystemAdmin")]
+public class FarmerController : Controller
+{
+    private readonly IHttpClientFactory _clients;
+    private readonly ILogger<FarmerController> _logger;
+    public FarmerController(IHttpClientFactory clients, ILogger<FarmerController> logger) => (_clients, _logger) = (clients, logger);
+
+    [HttpGet, Route("~/Farmer"), Route("~/Farmer/Index")]
+    public async Task<IActionResult> Index(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
+    [HttpGet] public async Task<IActionResult> Devices(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
+    [HttpGet] public async Task<IActionResult> Alerts(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
+    [HttpGet] public async Task<IActionResult> Reports(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
+    [HttpGet] public Task<IActionResult> DashboardData(CancellationToken ct) => ForwardAsync(HttpMethod.Get, "api/farmer/dashboard", ct);
+    [HttpGet] public Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 20, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/alerts?acknowledged={acknowledged?.ToString().ToLowerInvariant()}&page={page}&pageSize={pageSize}", ct);
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> AcknowledgeAlert(long id, CancellationToken ct) => ForwardAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge", ct);
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateIrrigationCommand([FromBody] FarmerIrrigationRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/irrigation", ct, request);
+    [HttpGet] public Task<IActionResult> EnvironmentReport(DateTime from, DateTime to, CancellationToken ct) => ForwardAsync(HttpMethod.Get, $"api/farmer/reports/environment?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}", ct);
+    [HttpGet] public Task<IActionResult> ReportSummary(CancellationToken ct) => ForwardAsync(HttpMethod.Get, "api/farmer/reports/summary", ct);
+    [HttpGet] public Task<IActionResult> JournalsData(DateTime? from, DateTime? to, int? parcelId, CancellationToken ct) => ForwardAsync(HttpMethod.Get, $"api/farmer/journals?from={from:O}&to={to:O}&parcelId={parcelId}", ct);
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateJournal([FromBody] UpsertFarmerJournalRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/journals", ct, request);
+    [HttpPut, ValidateAntiForgeryToken] public Task<IActionResult> UpdateJournal(long id, [FromBody] UpsertFarmerJournalRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Put, $"api/farmer/journals/{id}", ct, request);
+    [HttpDelete, ValidateAntiForgeryToken] public Task<IActionResult> DeleteJournal(long id, CancellationToken ct) => ForwardAsync(HttpMethod.Delete, $"api/farmer/journals/{id}", ct);
+
+    private HttpClient Api()
+    {
+        var client = _clients.CreateClient("IGMS.WebApi");
+        var token = User.FindFirstValue("access_token");
+        if (!string.IsNullOrWhiteSpace(token)) client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+    private async Task SetPageContextAsync(CancellationToken ct)
+    {
+        try
+        {
+            var context = await Api().GetFromJsonAsync<FarmerContextViewModel>("api/farmer/context", ct);
+            if (context is null) return;
+            ViewBag.CurrentUserName = context.UserName; ViewBag.CurrentUserRole = context.UserRole;
+            ViewBag.GardenName = context.GardenName; ViewBag.GardenLocation = context.GardenLocation; ViewBag.GardenElevation = context.GardenElevation;
+        }
+        catch (HttpRequestException ex) { _logger.LogWarning(ex, "Unable to load farmer page context from WebApi"); }
+    }
+    private async Task<IActionResult> ForwardAsync(HttpMethod method, string path, CancellationToken ct, object? payload = null)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, path);
+            if (payload is not null) request.Content = System.Net.Http.Json.JsonContent.Create(payload);
+            using var response = await Api().SendAsync(request, ct);
+            return new ContentResult { StatusCode = (int)response.StatusCode, ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json", Content = await response.Content.ReadAsStringAsync(ct) };
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogError(ex, "Unable to forward farmer request to WebApi: {Path}", path);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "WebApi is unavailable." });
+        }
+    }
+}
+public sealed record FarmerContextViewModel(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);

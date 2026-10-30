@@ -5,13 +5,13 @@ namespace IGMS.MobileApp;
 public partial class MainPage : ContentPage
 {
     private readonly AuthService _authService;
-    private readonly TelemetryService _telemetryService;
+    private readonly FarmerService _farmerService;
 
-    public MainPage(AuthService authService, TelemetryService telemetryService)
+    public MainPage(AuthService authService, FarmerService farmerService)
     {
         InitializeComponent();
         _authService = authService;
-        _telemetryService = telemetryService;
+        _farmerService = farmerService;
     }
 
     private async void OnLoginClicked(object sender, EventArgs e)
@@ -25,9 +25,16 @@ public partial class MainPage : ContentPage
         SetLoading(true);
         try
         {
-            await _authService.LoginAsync(EmailEntry.Text.Trim(), PasswordEntry.Text);
+            var auth = await _authService.LoginAsync(EmailEntry.Text.Trim(), PasswordEntry.Text);
             PasswordEntry.Text = string.Empty;
-            await Navigation.PushAsync(new DashboardPage(_telemetryService));
+            var role = auth.User?.Roles.FirstOrDefault();
+            Page workspace = role switch
+            {
+                "SystemAdmin" => new AdminTabbedPage(_farmerService),
+                "FarmManager" => new FarmManagerTabbedPage(_farmerService),
+                _ => new FarmerTabbedPage(_farmerService)
+            };
+            await Navigation.PushAsync(workspace);
         }
         catch (InvalidOperationException exception)
         {
