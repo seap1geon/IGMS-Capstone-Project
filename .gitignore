@@ -127,3 +127,11 @@ Private.md
 !/docs/agents/issue-tracker.md
 !/docs/agents/triage-labels.md
 !/docs/agents/domain.md
+
+# Maintained B1 configuration checks only; keep other local tests/output ignored.
+!/tests/
+/tests/*
+!/tests/IGMS.CloudConfigurationChecks/
+/tests/IGMS.CloudConfigurationChecks/*
+!/tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfigurationChecks.csproj
+!/tests/IGMS.CloudConfigurationChecks/Program.cs

@@ -32,16 +32,10 @@ public class MqttPublisherService : IMqttService
         _mqttClient = mqttFactory.CreateMqttClient();
 
         var brokerHost = _configuration.GetValue<string>("Mqtt:Host") ?? "localhost";
-        var brokerPort = _configuration.GetValue<int>("Mqtt:Port", 1883);
-
-        var options = new MqttClientOptionsBuilder()
-            .WithTcpServer(brokerHost, brokerPort)
-            .WithClientId($"IGMS-Publisher-{Guid.NewGuid():N}")
-            .WithCleanSession()
-            .Build();
+        var options = MqttConnectionOptionsFactory.Create(_configuration, $"IGMS-Publisher-{Guid.NewGuid():N}");
 
         await _mqttClient.ConnectAsync(options, cancellationToken);
-        _logger.LogInformation("MQTT Publisher connected to {Host}:{Port}", brokerHost, brokerPort);
+        _logger.LogInformation("MQTT Publisher connected to {Host}", brokerHost);
     }
 
     public async Task PublishIrrigationCommandAsync(int gardenId, string deviceId, IrrigationCommandDto command, CancellationToken cancellationToken = default)
