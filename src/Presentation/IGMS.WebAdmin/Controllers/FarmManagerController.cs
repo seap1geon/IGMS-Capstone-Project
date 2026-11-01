@@ -193,8 +193,8 @@ public class FarmManagerController : Controller
             ViewBag.NodeCount = devices.Count + parcels.Sum(p => p.Devices.Count);
             ViewBag.TotalArea = parcels.Sum(p => p.AreaSquareMeters ?? 0);
             ViewBag.FirstGardenId = gardens.FirstOrDefault()?.Id ?? 1;
-            ViewBag.WebApiHubBaseUrl = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
-                ["WebApi:HubBaseUrl"] ?? "http://localhost:5033";
+            var configuration = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+            ViewBag.WebApiHubBaseUrl = configuration["WebApi:HubBaseUrl"] ?? configuration["WebApi:BaseUrl"] ?? "http://localhost:5033";
             ViewBag.TelemetryTokenUrl = Url.Action("TelemetryToken", "FarmManager") ?? "/FarmManager/TelemetryToken";
         }
         catch (HttpRequestException ex)
@@ -446,8 +446,8 @@ public class FarmManagerController : Controller
         ViewBag.SelectedDeviceId = deviceId;
         ViewBag.SelectedGardenName = devices.Count > 0 ? devices[0].GardenName : null;
         ViewBag.SelectedParcelName = devices.Count > 0 ? devices[0].ParcelName : null;
-        ViewBag.WebApiHubBaseUrl = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()
-            ["WebApi:HubBaseUrl"] ?? "https://localhost:50653";
+        var configuration = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
+        ViewBag.WebApiHubBaseUrl = configuration["WebApi:HubBaseUrl"] ?? configuration["WebApi:BaseUrl"] ?? "http://localhost:5033";
         ViewBag.ManagedGardenIds = gardens.Select(g => g.Id).ToList();
         ViewBag.AvailableRules = _rulesStore;
         ViewBag.ActuatorTypes = _actuatorTypes;

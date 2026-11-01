@@ -130,25 +130,14 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-// CORS - Allow frontend and mobile clients
+// Explicit public WebAdmin origins; local defaults only in Development.
+var allowedOrigins = IGMS.WebApi.Configuration.CorsSettings.GetAllowedOrigins(builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("CorsPolicy", policy =>
     {
-        policy.WithOrigins(
-                    "http://localhost:5197",
-                    "https://localhost:7086",
-                    "http://localhost:5002",
-                    "https://localhost:7002",
-                    "https://localhost:50651",
-                    "http://localhost:50652",
-                    "https://localhost:50653",
-                    "http://localhost:5173",
-                    "http://localhost:5174",
-                    "http://127.0.0.1:5002")
-              .AllowAnyMethod()
-              .AllowAnyHeader()
-              .AllowCredentials();
+        if (allowedOrigins.Length > 0)
+            policy.WithOrigins(allowedOrigins).AllowAnyMethod().AllowAnyHeader().AllowCredentials();
     });
 });
 
@@ -191,6 +180,8 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
+// Process liveness only: does not claim that SQL/MQTT or physical devices are ready.
+app.MapGet("/health/live", () => Results.Ok(new { status = "alive" })).AllowAnonymous();
 app.MapHub<TelemetryHub>("/hubs/telemetry");
 
 app.Run();
