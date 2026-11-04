@@ -12,13 +12,14 @@ public partial class MainPage : ContentPage
         InitializeComponent();
         _authService = authService;
         _farmerService = farmerService;
+        NavigationPage.SetHasNavigationBar(this, false);
     }
 
     private async void OnLoginClicked(object sender, EventArgs e)
     {
         if (string.IsNullOrWhiteSpace(EmailEntry.Text) || string.IsNullOrWhiteSpace(PasswordEntry.Text))
         {
-            ShowError("Enter both your email and password.");
+            ShowError("Vui lòng nhập đầy đủ Email và Mật khẩu.");
             return;
         }
 
@@ -31,10 +32,24 @@ public partial class MainPage : ContentPage
             Page workspace = role switch
             {
                 "SystemAdmin" => new AdminTabbedPage(_farmerService),
-                "FarmManager" => new FarmManagerTabbedPage(_farmerService),
+                "FarmManager" => new FarmManagerWorkspacePage(_farmerService),
                 _ => new FarmerTabbedPage(_farmerService)
             };
-            await Navigation.PushAsync(workspace);
+
+            if (Application.Current != null)
+            {
+                Application.Current.MainPage = (workspace is TabbedPage)
+                    ? workspace
+                    : new NavigationPage(workspace)
+                    {
+                        BarBackgroundColor = Color.FromArgb("#1B5E20"),
+                        BarTextColor = Colors.White
+                    };
+            }
+            else if (Navigation != null)
+            {
+                await Navigation.PushAsync(workspace);
+            }
         }
         catch (InvalidOperationException exception)
         {
@@ -42,7 +57,11 @@ public partial class MainPage : ContentPage
         }
         catch (HttpRequestException)
         {
-            ShowError("Cannot reach the IGMS API. Confirm that the Web API is running.");
+            ShowError("Không thể kết nối đến máy chủ IGMS. Vui lòng đảm bảo Web API đang chạy.");
+        }
+        catch (Exception ex)
+        {
+            ShowError($"Đăng nhập không thành công: {ex.Message}");
         }
         finally
         {
@@ -55,7 +74,6 @@ public partial class MainPage : ContentPage
         LoginButton.IsEnabled = !isLoading;
         LoadingIndicator.IsVisible = isLoading;
         LoadingIndicator.IsRunning = isLoading;
-        ErrorLabel.IsVisible = false;
     }
 
     private void ShowError(string message)

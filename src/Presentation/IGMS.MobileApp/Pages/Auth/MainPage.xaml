@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="IGMS.MobileApp.MainPage">
+             x:Class="IGMS.MobileApp.MainPage"
+             Shell.NavBarIsVisible="False"
+             NavigationPage.HasNavigationBar="False">
     <ScrollView>
         <VerticalStackLayout Padding="28,72,28,28" Spacing="16">
             <Label Text="IGMS" FontSize="40" FontAttributes="Bold" TextColor="#2E7D32" />
