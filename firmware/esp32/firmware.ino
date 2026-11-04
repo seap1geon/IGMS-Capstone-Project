@@ -7,21 +7,22 @@
 #include <Adafruit_SHT31.h>
 #include <Preferences.h>
 
-// ================= CẤU HÌNH THÔNG TIN KẾT NỐI EMQX CLOUD (TLS 8883) =================
-// 1. WiFi: Thay thế bằng tên và mật khẩu mạng WiFi hoặc Hotspot 4G của bạn
-const char* WIFI_SSID     = "YOUR_WIFI_SSID";     
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD"; 
+// ================= THÔNG TIN CẤU HÌNH & BÍ MẬT (SECRETS) =================
+// Tự động nạp "secrets.h" nếu có; nếu chưa có sẽ dùng "secrets.example.h"
+#if __has_include("secrets.h")
+  #include "secrets.h"
+#else
+  #include "secrets.example.h"
+#endif
 
-// 2. Máy chủ EMQX Cloud Serverless (Mục 3 tài liệu bàn giao)
-const char* MQTT_SERVER   = "sfeae4cc.ala.asia-southeast1.emqxsl.com";
-const int   MQTT_PORT     = 8883; // Cổng bảo mật TLS/SSL
-
-// 3. Tài khoản MQTT cấp riêng cho thiết bị phần cứng Lô A1
-const char* MQTT_USER     = "esp32-zone-a-01";
-const char* MQTT_PASSWORD = "YOUR_MQTT_PASSWORD"; // Điền mật khẩu MQTT thiết bị khi nạp code, không commit lên Git
-
-const char* DEVICE_ID = "ESP32_ZONE_A_01";
-const int   GARDEN_ID = 1;
+const char* WIFI_SSID     = SECRET_WIFI_SSID;     
+const char* WIFI_PASSWORD = SECRET_WIFI_PASSWORD; 
+const char* MQTT_SERVER   = SECRET_MQTT_SERVER;
+const int   MQTT_PORT     = SECRET_MQTT_PORT;
+const char* MQTT_USER     = SECRET_MQTT_USER;
+const char* MQTT_PASSWORD = SECRET_MQTT_PASSWORD;
+const char* DEVICE_ID     = SECRET_DEVICE_ID;
+const int   GARDEN_ID     = SECRET_GARDEN_ID;
 
 // ================= CHỨNG CHỈ ROOT CA (DigiCert Global Root G2) =================
 // File emqxsl-ca.crt dùng để xác thực máy chủ EMQX Cloud qua cổng TLS 8883

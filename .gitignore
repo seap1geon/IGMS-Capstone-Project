@@ -127,3 +127,11 @@ Private.md
 !/docs/agents/issue-tracker.md
 !/docs/agents/triage-labels.md
 !/docs/agents/domain.md
+
+
+# ========================================
+# Hardware & IoT Secrets (Local only)
+# ========================================
+**/secrets.h
+firmware/esp32/secrets.h
+!firmware/esp32/secrets.example.h
