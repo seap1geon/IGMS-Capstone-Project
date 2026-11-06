@@ -113,11 +113,16 @@ public class DevicesController : ControllerBase
         if (string.IsNullOrWhiteSpace(dto.DeviceCode))
             return BadRequest("Mã thiết bị không được để trống.");
 
-        if (User.IsInRole("FarmManager") && int.TryParse(User.FindFirst("garden_id")?.Value, out var assignedGardenId))
+        if (User.IsInRole("FarmManager"))
         {
-            if (dto.GardenId <= 0) dto.GardenId = assignedGardenId;
-            else if (dto.GardenId != assignedGardenId)
-                return Forbid();
+            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var parsed) ? parsed : (int?)null;
+            if (dto.GardenId <= 0 && assignedGardenId.HasValue) dto.GardenId = assignedGardenId.Value;
+            var canAccessGarden = await _dbContext.Gardens.AnyAsync(g => g.Id == dto.GardenId && !g.IsDeleted &&
+                ((assignedGardenId.HasValue && assignedGardenId.Value == g.Id) || (userId != null && g.CreatedBy == userId)));
+            if (!canAccessGarden) return Forbid();
+            if (dto.ParcelId.HasValue && !await _dbContext.Parcels.AnyAsync(p => p.Id == dto.ParcelId && p.GardenId == dto.GardenId && !p.IsDeleted))
+                return BadRequest("Lô được chọn không thuộc vườn quản lý.");
         }
 
         if (dto.GardenId <= 0)
@@ -151,6 +156,21 @@ public class DevicesController : ControllerBase
         var existing = await _dbContext.Devices.FindAsync(id);
         if (existing == null) return NotFound("Không tìm thấy thiết bị cần cập nhật.");
 
+        if (User.IsInRole("FarmManager"))
+        {
+            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var parsed) ? parsed : (int?)null;
+            var canAccessCurrentGarden = await _dbContext.Gardens.AnyAsync(g => g.Id == existing.GardenId && !g.IsDeleted &&
+                ((assignedGardenId.HasValue && assignedGardenId.Value == g.Id) || (userId != null && g.CreatedBy == userId)));
+            if (!canAccessCurrentGarden) return Forbid();
+            var targetGardenId = dto.GardenId > 0 ? dto.GardenId : existing.GardenId;
+            var canAccessTargetGarden = await _dbContext.Gardens.AnyAsync(g => g.Id == targetGardenId && !g.IsDeleted &&
+                ((assignedGardenId.HasValue && assignedGardenId.Value == g.Id) || (userId != null && g.CreatedBy == userId)));
+            if (!canAccessTargetGarden) return Forbid();
+            if (dto.ParcelId.HasValue && !await _dbContext.Parcels.AnyAsync(p => p.Id == dto.ParcelId && p.GardenId == targetGardenId && !p.IsDeleted))
+                return BadRequest("Lô được chọn không thuộc vườn quản lý.");
+        }
+
         if (!string.IsNullOrWhiteSpace(dto.DeviceCode))
             existing.DeviceCode = dto.DeviceCode.Trim().ToUpperInvariant();
 
@@ -178,6 +198,15 @@ public class DevicesController : ControllerBase
     {
         var device = await _dbContext.Devices.FindAsync(id);
         if (device == null) return NotFound("Không tìm thấy thiết bị cần xóa.");
+
+        if (User.IsInRole("FarmManager"))
+        {
+            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var parsed) ? parsed : (int?)null;
+            var canAccessGarden = await _dbContext.Gardens.AnyAsync(g => g.Id == device.GardenId && !g.IsDeleted &&
+                ((assignedGardenId.HasValue && assignedGardenId.Value == g.Id) || (userId != null && g.CreatedBy == userId)));
+            if (!canAccessGarden) return Forbid();
+        }
 
         device.IsDeleted = true;
         device.UpdatedAt = DateTime.UtcNow;

@@ -1,19 +1,26 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="IGMS.MobileApp.DevicesPage">
-    <Grid Padding="20" RowDefinitions="Auto,*,Auto" RowSpacing="12">
-        <Label Text="Thiết bị &amp; tưới" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
-        <CollectionView x:Name="DevicesList" Grid.Row="1">
-            <CollectionView.ItemTemplate>
-                <DataTemplate>
-                    <Frame Margin="0,5" Padding="14"><VerticalStackLayout Spacing="6">
-                        <Label Text="{Binding DeviceCode}" FontSize="18" FontAttributes="Bold" />
-                        <Label Text="{Binding DeviceType}" />
-                        <Label Text="{Binding Status}" TextColor="#2E7D32" />
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8"><Button Grid.Column="0" Text="Bật tưới 15 phút" Clicked="OnStartIrrigationClicked" CommandParameter="{Binding DeviceCode}"/><Button Grid.Column="1" Text="Tắt" BackgroundColor="#6B7280" Clicked="OnStopIrrigationClicked" CommandParameter="{Binding DeviceCode}"/></Grid>
-                    </VerticalStackLayout></Frame>
-                </DataTemplate>
-            </CollectionView.ItemTemplate>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="IGMS.MobileApp.DevicesPage" Title="Thiết bị" BackgroundColor="{StaticResource FarmSurface}">
+    <RefreshView x:Name="PageRefresh" RefreshColor="{StaticResource FarmGreen}" Refreshing="OnRefreshing">
+        <CollectionView x:Name="DevicesList" SelectionMode="None" Margin="20,18,20,20">
+            <CollectionView.Header>
+                <VerticalStackLayout Spacing="14" Padding="0,0,0,14">
+                    <VerticalStackLayout Spacing="3"><Label Text="THIẾT BỊ &amp; TƯỚI" FontSize="24" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label x:Name="SummaryLabel" Text="Kiểm tra trạng thái trước khi gửi lệnh." FontSize="13" TextColor="{StaticResource FarmMuted}"/></VerticalStackLayout>
+                    <Border Stroke="#F0D59C" StrokeShape="RoundRectangle 14" Padding="14" BackgroundColor="#FFF8E9"><Label Text="Lệnh tưới sẽ được gửi đến thiết bị đang hoạt động. Trạng thái “đã gửi” không xác nhận thiết bị đã thực thi lệnh." FontSize="13" TextColor="#62420B" /></Border>
+                </VerticalStackLayout>
+            </CollectionView.Header>
+            <CollectionView.EmptyView><VerticalStackLayout Padding="24" Spacing="8"><Label Text="⌁" FontSize="34" HorizontalTextAlignment="Center" TextColor="{StaticResource FarmGreen}"/><Label Text="Chưa có thiết bị" FontSize="18" FontAttributes="Bold" HorizontalTextAlignment="Center" TextColor="{StaticResource FarmGreenDark}"/><Label Text="Chưa có thiết bị nào được gán cho vườn này." HorizontalTextAlignment="Center" TextColor="{StaticResource FarmMuted}"/></VerticalStackLayout></CollectionView.EmptyView>
+            <CollectionView.ItemTemplate><DataTemplate>
+                <Border Style="{StaticResource FarmCardStyle}" Margin="0,0,0,10" Padding="16">
+                    <VerticalStackLayout Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><VerticalStackLayout Spacing="2"><Label Text="{Binding DeviceCode}" FontSize="18" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label Text="{Binding DeviceType}" FontSize="13" TextColor="{StaticResource FarmMuted}"/></VerticalStackLayout><Label Grid.Column="1" Text="{Binding Status}" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}" VerticalOptions="Start" BackgroundColor="{StaticResource FarmGreenSoft}" Padding="9,4"><Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding Status}" Value="Offline"><Setter Property="TextColor" Value="#B3261E"/><Setter Property="BackgroundColor" Value="#FCE9E7"/></DataTrigger><DataTrigger TargetType="Label" Binding="{Binding Status}" Value="Inactive"><Setter Property="TextColor" Value="#B3261E"/><Setter Property="BackgroundColor" Value="#FCE9E7"/></DataTrigger></Label.Triggers></Label></Grid>
+                        <Label Text="{Binding LastReadingAt, StringFormat='Lần đọc cuối: {0:dd/MM HH:mm}'}" FontSize="12" TextColor="{StaticResource FarmMuted}"><Label.Triggers><DataTrigger TargetType="Label" Binding="{Binding LastReadingAt}" Value="{x:Null}"><Setter Property="Text" Value="Chưa nhận được dữ liệu cảm biến" /></DataTrigger></Label.Triggers></Label>
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8" BackgroundColor="{StaticResource FarmSurface}" Padding="10"><VerticalStackLayout><Label Text="Độ ẩm đất" FontSize="11" TextColor="{StaticResource FarmMuted}"/><Label Text="{Binding SoilMoisture, StringFormat='{0:F1}%'}" FontAttributes="Bold" TextColor="{StaticResource FarmText}"/></VerticalStackLayout><VerticalStackLayout Grid.Column="1"><Label Text="Nhiệt độ" FontSize="11" TextColor="{StaticResource FarmMuted}"/><Label Text="{Binding AirTemperature, StringFormat='{0:F1}°C'}" FontAttributes="Bold" TextColor="{StaticResource FarmText}"/></VerticalStackLayout><VerticalStackLayout Grid.Column="2"><Label Text="Độ ẩm KK" FontSize="11" TextColor="{StaticResource FarmMuted}"/><Label Text="{Binding AirHumidity, StringFormat='{0:F1}%'}" FontAttributes="Bold" TextColor="{StaticResource FarmText}"/></VerticalStackLayout></Grid>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10"><Button Grid.Column="0" Text="Tưới 15 phút" BackgroundColor="{StaticResource FarmGreen}" TextColor="White" CornerRadius="10" Clicked="OnStartIrrigationClicked" CommandParameter="{Binding DeviceCode}"/><Button Grid.Column="1" Text="Dừng tưới" BackgroundColor="#FCE9E7" TextColor="#B3261E" CornerRadius="10" Clicked="OnStopIrrigationClicked" CommandParameter="{Binding DeviceCode}"/></Grid>
+                    </VerticalStackLayout>
+                </Border>
+            </DataTemplate></CollectionView.ItemTemplate>
+            <CollectionView.Footer><Label Text="Chỉ dùng điều khiển thủ công khi bạn đã kiểm tra điều kiện thực địa." FontSize="12" TextColor="{StaticResource FarmMuted}" HorizontalTextAlignment="Center" Margin="0,8,0,0"/></CollectionView.Footer>
         </CollectionView>
-        <Button Grid.Row="2" Text="Làm mới" Clicked="OnRefreshClicked" />
-    </Grid>
+    </RefreshView>
 </ContentPage>

@@ -12,14 +12,18 @@ public partial class ReportsPage : ContentPage
         try
         {
             var report = await _farmerService.GetReportSummaryAsync();
-            PeriodLabel.Text = "Tổng hợp dữ liệu 30 ngày gần nhất";
+            PeriodLabel.Text = $"{report.PeriodStartUtc.ToLocalTime():dd/MM/yyyy} – {report.PeriodEndUtc.ToLocalTime():dd/MM/yyyy}";
+            TelemetryCountLabel.Text = $"{report.TelemetryCount:N0} bản ghi cảm biến được tổng hợp trong kỳ này.";
             TemperatureLabel.Text = report.AverageAirTemperature is null ? "--" : $"{report.AverageAirTemperature:F1}°C";
             SoilLabel.Text = report.AverageSoilMoisture is null ? "--" : $"{report.AverageSoilMoisture:F1}%";
             HumidityLabel.Text = report.AverageAirHumidity is null ? "--" : $"{report.AverageAirHumidity:F1}%";
             QualityLabel.Text = report.SensorDataQuality is null ? "--" : $"{report.SensorDataQuality:F1}%";
-            AlertsLabel.Text = report.AlertCount.ToString(); CommandsLabel.Text = report.SuccessfulCommandCount.ToString();
+            AlertsLabel.Text = report.AlertCount.ToString();
+            AcknowledgedLabel.Text = $"{report.AcknowledgedAlertCount}/{report.AlertCount} đã xác nhận";
+            CommandsLabel.Text = report.SuccessfulCommandCount.ToString();
         }
-        catch (Exception ex) { await DisplayAlert("Báo cáo", ex.Message, "Đóng"); }
+        catch (Exception ex) { await DisplayAlertAsync("Báo cáo", ex.Message, "Đóng"); }
+        finally { PageRefresh.IsRefreshing = false; }
     }
-    private async void OnRefreshClicked(object sender, EventArgs e) => await LoadAsync();
+    private async void OnRefreshing(object sender, EventArgs e) => await LoadAsync();
 }

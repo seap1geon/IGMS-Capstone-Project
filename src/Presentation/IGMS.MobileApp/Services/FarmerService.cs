@@ -26,6 +26,13 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
     {
         using var request = await CreateRequestAsync(HttpMethod.Get, path);
         using var response = await httpClient.SendAsync(request);
+        if (response.StatusCode == HttpStatusCode.Unauthorized && await RetryWithRefreshAsync(response))
+        {
+            using var retry = await CreateRequestAsync(HttpMethod.Get, path);
+            using var retryResponse = await httpClient.SendAsync(retry);
+            await EnsureSuccessAsync(retryResponse);
+            return await retryResponse.Content.ReadFromJsonAsync<T>() ?? throw new InvalidOperationException("Máy chủ không phản hồi dữ liệu.");
+        }
         await EnsureSuccessAsync(response);
         return await response.Content.ReadFromJsonAsync<T>() ?? throw new InvalidOperationException("Máy chủ không phản hồi dữ liệu.");
     }
@@ -35,7 +42,22 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
         using var request = await CreateRequestAsync(method, path);
         if (body is not null) request.Content = JsonContent.Create(body);
         using var response = await httpClient.SendAsync(request);
+        if (response.StatusCode == HttpStatusCode.Unauthorized && await RetryWithRefreshAsync(response))
+        {
+            using var retry = await CreateRequestAsync(method, path);
+            if (body is not null) retry.Content = JsonContent.Create(body);
+            using var retryResponse = await httpClient.SendAsync(retry);
+            await EnsureSuccessAsync(retryResponse);
+            return;
+        }
         await EnsureSuccessAsync(response);
+    }
+
+    private async Task<bool> RetryWithRefreshAsync(HttpResponseMessage response)
+    {
+        response.Dispose();
+        var token = await authService.RefreshAccessTokenAsync();
+        return !string.IsNullOrWhiteSpace(token);
     }
 
     private async Task<HttpRequestMessage> CreateRequestAsync(HttpMethod method, string path)

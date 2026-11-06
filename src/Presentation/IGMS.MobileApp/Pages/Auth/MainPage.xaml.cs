@@ -31,20 +31,18 @@ public partial class MainPage : ContentPage
             var role = auth.User?.Roles.FirstOrDefault();
             Page workspace = role switch
             {
-                "SystemAdmin" => new AdminTabbedPage(_farmerService),
-                "FarmManager" => new FarmManagerWorkspacePage(_farmerService),
-                _ => new FarmerTabbedPage(_farmerService)
+                "SystemAdmin" => new AdminTabbedPage(_authService, _farmerService),
+                "FarmManager" => new FarmManagerWorkspacePage(_authService, _farmerService),
+                _ => new FarmerTabbedPage(_authService, _farmerService)
             };
 
             if (Application.Current != null)
             {
-                Application.Current.MainPage = (workspace is TabbedPage)
-                    ? workspace
-                    : new NavigationPage(workspace)
-                    {
-                        BarBackgroundColor = Color.FromArgb("#1B5E20"),
-                        BarTextColor = Colors.White
-                    };
+                Application.Current.MainPage = new NavigationPage(workspace)
+                {
+                    BarBackgroundColor = Color.FromArgb("#1B5E20"),
+                    BarTextColor = Colors.White
+                };
             }
             else if (Navigation != null)
             {

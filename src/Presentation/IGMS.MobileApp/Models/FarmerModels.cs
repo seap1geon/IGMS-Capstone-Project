@@ -8,6 +8,7 @@ public sealed class FarmerDashboard
     public double? AirTemperature { get; set; }
     public double? AirHumidity { get; set; }
     public string? LatestCommandStatus { get; set; }
+    public string? LatestCommandAction { get; set; }
     public int UnacknowledgedAlertCount { get; set; }
     public List<FarmerDevice> Devices { get; set; } = [];
 }
@@ -20,11 +21,13 @@ public sealed class FarmerDevice
     public DateTime? LastReadingAt { get; set; }
     public double? SoilMoisture { get; set; }
     public double? AirTemperature { get; set; }
+    public double? AirHumidity { get; set; }
 }
 
 public sealed class FarmerAlert
 {
     public long Id { get; set; }
+    public string? DeviceId { get; set; }
     public string AlertType { get; set; } = string.Empty;
     public string Message { get; set; } = string.Empty;
     public string Severity { get; set; } = string.Empty;
@@ -40,11 +43,15 @@ public sealed class PagedResult<T>
 
 public sealed class FarmerReportSummary
 {
+    public DateTime PeriodStartUtc { get; set; }
+    public DateTime PeriodEndUtc { get; set; }
+    public int TelemetryCount { get; set; }
     public double? AverageAirTemperature { get; set; }
     public double? AverageSoilMoisture { get; set; }
     public double? AverageAirHumidity { get; set; }
     public double? SensorDataQuality { get; set; }
     public int AlertCount { get; set; }
+    public int AcknowledgedAlertCount { get; set; }
     public int SuccessfulCommandCount { get; set; }
 }
 
