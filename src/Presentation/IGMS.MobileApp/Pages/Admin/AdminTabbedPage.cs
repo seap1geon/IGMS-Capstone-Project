@@ -3,12 +3,12 @@ using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp;
 
-public sealed class AdminTabbedPage : TabbedPage
+public sealed class AdminTabbedPage : RoleTabbedPage
 {
-    public AdminTabbedPage(FarmerService farmerService)
+    public AdminTabbedPage(AuthService authService, FarmerService farmerService)
+        : base(authService, farmerService)
     {
         var management = new ManagementService(farmerService);
-        Title = "IGMS Quản trị";
         Children.Add(new AdminOverviewPage(management) { Title = "Tổng quan" });
         Children.Add(new CollectionPage<GardenSummary>("Tất cả vườn", management.GetGardensAsync, g => (g.Name, $"{g.Location ?? "Chưa có vị trí"} · {g.ParcelCount} lô")) { Title = "Vườn" });
         Children.Add(new CollectionPage<ManagedDevice>("Tất cả thiết bị", management.GetDevicesAsync, d => (d.DeviceCode, $"{d.DeviceType ?? "Thiết bị"} · {d.Status}")) { Title = "Thiết bị" });

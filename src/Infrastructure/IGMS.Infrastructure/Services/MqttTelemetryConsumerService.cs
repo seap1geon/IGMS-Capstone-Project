@@ -174,6 +174,9 @@ public class MqttTelemetryConsumerService : BackgroundService
 
         await repository.AddAsync(telemetryLog);
 
+        var alertService = scope.ServiceProvider.GetRequiredService<IAlertService>();
+        await alertService.EvaluateAndAlertAsync(telemetryDto);
+
         // Broadcast to SignalR clients in the garden group
         await _hubContext.Clients
             .Group($"garden_{telemetryDto.GardenId}")
