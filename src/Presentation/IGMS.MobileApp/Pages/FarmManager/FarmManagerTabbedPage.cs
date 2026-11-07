@@ -1,19 +1,48 @@
-using IGMS.MobileApp.Models;
 using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp;
 
-public sealed class FarmManagerTabbedPage : TabbedPage
+public class FarmManagerTabbedPage : RoleTabbedPage
 {
-    public FarmManagerTabbedPage(FarmerService farmerService)
+    private readonly FarmGardensPage _gardens;
+    private readonly FarmParcelsPage _parcels;
+    private readonly FarmDevicesPage _devices;
+    private readonly FarmTelemetryPage _telemetry;
+    private readonly FarmIrrigationPage _irrigation;
+
+    public FarmManagerTabbedPage(AuthService authService, FarmerService farmerService)
+        : base(authService, farmerService)
     {
         var management = new ManagementService(farmerService);
-        Title = "IGMS Quản lý vườn";
-        Children.Add(new CollectionPage<GardenSummary>("Vườn quản lý", management.GetGardensAsync, g => (g.Name, $"{g.Location ?? "Chưa có vị trí"} · {g.ParcelCount} lô")) { Title = "Vườn" });
-        Children.Add(new CollectionPage<ParcelSummary>("Lô canh tác", management.GetParcelsAsync, p => (p.Name, $"{p.GardenName} · {p.CultivationStatus} · {p.AreaSquareMeters?.ToString("N0") ?? "--"} m²")) { Title = "Lô" });
-        Children.Add(new CollectionPage<ManagedDevice>("Thiết bị", management.GetDevicesAsync, d => (d.DeviceCode, $"{d.DeviceType ?? "Thiết bị"} · {d.Status}")) { Title = "Thiết bị" });
-        Children.Add(new CollectionPage<TelemetryReading>("Dữ liệu cảm biến mới nhất", management.GetLatestTelemetryAsync, t => (t.DeviceId, $"Đất {t.SoilMoisture:F1}% · {t.AirTemp:F1}°C · {t.AirHumidity:F1}%")) { Title = "Dữ liệu" });
-        Children.Add(new ManagerIrrigationPage(management, farmerService) { Title = "Tưới" });
-    }
-}
 
+        _gardens = new FarmGardensPage(management);
+        _parcels = new FarmParcelsPage(management);
+        _devices = new FarmDevicesPage(management);
+        _telemetry = new FarmTelemetryPage(management);
+        _irrigation = new FarmIrrigationPage(management);
+
+        Children.Add(new ContentPage { Title = "Vườn", Content = _gardens });
+        Children.Add(new ContentPage { Title = "Lô", Content = _parcels });
+        Children.Add(new ContentPage { Title = "Thiết bị", Content = _devices });
+        Children.Add(new ContentPage { Title = "Vi khí hậu", Content = _telemetry });
+        Children.Add(new ContentPage { Title = "Tưới", Content = _irrigation });
+
+        CurrentPageChanged += async (_, _) => await RefreshSelectedPageAsync();
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await RefreshSelectedPageAsync();
+    }
+
+    private Task RefreshSelectedPageAsync() => CurrentPage switch
+    {
+        ContentPage { Content: FarmGardensPage } => _gardens.RefreshDataAsync(),
+        ContentPage { Content: FarmParcelsPage } => _parcels.RefreshDataAsync(),
+        ContentPage { Content: FarmDevicesPage } => _devices.RefreshDataAsync(),
+        ContentPage { Content: FarmTelemetryPage } => _telemetry.RefreshDataAsync(),
+        ContentPage { Content: FarmIrrigationPage } => _irrigation.RefreshDataAsync(),
+        _ => Task.CompletedTask
+    };
+}

@@ -135,3 +135,10 @@ Private.md
 **/secrets.h
 firmware/esp32/secrets.h
 !firmware/esp32/secrets.example.h
+# Maintained B1 configuration checks only; keep other local tests/output ignored.
+!/tests/
+/tests/*
+!/tests/IGMS.CloudConfigurationChecks/
+/tests/IGMS.CloudConfigurationChecks/*
+!/tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfigurationChecks.csproj
+!/tests/IGMS.CloudConfigurationChecks/Program.cs

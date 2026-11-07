@@ -18,6 +18,18 @@ public sealed class TelemetryService(HttpClient httpClient, AuthService authServ
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
         using var response = await httpClient.SendAsync(request);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            var refreshedToken = await authService.RefreshAccessTokenAsync();
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                using var retry = new HttpRequestMessage(HttpMethod.Get, "api/Telemetry/latest");
+                retry.Headers.Authorization = new AuthenticationHeaderValue("Bearer", refreshedToken);
+                using var retryResponse = await httpClient.SendAsync(retry);
+                retryResponse.EnsureSuccessStatusCode();
+                return await retryResponse.Content.ReadFromJsonAsync<List<TelemetryReading>>() ?? [];
+            }
+        }
         response.EnsureSuccessStatusCode();
 
         return await response.Content.ReadFromJsonAsync<List<TelemetryReading>>() ?? [];

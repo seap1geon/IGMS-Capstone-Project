@@ -312,3 +312,65 @@ dotnet run --project tests/IGMS.InvitationChecks
 The checks use local SQL configuration, create and remove a uniquely named `IGMS_InvitationChecks_*` database, start isolated web/API processes, and deliver all test mail to a loopback SMTP stub. They require permission to create/drop the QA database and open local ports. They do not test delivery through a real mail provider or a real Google OAuth exchange.
 
 Validation on 26 October 2026: WebAdmin and WebAPI built successfully; the migration matched the EF model; 41 invitation checks passed with `-- --browser`, including concurrent activation and desktop/mobile overflow checks. The QA database was removed after the run. The check project reported NU1900 because NuGet vulnerability data was unavailable. Real inbox delivery and a real Google OAuth exchange remain unverified.
+
+## Cloud telemetry on Render (B1)
+
+Current URLs supplied by the team: WebAdmin `https://igms-webadmin.onrender.com`, WebAPI `https://igms-webapi.onrender.com`. These are deployment targets, not evidence that the code in this branch has been deployed. No cloud broker has been supplied yet. Hardware operation was tested by the team before B1; end-to-end cloud acceptance remains pending.
+
+### Connection path and ownership
+
+ESP32 publishes to a private MQTT cloud deployment; WebAPI subscribes, writes to Somee SQL Server and broadcasts through `/hubs/telemetry`. WebAdmin connects to WebAPI using the signed-in user's token. ESP32 does not connect to SQL Server. Keep one WebAPI instance initially: multiple independent consumers currently duplicate ingestion/broadcasts. MQTT reconnect uses a clean session; this implementation does not guarantee recovery of measurements sent while the backend is offline. Retained telemetry is intentionally ignored; replay/backfill and durable device buffering need a separate contract.
+
+### Render environment variables
+
+Set these in Render **Environment**, never commit actual passwords or connection strings. Use the existing Dockerfiles with repository root build context. Both .NET containers listen on HTTP 8080 when `ASPNETCORE_HTTP_PORTS=8080`; set Render `PORT=8080` to match. Public access stays HTTPS through Render.
+
+| Setting | WebAPI | WebAdmin |
+| --- | --- | --- |
+| `ASPNETCORE_ENVIRONMENT` | `Production` | `Production` |
+| `ASPNETCORE_HTTP_PORTS`, `PORT` | `8080`, `8080` | `8080`, `8080` |
+| `ConnectionStrings__IGMSDatabase` | Existing Somee secret | Existing same database secret |
+| `Jwt__Key`, `Jwt__Issuer`, `Jwt__Audience` | Existing valid auth configuration | Retain existing matching auth configuration |
+| `Cors__AllowedOrigins__0` | `https://igms-webadmin.onrender.com` | Not needed |
+| `WebApi__BaseUrl` | Not needed | `https://igms-webapi.onrender.com` |
+| `WebApi__HubBaseUrl` | Not needed | `https://igms-webapi.onrender.com` |
+| `Mqtt__Host` | Cloud broker DNS name, no scheme or port | Same broker host |
+| `Mqtt__Port` | `8883` for the selected TLS listener | Same listener |
+| `Mqtt__UseTls` | `true` | `true` |
+| `Mqtt__Username`, `Mqtt__Password` | Backend credentials | Publisher credentials with permitted topics |
+
+Both MQTT services share the same connection factory and normal certificate/hostname validation. There is no insecure-certificate switch. If `Mqtt:Port` is absent it defaults to 8883 with TLS, otherwise 1883; an existing explicit port takes precedence. Local defaults remain localhost:1883 without credentials/TLS. Supply exact HTTPS browser origins for Production; wildcard/path/userinfo/query/fragment and HTTP origins are rejected. No configured production origins means browser cross-origin access is denied. Native clients and server-to-server requests do not use browser CORS.
+
+FarmManager now falls back from `WebApi:HubBaseUrl` to `WebApi:BaseUrl`, as the other dashboards do. HubBaseUrl must be publicly reachable by the browser even if BaseUrl later uses private networking.
+
+WebAPI exposes anonymous `GET /health/live` for Render health checks **after deploying this branch**. It only indicates the process is serving HTTP, not that MQTT/SQL/devices are healthy. Do not use the API root `/` returning 404 as evidence that the service is down. Existing API startup still applies migrations and seeds the admin; existing WebAdmin startup behavior is unchanged. Back up Somee and test against an isolated QA database before restarting an updated service against business data. B1 does not change the schema.
+
+### Provision a broker and hand off to the hardware member
+
+Recommended starting option: an EMQX Cloud deployment with MQTT TLS and per-device authorization. Confirm current quotas/cost controls and region in the account before creating it. A public anonymous test broker is unsuitable for device control. The team supplies/provisions the account; this branch does not create external resources or incur charges.
+
+1. Create a private deployment, copy its DNS endpoint/port and CA instructions. Configure authentication and explicit topic permissions; verify that unmatched topics are denied.
+2. Give the backend permission to subscribe to `igms/telemetry/+/+` and `igms/actuator/+/+/ack`. It needs publish permission for command/config topics used by the app. WebAdmin's publisher only needs the relevant publish permissions, not broad telemetry subscriptions.
+3. Give each ESP32 its own credentials. Permit publishing only its telemetry/ACK topics and subscribing only its command/config topics. Match the actual registered GardenId/DeviceCode, not a default garden 1.
+4. Send broker host/port, CA reference, topic mapping and assigned device identity to the member holding ESP32. Transfer credentials through a private secret channel, not Git/chat reports.
+5. The current firmware uses WiFiClient/plain TCP with no credentials. The hardware member must configure a TLS-capable client, trusted CA, time synchronization and authenticated connect. Merely changing host/port does not enable TLS. This branch deliberately does not modify firmware; prior local hardware success does not prove cloud TLS compatibility.
+6. After deployment, confirm WebAPI logs show connected/subscribed, then confirm ESP32 appears as a separate authenticated broker client. Do not send ON/config changes during read-only B1 acceptance.
+
+### Acceptance and remaining boundaries
+
+- Register the device in the deployed database and assign it to the correct garden/parcel; log in as an authorized user.
+- Hardware member sends measurements from their network. Open WebAdmin on a separate device over 4G; verify actual measured fields change without refresh, timestamp is correct and SQL history contains the correct device. Current firmware still has sample light/battery and SHT fallback values: do not label those fields as verified measurements.
+- Test backend reconnect, browser reconnect and loss of telemetry. Existing clean-session behavior may lose samples during outages; no claim of complete history or exactly-once ingestion is made by this patch.
+- Validate anonymous/wrong-garden hub access, including token expiration. Existing per-garden authorization remains in place; this patch does not implement B3 per-parcel authorization.
+- Render Free can sleep after 15 minutes without inbound traffic; outbound MQTT is not a continuous-ingestion guarantee. Confirm the compute plan for both services before a mentor demo.
+- Remote irrigation lifecycle, stale/offline UX, idempotency and physical actuator acceptance remain B2/follow-up work. B1 cloud connectivity must not be mistaken for completion of the entire roadmap.
+
+Run the maintained DB-free checks with:
+
+```powershell
+dotnet run --project tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfigurationChecks.csproj
+```
+
+They check local/cloud MQTT options, certificate-validation defaults and browser-origin policy. They do not connect to Somee, a broker, Render or hardware. The PR/manual CI workflow builds both web projects and runs these checks without secrets; CI has not run until pushed and triggered.
+
+References: [Render web service ports](https://render.com/docs/web-services), [Render Free limitations](https://render.com/docs/free), [EMQX Serverless TLS/authentication](https://docs.emqx.com/en/cloud/latest/deployments/port_guide_serverless.html), [MQTTnet 4.3.7 connection samples](https://github.com/dotnet/MQTTnet/blob/v4.3.7.1207/Samples/Client/Client_Connection_Samples.cs).

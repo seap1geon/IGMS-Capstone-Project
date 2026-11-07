@@ -1,15 +1,15 @@
-﻿namespace IGMS.MobileApp;
+namespace IGMS.MobileApp;
 
 public partial class App : Application
 {
-	private readonly MainPage _mainPage;
-
 	public App(MainPage mainPage)
 	{
 		InitializeComponent();
-		_mainPage = mainPage;
-	}
 
-	protected override Window CreateWindow(IActivationState? activationState) =>
-		new(new NavigationPage(_mainPage));
+		MainPage = new NavigationPage(mainPage)
+		{
+			BarBackgroundColor = Color.FromArgb("#1B5E20"),
+			BarTextColor = Colors.White
+		};
+	}
 }

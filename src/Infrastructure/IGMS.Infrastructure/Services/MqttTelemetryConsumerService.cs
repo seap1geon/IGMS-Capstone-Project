@@ -45,13 +45,7 @@ public class MqttTelemetryConsumerService : BackgroundService
         _mqttClient = mqttFactory.CreateMqttClient();
 
         var brokerHost = _configuration.GetValue<string>("Mqtt:Host") ?? "localhost";
-        var brokerPort = _configuration.GetValue<int>("Mqtt:Port", 1883);
-
-        var options = new MqttClientOptionsBuilder()
-            .WithTcpServer(brokerHost, brokerPort)
-            .WithClientId($"IGMS-Backend-{Guid.NewGuid():N}")
-            .WithCleanSession()
-            .Build();
+        var options = MqttConnectionOptionsFactory.Create(_configuration, $"IGMS-Backend-{Guid.NewGuid():N}");
 
         _mqttClient.ApplicationMessageReceivedAsync += HandleMessageAsync;
 
@@ -63,7 +57,7 @@ public class MqttTelemetryConsumerService : BackgroundService
                 if (!_mqttClient.IsConnected)
                 {
                     await _mqttClient.ConnectAsync(options, stoppingToken);
-                    _logger.LogInformation("Connected to MQTT broker at {Host}:{Port}", brokerHost, brokerPort);
+                    _logger.LogInformation("Connected to MQTT broker at {Host}", brokerHost);
 
                     // Subscribe to telemetry and ACK topics
                     await _mqttClient.SubscribeAsync(new MqttTopicFilterBuilder()
@@ -179,6 +173,9 @@ public class MqttTelemetryConsumerService : BackgroundService
         telemetryDto.DataSource = telemetryLog.DataSource;
 
         await repository.AddAsync(telemetryLog);
+
+        var alertService = scope.ServiceProvider.GetRequiredService<IAlertService>();
+        await alertService.EvaluateAndAlertAsync(telemetryDto);
 
         // Broadcast to SignalR clients in the garden group
         await _hubContext.Clients

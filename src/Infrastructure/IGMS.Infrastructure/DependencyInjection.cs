@@ -16,6 +16,10 @@ public static class DependencyInjection
 
         // Register MQTT consumer as hosted background service
         services.AddHostedService<MqttTelemetryConsumerService>();
+        services.AddHostedService<DeviceOfflineMonitorService>();
+
+        // Register environmental threshold evaluation used after telemetry persistence.
+        services.AddScoped<IAlertService, AlertService>();
 
         // Register Authentication service
         services.AddScoped<IAuthService, AuthService>();

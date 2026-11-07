@@ -2,23 +2,56 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="IGMS.MobileApp.DashboardPage"
-             Title="Dashboard">
+             Title="Tổng quan"
+             BackgroundColor="{StaticResource FarmSurface}">
+    <RefreshView x:Name="PageRefresh" RefreshColor="{StaticResource FarmGreen}" Refreshing="OnRefreshing">
     <ScrollView>
-        <VerticalStackLayout Padding="20" Spacing="14">
-            <Label Text="Tổng quan vườn" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
-            <Label x:Name="GardenLabel" FontSize="17" TextColor="#555555" />
-            <Label x:Name="StatusLabel" TextColor="#555555" />
-            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
-                <Frame Grid.Row="0" Grid.Column="0" Padding="14"><VerticalStackLayout><Label Text="Độ ẩm đất"/><Label x:Name="SoilLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
-                <Frame Grid.Row="0" Grid.Column="1" Padding="14"><VerticalStackLayout><Label Text="Nhiệt độ"/><Label x:Name="TemperatureLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
-                <Frame Grid.Row="1" Grid.Column="0" Padding="14"><VerticalStackLayout><Label Text="Độ ẩm không khí"/><Label x:Name="HumidityLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
-                <Frame Grid.Row="1" Grid.Column="1" Padding="14"><VerticalStackLayout><Label Text="Cảnh báo chưa xử lý"/><Label x:Name="AlertsLabel" FontSize="26" FontAttributes="Bold"/></VerticalStackLayout></Frame>
+        <VerticalStackLayout Padding="20,18,20,28" Spacing="16">
+            <Grid ColumnDefinitions="*" ColumnSpacing="12">
+                <VerticalStackLayout Spacing="3">
+                    <Label Text="TỔNG QUAN VƯỜN" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource FarmGreen}" CharacterSpacing="1" />
+                    <Label x:Name="GardenLabel" FontSize="25" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}" />
+                    <Label x:Name="StatusLabel" FontSize="13" TextColor="{StaticResource FarmMuted}" />
+                </VerticalStackLayout>
             </Grid>
-            <Label Text="Thiết bị tại vườn" FontSize="20" FontAttributes="Bold" Margin="0,8,0,0" />
-            <CollectionView x:Name="DevicesList" HeightRequest="260">
-                <CollectionView.ItemTemplate><DataTemplate><Frame Margin="0,4" Padding="12"><VerticalStackLayout><Label Text="{Binding DeviceCode}" FontAttributes="Bold"/><Label Text="{Binding DeviceType}"/><Label Text="{Binding Status}" TextColor="#2E7D32"/></VerticalStackLayout></Frame></DataTemplate></CollectionView.ItemTemplate>
-            </CollectionView>
-            <Button Text="Làm mới" Clicked="OnRefreshClicked" />
+
+            <Border BackgroundColor="{StaticResource FarmGreenDark}" Stroke="{StaticResource FarmGreenDark}" StrokeShape="RoundRectangle 16" Padding="16">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Label Text="🌿" FontSize="25" VerticalOptions="Center" />
+                    <VerticalStackLayout Grid.Column="1" Spacing="3">
+                        <Label Text="VƯỜN CỦA BẠN" FontSize="11" FontAttributes="Bold" TextColor="#C8E6C9" CharacterSpacing=".8" />
+                        <Label Text="Theo dõi điều kiện vườn và trạng thái thiết bị từ một nơi." FontSize="14" TextColor="White" />
+                    </VerticalStackLayout>
+                </Grid>
+            </Border>
+
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12">
+                <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource FarmCardStyle}" Padding="14" Stroke="#A9D8B3">
+                    <VerticalStackLayout Spacing="5"><Label Text="ĐỘ ẨM ĐẤT" FontSize="11" FontAttributes="Bold" TextColor="{StaticResource FarmMuted}" CharacterSpacing=".6"/><Label x:Name="SoilLabel" FontSize="27" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label Text="Chỉ số trung bình" FontSize="12" TextColor="{StaticResource FarmGreen}"/></VerticalStackLayout>
+                </Border>
+                <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource FarmCardStyle}" Padding="14" Stroke="#F0D59C">
+                    <VerticalStackLayout Spacing="5"><Label Text="NHIỆT ĐỘ" FontSize="11" FontAttributes="Bold" TextColor="{StaticResource FarmMuted}" CharacterSpacing=".6"/><Label x:Name="TemperatureLabel" FontSize="27" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label Text="Không khí tại vườn" FontSize="12" TextColor="#A86A0A"/></VerticalStackLayout>
+                </Border>
+                <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource FarmCardStyle}" Padding="14" Stroke="#9BDDEB">
+                    <VerticalStackLayout Spacing="5"><Label Text="ĐỘ ẨM KHÔNG KHÍ" FontSize="11" FontAttributes="Bold" TextColor="{StaticResource FarmMuted}" CharacterSpacing=".6"/><Label x:Name="HumidityLabel" FontSize="27" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label Text="Từ cảm biến gần nhất" FontSize="12" TextColor="#007E9D"/></VerticalStackLayout>
+                </Border>
+                <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource FarmCardStyle}" Padding="14" Stroke="#C8C2EA">
+                    <VerticalStackLayout Spacing="5"><Label Text="LỆNH TƯỚI GẦN NHẤT" FontSize="11" FontAttributes="Bold" TextColor="{StaticResource FarmMuted}" CharacterSpacing=".6"/><Label x:Name="PumpLabel" FontSize="20" FontAttributes="Bold" TextColor="#45408C" LineBreakMode="TailTruncation"/><Label x:Name="PumpStatusLabel" FontSize="12" TextColor="#6058BB"/></VerticalStackLayout>
+                </Border>
+            </Grid>
+
+            <Border Stroke="#F0D59C" StrokeShape="RoundRectangle 14" BackgroundColor="#FFF8E9" Padding="15">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <Label Text="!" FontSize="20" FontAttributes="Bold" TextColor="#A86A0A" VerticalOptions="Center" />
+                    <VerticalStackLayout Grid.Column="1" Spacing="2"><Label Text="CẦN CHÚ Ý" FontSize="11" FontAttributes="Bold" TextColor="#8A5700" CharacterSpacing=".7"/><Label x:Name="AlertsLabel" FontSize="14" TextColor="#62420B"/></VerticalStackLayout>
+                    <Label Grid.Column="2" Text="Cảnh báo" FontSize="12" TextColor="#8A5700" VerticalOptions="Center" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource FarmCardStyle}" Padding="16">
+                <VerticalStackLayout Spacing="6"><Label Text="THIẾT BỊ TẠI VƯỜN" FontSize="11" FontAttributes="Bold" TextColor="{StaticResource FarmMuted}" CharacterSpacing=".7"/><Label x:Name="DevicesSummaryLabel" FontSize="18" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label Text="Mở tab Thiết bị để kiểm tra kết nối hoặc gửi yêu cầu tưới." FontSize="13" TextColor="{StaticResource FarmMuted}" /></VerticalStackLayout>
+            </Border>
         </VerticalStackLayout>
     </ScrollView>
+    </RefreshView>
 </ContentPage>
