@@ -210,18 +210,42 @@ void syncNtpTime() {
 }
 
 void setupWifi() {
+  Serial.println("\n-------------------------------------------------------");
   Serial.print("[WiFi] Đang kết nối mạng WiFi: ");
   Serial.println(WIFI_SSID);
+
+  WiFi.disconnect(true); // Xóa cấu hình cũ tránh kẹt bộ đệm
+  delay(500);
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  int attempts = 0;
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
     Serial.print(".");
+    attempts++;
+
+    // Cứ sau 20 lần thử (10 giây) nếu chưa vào được thì in chẩn đoán lỗi
+    if (attempts % 20 == 0) {
+      Serial.println();
+      wl_status_t status = WiFi.status();
+      Serial.printf("[WiFi] ⚠️ Chưa kết nối được sau %d giây (Mã trạng thái: %d)\n", attempts / 2, status);
+      if (status == WL_NO_SSID_AVAIL) {
+        Serial.println("   -> [LỖI] Không tìm thấy tên WiFi! Kiểm tra xem mạng có phát băng tần 2.4GHz không.");
+      } else if (status == WL_CONNECT_FAILED) {
+        Serial.println("   -> [LỖI] Kết nối thất bại! Hãy kiểm tra lại mật khẩu WiFi.");
+      } else if (status == WL_DISCONNECTED) {
+        Serial.println("   -> [ĐANG THỬ LẠI] Đang dò sóng và yêu cầu cấp IP từ Router...");
+      }
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD); // Thử gửi lại yêu cầu kết nối
+    }
   }
+
   Serial.println();
-  Serial.print("[WiFi]  Đã kết nối WiFi thành công! IP: ");
+  Serial.print("[WiFi]  ĐÃ KẾT NỐI WIFI THÀNH CÔNG! IP ESP32: ");
   Serial.println(WiFi.localIP());
   Serial.printf("[WiFi] Cường độ tín hiệu RSSI: %d dBm\n", WiFi.RSSI());
+  Serial.println("-------------------------------------------------------\n");
 
   // 1. Đồng bộ giờ qua NTP (Mục 5 tài liệu)
   syncNtpTime();
