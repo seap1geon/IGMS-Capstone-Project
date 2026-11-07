@@ -8,11 +8,21 @@
 #include <Preferences.h>
 
 // ================= THÔNG TIN CẤU HÌNH & BÍ MẬT (SECRETS) =================
-// Tự động nạp "secrets.h" nếu có; nếu chưa có sẽ dùng "secrets.example.h"
+// Tự động nạp "secrets.h" nếu có; nếu không có sẽ nạp "secrets.example.h"; 
+// nếu copy ra file độc lập sẽ dùng cấu hình dự phòng dưới đây để không bị lỗi compile.
 #if __has_include("secrets.h")
   #include "secrets.h"
-#else
+#elif __has_include("secrets.example.h")
   #include "secrets.example.h"
+#else
+  #define SECRET_WIFI_SSID     "YOUR_WIFI_SSID"
+  #define SECRET_WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+  #define SECRET_MQTT_SERVER   "sfeae4cc.ala.asia-southeast1.emqxsl.com"
+  #define SECRET_MQTT_PORT     8883
+  #define SECRET_MQTT_USER     "esp32-zone-a-01"
+  #define SECRET_MQTT_PASSWORD "hardwarepass"
+  #define SECRET_DEVICE_ID     "ESP32_ZONE_A_01"
+  #define SECRET_GARDEN_ID     1
 #endif
 
 const char* WIFI_SSID     = SECRET_WIFI_SSID;     
