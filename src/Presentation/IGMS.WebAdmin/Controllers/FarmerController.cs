@@ -293,8 +293,8 @@ public class FarmerController : Controller
     [HttpGet] public async Task<IActionResult> Alerts(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
     [HttpGet] public async Task<IActionResult> Reports(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
     [HttpGet] public Task<IActionResult> DashboardData(CancellationToken ct) => ForwardAsync(HttpMethod.Get, "api/farmer/dashboard", ct);
-    [HttpGet] public Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 20, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/alerts?acknowledged={acknowledged?.ToString().ToLowerInvariant()}&page={page}&pageSize={pageSize}", ct);
-    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> AcknowledgeAlert(long id, CancellationToken ct) => ForwardAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge", ct);
+    [HttpGet] public Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 10, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/alerts?acknowledged={acknowledged?.ToString().ToLowerInvariant()}&page={page}&pageSize={pageSize}", ct);
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> AcknowledgeAlert(long id, bool? unresolve = false, CancellationToken ct = default) => ForwardAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve?.ToString().ToLowerInvariant()}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateIrrigationCommand([FromBody] FarmerIrrigationRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/irrigation", ct, request);
     [HttpGet] public Task<IActionResult> EnvironmentReport(DateTime from, DateTime to, CancellationToken ct) => ForwardAsync(HttpMethod.Get, $"api/farmer/reports/environment?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}", ct);
     [HttpGet] public Task<IActionResult> ReportSummary(CancellationToken ct) => ForwardAsync(HttpMethod.Get, "api/farmer/reports/summary", ct);

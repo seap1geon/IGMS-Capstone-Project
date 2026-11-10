@@ -154,6 +154,26 @@
     <script>
         const activeTimers = {};
 
+        function formatVietnamTime(isoDateStr) {
+            if (!isoDateStr) return 'Chưa có dữ liệu quan trắc';
+            let dateStr = String(isoDateStr).trim();
+            if (!dateStr.endsWith('Z') && !dateStr.includes('+')) {
+                dateStr += 'Z';
+            }
+            const d = new Date(dateStr);
+            if (isNaN(d.getTime())) return isoDateStr;
+            return d.toLocaleString('vi-VN', {
+                timeZone: 'Asia/Ho_Chi_Minh',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour12: false
+            });
+        }
+
         function startCountdown(deviceCode, remainingSec, statusBadge, subLabel, toggle) {
             if (activeTimers[deviceCode]) {
                 clearInterval(activeTimers[deviceCode]);
@@ -260,7 +280,7 @@
 
                     const meta = document.createElement('small');
                     meta.className = 'text-muted d-block';
-                    meta.innerHTML = `<i class="bi bi-clock me-1 text-secondary"></i>${device.lastReadingAt ? `Cập nhật ${new Date(device.lastReadingAt).toLocaleString('vi-VN')}` : 'Chưa có dữ liệu quan trắc'}`;
+                    meta.innerHTML = `<i class="bi bi-clock me-1 text-secondary"></i>Cập nhật: ${formatVietnamTime(device.lastReadingAt)}`;
 
                     header.append(headerTop, name, meta);
 
