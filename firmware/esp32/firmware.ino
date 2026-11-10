@@ -66,8 +66,17 @@ String commandTopic   = "igms/actuator/"  + String(GARDEN_ID) + "/" + String(DEV
 String configTopic    = "igms/actuator/"  + String(GARDEN_ID) + "/" + String(DEVICE_ID) + "/config";
 String ackTopic       = "igms/actuator/"  + String(GARDEN_ID) + "/" + String(DEVICE_ID) + "/ack";
 
-#define PIN_SOIL_ANALOG 34
-#define PIN_RELAY_VALVE 26 // Kênh 1 Relay điều khiển Van 12V
+// ================= CHÂN ĐIỀU KHIỂN PHẦN CỨNG =================
+#define PIN_SOIL_ANALOG 34 // Cảm biến độ ẩm đất (ADC1)
+#define PIN_RELAY_VALVE 26 // Kênh 1 Relay: Van điện từ 12V
+#define PIN_RELAY_PUMP  25 // Kênh 2 Relay: Máy bơm 12V
+
+// ================= MỨC KÍCH HOẠT RELAY (ACTIVE-HIGH) =================
+// Module relay 4 kênh thực tế kích hoạt mức CAO (Active-HIGH):
+// - RELAY_ON  (HIGH): Đóng tiếp điểm van / bơm -> LED báo hiệu trên module SÁNG.
+// - RELAY_OFF (LOW) : Ngắt tiếp điểm van / bơm -> LED báo hiệu trên module TẮT.
+#define RELAY_ON  HIGH
+#define RELAY_OFF LOW
 
 // ================= CẤU HÌNH TỰ ĐỘNG HÓA TƯỚI (LƯU FLASH NVS) =================
 Preferences preferences;
@@ -77,14 +86,33 @@ float autoSoilWetThreshold  = 75.0;     // Độ ẩm đất >= ngưỡng này -
 unsigned long autoPumpTimeMs = 15000;   // Thời gian tưới mỗi chu kỳ tự động (15 giây)
 unsigned long autoCooldownMs = 60000;   // Thời gian nghỉ giữa 2 lần tưới tự động (1 phút)
 
-// GHI CHÚ BÀN GIAO MỤC 1: Lần kiểm tra đầu chỉ gửi dữ liệu telemetry.
-// Tạm thời đặt isAutoMode = false để van luôn OFF an toàn trong quá trình đo đạc telemetry lên Cloud.
 bool isAutoMode = false;                
-bool isValveOpen = false;               // Trạng thái van
+bool isValveOpen = false;               // Trạng thái van (true = ĐANG MỞ, false = ĐÃ KHÓA)
 unsigned long lastAutoIrrigateTime = 0; 
-unsigned long valveOpenTime = 0;        
-unsigned long valveDurationMs = 0;      
-String currentCommandId = "";
+unsigned long valveOpenTime = 0;        // Mốc millis khi van bắt đầu mở
+unsigned long valveDurationMs = 0;      // Thời lượng van được phép mở (ms)
+String currentCommandId = "";           // CommandId của lệnh đang thực thi
+
+// ================= BỘ ĐỆM CHỐNG LỆNH TRÙNG LẶP (IDEMPOTENCY) =================
+#define MAX_HANDLED_COMMANDS 10
+String handledCommandHistory[MAX_HANDLED_COMMANDS];
+int handledCmdHead = 0;
+
+bool isCommandDuplicate(const char* cmdId) {
+  if (!cmdId || strlen(cmdId) == 0) return false;
+  for (int i = 0; i < MAX_HANDLED_COMMANDS; i++) {
+    if (handledCommandHistory[i].length() > 0 && handledCommandHistory[i] == cmdId) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void saveHandledCommand(const char* cmdId) {
+  if (!cmdId || strlen(cmdId) == 0) return;
+  handledCommandHistory[handledCmdHead] = String(cmdId);
+  handledCmdHead = (handledCmdHead + 1) % MAX_HANDLED_COMMANDS;
+}
 
 // Khởi tạo cảm biến SHT3x
 Adafruit_SHT31 sht31 = Adafruit_SHT31();
@@ -95,6 +123,11 @@ PubSubClient client(espClient);
 
 unsigned long lastTelemetryTime = 0;
 const long telemetryInterval = 5000;
+
+unsigned long lastMqttRetryTime = 0;
+const unsigned long MQTT_RETRY_INTERVAL_MS = 5000;
+unsigned long lastWifiRetryTime = 0;
+const unsigned long WIFI_RETRY_INTERVAL_MS = 5000;
 
 // Hàm lấy chuỗi thời gian UTC ISO-8601 chuẩn quốc tế (Mục 7)
 String getIsoUtcTime() {
@@ -120,6 +153,32 @@ void sendCommandAck(const char* cmdId, int relayId, const char* status) {
   char ackBuffer[256];
   serializeJson(ackDoc, ackBuffer);
   client.publish(ackTopic.c_str(), ackBuffer);
+}
+
+// ================= TỰ ĐỘNG NGẮT VAN ĐÚNG THỜI LƯỢNG (FAIL-SAFE TIMER) =================
+// Hàm này chạy liên tục ở đầu vòng lặp loop(), hoạt động độc lập 100% với WiFi và MQTT Broker.
+// Dù có mạng, mất WiFi hay mất Broker, khi hết thời gian quy định van BẮT BUỘC ĐÓNG NGAY LẬP TỨC!
+void checkValveSafetyTimer() {
+  if (isValveOpen) {
+    unsigned long now = millis();
+    if (now - valveOpenTime >= valveDurationMs) {
+      // ĐÓNG VAN VÀ BƠM NGAY LẬP TỨC (Ngắt relay, tắt LED báo hiệu)
+      digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
+      digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
+      isValveOpen = false;
+
+      unsigned long ranSec = (now - valveOpenTime) / 1000UL;
+      Serial.println("\n-------------------------------------------------------------");
+      Serial.printf(">>> ⏰ [TỰ ĐỘNG NGẮT] Đã tưới xong %lu giây. ĐÃ KHÓA VAN AN TOÀN! <<<\n", ranSec);
+      Serial.println("-------------------------------------------------------------\n");
+
+      // Nếu MQTT Broker đang online, gửi ACK xác nhận hoàn tất chu kỳ tưới
+      if (client.connected() && currentCommandId.length() > 0) {
+        sendCommandAck(currentCommandId.c_str(), 1, "COMPLETED");
+        currentCommandId = "";
+      }
+    }
+  }
 }
 
 // Xử lý gói tin MQTT nhận từ Cloud
@@ -165,21 +224,66 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
       const char* action = doc["action"];
       int durationSec = doc["duration_sec"] | 10;
 
-      if (relayId == 1) {
+      // ================= KIỂM TRA LỆNH TRÙNG LẶP (IDEMPOTENCY) =================
+      if (isCommandDuplicate(commandId)) {
+        Serial.println("\n-------------------------------------------------------------");
+        Serial.printf("⚠️ [BỎ QUA LỆNH TRÙNG] CommandId: %s đã được thực thi trước đó. Không tưới lại!\n", commandId);
+        Serial.println("-------------------------------------------------------------\n");
+        // Gửi lại ACK SUCCESS để Backend không bị timeout/kẹt trạng thái
+        sendCommandAck(commandId, relayId, "SUCCESS");
+        return;
+      }
+
+      // Ghi nhận commandId mới vào lịch sử
+      saveHandledCommand(commandId);
+
+      if (relayId == 1 || relayId == 2) {
+        int targetPin = (relayId == 1) ? PIN_RELAY_VALVE : PIN_RELAY_PUMP;
+        const char* targetName = (relayId == 1) ? "VAN ĐIỆN TỪ 12V (Kênh 1)" : "MÁY BƠM NƯỚC 12V (Kênh 2)";
+
         if (String(action) == "ON") {
-          digitalWrite(PIN_RELAY_VALVE, LOW); // Mở van
+          // Nếu van đang mở: Không lặp lại chu kỳ mới, bảo toàn mốc tự ngắt an toàn
+          if (isValveOpen) {
+            unsigned long remainingSec = 0;
+            if (valveOpenTime + valveDurationMs > millis()) {
+              remainingSec = (valveOpenTime + valveDurationMs - millis()) / 1000UL;
+            }
+            Serial.println("\n-------------------------------------------------------------");
+            Serial.printf(">>> ⚠️ [LỆNH TRÙNG] Van đang MỞ (còn lại %lu giây). Giữ nguyên chu kỳ hiện tại, không tưới lại! <<<\n", remainingSec);
+            Serial.println("-------------------------------------------------------------\n");
+            sendCommandAck(commandId, relayId, "SUCCESS");
+            return;
+          }
+
+          // Mở van/bơm và kích hoạt timer tự ngắt
+          digitalWrite(targetPin, RELAY_ON); // Mức HIGH đóng Relay & bật LED báo hiệu
           isValveOpen = true;
           valveOpenTime = millis();
-          valveDurationMs = durationSec * 1000UL;
-          currentCommandId = commandId;
-          Serial.printf(">>> 💧 [THỦ CÔNG] ĐÃ MỞ VAN (%d giây) <<<\n", durationSec);
+          valveDurationMs = (unsigned long)durationSec * 1000UL;
+          currentCommandId = String(commandId);
+
+          Serial.println("\n-------------------------------------------------------------");
+          Serial.printf(">>> 💧 [THỦ CÔNG] ĐÃ MỞ %s (%d giây | CMD: %s) <<<\n", targetName, durationSec, commandId);
+          Serial.println("-------------------------------------------------------------\n");
+
+          sendCommandAck(commandId, relayId, "SUCCESS");
         } else {
-          digitalWrite(PIN_RELAY_VALVE, HIGH); // Đóng van
+          // Đóng van/bơm cưỡng bức
+          digitalWrite(targetPin, RELAY_OFF); // Mức LOW ngắt Relay & tắt LED báo hiệu
           isValveOpen = false;
-          Serial.println(">>> 🛑 [THỦ CÔNG] ĐÃ ĐÓNG VAN <<<");
+          valveOpenTime = 0;
+          valveDurationMs = 0;
+          currentCommandId = "";
+
+          Serial.println("\n-------------------------------------------------------------");
+          Serial.printf(">>> 🛑 [THỦ CÔNG] ĐÃ ĐÓNG %s (CMD: %s) <<<\n", targetName, commandId);
+          Serial.println("-------------------------------------------------------------\n");
+
+          sendCommandAck(commandId, relayId, "SUCCESS");
         }
+      } else {
+        sendCommandAck(commandId, relayId, "SUCCESS");
       }
-      sendCommandAck(commandId, relayId, "SUCCESS");
     }
   }
 }
@@ -220,12 +324,11 @@ void setupWifi() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
   int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED) {
+  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
     delay(500);
     Serial.print(".");
     attempts++;
 
-    // Cứ sau 20 lần thử (10 giây) nếu chưa vào được thì in chẩn đoán lỗi
     if (attempts % 20 == 0) {
       Serial.println();
       wl_status_t status = WiFi.status();
@@ -237,46 +340,66 @@ void setupWifi() {
       } else if (status == WL_DISCONNECTED) {
         Serial.println("   -> [ĐANG THỬ LẠI] Đang dò sóng và yêu cầu cấp IP từ Router...");
       }
-      WiFi.begin(WIFI_SSID, WIFI_PASSWORD); // Thử gửi lại yêu cầu kết nối
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     }
   }
 
   Serial.println();
-  Serial.print("[WiFi]  ĐÃ KẾT NỐI WIFI THÀNH CÔNG! IP ESP32: ");
-  Serial.println(WiFi.localIP());
-  Serial.printf("[WiFi] Cường độ tín hiệu RSSI: %d dBm\n", WiFi.RSSI());
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.print("[WiFi]  ĐÃ KẾT NỐI WIFI THÀNH CÔNG! IP ESP32: ");
+    Serial.println(WiFi.localIP());
+    Serial.printf("[WiFi] Cường độ tín hiệu RSSI: %d dBm\n", WiFi.RSSI());
+  } else {
+    Serial.println("[WiFi] ⚠️ Chưa kết nối được WiFi lúc khởi động. Hệ thống sẽ tự động thử lại trong loop().");
+  }
   Serial.println("-------------------------------------------------------\n");
 
-  // 1. Đồng bộ giờ qua NTP (Mục 5 tài liệu)
-  syncNtpTime();
+  // 1. Đồng bộ giờ qua NTP nếu có mạng
+  if (WiFi.status() == WL_CONNECTED) {
+    syncNtpTime();
+  }
 
   // 2. Nạp chứng chỉ Root CA DigiCert vào client TLS
   espClient.setCACert(ROOT_CA);
   Serial.println("[TLS] 🔒 Đã nạp Root CA DigiCert Global Root G2 cho kết nối TLS cổng 8883.");
 }
 
-void reconnectMqtt() {
-  while (!client.connected()) {
-    Serial.println("[MQTT-TLS] Đang kết nối tới EMQX Cloud (" + String(MQTT_SERVER) + ":" + String(MQTT_PORT) + ")...");
-    String clientId = "ESP32Client-" + String(DEVICE_ID) + "-" + String(random(1000, 9999));
+// ================= QUẢN LÝ KẾT NỐI MẠNG PHI CHẶN (NON-BLOCKING) =================
+// Đảm bảo CPU không bao giờ bị nghẽn trong vòng lặp while/delay khi mất mạng,
+// giúp hàm checkValveSafetyTimer() đóng van chính xác từng mili-giây.
+void handleNetworkConnection() {
+  // 1. Tự động phục hồi kết nối WiFi
+  if (WiFi.status() != WL_CONNECTED) {
+    unsigned long now = millis();
+    if (now - lastWifiRetryTime >= WIFI_RETRY_INTERVAL_MS) {
+      lastWifiRetryTime = now;
+      Serial.println("[WiFi] ⚠️ Mất kết nối WiFi! Đang tự động kết nối lại (không nghẽn CPU)...");
+      WiFi.reconnect();
+    }
+    return; // Khi WiFi chưa có thì chưa kết nối MQTT
+  }
 
-    // Đăng nhập bằng tài khoản bảo mật cấp riêng cho phần cứng
-    if (client.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD)) {
-      Serial.println("[MQTT-TLS]  KẾT NỐI BROKER EMQX CLOUD THÀNH CÔNG!");
-      Serial.println("[MQTT-TLS] Client ID: " + clientId);
-      Serial.println("[MQTT-TLS] Tài khoản: " + String(MQTT_USER));
+  // 2. Tự động phục hồi kết nối MQTT tới EMQX Cloud
+  if (!client.connected()) {
+    unsigned long now = millis();
+    if (now - lastMqttRetryTime >= MQTT_RETRY_INTERVAL_MS) {
+      lastMqttRetryTime = now;
+      Serial.println("[MQTT-TLS] Đang kết nối lại tới EMQX Cloud (" + String(MQTT_SERVER) + ":" + String(MQTT_PORT) + ")...");
+      String clientId = "ESP32Client-" + String(DEVICE_ID) + "-" + String(random(1000, 9999));
 
-      // Đăng ký lại các topic sau khi kết nối
-      client.subscribe(commandTopic.c_str());
-      client.subscribe(configTopic.c_str());
-      Serial.println("[MQTT-TLS] 📡 Đã subscribe topic lệnh: " + commandTopic);
-      Serial.println("[MQTT-TLS] 📡 Đã subscribe topic cấu hình: " + configTopic);
-    } else {
-      Serial.printf("[MQTT-TLS] ❌ Lỗi kết nối! PubSubClient state = %d. Thử lại sau 5s...\n", client.state());
-      if (client.state() == -2) Serial.println("   -> Gợi ý: Không kết nối được server (kiểm tra mạng / TLS handshake).");
-      else if (client.state() == 4) Serial.println("   -> Gợi ý: Sai Username hoặc Password MQTT.");
-      else if (client.state() == 5) Serial.println("   -> Gợi ý: Không được cấp quyền truy cập (Unauthorized).");
-      delay(5000);
+      if (client.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD)) {
+        Serial.println("[MQTT-TLS]  KẾT NỐI LẠI BROKER EMQX CLOUD THÀNH CÔNG!");
+        Serial.println("[MQTT-TLS] Client ID: " + clientId);
+        Serial.println("[MQTT-TLS] Tài khoản: " + String(MQTT_USER));
+
+        // Đăng ký lại các topic sau khi kết nối lại
+        client.subscribe(commandTopic.c_str());
+        client.subscribe(configTopic.c_str());
+        Serial.println("[MQTT-TLS] 📡 Đã subscribe topic lệnh: " + commandTopic);
+        Serial.println("[MQTT-TLS] 📡 Đã subscribe topic cấu hình: " + configTopic);
+      } else {
+        Serial.printf("[MQTT-TLS] ❌ Kết nối lại thất bại (state = %d). Sẽ tự thử lại sau 5s...\n", client.state());
+      }
     }
   }
 }
@@ -284,9 +407,23 @@ void reconnectMqtt() {
 void setup() {
   Serial.begin(115200);
 
-  pinMode(PIN_SOIL_ANALOG, INPUT);
+  // ================= 1. KHỞI ĐỘNG AN TOÀN TUYỆT ĐỐI (FAIL-SAFE TO OFF) =================
+  // Đặt mức logic RELAY_OFF (LOW) trước khi chuyển OUTPUT để triệt tiêu mọi xung kích tạm thời
+  digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
   pinMode(PIN_RELAY_VALVE, OUTPUT);
-  digitalWrite(PIN_RELAY_VALVE, HIGH); // Mặc định luôn KHÓA van (An toàn tuyệt đối)
+  digitalWrite(PIN_RELAY_VALVE, RELAY_OFF); // Mặc định luôn KHÓA van (OFF)
+
+  digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
+  pinMode(PIN_RELAY_PUMP, OUTPUT);
+  digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);  // Mặc định luôn TẮT bơm (OFF)
+
+  isValveOpen = false;
+  valveOpenTime = 0;
+  valveDurationMs = 0;
+  currentCommandId = "";
+  Serial.println("\n[AN TOÀN HỆ THỐNG] ✅ Khởi động ESP32: Relay Van & Bơm luôn ở trạng thái KHÓA (OFF).");
+
+  pinMode(PIN_SOIL_ANALOG, INPUT);
 
   Wire.begin(21, 22);
   if (!sht31.begin(0x44)) {
@@ -301,12 +438,14 @@ void setup() {
   autoSoilWetThreshold = preferences.getFloat("wet_th", 75.0);
   autoPumpTimeMs       = preferences.getULong("pump_time", 15000);
   autoCooldownMs       = preferences.getULong("cooldown", 60000);
+  isAutoMode           = preferences.getBool("is_auto", true); // Mặc định bật chế độ tự động
   preferences.end();
 
   Serial.println("\n=======================================================");
   Serial.println("🚀 IGMS SÂM NGỌC LINH - CHẾ ĐỘ KIỂM THỬ CLOUD TELEMETRY");
   Serial.println("🌐 Broker: EMQX Cloud (TLS 8883)");
-  Serial.println("📍 Thiết bị: " + String(DEVICE_ID) + " | Lô A1 (Vườn 1)");
+  Serial.println("📍 Thiết bị: " + String(DEVICE_ID) + " | Lô A1 (Vườn " + String(GARDEN_ID) + ")");
+  Serial.println("🛡️ Chế độ an toàn: Tự ngắt van độc lập, chống lệnh trùng lặp");
   Serial.println("=======================================================\n");
 
   setupWifi();
@@ -316,10 +455,20 @@ void setup() {
 }
 
 void loop() {
-  if (!client.connected()) {
-    reconnectMqtt();
+  // =========================================================================
+  // 1. [BẮT BUỘC ĐẦU TIÊN] KIỂM TRA TIMER TỰ ĐỘNG NGẮT VAN
+  // Hoạt động độc lập 100% với mạng. Dù có mạng, mất WiFi, mất broker, van vẫn đóng đúng hạn!
+  // =========================================================================
+  checkValveSafetyTimer();
+
+  // =========================================================================
+  // 2. QUẢN LÝ KẾT NỐI MẠNG PHI CHẶN (NON-BLOCKING)
+  // Không bao giờ dùng delay hay while làm nghẽn CPU
+  // =========================================================================
+  handleNetworkConnection();
+  if (client.connected()) {
+    client.loop();
   }
-  client.loop();
 
   unsigned long now = millis();
 
@@ -328,7 +477,52 @@ void loop() {
   float soilMoisture = map(rawSoil, 3500, 1200, 0, 100);
   soilMoisture = constrain(soilMoisture, 0.0, 100.0);
 
-  // ================= 1. GỬI TELEMETRY ĐỊNH KỲ 5 GIÂY LÊN CLOUD =================
+  // =========================================================================
+  // 3. TỰ ĐỘNG HÓA TƯỚI TẠI RÌA (EDGE AUTO-IRRIGATION)
+  // Tự động kích hoạt van tưới bù ẩm khi độ ẩm đất thấp hơn ngưỡng cài đặt
+  // =========================================================================
+  if (isAutoMode) {
+    if (!isValveOpen) {
+      // Điều kiện kích hoạt: Đất khô dưới ngưỡng VÀ đã hết thời gian nghỉ (cooldown)
+      if (soilMoisture < autoSoilDryThreshold && (now - lastAutoIrrigateTime >= autoCooldownMs)) {
+        digitalWrite(PIN_RELAY_VALVE, RELAY_ON); // Mở van
+        digitalWrite(PIN_RELAY_PUMP, RELAY_ON);  // Bật bơm nếu có
+        isValveOpen = true;
+        valveOpenTime = now;
+        valveDurationMs = autoPumpTimeMs;
+        lastAutoIrrigateTime = now;
+        currentCommandId = "AUTO-" + String(now);
+
+        Serial.println("\n-------------------------------------------------------------");
+        Serial.printf(">>> 🤖 [TỰ ĐỘNG EDGE] Đất khô (%.1f%% < %.1f%%). TỰ ĐỘNG BẬT TƯỚI (%lu giây) <<<\n",
+                      soilMoisture, autoSoilDryThreshold, autoPumpTimeMs / 1000UL);
+        Serial.println("-------------------------------------------------------------\n");
+
+        if (client.connected()) {
+          sendCommandAck(currentCommandId.c_str(), 1, "SUCCESS");
+        }
+      }
+    } else {
+      // Nếu đất đã đủ ẩm vượt ngưỡng ướt trong lúc đang tưới -> Dừng sớm để bảo vệ rễ
+      if (soilMoisture >= autoSoilWetThreshold) {
+        digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
+        digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
+        isValveOpen = false;
+
+        Serial.println("\n-------------------------------------------------------------");
+        Serial.printf(">>> 🛑 [TỰ ĐỘNG DỪNG SỚM] Đất đã đủ ẩm (%.1f%% >= %.1f%%). KHÓA VAN BẢO VỆ RỄ! <<<\n",
+                      soilMoisture, autoSoilWetThreshold);
+        Serial.println("-------------------------------------------------------------\n");
+
+        if (client.connected() && currentCommandId.length() > 0) {
+          sendCommandAck(currentCommandId.c_str(), 1, "COMPLETED");
+          currentCommandId = "";
+        }
+      }
+    }
+  }
+
+  // ================= 4. GỬI TELEMETRY ĐỊNH KỲ 5 GIÂY LÊN CLOUD =================
   if (now - lastTelemetryTime > telemetryInterval) {
     lastTelemetryTime = now;
 
@@ -363,7 +557,9 @@ void loop() {
     char buffer[400];
     serializeJson(jsonDoc, buffer);
     // Gửi telemetry không retained (theo yêu cầu mục 7)
-    client.publish(telemetryTopic.c_str(), buffer, false);
+    if (client.connected()) {
+      client.publish(telemetryTopic.c_str(), buffer, false);
+    }
 
     Serial.printf("[EMQX-CLOUD] Đất: %.1f%% | Nhiệt: %.1f°C | Ẩm: %.1f%% | Van: %s | RSSI: %d dBm | Time: %s\n",
                   soilMoisture, temp, humidity, (isValveOpen ? "ON" : "OFF"), rssi, getIsoUtcTime().c_str());
