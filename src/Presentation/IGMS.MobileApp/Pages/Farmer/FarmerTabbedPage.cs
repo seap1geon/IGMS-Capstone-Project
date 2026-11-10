@@ -2,11 +2,11 @@ using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp;
 
-public sealed class FarmerTabbedPage : TabbedPage
+public sealed class FarmerTabbedPage : RoleTabbedPage
 {
-    public FarmerTabbedPage(FarmerService farmerService)
+    public FarmerTabbedPage(AuthService authService, FarmerService farmerService)
+        : base(authService, farmerService)
     {
-        Title = "IGMS Field";
         Children.Add(new DashboardPage(farmerService) { Title = "Tổng quan" });
         Children.Add(new DevicesPage(farmerService) { Title = "Thiết bị" });
         Children.Add(new AlertsPage(farmerService) { Title = "Cảnh báo" });

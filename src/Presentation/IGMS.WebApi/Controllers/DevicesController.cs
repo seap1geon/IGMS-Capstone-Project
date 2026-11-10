@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using IGMS.Domain.Entities;
 using IGMS.WebApi.Models;
 using IGMS.WebApi.Services;
@@ -32,9 +33,9 @@ public class DevicesController : ControllerBase
 
         if (User.IsInRole("FarmManager"))
         {
-            if (!int.TryParse(User.FindFirst("garden_id")?.Value, out var assignedGardenId)) return Forbid();
-            if (gardenId.HasValue && gardenId.Value != assignedGardenId) return Forbid();
-            query = query.Where(d => d.GardenId == assignedGardenId && !d.IsDeleted);
+            var gardens = ManagedGardenIds();
+            if (gardenId.HasValue && !await gardens.ContainsAsync(gardenId.Value)) return Forbid();
+            query = query.Where(d => gardens.Contains(d.GardenId));
         }
 
         if (gardenId.HasValue)
@@ -51,12 +52,7 @@ public class DevicesController : ControllerBase
         [FromQuery] int? parcelId,
         CancellationToken cancellationToken)
     {
-        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : (int?)null;
-        var canManageGarden = await _dbContext.Gardens.AnyAsync(g => !g.IsDeleted && g.Id == gardenId &&
-            ((userId != null && g.CreatedBy == userId) || (assignedGardenId.HasValue && g.Id == assignedGardenId.Value)),
-            cancellationToken);
-        if (!canManageGarden) return Forbid();
+        if (!await ManagedGardenIds().ContainsAsync(gardenId, cancellationToken)) return Forbid();
 
         var devices = await _dbContext.Devices.AsNoTracking()
             .Where(d => d.GardenId == gardenId && !d.IsDeleted &&
@@ -83,30 +79,39 @@ public class DevicesController : ControllerBase
     [Authorize(Roles = "SystemAdmin,FarmManager")]
     public async Task<IActionResult> GetById(int id)
     {
-        if (User.IsInRole("FarmManager") &&
-            (!int.TryParse(User.FindFirst("garden_id")?.Value, out var assignedGardenId) ||
-             !await _dbContext.Devices.AnyAsync(d => d.Id == id && d.GardenId == assignedGardenId && !d.IsDeleted)))
-            return Forbid();
-
         var device = await _dbContext.Devices
             .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted && !d.Garden.IsDeleted);
 
         if (device == null) return NotFound();
+        if (User.IsInRole("FarmManager") && !await ManagedGardenIds().ContainsAsync(device.GardenId)) return Forbid();
         return Ok(ToResponse(device));
     }
 
     [HttpPost]
-    [Authorize(Roles = "SystemAdmin")]
+    [Authorize(Roles = "SystemAdmin,FarmManager")]
     public async Task<IActionResult> Create([FromBody] DeviceMutationRequest request)
     {
-        var error = await ValidateAsync(request);
+        var farmManager = User.IsInRole("FarmManager");
+        if (string.IsNullOrWhiteSpace(request.DeviceCode))
+            return BadRequest(new { message = "Vui lòng nhập mã thiết bị." });
+
+        var gardenId = farmManager && request.GardenId == 0 ? AssignedGardenId() ?? 0 : request.GardenId;
+        if (farmManager && !await ManagedGardenIds().ContainsAsync(gardenId)) return Forbid();
+        var code = farmManager ? request.DeviceCode.ToUpperInvariant() : request.DeviceCode;
+        var error = await ValidateLocationAsync(gardenId, request.ParcelId);
         if (error != null) return error;
-        if (request.Status == "Active") return BadRequest(new { message = "Connection status must be established by telemetry." });
+        if (await _dbContext.Devices.AnyAsync(d => d.DeviceCode == code))
+            return Conflict(new { message = "Device code is already registered, including deleted devices." });
+        if (!farmManager && request.Status is "Active" or "Inactive" or "Maintenance")
+            return BadRequest(new { message = "Choose Pending or Disabled when registering a device." });
+
+        // Mobile sends Active when registering. Telemetry establishes the actual connection state.
+        var status = request.Status is null or "Active" ? "Pending" : request.Status;
         var device = new Device
         {
-            DeviceCode = request.DeviceCode, DeviceType = request.DeviceType.Trim(),
-            GardenId = request.GardenId, Description = request.Description?.Trim(),
-            FirmwareVersion = request.FirmwareVersion?.Trim(), Status = request.Status,
+            DeviceCode = code, DeviceType = string.IsNullOrWhiteSpace(request.DeviceType) ? "SensorNode" : request.DeviceType.Trim(),
+            GardenId = gardenId, ParcelId = request.ParcelId, InstallDate = request.InstallDate,
+            Description = request.Description?.Trim(), FirmwareVersion = request.FirmwareVersion?.Trim(), Status = status,
             CreatedAt = DateTime.UtcNow, CreatedBy = User.Identity?.Name
         };
         _dbContext.Devices.Add(device);
@@ -116,24 +121,39 @@ public class DevicesController : ControllerBase
     }
 
     [HttpPut("{id}")]
-    [Authorize(Roles = "SystemAdmin")]
+    [Authorize(Roles = "SystemAdmin,FarmManager")]
     public async Task<IActionResult> Update(int id, [FromBody] DeviceMutationRequest request)
     {
         var existing = await _dbContext.Devices.FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted && !d.Garden.IsDeleted);
         if (existing == null) return NotFound();
-        if (existing.DeviceCode != request.DeviceCode)
+        var farmManager = User.IsInRole("FarmManager");
+        var gardenId = farmManager && request.GardenId == 0 ? existing.GardenId : request.GardenId;
+        if (farmManager)
+        {
+            var gardens = ManagedGardenIds();
+            if (!await gardens.ContainsAsync(existing.GardenId) || !await gardens.ContainsAsync(gardenId)) return Forbid();
+        }
+        if (!farmManager && string.IsNullOrWhiteSpace(request.DeviceCode))
+            return BadRequest(new { message = "Vui lòng nhập mã thiết bị." });
+        if (!string.IsNullOrWhiteSpace(request.DeviceCode) &&
+            !string.Equals(existing.DeviceCode, request.DeviceCode, farmManager ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             return BadRequest(new { message = "Device code cannot be changed after registration." });
-        if (existing.ParcelId.HasValue && existing.GardenId != request.GardenId)
+        if (existing.ParcelId.HasValue && existing.GardenId != gardenId)
             return BadRequest(new { message = "Detach the device from its parcel before changing garden." });
-        var error = await ValidateAsync(request, id);
+        var parcelId = farmManager ? request.ParcelId : request.ParcelId ?? existing.ParcelId;
+        var error = await ValidateLocationAsync(gardenId, parcelId);
         if (error != null) return error;
+        if (!farmManager && request.Status is "Inactive" or "Maintenance")
+            return BadRequest(new { message = "Invalid device status." });
         if (request.Status == "Active" && existing.Status != "Active")
             return BadRequest(new { message = "Connection status must be established by telemetry." });
-        existing.DeviceType = request.DeviceType.Trim();
-        existing.GardenId = request.GardenId;
-        existing.Status = request.Status;
-        existing.FirmwareVersion = request.FirmwareVersion?.Trim();
-        existing.Description = request.Description?.Trim();
+        if (!string.IsNullOrWhiteSpace(request.DeviceType)) existing.DeviceType = request.DeviceType.Trim();
+        existing.GardenId = gardenId;
+        existing.ParcelId = parcelId;
+        existing.InstallDate = request.InstallDate ?? existing.InstallDate;
+        existing.Status = request.Status ?? existing.Status;
+        if (!farmManager || request.FirmwareVersion != null) existing.FirmwareVersion = request.FirmwareVersion?.Trim();
+        if (!farmManager || request.Description != null) existing.Description = request.Description?.Trim();
         existing.UpdatedAt = DateTime.UtcNow;
         existing.UpdatedBy = User.Identity?.Name;
         ApiAudit.Add(_dbContext, HttpContext, "UPDATE", $"Cập nhật thiết bị {existing.DeviceCode}; vườn #{existing.GardenId} qua API.");
@@ -142,11 +162,12 @@ public class DevicesController : ControllerBase
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Roles = "SystemAdmin")]
+    [Authorize(Roles = "SystemAdmin,FarmManager")]
     public async Task<IActionResult> Delete(int id)
     {
         var device = await _dbContext.Devices.FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted && !d.Garden.IsDeleted);
         if (device == null) return NotFound();
+        if (User.IsInRole("FarmManager") && !await ManagedGardenIds().ContainsAsync(device.GardenId)) return Forbid();
         device.IsDeleted = true;
         device.UpdatedAt = DateTime.UtcNow;
         device.UpdatedBy = User.Identity?.Name;
@@ -162,12 +183,23 @@ public class DevicesController : ControllerBase
         FirmwareVersion = device.FirmwareVersion, Description = device.Description, InstallDate = device.InstallDate
     };
 
-    private async Task<IActionResult?> ValidateAsync(DeviceMutationRequest request, int? id = null)
+    private int? AssignedGardenId() =>
+        int.TryParse(User.FindFirstValue("garden_id"), out var id) ? id : null;
+
+    private IQueryable<int> ManagedGardenIds()
     {
-        if (!await _dbContext.Gardens.AnyAsync(g => g.Id == request.GardenId && !g.IsDeleted))
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var assignedGardenId = AssignedGardenId();
+        return _dbContext.Gardens.Where(g => !g.IsDeleted &&
+            (g.Id == assignedGardenId || (userId != null && g.CreatedBy == userId))).Select(g => g.Id);
+    }
+
+    private async Task<IActionResult?> ValidateLocationAsync(int gardenId, int? parcelId)
+    {
+        if (!await _dbContext.Gardens.AnyAsync(g => g.Id == gardenId && !g.IsDeleted))
             return UnprocessableEntity(new { message = "Garden does not exist or is deleted." });
-        if (await _dbContext.Devices.AnyAsync(d => d.DeviceCode == request.DeviceCode && (!id.HasValue || d.Id != id.Value)))
-            return Conflict(new { message = "Device code is already registered, including deleted devices." });
+        if (parcelId.HasValue && !await _dbContext.Parcels.AnyAsync(p => p.Id == parcelId && p.GardenId == gardenId && !p.IsDeleted))
+            return BadRequest(new { message = "Lô được chọn không thuộc vườn quản lý." });
         return null;
     }
 }

@@ -14,10 +14,31 @@
                 <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Làm mới
             </button>
         </div>
+        <div class="d-flex flex-wrap align-items-center gap-3 border-top pt-3 mt-3">
+            <div class="form-check form-switch mb-0">
+                <input type="checkbox" class="form-check-input" id="manual-irrigation">
+                <label class="form-check-label" for="manual-irrigation">Cho phép bật tưới thủ công</label>
+            </div>
+            <button type="button" class="btn btn-outline-danger" id="emergency-irrigation" disabled>Gửi lệnh tắt khẩn cấp</button>
+        </div>
     </div>
     <p id="devices-status" class="text-muted" role="status">Đang tải thiết bị…</p>
     <div class="row g-3" id="devices-grid"></div>
 </section>
+
+<dialog id="emergency-irrigation-dialog" class="igms-dialog" aria-labelledby="emergency-irrigation-title">
+    <div class="igms-dialog-heading">
+        <h2 id="emergency-irrigation-title">Gửi lệnh tắt khẩn cấp?</h2>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content">
+        <p>Hệ thống sẽ gửi lệnh tắt tới các thiết bị có phiên tưới còn hiệu lực theo dữ liệu hiện tại.</p>
+        <div class="igms-dialog-actions">
+            <button type="button" class="btn igms-btn-secondary" data-close-dialog>Hủy</button>
+            <button type="button" class="btn btn-danger" id="confirm-emergency-irrigation">Gửi lệnh tắt</button>
+        </div>
+    </div>
+</dialog>
 
 @section Scripts {
     <script src="~/js/farmer-devices.js" asp-append-version="true"></script>

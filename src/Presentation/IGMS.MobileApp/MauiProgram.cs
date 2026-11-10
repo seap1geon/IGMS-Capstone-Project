@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace IGMS.MobileApp;
 
@@ -18,15 +18,23 @@ public static class MauiProgram
 #if DEBUG
 		builder.Logging.AddDebug();
 #endif
+
+#if ANDROID
+		var apiBaseUri = new Uri("http://10.0.2.2:5033/");
+#else
+		var apiBaseUri = new Uri("http://localhost:5033/");
+#endif
+
         builder.Services.AddSingleton(new HttpClient
         {
-            BaseAddress = new Uri("http://10.0.2.2:5033/")
+            BaseAddress = apiBaseUri
         });
 
         builder.Services.AddSingleton<Services.AuthService>();
         builder.Services.AddSingleton<Services.TelemetryService>();
         builder.Services.AddSingleton<Services.FarmerService>();
         builder.Services.AddSingleton<Services.ManagementService>();
+        builder.Services.AddSingleton<AppShell>();
         builder.Services.AddSingleton<MainPage>();
 
         return builder.Build();

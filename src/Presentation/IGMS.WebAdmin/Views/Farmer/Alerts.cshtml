@@ -8,11 +8,19 @@
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
         <div>
             <h1 class="h3 fw-bold mb-1"><i class="bi bi-bell me-2" aria-hidden="true"></i>Cảnh báo</h1>
-            <p class="text-muted mb-0">Theo dõi và xác nhận các cảnh báo chưa xử lý trong vườn.</p>
+            <p class="text-muted mb-0">Theo dõi và cập nhật trạng thái cảnh báo trong vườn.</p>
         </div>
         <button type="button" id="reload-alerts" class="btn igms-btn-secondary">
             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Làm mới
         </button>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <label for="alerts-filter" class="form-label mb-0">Trạng thái</label>
+        <select id="alerts-filter" class="form-select w-auto">
+            <option value="">Tất cả</option>
+            <option value="false">Chưa xử lý</option>
+            <option value="true">Đã xử lý</option>
+        </select>
     </div>
     <p id="alerts-status" class="text-muted" role="status">Đang tải cảnh báo…</p>
     <div id="alerts-container" class="d-grid gap-3"></div>

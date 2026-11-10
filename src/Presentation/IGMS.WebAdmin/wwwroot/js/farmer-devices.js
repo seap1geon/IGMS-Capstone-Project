@@ -3,8 +3,43 @@
     const grid = document.getElementById('devices-grid');
     const status = document.getElementById('devices-status');
     const refresh = document.getElementById('reload-devices');
+    const manual = document.getElementById('manual-irrigation');
+    const emergency = document.getElementById('emergency-irrigation');
+    const confirmation = document.getElementById('emergency-irrigation-dialog');
     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
-    let pendingCommands = 0;
+    let controls = [];
+    let busy = false;
+
+    function remaining(control) {
+        return Math.max(0, Math.ceil((control.deadline - Date.now()) / 1000));
+    }
+
+    function updateControls() {
+        refresh.disabled = busy;
+        manual.disabled = busy;
+        emergency.disabled = busy || !controls.some(control => control.active && remaining(control) > 0);
+        for (const control of controls) {
+            const seconds = remaining(control);
+            control.on.disabled = busy || !control.active || !manual.checked || seconds > 0;
+            control.off.disabled = busy || !control.active;
+            if (control.active) {
+                control.availability.textContent = seconds > 0
+                    ? 'Thời gian tưới ước tính còn ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+                    : 'Van tưới · Relay 1';
+            }
+        }
+    }
+
+    async function sendCommand(deviceCode, action) {
+        const response = await fetch(root.dataset.commandUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', RequestVerificationToken: token },
+            body: JSON.stringify({ deviceId: deviceCode, relayId: 1, action, durationSec: action === 'ON' ? 900 : 1 })
+        });
+        if (response.redirected || !response.ok) {
+            throw new Error(response.status === 409 ? 'Thiết bị đang có lệnh chờ xử lý.' : 'Không thể gửi lệnh điều khiển.');
+        }
+    }
 
     function renderDevice(device) {
         const column = document.createElement('div');
@@ -17,7 +52,7 @@
         const meta = document.createElement('p');
         meta.className = 'text-muted small mb-2';
         meta.textContent = (device.deviceType || 'Thiết bị') + ' · ' +
-            (device.lastReadingAt ? 'Lần đo cuối ' + new Date(device.lastReadingAt).toLocaleString('vi-VN') : 'Chưa có số đo');
+            (device.lastReadingAt ? 'Lần đo cuối ' + new Date(device.lastReadingAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa có số đo');
         const reading = document.createElement('dl');
         reading.className = 'farmer-device-readings';
         for (const [label, value, unit] of [
@@ -38,45 +73,44 @@
         availability.textContent = active ? 'Van tưới · Relay 1' : device.status === 'Disabled' ? 'Thiết bị đã ngừng sử dụng' : 'Thiết bị chưa sẵn sàng nhận lệnh';
         const actions = document.createElement('div');
         actions.className = 'd-flex gap-2 flex-wrap mt-auto';
+        const control = {
+            code: device.deviceCode, availability, active,
+            deadline: device.isIrrigating ? Date.now() + device.remainingDurationSec * 1000 : 0
+        };
         for (const [action, label, style] of [['ON', 'Bật tưới', 'igms-btn-primary'], ['OFF', 'Tắt tưới', 'igms-btn-secondary']]) {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'btn ' + style;
             button.textContent = label;
-            button.disabled = !active;
+            if (action === 'ON') control.on = button;
+            else control.off = button;
             button.addEventListener('click', async () => {
-                if (button.disabled) return;
-                pendingCommands++;
-                refresh.disabled = true;
-                button.disabled = true;
+                if (busy || button.disabled) return;
+                busy = true;
+                updateControls();
                 button.textContent = 'Đang gửi…';
                 try {
-                    const response = await fetch(root.dataset.commandUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', RequestVerificationToken: token },
-                        body: JSON.stringify({ deviceId: device.deviceCode, relayId: 1, action, durationSec: action === 'ON' ? 900 : 1 })
-                    });
-                    if (response.redirected || !response.ok) {
-                        throw new Error(response.status === 409 ? 'Thiết bị đang có lệnh chờ xử lý.' : 'Không thể gửi lệnh điều khiển.');
-                    }
+                    await sendCommand(device.deviceCode, action);
                     window.igmsNotify('Đã gửi lệnh ' + label.toLowerCase() + ' đến ' + device.deviceCode + '. Đang chờ thiết bị phản hồi.');
+                    await load();
                 } catch (error) {
                     window.igmsNotify(error.message || 'Không thể gửi lệnh điều khiển.', true);
                 } finally {
-                    pendingCommands--;
-                    refresh.disabled = pendingCommands > 0;
-                    button.disabled = false;
                     button.textContent = label;
+                    busy = false;
+                    updateControls();
                 }
             });
             actions.append(button);
         }
         card.append(title, meta, reading, availability, actions);
         column.append(card);
+        controls.push(control);
         return column;
     }
     async function load() {
-        refresh.disabled = true;
+        controls = [];
+        updateControls();
         status.textContent = 'Đang tải thiết bị…';
         grid.replaceChildren();
         try {
@@ -87,10 +121,38 @@
             status.textContent = data.devices.length ? data.devices.length + ' thiết bị trong vườn' : 'Vườn này chưa có thiết bị.';
         } catch {
             status.textContent = 'Không thể tải danh sách thiết bị. Chọn Làm mới để thử lại.';
-        } finally {
-            refresh.disabled = false;
         }
     }
-    refresh.addEventListener('click', load);
-    void load();
+    async function refreshDevices() {
+        if (busy) return;
+        busy = true;
+        await load();
+        busy = false;
+        updateControls();
+    }
+    manual.addEventListener('change', updateControls);
+    emergency.addEventListener('click', () => confirmation.showModal());
+    document.getElementById('confirm-emergency-irrigation').addEventListener('click', async () => {
+        if (busy) return;
+        const targets = controls.filter(control => control.active && remaining(control) > 0);
+        confirmation.close();
+        if (!targets.length) return;
+        busy = true;
+        updateControls();
+        const results = await Promise.allSettled(targets.map(control => sendCommand(control.code, 'OFF')));
+        const failed = targets.filter((_, index) => results[index].status === 'rejected').map(control => control.code);
+        const sent = targets.length - failed.length;
+        window.igmsNotify(
+            'Đã gửi lệnh tắt tới ' + sent + '/' + targets.length + ' thiết bị.' +
+            (sent ? ' Đang chờ thiết bị phản hồi.' : '') +
+            (failed.length ? ' Gửi thất bại: ' + failed.join(', ') + '.' : ''),
+            failed.length > 0
+        );
+        await load();
+        busy = false;
+        updateControls();
+    });
+    refresh.addEventListener('click', refreshDevices);
+    setInterval(updateControls, 1000);
+    void refreshDevices();
 })();

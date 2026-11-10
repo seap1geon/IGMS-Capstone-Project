@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="IGMS.MobileApp.JournalsPage">
-    <Grid Padding="20" RowDefinitions="Auto,Auto,*" RowSpacing="12">
-        <Label Text="Nhật ký canh tác" FontSize="28" FontAttributes="Bold" TextColor="#2E7D32" />
-        <Button Grid.Row="1" Text="Thêm ghi chép" Clicked="OnCreateClicked" />
-        <CollectionView x:Name="JournalsList" Grid.Row="2"><CollectionView.ItemTemplate><DataTemplate><Frame Margin="0,5" Padding="14"><VerticalStackLayout Spacing="5"><Label Text="{Binding ActivityType}" FontSize="18" FontAttributes="Bold"/><Label Text="{Binding EntryDate, StringFormat='Ngày thực hiện: {0:d}'}"/><Label Text="{Binding Notes}"/><Grid ColumnDefinitions="*,*"><Button Grid.Column="0" Text="Sửa" Clicked="OnEditClicked" CommandParameter="{Binding Id}"/><Button Grid.Column="1" Text="Xóa" BackgroundColor="#6B7280" Clicked="OnDeleteClicked" CommandParameter="{Binding Id}"/></Grid></VerticalStackLayout></Frame></DataTemplate></CollectionView.ItemTemplate></CollectionView>
-    </Grid>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="IGMS.MobileApp.JournalsPage" Title="Nhật ký" BackgroundColor="{StaticResource FarmSurface}">
+    <RefreshView x:Name="PageRefresh" RefreshColor="{StaticResource FarmGreen}" Refreshing="OnRefreshing">
+        <CollectionView x:Name="JournalsList" SelectionMode="None" Margin="20,18,20,20">
+            <CollectionView.Header>
+                <VerticalStackLayout Spacing="14" Padding="0,0,0,14">
+                    <VerticalStackLayout Spacing="3"><Label Text="NHẬT KÝ CANH TÁC" FontSize="24" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label x:Name="SummaryLabel" Text="Ghi lại công việc thực địa" FontSize="13" TextColor="{StaticResource FarmMuted}"/></VerticalStackLayout>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><Border Grid.Column="0" Stroke="#B6E2CE" StrokeShape="RoundRectangle 14" Padding="13" BackgroundColor="{StaticResource FarmGreenSoft}"><Label Text="Ghi nhanh hoạt động, quan sát và việc đã thực hiện tại vườn." FontSize="13" TextColor="#315747" /></Border><Button Grid.Column="1" Text="+ Thêm" BackgroundColor="{StaticResource FarmGreen}" TextColor="White" CornerRadius="10" Clicked="OnCreateClicked" /></Grid>
+                </VerticalStackLayout>
+            </CollectionView.Header>
+            <CollectionView.EmptyView><VerticalStackLayout Padding="28" Spacing="8"><Label Text="✎" FontSize="36" TextColor="{StaticResource FarmGreen}" HorizontalTextAlignment="Center"/><Label Text="Chưa có ghi chép" FontSize="18" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}" HorizontalTextAlignment="Center"/><Label Text="Thêm nhật ký đầu tiên để lưu lại công việc tại vườn." TextColor="{StaticResource FarmMuted}" HorizontalTextAlignment="Center"/></VerticalStackLayout></CollectionView.EmptyView>
+            <CollectionView.ItemTemplate><DataTemplate><Border Style="{StaticResource FarmCardStyle}" Margin="0,0,0,10" Padding="16"><VerticalStackLayout Spacing="7"><Grid ColumnDefinitions="*,Auto"><Label Text="{Binding ActivityType}" FontSize="18" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label Grid.Column="1" Text="{Binding EntryDate, StringFormat='{0:dd/MM}'}" FontSize="13" FontAttributes="Bold" TextColor="{StaticResource FarmGreen}"/></Grid><Label Text="{Binding Notes}" FontSize="14" TextColor="{StaticResource FarmText}" LineBreakMode="WordWrap"/><Label Text="{Binding EntryDate, StringFormat='Thực hiện lúc {0:dd/MM/yyyy HH:mm}'}" FontSize="12" TextColor="{StaticResource FarmMuted}"/><Grid ColumnDefinitions="*,*" ColumnSpacing="10"><Button Grid.Column="0" Text="Chỉnh sửa" BackgroundColor="{StaticResource FarmGreenSoft}" TextColor="{StaticResource FarmGreenDark}" CornerRadius="10" Clicked="OnEditClicked" CommandParameter="{Binding Id}"/><Button Grid.Column="1" Text="Xóa" BackgroundColor="#FCE9E7" TextColor="#B3261E" CornerRadius="10" Clicked="OnDeleteClicked" CommandParameter="{Binding Id}"/></Grid></VerticalStackLayout></Border></DataTemplate></CollectionView.ItemTemplate>
+        </CollectionView>
+    </RefreshView>
 </ContentPage>
