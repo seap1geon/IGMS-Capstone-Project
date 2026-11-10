@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
@@ -26,7 +26,7 @@ public class FarmerController : ControllerBase
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var garden = await _db.Gardens.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gardenId && !g.IsDeleted, cancellationToken);
         return garden is null ? NotFound() : Ok(new FarmerContextDto(
-            User.Identity?.Name ?? "Người dùng", User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : "Nông hộ",
+            User.Identity?.Name ?? "NgÆ°á»i dĂ¹ng", User.IsInRole("SystemAdmin") ? "Quáº£n trá»‹ há»‡ thá»‘ng" : "NĂ´ng há»™",
             garden.Name, garden.Location, garden.ElevationMeters));
     }
 
@@ -41,14 +41,19 @@ public class FarmerController : ControllerBase
             .Select(g => g.OrderByDescending(t => t.Timestamp).First()).ToListAsync(cancellationToken);
         var readings = latest.ToDictionary(t => t.DeviceId);
         var command = await _db.IrrigationCommandLogs.AsNoTracking().Where(c => c.GardenId == gardenId).OrderByDescending(c => c.CommandSentAt).FirstOrDefaultAsync(cancellationToken);
+        var devCommands = await _db.IrrigationCommandLogs.AsNoTracking().Where(c => c.GardenId == gardenId).GroupBy(c => c.DeviceId).Select(g => g.OrderByDescending(c => c.CommandSentAt).First()).ToListAsync(cancellationToken);
+        var latestDevCommands = devCommands.ToDictionary(c => c.DeviceId);
+        var nowUtc = DateTime.UtcNow;
         return Ok(new FarmerDashboardDto(garden.Id, garden.Name, garden.Location,
             latest.Count == 0 ? null : latest.Average(t => t.SoilMoisture), latest.Count == 0 ? null : latest.Average(t => t.AirTemp), latest.Count == 0 ? null : latest.Average(t => t.AirHumidity),
             command?.Status, command?.Action, await _db.AlertLogs.CountAsync(a => a.GardenId == gardenId && !a.IsAcknowledged, cancellationToken),
-            devices.Select(d => new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status,
-                readings.TryGetValue(d.DeviceCode, out var reading) ? reading.Timestamp : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.SoilMoisture : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirTemp : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirHumidity : null)).ToList()));
+            devices.Select(d => {
+                readings.TryGetValue(d.DeviceCode, out var reading);
+                var hasCmd = latestDevCommands.TryGetValue(d.DeviceCode, out var dCmd);
+                bool isIrrigating = hasCmd && dCmd != null && dCmd.Action == "ON" && dCmd.Status != "FAILED" && dCmd.Status != "COMPLETED" && dCmd.Status != "TIMEOUT" && dCmd.CommandSentAt.AddSeconds(dCmd.DurationSec) > nowUtc;
+                int remainingSec = isIrrigating ? Math.Max(0, (int)(dCmd!.CommandSentAt.AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
+                return new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status, reading?.Timestamp, reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity, isIrrigating, remainingSec, isIrrigating ? "ON" : "OFF");
+            }).ToList()));
     }
 
     [HttpGet("alerts")]
@@ -80,7 +85,18 @@ public class FarmerController : ControllerBase
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == request.DeviceId && d.GardenId == gardenId && !d.IsDeleted && d.Status == "Active", cancellationToken);
         if (device is null) return NotFound(new { message = "Active device not found in your garden." });
-        if (await _db.IrrigationCommandLogs.AnyAsync(c => c.GardenId == gardenId && c.DeviceId == request.DeviceId && c.RelayId == request.RelayId && c.Action == "ON" && c.CommandSentAt >= DateTime.UtcNow.AddMinutes(-1) && c.Status == "Pending", cancellationToken)) return Conflict(new { message = "A command for this relay is already pending." });
+        if (request.Action == "ON")
+        {
+            var activeCmd = await _db.IrrigationCommandLogs.AsNoTracking()
+                .Where(c => c.GardenId == gardenId && c.DeviceId == request.DeviceId && c.RelayId == request.RelayId)
+                .OrderByDescending(c => c.CommandSentAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (activeCmd != null && activeCmd.Action == "ON" && activeCmd.Status != "FAILED" && activeCmd.Status != "COMPLETED" && activeCmd.Status != "TIMEOUT" && activeCmd.CommandSentAt.AddSeconds(activeCmd.DurationSec) > DateTime.UtcNow)
+            {
+                return Conflict(new { message = "Thiáº¿t bá»‹ Ä‘ang trong chu ká»³ tÆ°á»›i. Vui lĂ²ng ngáº¯t van trÆ°á»›c khi gá»­i lá»‡nh má»›i." });
+            }
+        }
         var commandId = $"CMD-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
         _db.IrrigationCommandLogs.Add(new IrrigationCommandLog { CommandId = commandId, GardenId = gardenId, DeviceId = request.DeviceId, RelayId = request.RelayId, Action = request.Action, DurationSec = request.DurationSec, Status = "Pending", CommandSource = "Manual", RequestedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier), CommandSentAt = DateTime.UtcNow });
         await _db.SaveChangesAsync(cancellationToken);
@@ -164,7 +180,7 @@ public class FarmerController : ControllerBase
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF");
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);

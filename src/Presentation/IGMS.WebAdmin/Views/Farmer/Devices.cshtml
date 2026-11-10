@@ -43,6 +43,16 @@
         background-color: #ffffff !important;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
     }
+
+    /* Pulsing animation for active watering icon */
+    @@keyframes pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.6; transform: scale(1.15); }
+    }
+    .animate-pulse {
+        animation: pulse 1.5s infinite ease-in-out;
+        display: inline-block;
+    }
 </style>
 
 <!-- ======================================================== -->
@@ -57,7 +67,7 @@
             </div>
             <div>
                 <h4 class="mb-0 fw-bold text-dark">Điều Khiển Thiết Bị Thực Địa</h4>
-                <p class="text-muted small mb-0">Quản lý kích hoạt các cơ cấu chấp hành (bơm sương, đèn sưởi, quạt gió) theo từng phân khu</p>
+                <p class="text-muted small mb-0">Quản lý kích hoạt các cơ cấu chấp hành (bơm tưới, van điện từ) theo từng phân khu</p>
             </div>
         </div>
 
@@ -84,254 +94,14 @@
 <!-- ======================================================== -->
 <!-- 2. ZONE CARDS GRID (.row.g-4)                           -->
 <!-- ======================================================== -->
-<div class="row g-4">
-    <!-- ======================================================== -->
-    <!-- ZONE 1: Phân Khu Lô A1 (Vườn Đỉnh Tu Mơ Rông)           -->
-    <!-- ======================================================== -->
-    <div class="col-lg-6 col-xl-4">
-        <div class="card rounded-4 border-0 shadow-sm bg-white h-100 d-flex flex-column overflow-hidden">
-            <!-- Card Header -->
-            <div class="card-header bg-white border-bottom p-4">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-bold">
-                            Lô A1
-                        </span>
-                        <span class="badge bg-light text-muted border rounded-pill small">Sâm 1 năm tuổi</span>
-                    </div>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small" id="status-zone-a1">
-                        <i class="bi bi-check-circle-fill me-1"></i>Sẵn sàng
-                    </span>
-                </div>
-                <h5 class="fw-bold text-dark mb-1">Phân Khu Ươm Sâm Hom & Hạt</h5>
-                <small class="text-muted d-block"><i class="bi bi-geo-alt-fill text-warning me-1"></i>Vườn Đỉnh Tu Mơ Rông • 1.500m ASL</small>
-            </div>
-
-            <!-- Actuators List (Disabled by default in Auto Mode) -->
-            <div class="card-body p-4 flex-grow-1 d-flex flex-column gap-3">
-                <!-- Actuator 1: Bơm Phun Sương -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #059669;">
-                            <i class="bi bi-water fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Bơm Phun Sương</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Van vi hạt • RELAY-ACT-A01</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-pump-a1" disabled onchange="toggleDevice('Bơm Phun Sương Lô A1', this)">
-                    </div>
-                </div>
-
-                <!-- Actuator 2: Đèn Sưởi Sinh Học -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #d97706;">
-                            <i class="bi bi-brightness-high-fill fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Đèn Sưởi Sinh Học</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Sưởi ấm khi đêm lạnh &lt; 12°C</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-light-a1" disabled onchange="toggleDevice('Đèn Sưởi Lô A1', this)">
-                    </div>
-                </div>
-
-                <!-- Actuator 3: Màn Che Tán Rừng -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #0284c7;">
-                            <i class="bi bi-clouds fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Màn Che Tán Rừng</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Lưới che giảm nắng 75%</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-canopy-a1" disabled onchange="toggleDevice('Màn Che Lô A1', this)">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Emergency Stop Footer -->
-            <div class="card-footer bg-white border-top p-4">
-                <button type="button" class="btn btn-outline-danger rounded-pill w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#emergencyConfirmModal" data-zone="Lô A1">
-                    <i class="bi bi-slash-circle-fill"></i>
-                    <span>Ngắt Khẩn Cấp Khu Vực</span>
-                </button>
-            </div>
+<div class="row g-4" id="devices-grid">
+    <!-- Initial Loading State (Clean spinner, prevents mock flash) -->
+    <div class="col-12 text-center py-5" id="devices-loading-placeholder">
+        <div class="spinner-border text-success mb-3" style="width: 3rem; height: 3rem;" role="status">
+            <span class="visually-hidden">Đang tải...</span>
         </div>
-    </div>
-
-    <!-- ======================================================== -->
-    <!-- ZONE 2: Phân Khu Lô A2 (Vườn Đỉnh Tu Mơ Rông)           -->
-    <!-- ======================================================== -->
-    <div class="col-lg-6 col-xl-4">
-        <div class="card rounded-4 border-0 shadow-sm bg-white h-100 d-flex flex-column overflow-hidden">
-            <!-- Card Header -->
-            <div class="card-header bg-white border-bottom p-4">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-bold">
-                            Lô A2
-                        </span>
-                        <span class="badge bg-light text-muted border rounded-pill small">Sâm 3 năm tuổi</span>
-                    </div>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small" id="status-zone-a2">
-                        <i class="bi bi-check-circle-fill me-1"></i>Sẵn sàng
-                    </span>
-                </div>
-                <h5 class="fw-bold text-dark mb-1">Vùng Tích Lũy Củ & Đốt Rễ</h5>
-                <small class="text-muted d-block"><i class="bi bi-geo-alt-fill text-warning me-1"></i>Vườn Đỉnh Tu Mơ Rông • 1.500m ASL</small>
-            </div>
-
-            <!-- Actuators List (Disabled by default in Auto Mode) -->
-            <div class="card-body p-4 flex-grow-1 d-flex flex-column gap-3">
-                <!-- Actuator 1: Bơm Phun Sương Áp Lực -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #059669;">
-                            <i class="bi bi-water fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Bơm Phun Sương Áp Lực</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Van điện từ • RELAY-ACT-A02</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-pump-a2" disabled onchange="toggleDevice('Bơm Áp Lực Lô A2', this)">
-                    </div>
-                </div>
-
-                <!-- Actuator 2: Đèn Sưởi Chống Đọng Nước -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #d97706;">
-                            <i class="bi bi-brightness-high-fill fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Đèn Sưởi Chống Đọng Sương</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Chống nấm lá sương mai ban đêm</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-light-a2" disabled onchange="toggleDevice('Đèn Sưởi Lô A2', this)">
-                    </div>
-                </div>
-
-                <!-- Actuator 3: Quạt Đối Lưu Vi Khí Hậu -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #7c3aed;">
-                            <i class="bi bi-wind fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Quạt Đối Lưu Tầng Thấp</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Động cơ DC 24V lưu thông khí</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-fan-a2" disabled onchange="toggleDevice('Quạt Đối Lưu Lô A2', this)">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Emergency Stop Footer -->
-            <div class="card-footer bg-white border-top p-4">
-                <button type="button" class="btn btn-outline-danger rounded-pill w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#emergencyConfirmModal" data-zone="Lô A2">
-                    <i class="bi bi-slash-circle-fill"></i>
-                    <span>Ngắt Khẩn Cấp Khu Vực</span>
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ======================================================== -->
-    <!-- ZONE 3: Phân Khu Lô B1 (Vườn Trà Linh - Nam Trà My)     -->
-    <!-- ======================================================== -->
-    <div class="col-lg-6 col-xl-4">
-        <div class="card rounded-4 border-0 shadow-sm bg-white h-100 d-flex flex-column overflow-hidden">
-            <!-- Card Header -->
-            <div class="card-header bg-white border-bottom p-4">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-3 py-1 fw-bold">
-                            Lô B1
-                        </span>
-                        <span class="badge bg-light text-muted border rounded-pill small">Sâm 5+ năm tuổi</span>
-                    </div>
-                    <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-2 py-1 small" id="status-zone-b1">
-                        <i class="bi bi-activity me-1"></i>Đang tưới sương
-                    </span>
-                </div>
-                <h5 class="fw-bold text-dark mb-1">Vùng Sâm Củ Dược Liệu Quý</h5>
-                <small class="text-muted d-block"><i class="bi bi-geo-alt-fill text-warning me-1"></i>Vườn Trà Linh • Đỉnh Măng Lùng 1.850m</small>
-            </div>
-
-            <!-- Actuators List (Disabled by default in Auto Mode) -->
-            <div class="card-body p-4 flex-grow-1 d-flex flex-column gap-3">
-                <!-- Actuator 1: Trạm Bơm Sương Nước Suối -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between" style="border-left: 3px solid #10b981 !important;">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #059669;">
-                            <i class="bi bi-water fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Trạm Bơm Sương Tự Nhiên</span>
-                            <small class="text-success fw-medium" style="font-size: 0.75rem;">RELAY-ACT-B01 • 4.2 L/phút</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-pump-b1" checked disabled onchange="toggleDevice('Bơm Lô B1', this)">
-                    </div>
-                </div>
-
-                <!-- Actuator 2: Hệ Thống Đèn Sưởi Sương Muối -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #d97706;">
-                            <i class="bi bi-brightness-high-fill fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Đèn Sưởi Sương Muối</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Bảo vệ tán hoa sâm đỉnh núi cao</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-light-b1" disabled onchange="toggleDevice('Đèn Sưởi Lô B1', this)">
-                    </div>
-                </div>
-
-                <!-- Actuator 3: Còi Báo Động & Đèn Chiếu Sáng -->
-                <div class="actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm" style="width: 44px; height: 44px; color: #dc2626;">
-                            <i class="bi bi-shield-lock-fill fs-5"></i>
-                        </div>
-                        <div>
-                            <span class="fw-bold text-dark d-block">Đèn Chiếu Sáng Vùng Trồng</span>
-                            <small class="text-muted" style="font-size: 0.75rem;">Chiếu sáng bảo vệ an ninh ca đêm</small>
-                        </div>
-                    </div>
-                    <div class="form-check form-switch form-switch-lg mb-0">
-                        <input class="form-check-input device-switch" type="checkbox" role="switch" id="switch-alarm-b1" disabled onchange="toggleDevice('Đèn An Ninh Lô B1', this)">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Emergency Stop Footer -->
-            <div class="card-footer bg-white border-top p-4">
-                <button type="button" class="btn btn-outline-danger rounded-pill w-100 py-2 fw-bold d-inline-flex align-items-center justify-content-center gap-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#emergencyConfirmModal" data-zone="Lô B1">
-                    <i class="bi bi-slash-circle-fill"></i>
-                    <span>Ngắt Khẩn Cấp Khu Vực</span>
-                </button>
-            </div>
-        </div>
+        <h6 class="fw-bold text-dark mb-1">Đang đồng bộ thiết bị thực địa...</h6>
+        <p class="text-muted small mb-0">Hệ thống đang tải dữ liệu trực tiếp từ các trạm quan trắc và van điều khiển</p>
     </div>
 </div>
 
@@ -350,13 +120,8 @@
                 <!-- Text: Bold title & descriptive text -->
                 <h4 class="fw-bold fs-4 text-dark mb-2" id="emergencyConfirmModalLabel">Xác Nhận Ngắt Khẩn Cấp</h4>
                 <p class="text-muted mb-0">
-                    Bạn có chắc chắn muốn ngắt toàn bộ hệ thống bơm và điện tại khu vực này? Hành động này sẽ dừng mọi luồng tưới tự động.
+                    Bạn có chắc chắn muốn ngắt toàn bộ hệ thống bơm và van tại vườn? Hành động này sẽ lập tức đóng mọi van đang mở.
                 </p>
-                <div class="mt-2" id="modalZoneBadgeContainer">
-                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 fw-semibold" id="modalTargetZoneBadge">
-                        Khu vực: Lô A1
-                    </span>
-                </div>
 
                 <!-- Footer/Actions: Two large touch-friendly buttons -->
                 <div class="d-flex justify-content-center gap-3 mt-4">
@@ -387,58 +152,251 @@
 
 @section Scripts {
     <script>
+        const activeTimers = {};
+
+        function startCountdown(deviceCode, remainingSec, statusBadge, subLabel, toggle) {
+            if (activeTimers[deviceCode]) {
+                clearInterval(activeTimers[deviceCode]);
+            }
+
+            let timeLeft = remainingSec;
+
+            function updateUI() {
+                if (timeLeft <= 0) {
+                    stopCountdown(deviceCode, statusBadge, subLabel, toggle);
+                    showFarmerToast(`${deviceCode}: Đã hoàn tất chu kỳ tưới, van đã tự động khóa an toàn.`);
+                    return;
+                }
+
+                if (statusBadge) {
+                    statusBadge.className = "badge bg-primary text-white rounded-pill px-3 py-1 small fw-semibold shadow-xs relay-status-badge";
+                    statusBadge.innerHTML = `<i class="bi bi-droplet-fill me-1 animate-pulse"></i>Đang tưới (${timeLeft}s)`;
+                }
+                if (subLabel) {
+                    subLabel.textContent = `Van điện từ 12V • ĐANG MỞ (${timeLeft}s)`;
+                    subLabel.className = "text-primary fw-medium";
+                }
+                if (toggle) {
+                    toggle.checked = true;
+                }
+                timeLeft--;
+            }
+
+            updateUI();
+            activeTimers[deviceCode] = setInterval(updateUI, 1000);
+        }
+
+        function stopCountdown(deviceCode, statusBadge, subLabel, toggle) {
+            if (activeTimers[deviceCode]) {
+                clearInterval(activeTimers[deviceCode]);
+                delete activeTimers[deviceCode];
+            }
+            if (statusBadge) {
+                statusBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small relay-status-badge";
+                statusBadge.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Sẵn sàng';
+            }
+            if (subLabel) {
+                subLabel.textContent = "Van điện từ 12V • ĐÃ KHÓA";
+                subLabel.className = "text-muted";
+            }
+            if (toggle) {
+                toggle.checked = false;
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', async () => {
-            const grid = document.querySelector('.row.g-4');
+            const grid = document.getElementById('devices-grid') || document.querySelector('.row.g-4');
             const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
             const master = document.getElementById('master-override-switch');
             if (!grid) return;
 
             try {
                 const response = await fetch('/Farmer/DashboardData', { credentials: 'same-origin' });
-                if (!response.ok) throw new Error('Unable to load devices.');
+                if (!response.ok) throw new Error('Không thể tải dữ liệu thiết bị.');
                 const data = await response.json();
                 grid.replaceChildren();
-                if (!data.devices.length) {
-                    grid.innerHTML = '<div class="col-12"><div class="alert alert-light border rounded-4">Chưa có thiết bị nào được gán cho vườn này.</div></div>';
+
+                if (!data.devices || !data.devices.length) {
+                    grid.innerHTML = `
+                        <div class="col-12">
+                            <div class="card rounded-4 border-0 shadow-sm bg-white p-5 text-center">
+                                <i class="bi bi-cpu text-secondary fs-1 mb-3"></i>
+                                <h5 class="fw-bold text-dark">Chưa có thiết bị thực địa nào</h5>
+                                <p class="text-muted mb-0">Vườn hiện tại chưa được gán node cảm biến hoặc van điều khiển nào.</p>
+                            </div>
+                        </div>`;
                     return;
                 }
 
                 data.devices.forEach(device => {
-                    const column = document.createElement('div'); column.className = 'col-lg-6 col-xl-4';
-                    const card = document.createElement('div'); card.className = 'card rounded-4 border-0 shadow-sm bg-white h-100';
-                    const header = document.createElement('div'); header.className = 'card-header bg-white border-bottom p-4';
-                    const name = document.createElement('h5'); name.className = 'fw-bold text-dark mb-1'; name.textContent = device.deviceCode;
-                    const meta = document.createElement('small'); meta.className = 'text-muted d-block';
-                    meta.textContent = `${device.deviceType || 'Thiết bị thực địa'} • ${device.lastReadingAt ? `Cập nhật ${new Date(device.lastReadingAt).toLocaleString('vi-VN')}` : 'Chưa có dữ liệu'}`;
-                    const status = document.createElement('span'); status.className = `badge ${device.status === 'Active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border'} rounded-pill px-2 py-1 small`;
-                    status.textContent = device.status === 'Active' ? 'Sẵn sàng' : device.status;
-                    header.append(status, name, meta);
+                    const column = document.createElement('div');
+                    column.className = 'col-lg-6 col-xl-4';
 
-                    const body = document.createElement('div'); body.className = 'card-body p-4';
-                    const reading = document.createElement('p'); reading.className = 'text-muted small';
-                    reading.textContent = `Độ ẩm đất: ${device.soilMoisture?.toFixed(1) ?? '--'}% • Nhiệt độ: ${device.airTemperature?.toFixed(1) ?? '--'}°C`;
-                    const control = document.createElement('div'); control.className = 'actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between';
-                    const label = document.createElement('span'); label.className = 'fw-bold text-dark'; label.textContent = 'Bơm / van tưới (Relay 1)';
-                    const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.setAttribute('role', 'switch'); toggle.setAttribute('aria-label', `Bơm / van tưới của ${device.deviceCode}`); toggle.className = 'form-check-input device-switch'; toggle.disabled = true;
+                    const card = document.createElement('div');
+                    card.className = 'card rounded-4 border-0 shadow-sm bg-white h-100 d-flex flex-column overflow-hidden';
+
+                    // Header
+                    const header = document.createElement('div');
+                    header.className = 'card-header bg-white border-bottom p-4';
+
+                    const headerTop = document.createElement('div');
+                    headerTop.className = 'd-flex align-items-center justify-content-between mb-2';
+
+                    const badgesLeft = document.createElement('div');
+                    badgesLeft.className = 'd-flex align-items-center gap-2';
+
+                    const typeBadge = document.createElement('span');
+                    typeBadge.className = 'badge bg-light text-muted border rounded-pill small';
+                    typeBadge.textContent = device.deviceType || 'SensorNode';
+                    badgesLeft.append(typeBadge);
+
+                    const statusBadge = document.createElement('span');
+                    statusBadge.className = 'badge rounded-pill px-2 py-1 small relay-status-badge';
+                    headerTop.append(badgesLeft, statusBadge);
+
+                    const name = document.createElement('h5');
+                    name.className = 'fw-bold text-dark mb-1';
+                    name.textContent = device.deviceCode;
+
+                    const meta = document.createElement('small');
+                    meta.className = 'text-muted d-block';
+                    meta.innerHTML = `<i class="bi bi-clock me-1 text-secondary"></i>${device.lastReadingAt ? `Cập nhật ${new Date(device.lastReadingAt).toLocaleString('vi-VN')}` : 'Chưa có dữ liệu quan trắc'}`;
+
+                    header.append(headerTop, name, meta);
+
+                    // Body
+                    const body = document.createElement('div');
+                    body.className = 'card-body p-4 flex-grow-1 d-flex flex-column gap-3';
+
+                    // Sensor telemetry readings box
+                    const readingBox = document.createElement('div');
+                    readingBox.className = 'd-flex align-items-center justify-content-between bg-light p-3 rounded-3';
+                    readingBox.innerHTML = `
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-moisture text-primary fs-5"></i>
+                            <div>
+                                <small class="text-muted d-block" style="font-size:0.75rem;">Độ ẩm đất</small>
+                                <span class="fw-bold text-dark">${device.soilMoisture != null ? device.soilMoisture.toFixed(1) + '%' : '--'}</span>
+                            </div>
+                        </div>
+                        <div class="vr my-1"></div>
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-thermometer-half text-danger fs-5"></i>
+                            <div>
+                                <small class="text-muted d-block" style="font-size:0.75rem;">Nhiệt độ</small>
+                                <span class="fw-bold text-dark">${device.airTemperature != null ? device.airTemperature.toFixed(1) + '°C' : '--'}</span>
+                            </div>
+                        </div>
+                        <div class="vr my-1"></div>
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-droplet-half text-info fs-5"></i>
+                            <div>
+                                <small class="text-muted d-block" style="font-size:0.75rem;">Độ ẩm khí</small>
+                                <span class="fw-bold text-dark">${device.airHumidity != null ? device.airHumidity.toFixed(1) + '%' : '--'}</span>
+                            </div>
+                        </div>
+                    `;
+
+                    // Relay Control Box
+                    const controlBox = document.createElement('div');
+                    controlBox.className = 'actuator-box p-3 rounded-4 bg-light d-flex align-items-center justify-content-between';
+
+                    const controlInfo = document.createElement('div');
+                    controlInfo.className = 'd-flex align-items-center gap-3';
+
+                    const iconDiv = document.createElement('div');
+                    iconDiv.className = 'rounded-circle p-2 d-flex align-items-center justify-content-center bg-white shadow-sm';
+                    iconDiv.style.cssText = 'width: 44px; height: 44px; color: #059669;';
+                    iconDiv.innerHTML = '<i class="bi bi-water fs-5"></i>';
+
+                    const textDiv = document.createElement('div');
+                    const label = document.createElement('span');
+                    label.className = 'fw-bold text-dark d-block';
+                    label.textContent = 'Bơm / van tưới (Relay 1)';
+
+                    const subLabel = document.createElement('small');
+                    subLabel.style.fontSize = '0.75rem';
+
+                    textDiv.append(label, subLabel);
+                    controlInfo.append(iconDiv, textDiv);
+
+                    // Switch
+                    const switchWrapper = document.createElement('div');
+                    switchWrapper.className = 'form-check form-switch form-switch-lg mb-0';
+
+                    const toggle = document.createElement('input');
+                    toggle.type = 'checkbox';
+                    toggle.setAttribute('role', 'switch');
+                    toggle.setAttribute('aria-label', `Bơm / van tưới của ${device.deviceCode}`);
+                    toggle.className = 'form-check-input device-switch';
+                    toggle.disabled = !master.checked;
+
+                    // Initial state binding from backend
+                    const isRunning = Boolean(device.isIrrigating || device.pumpStatus === 'ON');
+                    if (isRunning) {
+                        const remSec = device.remainingDurationSec > 0 ? device.remainingDurationSec : 900;
+                        startCountdown(device.deviceCode, remSec, statusBadge, subLabel, toggle);
+                    } else {
+                        stopCountdown(device.deviceCode, statusBadge, subLabel, toggle);
+                    }
+
                     toggle.addEventListener('change', async () => {
                         toggle.disabled = true;
+                        const willTurnOn = toggle.checked;
+                        const action = willTurnOn ? 'ON' : 'OFF';
+                        const durationSec = willTurnOn ? 900 : 1;
+
                         try {
                             const result = await fetch('/Farmer/CreateIrrigationCommand', {
-                                method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
-                                body: JSON.stringify({ deviceId: device.deviceCode, relayId: 1, action: toggle.checked ? 'ON' : 'OFF', durationSec: toggle.checked ? 900 : 1 })
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'RequestVerificationToken': token
+                                },
+                                body: JSON.stringify({
+                                    deviceId: device.deviceCode,
+                                    relayId: 1,
+                                    action: action,
+                                    durationSec: durationSec
+                                })
                             });
-                            if (!result.ok) throw new Error('Command rejected.');
-                            showFarmerToast(`${device.deviceCode}: lệnh ${toggle.checked ? 'BẬT' : 'TẮT'} đã được gửi.`);
+
+                            if (!result.ok) {
+                                const errData = await result.json().catch(() => ({}));
+                                throw new Error(errData.message || 'Lệnh bị từ chối');
+                            }
+
+                            if (willTurnOn) {
+                                showFarmerToast(`${device.deviceCode}: Lệnh BẬT van tưới (900s) đã được gửi.`);
+                                startCountdown(device.deviceCode, 900, statusBadge, subLabel, toggle);
+                            } else {
+                                showFarmerToast(`${device.deviceCode}: Lệnh TẮT van an toàn đã được gửi.`);
+                                stopCountdown(device.deviceCode, statusBadge, subLabel, toggle);
+                            }
                         } catch (error) {
-                            toggle.checked = !toggle.checked;
-                            showFarmerToast('Không thể gửi lệnh điều khiển.', true);
-                        } finally { toggle.disabled = !master.checked; }
+                            toggle.checked = !willTurnOn;
+                            if (toggle.checked) {
+                                startCountdown(device.deviceCode, 900, statusBadge, subLabel, toggle);
+                            } else {
+                                stopCountdown(device.deviceCode, statusBadge, subLabel, toggle);
+                            }
+                            showFarmerToast(`Không thể gửi lệnh: ${error.message}`, true);
+                        } finally {
+                            toggle.disabled = !master.checked;
+                        }
                     });
-                    const switchBox = document.createElement('div'); switchBox.className = 'form-check form-switch form-switch-lg mb-0'; switchBox.append(toggle); control.append(label, switchBox); body.append(reading, control); card.append(header, body); column.append(card); grid.append(column);
+
+                    switchWrapper.append(toggle);
+                    controlBox.append(controlInfo, switchWrapper);
+
+                    body.append(readingBox, controlBox);
+                    card.append(header, body);
+                    column.append(card);
+                    grid.append(column);
                 });
-                master?.addEventListener('change', () => document.querySelectorAll('.device-switch').forEach(toggle => toggle.disabled = !master.checked));
             } catch (error) {
-                grid.innerHTML = '<div class="col-12"><div class="alert alert-danger rounded-4">Không thể tải danh sách thiết bị.</div></div>';
+                grid.innerHTML = '<div class="col-12"><div class="alert alert-danger rounded-4 text-center py-4"><i class="bi bi-exclamation-triangle fs-3 d-block mb-2"></i>Không thể tải danh sách thiết bị. Vui lòng thử lại.</div></div>';
             }
         });
 
@@ -447,100 +405,78 @@
         // ========================================================
         const masterSwitch = document.getElementById('master-override-switch');
         const overrideBadge = document.getElementById('override-status-badge');
-        const deviceSwitches = document.querySelectorAll('.device-switch');
 
         if (masterSwitch) {
             masterSwitch.addEventListener('change', function () {
+                const deviceSwitches = document.querySelectorAll('.device-switch');
                 if (this.checked) {
-                    // Manual Override Mode: Unlock all individual device switches
-                    deviceSwitches.forEach(sw => {
-                        sw.disabled = false;
-                    });
-
-                    // Update Status Badge to Warning/Yellow Theme
+                    deviceSwitches.forEach(sw => { sw.disabled = false; });
                     if (overrideBadge) {
                         overrideBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-2 fw-bold d-inline-flex align-items-center gap-2";
-                        overrideBadge.textContent = "👉 Chế độ: Ghi Đè Thủ Công (Manual Override)";
+                        overrideBadge.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i>👉 Chế độ: Ghi Đè Thủ Công';
                     }
-
                     showFarmerToast("Đã kích hoạt Ghi Đè Thủ Công! Các công tắc thiết bị đã được mở khóa.");
                 } else {
-                    // Auto Mode: Lock all individual device switches
-                    deviceSwitches.forEach(sw => {
-                        sw.disabled = true;
-                    });
-
-                    // Revert Status Badge to Default/Light Theme
+                    deviceSwitches.forEach(sw => { sw.disabled = true; });
                     if (overrideBadge) {
                         overrideBadge.className = "badge bg-light text-secondary border rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2";
                         overrideBadge.innerHTML = '<i class="bi bi-cpu me-1 text-success"></i>Chế độ: Tự Động';
                     }
-
                     showFarmerToast("Đã chuyển về Chế độ Tự Động. Các công tắc thủ công đã bị khóa an toàn.");
                 }
             });
         }
 
         // ========================================================
-        // 2. DEVICE TOGGLE HANDLER (MANUAL MODE)
+        // 2. EMERGENCY STOP WORKFLOW
         // ========================================================
-        function toggleDevice(deviceName, switchEl) {
-            const status = switchEl.checked ? "ĐÃ BẬT" : "ĐÃ TẮT";
-            showFarmerToast(`${deviceName}: ${status}`);
-        }
-
-        // ========================================================
-        // 3. EMERGENCY STOP WORKFLOW
-        // ========================================================
-        let activeEmergencyZone = 'Lô A1';
-        const emergencyModalEl = document.getElementById('emergencyConfirmModal');
-
-        if (emergencyModalEl) {
-            emergencyModalEl.addEventListener('show.bs.modal', function (event) {
-                const triggerBtn = event.relatedTarget;
-                if (triggerBtn) {
-                    activeEmergencyZone = triggerBtn.getAttribute('data-zone') || 'Khu vực';
-                    const badge = document.getElementById('modalTargetZoneBadge');
-                    if (badge) {
-                        badge.textContent = `Khu vực: ${activeEmergencyZone}`;
+        async function executeEmergencyStop() {
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
+            const activeSwitches = document.querySelectorAll('.device-switch:checked');
+            
+            // Send OFF command to all active devices
+            for (const sw of activeSwitches) {
+                const label = sw.getAttribute('aria-label') || '';
+                const parts = label.split(' ');
+                const deviceCode = parts[parts.length - 1];
+                if (deviceCode) {
+                    try {
+                        await fetch('/Farmer/CreateIrrigationCommand', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': token },
+                            body: JSON.stringify({ deviceId: deviceCode, relayId: 1, action: 'OFF', durationSec: 1 })
+                        });
+                    } catch (e) {
+                        console.error('Lỗi khi gửi lệnh ngắt khẩn cấp:', e);
                     }
                 }
+                sw.checked = false;
+            }
+
+            // Stop all active timers
+            Object.keys(activeTimers).forEach(devCode => {
+                clearInterval(activeTimers[devCode]);
+                delete activeTimers[devCode];
             });
-        }
 
-        function executeEmergencyStop() {
-            const zoneName = activeEmergencyZone;
-            if (zoneName === 'Lô A1') {
-                document.getElementById('switch-pump-a1').checked = false;
-                document.getElementById('switch-light-a1').checked = false;
-                document.getElementById('switch-canopy-a1').checked = false;
-                document.getElementById('status-zone-a1').className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small";
-                document.getElementById('status-zone-a1').innerHTML = '<i class="bi bi-slash-circle-fill me-1"></i>Đã ngắt khẩn cấp';
-            } else if (zoneName === 'Lô A2') {
-                document.getElementById('switch-pump-a2').checked = false;
-                document.getElementById('switch-light-a2').checked = false;
-                document.getElementById('switch-fan-a2').checked = false;
-                document.getElementById('status-zone-a2').className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small";
-                document.getElementById('status-zone-a2').innerHTML = '<i class="bi bi-slash-circle-fill me-1"></i>Đã ngắt khẩn cấp';
-            } else if (zoneName === 'Lô B1') {
-                document.getElementById('switch-pump-b1').checked = false;
-                document.getElementById('switch-light-b1').checked = false;
-                document.getElementById('switch-alarm-b1').checked = false;
-                document.getElementById('status-zone-b1').className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small";
-                document.getElementById('status-zone-b1').innerHTML = '<i class="bi bi-slash-circle-fill me-1"></i>Đã ngắt khẩn cấp';
+            // Update UI elements
+            document.querySelectorAll('.relay-status-badge').forEach(badge => {
+                badge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small";
+                badge.innerHTML = '<i class="bi bi-slash-circle-fill me-1"></i>Đã ngắt khẩn cấp';
+            });
+
+            const emergencyModalEl = document.getElementById('emergencyConfirmModal');
+            if (emergencyModalEl) {
+                const modalInstance = bootstrap.Modal.getInstance(emergencyModalEl) || new bootstrap.Modal(emergencyModalEl);
+                if (modalInstance) modalInstance.hide();
             }
 
-            // Dismiss modal
-            const modalInstance = bootstrap.Modal.getInstance(emergencyModalEl) || new bootstrap.Modal(emergencyModalEl);
-            if (modalInstance) {
-                modalInstance.hide();
-            }
-
-            showFarmerToast(`Đã NGẮT KHẨN CẤP toàn bộ thiết bị tại ${zoneName}!`, true);
+            showFarmerToast("Đã NGẮT KHẨN CẤP toàn bộ thiết bị đang tưới trong vườn!", true);
         }
 
         // ========================================================
-        // 4. TOAST FEEDBACK HELPER
+        // 3. TOAST FEEDBACK HELPER
         // ========================================================
         function showFarmerToast(msg, isDanger = false) {
             const toastEl = document.getElementById('actionToast');

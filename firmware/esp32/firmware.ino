@@ -68,8 +68,15 @@ String ackTopic       = "igms/actuator/"  + String(GARDEN_ID) + "/" + String(DEV
 
 // ================= CHÂN ĐIỀU KHIỂN PHẦN CỨNG =================
 #define PIN_SOIL_ANALOG 34 // Cảm biến độ ẩm đất (ADC1)
-#define PIN_RELAY_VALVE 26 // Kênh 1 Relay: Van điện từ 12V (Active-LOW)
-#define PIN_RELAY_PUMP  25 // Kênh 2 Relay: Máy bơm 12V (Active-LOW)
+#define PIN_RELAY_VALVE 26 // Kênh 1 Relay: Van điện từ 12V
+#define PIN_RELAY_PUMP  25 // Kênh 2 Relay: Máy bơm 12V
+
+// ================= MỨC KÍCH HOẠT RELAY (ACTIVE-HIGH) =================
+// Module relay 4 kênh thực tế kích hoạt mức CAO (Active-HIGH):
+// - RELAY_ON  (HIGH): Đóng tiếp điểm van / bơm -> LED báo hiệu trên module SÁNG.
+// - RELAY_OFF (LOW) : Ngắt tiếp điểm van / bơm -> LED báo hiệu trên module TẮT.
+#define RELAY_ON  HIGH
+#define RELAY_OFF LOW
 
 // ================= CẤU HÌNH TỰ ĐỘNG HÓA TƯỚI (LƯU FLASH NVS) =================
 Preferences preferences;
@@ -155,9 +162,9 @@ void checkValveSafetyTimer() {
   if (isValveOpen) {
     unsigned long now = millis();
     if (now - valveOpenTime >= valveDurationMs) {
-      // ĐÓNG VAN VÀ BƠM NGAY LẬP TỨC (Active-LOW: HIGH là ngắt relay)
-      digitalWrite(PIN_RELAY_VALVE, HIGH);
-      digitalWrite(PIN_RELAY_PUMP, HIGH);
+      // ĐÓNG VAN VÀ BƠM NGAY LẬP TỨC (Ngắt relay, tắt LED báo hiệu)
+      digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
+      digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
       isValveOpen = false;
 
       unsigned long ranSec = (now - valveOpenTime) / 1000UL;
@@ -235,8 +242,21 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
         const char* targetName = (relayId == 1) ? "VAN ĐIỆN TỪ 12V (Kênh 1)" : "MÁY BƠM NƯỚC 12V (Kênh 2)";
 
         if (String(action) == "ON") {
+          // Nếu van đang mở: Không lặp lại chu kỳ mới, bảo toàn mốc tự ngắt an toàn
+          if (isValveOpen) {
+            unsigned long remainingSec = 0;
+            if (valveOpenTime + valveDurationMs > millis()) {
+              remainingSec = (valveOpenTime + valveDurationMs - millis()) / 1000UL;
+            }
+            Serial.println("\n-------------------------------------------------------------");
+            Serial.printf(">>> ⚠️ [LỆNH TRÙNG] Van đang MỞ (còn lại %lu giây). Giữ nguyên chu kỳ hiện tại, không tưới lại! <<<\n", remainingSec);
+            Serial.println("-------------------------------------------------------------\n");
+            sendCommandAck(commandId, relayId, "SUCCESS");
+            return;
+          }
+
           // Mở van/bơm và kích hoạt timer tự ngắt
-          digitalWrite(targetPin, LOW); // Mức LOW kích hoạt Relay Active-LOW
+          digitalWrite(targetPin, RELAY_ON); // Mức HIGH đóng Relay & bật LED báo hiệu
           isValveOpen = true;
           valveOpenTime = millis();
           valveDurationMs = (unsigned long)durationSec * 1000UL;
@@ -249,8 +269,9 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
           sendCommandAck(commandId, relayId, "SUCCESS");
         } else {
           // Đóng van/bơm cưỡng bức
-          digitalWrite(targetPin, HIGH); // Mức HIGH khóa Relay Active-LOW
+          digitalWrite(targetPin, RELAY_OFF); // Mức LOW ngắt Relay & tắt LED báo hiệu
           isValveOpen = false;
+          valveOpenTime = 0;
           valveDurationMs = 0;
           currentCommandId = "";
 
@@ -387,14 +408,14 @@ void setup() {
   Serial.begin(115200);
 
   // ================= 1. KHỞI ĐỘNG AN TOÀN TUYỆT ĐỐI (FAIL-SAFE TO OFF) =================
-  // Đặt mức logic HIGH trước khi chuyển OUTPUT để triệt tiêu mọi xung kích mức thấp tạm thời
-  digitalWrite(PIN_RELAY_VALVE, HIGH);
+  // Đặt mức logic RELAY_OFF (LOW) trước khi chuyển OUTPUT để triệt tiêu mọi xung kích tạm thời
+  digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
   pinMode(PIN_RELAY_VALVE, OUTPUT);
-  digitalWrite(PIN_RELAY_VALVE, HIGH); // Mặc định luôn KHÓA van (OFF)
+  digitalWrite(PIN_RELAY_VALVE, RELAY_OFF); // Mặc định luôn KHÓA van (OFF)
 
-  digitalWrite(PIN_RELAY_PUMP, HIGH);
+  digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
   pinMode(PIN_RELAY_PUMP, OUTPUT);
-  digitalWrite(PIN_RELAY_PUMP, HIGH);  // Mặc định luôn TẮT bơm (OFF)
+  digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);  // Mặc định luôn TẮT bơm (OFF)
 
   isValveOpen = false;
   valveOpenTime = 0;
@@ -464,8 +485,8 @@ void loop() {
     if (!isValveOpen) {
       // Điều kiện kích hoạt: Đất khô dưới ngưỡng VÀ đã hết thời gian nghỉ (cooldown)
       if (soilMoisture < autoSoilDryThreshold && (now - lastAutoIrrigateTime >= autoCooldownMs)) {
-        digitalWrite(PIN_RELAY_VALVE, LOW); // Mở van
-        digitalWrite(PIN_RELAY_PUMP, LOW);  // Bật bơm nếu có
+        digitalWrite(PIN_RELAY_VALVE, RELAY_ON); // Mở van
+        digitalWrite(PIN_RELAY_PUMP, RELAY_ON);  // Bật bơm nếu có
         isValveOpen = true;
         valveOpenTime = now;
         valveDurationMs = autoPumpTimeMs;
@@ -484,8 +505,8 @@ void loop() {
     } else {
       // Nếu đất đã đủ ẩm vượt ngưỡng ướt trong lúc đang tưới -> Dừng sớm để bảo vệ rễ
       if (soilMoisture >= autoSoilWetThreshold) {
-        digitalWrite(PIN_RELAY_VALVE, HIGH);
-        digitalWrite(PIN_RELAY_PUMP, HIGH);
+        digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
+        digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
         isValveOpen = false;
 
         Serial.println("\n-------------------------------------------------------------");
