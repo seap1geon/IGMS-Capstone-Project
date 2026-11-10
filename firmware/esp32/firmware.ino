@@ -417,6 +417,7 @@ void setup() {
   autoSoilWetThreshold = preferences.getFloat("wet_th", 75.0);
   autoPumpTimeMs       = preferences.getULong("pump_time", 15000);
   autoCooldownMs       = preferences.getULong("cooldown", 60000);
+  isAutoMode           = preferences.getBool("is_auto", true); // Mặc định bật chế độ tự động
   preferences.end();
 
   Serial.println("\n=======================================================");
@@ -455,7 +456,52 @@ void loop() {
   float soilMoisture = map(rawSoil, 3500, 1200, 0, 100);
   soilMoisture = constrain(soilMoisture, 0.0, 100.0);
 
-  // ================= 3. GỬI TELEMETRY ĐỊNH KỲ 5 GIÂY LÊN CLOUD =================
+  // =========================================================================
+  // 3. TỰ ĐỘNG HÓA TƯỚI TẠI RÌA (EDGE AUTO-IRRIGATION)
+  // Tự động kích hoạt van tưới bù ẩm khi độ ẩm đất thấp hơn ngưỡng cài đặt
+  // =========================================================================
+  if (isAutoMode) {
+    if (!isValveOpen) {
+      // Điều kiện kích hoạt: Đất khô dưới ngưỡng VÀ đã hết thời gian nghỉ (cooldown)
+      if (soilMoisture < autoSoilDryThreshold && (now - lastAutoIrrigateTime >= autoCooldownMs)) {
+        digitalWrite(PIN_RELAY_VALVE, LOW); // Mở van
+        digitalWrite(PIN_RELAY_PUMP, LOW);  // Bật bơm nếu có
+        isValveOpen = true;
+        valveOpenTime = now;
+        valveDurationMs = autoPumpTimeMs;
+        lastAutoIrrigateTime = now;
+        currentCommandId = "AUTO-" + String(now);
+
+        Serial.println("\n-------------------------------------------------------------");
+        Serial.printf(">>> 🤖 [TỰ ĐỘNG EDGE] Đất khô (%.1f%% < %.1f%%). TỰ ĐỘNG BẬT TƯỚI (%lu giây) <<<\n",
+                      soilMoisture, autoSoilDryThreshold, autoPumpTimeMs / 1000UL);
+        Serial.println("-------------------------------------------------------------\n");
+
+        if (client.connected()) {
+          sendCommandAck(currentCommandId.c_str(), 1, "SUCCESS");
+        }
+      }
+    } else {
+      // Nếu đất đã đủ ẩm vượt ngưỡng ướt trong lúc đang tưới -> Dừng sớm để bảo vệ rễ
+      if (soilMoisture >= autoSoilWetThreshold) {
+        digitalWrite(PIN_RELAY_VALVE, HIGH);
+        digitalWrite(PIN_RELAY_PUMP, HIGH);
+        isValveOpen = false;
+
+        Serial.println("\n-------------------------------------------------------------");
+        Serial.printf(">>> 🛑 [TỰ ĐỘNG DỪNG SỚM] Đất đã đủ ẩm (%.1f%% >= %.1f%%). KHÓA VAN BẢO VỆ RỄ! <<<\n",
+                      soilMoisture, autoSoilWetThreshold);
+        Serial.println("-------------------------------------------------------------\n");
+
+        if (client.connected() && currentCommandId.length() > 0) {
+          sendCommandAck(currentCommandId.c_str(), 1, "COMPLETED");
+          currentCommandId = "";
+        }
+      }
+    }
+  }
+
+  // ================= 4. GỬI TELEMETRY ĐỊNH KỲ 5 GIÂY LÊN CLOUD =================
   if (now - lastTelemetryTime > telemetryInterval) {
     lastTelemetryTime = now;
 
