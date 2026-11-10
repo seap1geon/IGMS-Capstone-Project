@@ -52,29 +52,52 @@ public class FarmerController : ControllerBase
                 var hasCmd = latestDevCommands.TryGetValue(d.DeviceCode, out var dCmd);
                 bool isIrrigating = hasCmd && dCmd != null && dCmd.Action == "ON" && dCmd.Status != "FAILED" && dCmd.Status != "COMPLETED" && dCmd.Status != "TIMEOUT" && dCmd.CommandSentAt.AddSeconds(dCmd.DurationSec) > nowUtc;
                 int remainingSec = isIrrigating ? Math.Max(0, (int)(dCmd!.CommandSentAt.AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
-                return new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status, reading?.Timestamp, reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity, isIrrigating, remainingSec, isIrrigating ? "ON" : "OFF");
+                return new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status, reading?.Timestamp != null ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc) : null, reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity, isIrrigating, remainingSec, isIrrigating ? "ON" : "OFF");
             }).ToList()));
     }
 
     [HttpGet("alerts")]
-    public async Task<ActionResult<PagedResult<FarmerAlertDto>>> GetAlerts(bool? acknowledged, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
+    public async Task<ActionResult<PagedResult<FarmerAlertDto>>> GetAlerts(bool? acknowledged, int page = 1, int pageSize = 10, CancellationToken cancellationToken = default)
     {
-        var gardenId = await GetGardenIdAsync(cancellationToken); page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 100);
-        var query = _db.AlertLogs.AsNoTracking().Where(a => a.GardenId == gardenId);
+        var gardenId = await GetGardenIdAsync(cancellationToken);
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+        var query = _db.AlertLogs.AsNoTracking().Where(a => a.GardenId == gardenId && !a.IsDeleted);
         if (acknowledged.HasValue) query = query.Where(a => a.IsAcknowledged == acknowledged.Value);
         var total = await query.CountAsync(cancellationToken);
-        var items = await query.OrderBy(a => a.IsAcknowledged).ThenByDescending(a => a.TriggeredAt).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(a => new FarmerAlertDto(a.Id, a.DeviceId, a.AlertType, a.Message, a.Severity, a.IsAcknowledged, a.TriggeredAt, a.AcknowledgedAt)).ToListAsync(cancellationToken);
+        var rawItems = await query.OrderBy(a => a.IsAcknowledged).ThenByDescending(a => a.TriggeredAt).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        var items = rawItems.Select(a => new FarmerAlertDto(
+            a.Id,
+            a.DeviceId,
+            a.AlertType,
+            a.Message,
+            a.Severity,
+            a.IsAcknowledged,
+            DateTime.SpecifyKind(a.TriggeredAt, DateTimeKind.Utc),
+            a.AcknowledgedAt.HasValue ? DateTime.SpecifyKind(a.AcknowledgedAt.Value, DateTimeKind.Utc) : null
+        )).ToList();
         return Ok(new PagedResult<FarmerAlertDto>(items, total, page, pageSize));
     }
 
     [HttpPost("alerts/{id:long}/acknowledge")]
-    public async Task<IActionResult> AcknowledgeAlert(long id, CancellationToken cancellationToken)
+    public async Task<IActionResult> AcknowledgeAlert(long id, [FromQuery] bool? unresolve = false, CancellationToken cancellationToken = default)
     {
         var gardenId = await GetGardenIdAsync(cancellationToken);
-        var alert = await _db.AlertLogs.FirstOrDefaultAsync(a => a.Id == id && a.GardenId == gardenId, cancellationToken);
+        var alert = await _db.AlertLogs.FirstOrDefaultAsync(a => a.Id == id && a.GardenId == gardenId && !a.IsDeleted, cancellationToken);
         if (alert is null) return NotFound();
-        if (!alert.IsAcknowledged) { alert.IsAcknowledged = true; alert.AcknowledgedAt = DateTime.UtcNow; alert.AcknowledgedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier); await _db.SaveChangesAsync(cancellationToken); }
+        if (unresolve == true)
+        {
+            alert.IsAcknowledged = false;
+            alert.AcknowledgedAt = null;
+            alert.AcknowledgedByUserId = null;
+        }
+        else
+        {
+            alert.IsAcknowledged = true;
+            alert.AcknowledgedAt = DateTime.UtcNow;
+            alert.AcknowledgedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        }
+        await _db.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 
