@@ -4,16 +4,7 @@
     <a asp-action="Index" class="text-success text-decoration-none"><i class="bi bi-arrow-left me-2"></i>Danh sách thiết bị</a>
     <div class="admin-heading mt-3"><div><span class="admin-eyebrow">TÀI NGUYÊN HỆ THỐNG</span><h1>@ViewData["Title"]</h1><p>Khai báo thông tin trước khi lắp đặt phần cứng.</p></div></div>
     <div class="row g-4"><div class="col-lg-7"><div class="admin-panel p-4">
-    <form asp-action="@(Model.Id == 0 ? "Create" : "Edit")" method="post">
-        <input asp-for="Id" type="hidden" />
-        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-        <div class="mb-4"><label asp-for="DeviceCode" class="form-label">Mã thiết bị *</label><input asp-for="DeviceCode" class="form-control font-monospace" placeholder="ESP32_ZONE_A_02" readonly="@(Model.Id != 0)" maxlength="100" required /><div class="form-text">Trùng với device_id trong dữ liệu gửi lên. Mã được giữ cố định sau đăng ký.</div></div>
-        <div class="mb-4"><label asp-for="DeviceType" class="form-label">Loại thiết bị *</label><input asp-for="DeviceType" class="form-control" list="deviceTypes" maxlength="100" required /><datalist id="deviceTypes"><option value="SensorNode">Cảm biến</option><option value="ActuatorNode">Bộ điều khiển</option><option value="Gateway">Gateway</option></datalist><div class="form-text">Có thể nhập loại phần cứng khác khi cần.</div></div>
-        <div class="mb-4"><label asp-for="AssignedGardenId" class="form-label">Vườn triển khai *</label><select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="form-select" required><option value="">Chọn vườn</option></select><div class="form-text">Thiết bị cần thuộc một vườn để xác thực dữ liệu nhận. Chưa cần gắn vào lô.</div></div>
-        <div class="mb-4"><label asp-for="Description" class="form-label">Ghi chú lắp đặt</label><textarea asp-for="Description" class="form-control" rows="3" maxlength="1000"></textarea></div>
-        @if (Model.Id != 0) { <div class="form-check mb-4"><input asp-for="Disabled" class="form-check-input" /><label asp-for="Disabled" class="form-check-label">Ngừng tiếp nhận dữ liệu từ thiết bị này</label></div> }
-        <div class="d-flex gap-2"><button type="submit" class="btn btn-success rounded-pill px-4">Lưu thiết bị</button><a asp-action="Index" class="btn btn-outline-secondary rounded-pill">Hủy</a></div>
-    </form></div></div>
+    <partial name="_DeviceForm" model="Model" /></div></div>
     <div class="col-lg-5"><div class="admin-panel p-4"><div class="admin-icon mb-3"><i class="bi bi-plug"></i></div><h5>Sẵn sàng cho kết nối thật</h5><ol class="admin-steps"><li>Tạo vườn và đăng ký mã thiết bị.</li><li>Cấu hình MQTT trên phần cứng.</li><li>Gửi bản tin đúng mã thiết bị và mã vườn.</li><li>Kiểm tra thời điểm nhận dữ liệu trong danh sách.</li></ol><div class="admin-note">Chưa có bản tin phần cứng: <strong>Chờ kết nối</strong>. Dữ liệu mô phỏng có nhãn riêng.</div>
     @if (Model.Gardens.Count == 0) { <a asp-controller="Garden" asp-action="Index" class="btn btn-outline-success mt-3">Tạo vườn trước</a> }
     </div></div></div>

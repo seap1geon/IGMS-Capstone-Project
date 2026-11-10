@@ -1,17 +1,52 @@
 @model IGMS.WebAdmin.Models.DashboardViewModel
 @{ ViewData["Title"] = "Tổng quan hệ thống"; }
 <div class="admin-page">
-<div class="admin-heading"><div><span class="admin-eyebrow">SYSTEM ADMIN · IGMS</span><h1>Tổng quan hệ thống</h1><p>Tài khoản, tài nguyên và kết nối trong một góc nhìn.</p></div><a asp-action="Report" class="btn btn-success rounded-pill px-4"><i class="bi bi-download me-2"></i>Xuất báo cáo</a></div>
-<div class="row g-3 mb-4">
-@foreach (var metric in new[] { ("Người dùng", Model.TotalUsers, $"{Model.ActiveUsers} tài khoản hoạt động", "people", "User"), ("Vùng trồng", Model.TotalGardens, "Vườn đang được quản lý", "tree", "Garden"), ("Thiết bị", Model.TotalDevices, $"{Model.PendingDevices} chờ kết nối lần đầu", "cpu", "Device"), ("Đang kết nối", Model.OnlineDevices, "Dựa trên dữ liệu phần cứng", "broadcast", "Device") }) {
-<div class="col-sm-6 col-xl-3"><a asp-controller="@metric.Item5" asp-action="Index" class="admin-metric"><div class="d-flex justify-content-between"><span>@metric.Item1</span><i class="bi bi-@metric.Item4 admin-icon"></i></div><strong>@metric.Item2</strong><small>@metric.Item3</small></a></div>
-}
-</div>
-<div class="row g-4"><div class="col-xl-7"><div class="admin-panel p-4 h-100"><div class="d-flex justify-content-between align-items-center mb-4"><h5 class="fw-bold mb-0">Kết nối MQTT Broker</h5><span id="mqtt-status-badge" class="badge bg-secondary-subtle text-secondary" aria-live="polite">Đang kiểm tra…</span></div><div class="row g-3"><div class="col-sm-6"><small class="text-muted">Máy chủ</small><strong id="mqtt-host" class="d-block font-monospace">—</strong></div><div class="col-sm-3"><small class="text-muted">Cổng</small><strong id="mqtt-port" class="d-block">—</strong></div><div class="col-sm-3"><small class="text-muted">Độ trễ TCP</small><strong id="mqtt-latency" class="d-block">—</strong></div></div><div class="admin-note mt-4">Kiểm tra cổng TCP mỗi 15 giây. Broker truy cập được chưa xác nhận thiết bị đã gửi dữ liệu hoặc WebAPI đang tiếp nhận.</div><small id="mqtt-checked" class="d-block text-muted mt-3" aria-live="polite"></small></div></div>
-<div class="col-xl-5"><div class="admin-panel p-4 h-100"><h5 class="fw-bold mb-4">Sẵn sàng triển khai</h5><div class="admin-statline"><span>Chờ dữ liệu phần cứng đầu tiên</span><strong>@Model.PendingDevices</strong></div><div class="admin-statline"><span>Đã mất kết nối</span><strong class="text-danger">@Model.OfflineDevices</strong></div><div class="admin-statline"><span>Ngừng sử dụng</span><strong>@Model.DisabledDevices</strong></div><a asp-controller="Device" asp-action="Index" class="btn btn-outline-success rounded-pill mt-3">Quản lý thiết bị <i class="bi bi-arrow-right ms-2"></i></a></div></div></div>
-<div class="admin-panel mt-4"><div class="admin-toolbar justify-content-between"><div><h5 class="fw-bold mb-1">Thiết bị cần kiểm tra</h5><small class="text-muted">Thiết bị từng gửi dữ liệu thật nhưng đã quá thời gian kết nối.</small></div><a asp-controller="Device" asp-action="Index" asp-route-status="Offline" class="btn btn-sm btn-outline-success rounded-pill">Xem tất cả (@Model.OfflineDevices)</a></div>
-@if (Model.AttentionDevices.Count == 0) { <div class="admin-empty"><i class="bi bi-shield-check"></i><h5>Không có thiết bị mất kết nối</h5><p>@(Model.PendingDevices > 0 ? "Các thiết bị chưa gửi dữ liệu lần đầu vẫn đang ở trạng thái chờ kết nối." : "Trạng thái được xác định từ dữ liệu thực nhận, không dùng cảnh báo mẫu.")</p></div> }
-else { <div class="table-responsive"><table class="table admin-table align-middle mb-0"><thead><tr><th>Thiết bị</th><th>Vườn</th><th>Lần nhận cuối (UTC+7)</th><th></th></tr></thead><tbody>@foreach (var d in Model.AttentionDevices.Take(10)) { <tr><td class="font-monospace fw-semibold">@d.DeviceCode</td><td>@d.AssignedGardenName</td><td>@d.LastReceivedAt?.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss")</td><td><a asp-controller="Device" asp-action="Edit" asp-route-id="@d.Id" class="btn btn-sm btn-outline-success">Kiểm tra</a></td></tr> }</tbody></table></div> }
-</div>
-<div class="d-flex flex-wrap gap-2 mt-4"><a asp-controller="User" asp-action="Create" class="btn btn-light border rounded-pill"><i class="bi bi-person-plus me-2"></i>Tạo tài khoản</a><a asp-controller="AuditLogs" asp-action="Index" class="btn btn-light border rounded-pill"><i class="bi bi-journal-text me-2"></i>Xem nhật ký</a><a asp-action="Index" class="btn btn-light border rounded-pill"><i class="bi bi-arrow-clockwise me-2"></i>Làm mới thống kê</a></div>
+    <div class="admin-heading"><div><span class="admin-eyebrow">SYSTEM ADMIN · IGMS</span><h1>Tổng quan hệ thống</h1><p>Tài khoản, tài nguyên và kết nối trong một góc nhìn.</p></div><a asp-action="Report" class="btn btn-outline-success"><i class="bi bi-download me-2"></i>Xuất báo cáo</a></div>
+    <section class="metric-strip mb-4" aria-label="Thống kê hệ thống">
+        @foreach (var metric in new[] { ("Người dùng", Model.TotalUsers, $"{Model.ActiveUsers} tài khoản hoạt động", "people", "User"), ("Vùng trồng", Model.TotalGardens, "Vườn đang được quản lý", "tree", "Garden"), ("Thiết bị", Model.TotalDevices, $"{Model.PendingDevices} chờ kết nối lần đầu", "cpu", "Device"), ("Đang kết nối", Model.OnlineDevices, "Dựa trên dữ liệu phần cứng", "broadcast", "Device") }) {
+        <a asp-controller="@metric.Item5" asp-action="Index" class="admin-metric metric-strip-item">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <span>@metric.Item1</span><i class="bi bi-@metric.Item4 admin-icon" aria-hidden="true"></i>
+            </div>
+            <strong>@metric.Item2</strong>
+            <small>@metric.Item3</small>
+        </a>
+        }
+    </section>
+    <div class="admin-panel"><div class="admin-toolbar justify-content-between"><div><h2 class="h5 fw-bold mb-1">Thiết bị cần kiểm tra</h2><small class="text-muted">Thiết bị từng gửi dữ liệu thật nhưng đã quá thời gian kết nối.</small></div><a asp-controller="Device" asp-action="Index" asp-route-status="Offline" class="btn btn-sm btn-outline-success rounded-pill">Xem tất cả (@Model.OfflineDevices)</a></div>
+    @if (Model.AttentionDevices.Count == 0) { <div class="admin-empty"><i class="bi bi-shield-check"></i><h5>Không có thiết bị mất kết nối</h5><p>@(Model.PendingDevices > 0 ? "Các thiết bị chưa gửi dữ liệu lần đầu vẫn đang ở trạng thái chờ kết nối." : "Trạng thái được xác định từ dữ liệu thực nhận, không dùng cảnh báo mẫu.")</p></div> }
+    else { <div class="table-responsive"><table class="table admin-table align-middle mb-0"><thead><tr><th>Thiết bị</th><th>Vườn</th><th>Lần nhận cuối (UTC+7)</th><th></th></tr></thead><tbody>@foreach (var d in Model.AttentionDevices.Take(10)) { <tr><td class="font-monospace fw-semibold">@d.DeviceCode</td><td>@d.AssignedGardenName</td><td>@d.LastReceivedAt?.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss")</td><td><a data-igms-editor-link asp-controller="Device" asp-action="Edit" asp-route-id="@d.Id" class="btn btn-sm btn-outline-success">Kiểm tra</a></td></tr> }</tbody></table></div> }
+    </div>
+    <div class="row g-3 mt-1">
+        <div class="col-lg-6">
+            <section class="admin-panel dashboard-support h-100" aria-labelledby="mqtt-heading">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 id="mqtt-heading" class="h6 fw-bold mb-0">Kết nối MQTT Broker</h2>
+                    <span id="mqtt-status-badge" class="badge bg-secondary-subtle text-secondary" aria-live="polite">Đang kiểm tra…</span>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between gap-2">
+                    <span class="text-muted">Độ trễ TCP <strong id="mqtt-latency" class="ms-1">—</strong></span>
+                    <small id="mqtt-checked" class="text-muted" aria-live="polite"></small>
+                </div>
+                <details class="mt-3">
+                    <summary class="small">Chi tiết kết nối</summary>
+                    <div class="d-flex flex-wrap gap-3 my-3">
+                        <div><small class="text-muted">Máy chủ</small><strong id="mqtt-host" class="d-block font-monospace text-break">—</strong></div>
+                        <div><small class="text-muted">Cổng</small><strong id="mqtt-port" class="d-block">—</strong></div>
+                    </div>
+                    <div class="admin-note">Kiểm tra cổng TCP mỗi 15 giây. Dữ liệu thiết bị và tình trạng tiếp nhận của WebAPI cần được kiểm tra riêng.</div>
+                </details>
+            </section>
+        </div>
+        <div class="col-lg-6">
+            <section class="admin-panel dashboard-support h-100" aria-labelledby="device-readiness-heading">
+                <h2 id="device-readiness-heading" class="h6 fw-bold mb-2">Sẵn sàng triển khai</h2>
+                <div class="admin-statline"><span>Chờ dữ liệu phần cứng đầu tiên</span><strong>@Model.PendingDevices</strong></div>
+                <div class="admin-statline"><span>Đã mất kết nối</span><strong class="text-danger">@Model.OfflineDevices</strong></div>
+                <div class="admin-statline"><span>Ngừng sử dụng</span><strong>@Model.DisabledDevices</strong></div>
+                <a asp-controller="Device" asp-action="Index" class="btn btn-sm btn-outline-success mt-3">Quản lý thiết bị <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i></a>
+            </section>
+        </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-4"><a data-igms-editor-link asp-controller="User" asp-action="Create" class="btn btn-light border rounded-pill"><i class="bi bi-person-plus me-2"></i>Tạo tài khoản</a><a asp-controller="AuditLogs" asp-action="Index" class="btn btn-light border rounded-pill"><i class="bi bi-journal-text me-2"></i>Xem nhật ký</a><a asp-action="Index" class="btn btn-light border rounded-pill"><i class="bi bi-arrow-clockwise me-2"></i>Làm mới thống kê</a></div>
 </div>

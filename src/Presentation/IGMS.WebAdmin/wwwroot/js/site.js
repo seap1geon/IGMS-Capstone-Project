@@ -61,6 +61,41 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Keep the desktop menu links available in both sidebar widths.
+document.addEventListener('DOMContentLoaded', () => {
+    const sidebar = document.getElementById('desktopSidebar');
+    const toggle = document.getElementById('desktopSidebarToggle');
+    if (!sidebar || !toggle) return;
+
+    const root = document.documentElement;
+
+    sidebar.querySelectorAll('.nav-link').forEach(link => {
+        const label = link.querySelector('.sidebar-link-text');
+        if (label) link.title = label.textContent.trim();
+    });
+
+    function apply(collapsed) {
+        root.dataset.sidebar = collapsed ? 'collapsed' : 'expanded';
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        const label = collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
+        toggle.setAttribute('aria-label', label);
+        toggle.title = label;
+        toggle.querySelector('i').className = collapsed ? 'bi bi-layout-sidebar-inset' : 'bi bi-layout-sidebar';
+    }
+
+    apply(root.dataset.sidebar === 'collapsed');
+    toggle.addEventListener('click', () => {
+        const collapsed = root.dataset.sidebar !== 'collapsed';
+        sidebar.classList.add('sidebar-animate');
+        apply(collapsed);
+        try { localStorage.setItem('igms-sidebar', root.dataset.sidebar); } catch { }
+    });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        try { apply(localStorage.getItem('igms-sidebar') === 'collapsed'); } catch { }
+    });
+});
+
 // Preserve context for keyboard users and theme changes on every role's pages.
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.sidebar-nav a.nav-link.active:not([data-bs-toggle])').forEach(link => {
@@ -90,35 +125,118 @@ document.addEventListener('DOMContentLoaded', () => {
     new MutationObserver(updateCharts).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
 });
 
-// A small, page-local search keeps the header useful without sending farmers away
-// from an active monitoring or control screen.
+// Find visible content without filtering tables or interrupting controls.
 document.addEventListener('DOMContentLoaded', () => {
     const search = document.getElementById('globalPageSearch');
     if (!search) return;
 
-    const searchableItems = () => Array.from(document.querySelectorAll(
-        'main .card, main tr, main .alert-card, main .actuator-box'
-    ));
+    const area = document.getElementById('header-search');
+    const toggle = document.getElementById('page-search-toggle');
+    const clear = document.getElementById('page-search-clear');
+    const panel = document.getElementById('page-search-panel');
+    const results = document.getElementById('page-search-results');
+    const status = document.getElementById('page-search-status');
+    const compact = window.matchMedia('(max-width: 1199px)');
+    let highlighted;
+    let highlightTimer;
 
-    const filterPage = () => {
-        const query = search.value.trim().toLocaleLowerCase('vi-VN');
-        searchableItems().forEach(item => {
-            const matches = !query || (item.textContent || '').toLocaleLowerCase('vi-VN').includes(query);
-            item.classList.toggle('page-search-hidden', !matches);
-        });
-    };
+    const normalize = text => text.toLocaleLowerCase('vi-VN').normalize('NFD')
+        .replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+    const visible = node => node.getClientRects().length &&
+        !node.closest('[hidden], [aria-hidden="true"], .modal, dialog, [data-page-search-ignore]');
 
-    search.addEventListener('input', filterPage);
-    search.addEventListener('search', filterPage);
-    document.addEventListener('keydown', event => {
-        if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
-            event.preventDefault();
-            search.focus();
+    function setCompactOpen(open) {
+        area.classList.toggle('is-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Đóng tìm kiếm trong trang' : 'Mở tìm kiếm trong trang');
+    }
+
+    function dismiss() {
+        panel.hidden = true;
+        if (compact.matches) setCompactOpen(false);
+    }
+
+    function jumpTo(target) {
+        dismiss();
+        if (!target.isConnected) return;
+        highlighted?.classList.remove('page-search-match');
+        clearTimeout(highlightTimer);
+        highlighted = target;
+        target.classList.add('page-search-match');
+        if (!target.hasAttribute('tabindex')) {
+            target.tabIndex = -1;
+            target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
         }
-        if (event.key === 'Escape' && document.activeElement === search) {
-            search.value = '';
-            filterPage();
-            search.blur();
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: 'center' });
+        highlightTimer = setTimeout(() => target.classList.remove('page-search-match'), 2200);
+    }
+
+    function update() {
+        const query = normalize(search.value);
+        clear.hidden = !search.value;
+        results.replaceChildren();
+        panel.hidden = !query;
+        if (!query) return;
+        const targets = document.querySelectorAll('main :is(h1,h2,h3,h4,h5,h6,tbody tr), main .card:not(:has(h1,h2,h3,h4,h5,h6,table))');
+        let count = 0;
+        for (const target of targets) {
+            if (!visible(target) || (target.matches('h1,h2,h3,h4,h5,h6') && target.closest('tr'))) continue;
+            const text = target.textContent.replace(/\s+/g, ' ').trim();
+            if (!normalize(text).includes(query)) continue;
+            count++;
+            if (count > 8) continue;
+
+            const item = document.createElement('li');
+            const result = document.createElement('button');
+            result.type = 'button';
+            result.className = 'header-search-result';
+            const title = target.matches('tr') ? target.cells[0]?.textContent.trim() : text;
+            result.textContent = (title || text).slice(0, 115);
+            result.addEventListener('click', () => jumpTo(target));
+            item.append(result);
+            results.append(item);
+        }
+        status.textContent = !count ? 'Không tìm thấy. Thử tên, mã hoặc tiêu đề khác.'
+            : count > 8 ? 'Hiển thị 8 trong ' + count + ' kết quả' : count + ' kết quả trong trang';
+    }
+
+    function focusSearch() {
+        if (compact.matches) setCompactOpen(true);
+        search.focus();
+    }
+
+    search.addEventListener('input', update);
+    search.addEventListener('focus', update);
+    search.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !panel.hidden) {
+            event.preventDefault();
+            results.querySelector('button')?.click();
+        }
+    });
+    clear.addEventListener('click', () => { search.value = ''; search.focus(); update(); });
+    toggle.addEventListener('click', () => {
+        if (area.classList.contains('is-open')) dismiss();
+        else focusSearch();
+    });
+    document.addEventListener('pointerdown', event => {
+        if (!area.contains(event.target) && !toggle.contains(event.target)) dismiss();
+    });
+    document.addEventListener('focusin', event => {
+        if (!area.contains(event.target) && !toggle.contains(event.target)) dismiss();
+    });
+    compact.addEventListener('change', dismiss);
+    document.addEventListener('keydown', event => {
+        if (event.defaultPrevented || document.querySelector('dialog[open], .modal.show')) return;
+        const typing = event.target.closest('input, textarea, select, [contenteditable="true"]');
+        if (event.key === '/' && !typing && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            focusSearch();
+        }
+        if (event.key === 'Escape' && area.contains(document.activeElement)) {
+            event.preventDefault();
+            dismiss();
+            if (compact.matches) toggle.focus();
         }
     });
 });

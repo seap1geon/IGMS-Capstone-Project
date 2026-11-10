@@ -1,0 +1,40 @@
+@model IGMS.WebAdmin.Models.CreateUserViewModel
+<form data-igms-editor="Tạo tài khoản" asp-action="Create" method="post">
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+    <div class="mb-3">
+        <label asp-for="FullName" class="form-label">Họ và tên</label>
+        <input asp-for="FullName" class="form-control" placeholder="Nhập họ và tên" />
+        <span asp-validation-for="FullName" class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Email" class="form-label">Email</label>
+        <input asp-for="Email" class="form-control" placeholder="name@example.com" />
+        <span asp-validation-for="Email" class="text-danger"></span>
+    </div>
+
+    <p class="text-muted">Người dùng sẽ nhận email mời để xác nhận địa chỉ email và tự đặt mật khẩu. Tài khoản chưa thể đăng nhập trước khi kích hoạt.</p>
+
+    <div class="mb-4">
+        <label asp-for="Role" class="form-label fw-medium">Vai trò</label>
+        <select asp-for="Role" asp-items="Model.Roles" class="form-select searchable-select">
+            <option value="">-- Chọn vai trò --</option>
+        </select>
+        <span asp-validation-for="Role" class="text-danger"></span>
+    </div>
+
+    <div class="mb-4">
+        <label asp-for="AssignedGardenId" class="form-label fw-medium">Vườn được phân công (tùy chọn)</label>
+        <select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="form-select searchable-select">
+            <option value="">-- Chưa phân công --</option>
+        </select>
+        <span asp-validation-for="AssignedGardenId" class="text-danger"></span>
+        <div class="form-text text-muted">Áp dụng cho Farm Manager và Farmer.</div>
+    </div>
+
+    <div class="d-flex justify-content-between pt-3">
+        <a asp-action="Index" class="btn igms-btn-secondary" data-editor-cancel>Hủy</a>
+        <button type="submit" class="btn igms-btn-primary">Tạo và gửi lời mời</button>
+    </div>
+</form>

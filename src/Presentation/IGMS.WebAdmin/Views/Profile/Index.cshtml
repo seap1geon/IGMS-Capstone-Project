@@ -11,20 +11,6 @@
         <li class="breadcrumb-item active">Hồ Sơ</li>
     </ol>
 
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            @TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            @TempData["ErrorMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
 
     <div class="row">
         <!-- Cột thông tin cơ bản -->
@@ -49,7 +35,7 @@
                             <label asp-for="PhoneNumber" class="form-label fw-medium">Số điện thoại</label>
                             <input asp-for="PhoneNumber" class="form-control" />
                         </div>
-                        <button type="submit" class="btn btn-primary-igms px-4">Cập nhật Thông tin</button>
+                        <button type="submit" class="btn igms-btn-primary">Cập nhật Thông tin</button>
                     </form>
                 </div>
             </div>
@@ -63,22 +49,11 @@
                     Bảo mật Tài khoản
                 </div>
                 <div class="bento-body">
-                    <h6 class="fw-bold mb-3">Đổi Mật khẩu</h6>
-                    <form asp-action="ChangePassword" method="post" class="mb-5">
-                        <div class="mb-3">
-                            <label class="form-label fw-medium">Mật khẩu hiện tại</label>
-                            <input type="password" name="CurrentPassword" class="form-control" required />
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-medium">Mật khẩu mới</label>
-                            <input type="password" name="NewPassword" class="form-control" required />
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-medium">Xác nhận mật khẩu mới</label>
-                            <input type="password" name="ConfirmPassword" class="form-control" required />
-                        </div>
-                        <button type="submit" class="btn btn-outline-secondary px-4">Lưu Mật khẩu</button>
-                    </form>
+                    <h6 class="fw-bold mb-2">Mật khẩu</h6>
+                    <p class="text-muted small">Đổi mật khẩu đăng nhập của bạn.</p>
+                    <button type="button" class="btn igms-btn-secondary" data-open-dialog="profile-password-dialog">
+                        <i class="bi bi-key" aria-hidden="true"></i> Đổi mật khẩu
+                    </button>
 
                     <hr />
 
@@ -91,8 +66,8 @@
                         </div>
                         <p class="text-muted small">Tài khoản của bạn đang được bảo vệ an toàn bằng mã xác thực 2 bước từ ứng dụng Google Authenticator.</p>
                         
-                        <form asp-action="Disable2fa" method="post">
-                            <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Bạn có chắc chắn muốn TẮT bảo mật 2 lớp?');">
+                        <form asp-action="Disable2fa" method="post" data-igms-confirm="Lần đăng nhập sau sẽ không yêu cầu mã xác thực hai bước." data-confirm-title="Tắt xác thực hai bước?" data-confirm-action="Tắt 2FA" data-confirm-danger="true">
+                            <button type="submit" class="btn igms-btn-danger">
                                 <i class="bi bi-x-circle me-1"></i> Tắt 2FA
                             </button>
                         </form>
@@ -105,7 +80,7 @@
                         </div>
                         <p class="text-muted small">Tăng cường bảo mật cho tài khoản của bạn bằng cách yêu cầu mã xác thực từ điện thoại mỗi khi đăng nhập.</p>
                         
-                        <a asp-action="EnableAuthenticator" class="btn btn-primary-igms btn-sm">
+                        <a asp-action="EnableAuthenticator" class="btn igms-btn-primary">
                             <i class="bi bi-shield-plus me-1"></i> Cài đặt ngay
                         </a>
                     }
@@ -114,3 +89,31 @@
         </div>
     </div>
 </div>
+
+
+<dialog id="profile-password-dialog" class="igms-dialog" aria-labelledby="profile-password-title">
+    <div class="igms-dialog-heading">
+        <h2 id="profile-password-title">Đổi mật khẩu</h2>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content">
+        <form asp-action="ChangePassword" method="post">
+            <div class="mb-3">
+                <label class="form-label fw-medium" for="profile-CurrentPassword">Mật khẩu hiện tại</label>
+                <input type="password" id="profile-CurrentPassword" autocomplete="current-password" name="CurrentPassword" class="form-control" required />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-medium" for="profile-NewPassword">Mật khẩu mới</label>
+                <input type="password" id="profile-NewPassword" autocomplete="new-password" name="NewPassword" class="form-control" required />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-medium" for="profile-ConfirmPassword">Xác nhận mật khẩu mới</label>
+                <input type="password" id="profile-ConfirmPassword" autocomplete="new-password" name="ConfirmPassword" class="form-control" required />
+            </div>
+            <div class="igms-dialog-actions">
+                <button type="button" class="btn igms-btn-secondary" data-close-dialog>Hủy</button>
+                <button type="submit" class="btn igms-btn-primary">Lưu mật khẩu</button>
+            </div>
+        </form>
+    </div>
+</dialog>

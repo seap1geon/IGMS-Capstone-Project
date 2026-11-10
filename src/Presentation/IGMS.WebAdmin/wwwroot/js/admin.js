@@ -1,6 +1,21 @@
 (() => {
     let running = false;
     const text = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+    function showBrokerStatus(state, message) {
+        const header = document.getElementById('global-mqtt-badge');
+        if (header) {
+            header.dataset.state = state;
+            header.title = message;
+            header.setAttribute('aria-label', message);
+            header.querySelector('.topbar-mqtt-text').textContent = message;
+        }
+        const badge = document.getElementById('mqtt-status-badge');
+        if (badge) {
+            const tone = state === 'online' ? 'success' : state === 'offline' ? 'danger' : 'secondary';
+            badge.className = 'badge rounded-pill border fw-medium px-3 py-2 bg-' + tone + '-subtle text-' + tone;
+            badge.textContent = message;
+        }
+    }
     async function refresh() {
         if (running || document.hidden) return;
         running = true;
@@ -9,15 +24,12 @@
             if (!response.ok) throw new Error('Status unavailable');
             const data = await response.json();
             const online = data.status === 'Online';
-            for (const id of ['global-mqtt-badge', 'mqtt-status-badge']) {
-                const badge = document.getElementById(id);
-                if (badge) { badge.className = `badge rounded-pill border fw-medium px-3 py-2 bg-${online ? 'success' : 'danger'}-subtle text-${online ? 'success' : 'danger'}`; badge.textContent = online ? 'MQTT: Truy cập được' : 'MQTT: Không kết nối'; }
-            }
+            showBrokerStatus(online ? 'online' : 'offline', online ? 'MQTT: Truy cập được' : 'MQTT: Không kết nối');
             text('mqtt-host', data.host); text('mqtt-port', data.port);
             text('mqtt-latency', online ? `${data.latency} ms` : '—');
             text('mqtt-checked', `Kiểm tra lúc ${new Date().toLocaleTimeString('vi-VN')}`);
         } catch {
-            for (const id of ['global-mqtt-badge', 'mqtt-status-badge']) { const el = document.getElementById(id); if (el) { el.className = 'badge rounded-pill border fw-medium bg-secondary-subtle text-secondary px-3 py-2'; el.textContent = 'MQTT: Chưa xác định'; } }
+            showBrokerStatus('unknown', 'MQTT: Chưa xác định');
             text('mqtt-latency', '—'); text('mqtt-checked', 'Không lấy được trạng thái. Sẽ thử lại.');
         }
         try {

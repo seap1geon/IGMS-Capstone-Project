@@ -27,7 +27,7 @@
         transition: background-color 0.5s ease, box-shadow 0.5s ease, transform 0.2s ease;
     }
     .node-card.bg-info-subtle {
-        background-color: #f0f9ff !important;
+        background-color: color-mix(in srgb, var(--ui-surface) 88%, var(--ui-primary)) !important;
         box-shadow: 0 4px 20px rgba(14, 165, 233, 0.15) !important;
     }
 
@@ -45,7 +45,7 @@
     <!-- Page Header Section -->
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
         <div class="d-flex align-items-center gap-3">
-            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #fef3c7; color: #d97706; width: 44px; height: 44px;">
+            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm bg-warning-subtle text-warning" style="width: 44px; height: 44px;">
                 <i class="bi bi-cpu-fill fs-4"></i>
             </div>
             <div>
@@ -54,9 +54,9 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <button type="button" class="btn btn-warning rounded-pill px-4 py-2 fw-semibold shadow-sm text-dark d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#addDeviceModal">
-                <i class="bi bi-plus-lg"></i>
-                <span>+ Thêm Thiết Bị Mới</span>
+            <button type="button" class="btn igms-btn-primary d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#addDeviceModal">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>Thêm thiết bị</span>
             </button>
             <a asp-action="AutoIrrigation" class="btn btn-outline-success rounded-pill px-3 py-2 fw-semibold shadow-sm">
                 <i class="bi bi-sliders2 me-1"></i>Quản Lý Kịch Bản Luật
@@ -65,20 +65,6 @@
         </div>
     </div>
 
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show rounded-3 mb-4" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i>@TempData["SuccessMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-    @if (TempData["ErrorMessage"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-4" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>@TempData["ErrorMessage"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
 
     <!-- Macro Metrics Bento Grid -->
     <div class="row g-3 g-md-4 mb-4">
@@ -86,7 +72,7 @@
             <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Tổng Nút Cảm Biến</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #fef3c7; color: #d97706;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-warning-subtle text-warning" style="width: 40px; height: 40px;">
                         <i class="bi bi-broadcast-pin fs-5"></i>
                     </div>
                 </div>
@@ -102,7 +88,7 @@
             <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Trạng Thái Online</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #ecfdf5; color: #059669;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-success-subtle text-success" style="width: 40px; height: 40px;">
                         <i class="bi bi-wifi fs-5"></i>
                     </div>
                 </div>
@@ -110,7 +96,7 @@
                     <h2 class="mb-0 fw-bold text-dark text-success">@onlineCount</h2>
                     <span class="text-muted small">/ @nodesList.Count kết nối</span>
                 </div>
-                <small class="text-success fw-medium"><i class="bi bi-check-circle-fill me-1"></i>MQTT Broker sẵn sàng</small>
+                <small class="text-muted">Dựa trên bản tin thiết bị gần đây</small>
             </div>
         </div>
 
@@ -118,7 +104,7 @@
             <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Mức Pin Bình Quân</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #eff6ff; color: #2563eb;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 40px; height: 40px;">
                         <i class="bi bi-battery-charging fs-5"></i>
                     </div>
                 </div>
@@ -126,7 +112,7 @@
                     <h2 class="mb-0 fw-bold text-dark">@(avgBattery?.ToString() ?? "--")</h2>
                     <span class="text-muted small">%</span>
                 </div>
-                <small class="text-primary fw-medium"><i class="bi bi-sun-fill me-1"></i>Pin mặt trời nạp ổn định</small>
+                <small class="text-muted">Có số đo từ @batteryReadings.Count thiết bị</small>
             </div>
         </div>
 
@@ -134,7 +120,7 @@
             <div class="card border-0 rounded-4 shadow-sm p-4 bg-white h-100">
                 <div class="d-flex align-items-center justify-content-between mb-3">
                     <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em;">Cường Độ Sóng RSSI</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; background-color: #f1f5f9; color: #475569;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-secondary-subtle text-secondary" style="width: 40px; height: 40px;">
                         <i class="bi bi-reception-4 fs-5"></i>
                     </div>
                 </div>
@@ -142,7 +128,7 @@
                     <h2 class="mb-0 fw-bold text-dark">@(avgRssi?.ToString() ?? "--")</h2>
                     <span class="text-muted small">dBm</span>
                 </div>
-                <small class="text-secondary fw-medium"><i class="bi bi-check2-circle me-1"></i>Mạng Mesh rừng ổn định</small>
+                <small class="text-muted">Có số đo từ @rssiReadings.Count thiết bị</small>
             </div>
         </div>
     </div>
@@ -189,7 +175,7 @@
                         <!-- Top Header of Card -->
                         <div class="d-flex align-items-start justify-content-between mb-2">
                             <div class="d-flex align-items-center gap-3">
-                                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; background-color: @(node.DeviceType == "Actuator" ? "#eff6ff" : "#ecfdf5"); color: @(node.DeviceType == "Actuator" ? "#2563eb" : "#059669");">
+                                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center @(node.DeviceType == "Actuator" ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success")" style="width: 44px; height: 44px;">
                                     <i class="bi @(node.DeviceType == "Actuator" ? "bi-sliders2" : "bi-cpu-fill") fs-5"></i>
                                 </div>
                                 <div>
@@ -205,7 +191,7 @@
                         </div>
 
                         <!-- APPLIED IRRIGATION RULE BADGE -->
-                        <div class="mb-3 p-2 rounded-3" style="background-color: #f8fafc; border: 1px dashed #cbd5e1;">
+                        <div class="mb-3 p-2 rounded-3" style="background: var(--ui-soft); border: 1px dashed var(--ui-line);">
                             <div class="d-flex align-items-center justify-content-between">
                                 <small class="text-secondary fw-semibold" style="font-size: 0.72rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Quy Tắc Tưới Áp Dụng:</small>
                                 <button type="button" class="btn btn-link p-0 text-primary small text-decoration-none" data-bs-toggle="modal" data-bs-target="#assignRuleModal-@node.Id" style="font-size: 0.75rem;">
@@ -364,7 +350,7 @@
 
                                 <div class="modal-header border-bottom py-3 px-4 bg-light">
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #eff6ff; color: #2563eb; width: 36px; height: 36px;">
+                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 36px; height: 36px;">
                                             <i class="bi bi-pencil-fill"></i>
                                         </div>
                                         <div>
@@ -445,7 +431,7 @@
 
                                 <div class="modal-header border-bottom py-3 px-4 bg-light">
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-success-subtle text-success" style="width: 36px; height: 36px;">
                                             <i class="bi bi-sliders2"></i>
                                         </div>
                                         <div>
@@ -686,7 +672,7 @@
 
                 <div class="modal-header border-bottom py-3 px-4 bg-light">
                     <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #fef3c7; color: #d97706; width: 36px; height: 36px;">
+                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-warning-subtle text-warning" style="width: 36px; height: 36px;">
                             <i class="bi bi-cpu-fill"></i>
                         </div>
                         <div>

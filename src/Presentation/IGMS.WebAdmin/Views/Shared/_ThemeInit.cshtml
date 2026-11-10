@@ -1,15 +1,30 @@
-@* Runs before styles or body content so a saved dark theme never starts as light. *@
+@* Restore saved layout preferences before the first paint. *@
 <script>
     (() => {
         let theme = 'light';
-        try { theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light'; } catch { }
+        try {
+            theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
+            if (localStorage.getItem('igms-sidebar') === 'collapsed') {
+                document.documentElement.dataset.sidebar = 'collapsed';
+            }
+        } catch { }
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.style.colorScheme = theme;
     })();
 </script>
 <style>
     html { background-color: #f8fafc; color-scheme: light; scrollbar-gutter: stable; }
-    html[data-theme="dark"] { background-color: #0f172a; color-scheme: dark; }
+    html[data-theme="dark"] {
+        --igms-night-canvas: #111719;
+        --igms-night-surface: #1a2226;
+        --igms-night-soft: #232e32;
+        --igms-night-line: #35434a;
+        --igms-night-text: #e8efef;
+        --igms-night-muted: #adbcc1;
+        --igms-night-accent: #81d1b1;
+        background-color: var(--igms-night-canvas);
+        color-scheme: dark;
+    }
     #darkModeToggle .theme-sun { display: none; }
     html[data-theme="dark"] #darkModeToggle .theme-sun { display: inline; }
     html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }

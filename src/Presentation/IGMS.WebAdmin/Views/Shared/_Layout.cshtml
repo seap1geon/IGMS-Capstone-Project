@@ -22,6 +22,7 @@
     <!-- Custom Bento Box & Site Styles -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @if (User.IsInRole("SystemAdmin")) { <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" /> }
+    <link rel="stylesheet" href="~/css/interactions.css" asp-append-version="true" />
 </head>
 <body class="igms-portal @(User.IsInRole("SystemAdmin") ? "system-admin" : "")">
     <a href="#main-content" class="skip-link">Đến nội dung chính</a>
@@ -29,76 +30,78 @@
         <!-- ======================================================== -->
         <!-- 1. PERSISTENT LEFT SIDEBAR (Dark Forest Green Theme)     -->
         <!-- ======================================================== -->
-        <aside class="sidebar-desktop d-none d-lg-flex flex-column flex-shrink-0">
-            <!-- Brand / Logo Area -->
-            <div class="sidebar-brand d-flex align-items-center gap-3">
-                <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm bg-white overflow-hidden" style="width: 44px; height: 44px;">
-                    <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
+        <aside id="desktopSidebar" aria-label="Thanh điều hướng" class="sidebar-desktop d-none d-lg-flex flex-column flex-shrink-0">
+            <div class="sidebar-content">
+                <!-- Brand / Logo Area -->
+                <div class="sidebar-brand d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm bg-white overflow-hidden" style="width: 44px; height: 44px;">
+                        <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
+                    </div>
+                    <div class="sidebar-brand-text">
+                        <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Portal</h5>
+                        <small class="text-white-50" style="font-size: 0.725rem;">Sâm Ngọc Linh IoT</small>
+                    </div>
                 </div>
-                <div>
-                    <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Portal</h5>
-                    <small class="text-white-50" style="font-size: 0.725rem;">Sâm Ngọc Linh IoT</small>
-                </div>
-            </div>
 
-            <!-- Navigation Links -->
-            <div class="sidebar-nav flex-grow-1">
-                <div class="nav-label">Giám sát & Quản lý</div>
-                <nav class="nav flex-column">
-                    <a class="nav-link @(currentController == "Dashboard" ? "active" : "")" 
-                       asp-controller="Dashboard" asp-action="Index">
-                        <i class="bi bi-grid-1x2-fill"></i>
-                        <span>Dashboard</span>
-                    </a>
-                    <a class="nav-link @(currentController == "Garden" ? "active" : "")" 
-                       asp-controller="Garden" asp-action="Index">
-                        <i class="bi bi-tree-fill"></i>
-                        <span>Vùng Trồng (Gardens)</span>
-                    </a>
-                    @if (!User.IsInRole("SystemAdmin"))
-                    {
-                        <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
-                           asp-controller="Parcel" asp-action="Index">
-                            <i class="bi bi-grid-3x3-gap-fill"></i>
-                            <span>Lô Canh Tác (Parcels)</span>
-                        </a>
-                    }
-                    <a class="nav-link @(currentController == "Device" ? "active" : "")" 
-                       asp-controller="Device" asp-action="Index">
-                        <i class="bi bi-cpu-fill"></i>
-                        <span>Thiết Bị (Devices)</span>
-                    </a>
-                </nav>
-
-                @if (User.IsInRole("SystemAdmin"))
-                {
-                    <div class="nav-label mt-3">Hệ Thống (System)</div>
+                <!-- Navigation Links -->
+                <div class="sidebar-nav flex-grow-1">
+                    <div class="nav-label">Giám sát & Quản lý</div>
                     <nav class="nav flex-column">
-                        <a class="nav-link @(currentController == "User" ? "active" : "")" 
-                           asp-controller="User" asp-action="Index">
-                            <i class="bi bi-people-fill"></i>
-                            <span>Quản Lý Người Dùng</span>
+                        <a class="nav-link @(currentController == "Dashboard" ? "active" : "")"
+                           asp-controller="Dashboard" asp-action="Index">
+                            <i class="bi bi-grid-1x2-fill"></i>
+                            <span class="sidebar-link-text">Dashboard</span>
                         </a>
-                        <a class="nav-link @(currentController == "AuditLogs" ? "active" : "")" 
-                           asp-controller="AuditLogs" asp-action="Index">
-                            <i class="bi bi-journal-text"></i>
-                            <span>Nhật Ký (Audit Logs)</span>
+                        <a class="nav-link @(currentController == "Garden" ? "active" : "")"
+                           asp-controller="Garden" asp-action="Index">
+                            <i class="bi bi-tree-fill"></i>
+                            <span class="sidebar-link-text">Vùng Trồng (Gardens)</span>
+                        </a>
+                        @if (!User.IsInRole("SystemAdmin"))
+                        {
+                            <a class="nav-link @(currentController == "Parcel" ? "active" : "")"
+                               asp-controller="Parcel" asp-action="Index">
+                                <i class="bi bi-grid-3x3-gap-fill"></i>
+                                <span class="sidebar-link-text">Lô Canh Tác (Parcels)</span>
+                            </a>
+                        }
+                        <a class="nav-link @(currentController == "Device" ? "active" : "")"
+                           asp-controller="Device" asp-action="Index">
+                            <i class="bi bi-cpu-fill"></i>
+                            <span class="sidebar-link-text">Thiết Bị (Devices)</span>
                         </a>
                     </nav>
-                }
-            </div>
 
-            <!-- Sidebar Footer / Plant & Environment Meta -->
-            <div class="sidebar-footer">
-                <div class="d-flex align-items-center justify-content-between p-2 rounded-3" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="bi bi-geo-alt-fill text-warning fs-6"></i>
-                        <div>
-                            <div class="text-white fw-semibold small" style="font-size: 0.75rem;">@(User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : "Đỉnh Ngọc Linh")</div>
-                            <div class="text-white-50" style="font-size: 0.65rem;">@(User.IsInRole("SystemAdmin") ? "Toàn bộ vùng trồng" : "Cao độ: ~1.850m ASL")</div>
+                    @if (User.IsInRole("SystemAdmin"))
+                    {
+                        <div class="nav-label mt-3">Hệ Thống (System)</div>
+                        <nav class="nav flex-column">
+                            <a class="nav-link @(currentController == "User" ? "active" : "")"
+                               asp-controller="User" asp-action="Index">
+                                <i class="bi bi-people-fill"></i>
+                                <span class="sidebar-link-text">Quản Lý Người Dùng</span>
+                            </a>
+                            <a class="nav-link @(currentController == "AuditLogs" ? "active" : "")"
+                               asp-controller="AuditLogs" asp-action="Index">
+                                <i class="bi bi-journal-text"></i>
+                                <span class="sidebar-link-text">Nhật Ký (Audit Logs)</span>
+                            </a>
+                        </nav>
+                    }
+                </div>
+
+                <!-- Sidebar Footer / Plant & Environment Meta -->
+                <div class="sidebar-footer">
+                    <div class="d-flex align-items-center justify-content-between p-2 rounded-3" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-geo-alt-fill text-warning fs-6"></i>
+                            <div>
+                                <div class="text-white fw-semibold small" style="font-size: 0.75rem;">@(User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : "Đỉnh Ngọc Linh")</div>
+                                <div class="text-white-50" style="font-size: 0.65rem;">@(User.IsInRole("SystemAdmin") ? "Toàn bộ vùng trồng" : "Cao độ: ~1.850m ASL")</div>
+                            </div>
                         </div>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.65rem;">@(User.IsInRole("SystemAdmin") ? "Admin" : "Active")</span>
                     </div>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.65rem;">@(User.IsInRole("SystemAdmin") ? "Admin" : "Active")</span>
                 </div>
             </div>
         </aside>
@@ -197,6 +200,8 @@
     <script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @if (User.IsInRole("SystemAdmin")) { <script src="~/lib/jquery/dist/jquery.min.js"></script><script src="~/js/admin.js" asp-append-version="true"></script> }
+    <partial name="_InteractionDialogs" />
+    <script src="~/js/interactions.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

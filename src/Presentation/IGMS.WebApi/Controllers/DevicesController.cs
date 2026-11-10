@@ -1,4 +1,6 @@
 using IGMS.Domain.Entities;
+using IGMS.WebApi.Models;
+using IGMS.WebApi.Services;
 using IGMS.Application.DTOs;
 using IGMS.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -26,7 +28,7 @@ public class DevicesController : ControllerBase
     [Authorize(Roles = "SystemAdmin,FarmManager")]
     public async Task<IActionResult> GetAll([FromQuery] int? gardenId)
     {
-        var query = _dbContext.Devices.AsQueryable();
+        var query = _dbContext.Devices.Where(d => !d.IsDeleted && !d.Garden.IsDeleted);
 
         if (User.IsInRole("FarmManager"))
         {
@@ -39,7 +41,7 @@ public class DevicesController : ControllerBase
             query = query.Where(d => d.GardenId == gardenId.Value);
 
         var devices = await query.ToListAsync();
-        return Ok(devices);
+        return Ok(devices.Select(ToResponse));
     }
 
     [HttpGet("assignable")]
@@ -87,51 +89,85 @@ public class DevicesController : ControllerBase
             return Forbid();
 
         var device = await _dbContext.Devices
-            .Include(d => d.Garden)
-            .FirstOrDefaultAsync(d => d.Id == id);
+            .FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted && !d.Garden.IsDeleted);
 
         if (device == null) return NotFound();
-        return Ok(device);
+        return Ok(ToResponse(device));
     }
 
     [HttpPost]
     [Authorize(Roles = "SystemAdmin")]
-    public async Task<IActionResult> Create([FromBody] Device device)
+    public async Task<IActionResult> Create([FromBody] DeviceMutationRequest request)
     {
-        device.CreatedAt = DateTime.UtcNow;
+        var error = await ValidateAsync(request);
+        if (error != null) return error;
+        if (request.Status == "Active") return BadRequest(new { message = "Connection status must be established by telemetry." });
+        var device = new Device
+        {
+            DeviceCode = request.DeviceCode, DeviceType = request.DeviceType.Trim(),
+            GardenId = request.GardenId, Description = request.Description?.Trim(),
+            FirmwareVersion = request.FirmwareVersion?.Trim(), Status = request.Status,
+            CreatedAt = DateTime.UtcNow, CreatedBy = User.Identity?.Name
+        };
         _dbContext.Devices.Add(device);
+        ApiAudit.Add(_dbContext, HttpContext, "CREATE", $"Đăng ký thiết bị {device.DeviceCode}; vườn #{device.GardenId} qua API.");
         await _dbContext.SaveChangesAsync();
-        return CreatedAtAction(nameof(GetById), new { id = device.Id }, device);
+        return CreatedAtAction(nameof(GetById), new { id = device.Id }, ToResponse(device));
     }
 
     [HttpPut("{id}")]
     [Authorize(Roles = "SystemAdmin")]
-    public async Task<IActionResult> Update(int id, [FromBody] Device device)
+    public async Task<IActionResult> Update(int id, [FromBody] DeviceMutationRequest request)
     {
-        var existing = await _dbContext.Devices.FindAsync(id);
+        var existing = await _dbContext.Devices.FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted && !d.Garden.IsDeleted);
         if (existing == null) return NotFound();
-
-        existing.DeviceCode = device.DeviceCode;
-        existing.DeviceType = device.DeviceType;
-        existing.Status = device.Status;
-        existing.FirmwareVersion = device.FirmwareVersion;
-        existing.Description = device.Description;
+        if (existing.DeviceCode != request.DeviceCode)
+            return BadRequest(new { message = "Device code cannot be changed after registration." });
+        if (existing.ParcelId.HasValue && existing.GardenId != request.GardenId)
+            return BadRequest(new { message = "Detach the device from its parcel before changing garden." });
+        var error = await ValidateAsync(request, id);
+        if (error != null) return error;
+        if (request.Status == "Active" && existing.Status != "Active")
+            return BadRequest(new { message = "Connection status must be established by telemetry." });
+        existing.DeviceType = request.DeviceType.Trim();
+        existing.GardenId = request.GardenId;
+        existing.Status = request.Status;
+        existing.FirmwareVersion = request.FirmwareVersion?.Trim();
+        existing.Description = request.Description?.Trim();
         existing.UpdatedAt = DateTime.UtcNow;
-
+        existing.UpdatedBy = User.Identity?.Name;
+        ApiAudit.Add(_dbContext, HttpContext, "UPDATE", $"Cập nhật thiết bị {existing.DeviceCode}; vườn #{existing.GardenId} qua API.");
         await _dbContext.SaveChangesAsync();
-        return Ok(existing);
+        return Ok(ToResponse(existing));
     }
 
     [HttpDelete("{id}")]
     [Authorize(Roles = "SystemAdmin")]
     public async Task<IActionResult> Delete(int id)
     {
-        var device = await _dbContext.Devices.FindAsync(id);
+        var device = await _dbContext.Devices.FirstOrDefaultAsync(d => d.Id == id && !d.IsDeleted && !d.Garden.IsDeleted);
         if (device == null) return NotFound();
-
         device.IsDeleted = true;
         device.UpdatedAt = DateTime.UtcNow;
+        device.UpdatedBy = User.Identity?.Name;
+        ApiAudit.Add(_dbContext, HttpContext, "DELETE", $"Xóa thiết bị {device.DeviceCode} qua API.");
         await _dbContext.SaveChangesAsync();
         return NoContent();
+    }
+
+    private static ParcelDeviceDto ToResponse(Device device) => new()
+    {
+        Id = device.Id, GardenId = device.GardenId, ParcelId = device.ParcelId,
+        DeviceCode = device.DeviceCode, DeviceType = device.DeviceType, Status = device.Status,
+        FirmwareVersion = device.FirmwareVersion, Description = device.Description, InstallDate = device.InstallDate
+    };
+
+    private async Task<IActionResult?> ValidateAsync(DeviceMutationRequest request, int? id = null)
+    {
+        if (!await _dbContext.Gardens.AnyAsync(g => g.Id == request.GardenId && !g.IsDeleted))
+            return UnprocessableEntity(new { message = "Garden does not exist or is deleted." });
+        if (await _dbContext.Devices.AnyAsync(d => d.DeviceCode == request.DeviceCode && (!id.HasValue || d.Id != id.Value)))
+            return Conflict(new { message = "Device code is already registered, including deleted devices." });
+        return null;
     }
 }

@@ -30,11 +30,11 @@
 
 [data-theme='dark'] {
     /* Dark Mode Variables */
-    --bg-primary: #0f172a;
-    --bg-secondary: #1e293b;
-    --text-primary: #f8fafc;
-    --text-secondary: #94a3b8;
-    --border-color: #334155;
+    --bg-primary: var(--igms-night-canvas);
+    --bg-secondary: var(--igms-night-surface);
+    --text-primary: var(--igms-night-text);
+    --text-secondary: var(--igms-night-muted);
+    --border-color: var(--igms-night-line);
     
     --primary: #10b981;
     --primary-hover: #34d399;
@@ -44,7 +44,7 @@
     --error-bg: rgba(239, 68, 68, 0.15);
     --error-border: rgba(239, 68, 68, 0.3);
     
-    --input-bg: #1e293b;
+    --input-bg: var(--igms-night-surface);
     --input-focus-ring: rgba(16, 185, 129, 0.2);
     
     --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.5);

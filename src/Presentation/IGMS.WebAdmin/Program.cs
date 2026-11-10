@@ -107,6 +107,25 @@ builder.Services.ConfigureApplicationCookie(options =>
             return;
         }
         await Microsoft.AspNetCore.Identity.SecurityStampValidator.ValidatePrincipalAsync(context);
+        if (context.Principal?.Identity is System.Security.Claims.ClaimsIdentity identity)
+        {
+            var accessToken = identity.FindFirst("access_token")?.Value;
+            var reader = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
+            // The cookie and security stamp authenticate the user. JWT parsing here
+            // only determines when this trusted server-side session needs fresh API credentials.
+            if (string.IsNullOrWhiteSpace(accessToken) || !reader.CanReadToken(accessToken) ||
+                reader.ReadJwtToken(accessToken).ValidTo <= DateTime.UtcNow.AddSeconds(15))
+            {
+                var auth = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
+                // Renew only the API access token. Parallel page requests must not
+                // rotate refresh tokens or update the user's concurrency stamp.
+                var token = await auth.GenerateAccessTokenForUserAsync(user);
+                foreach (var claim in identity.FindAll("access_token").ToList())
+                    identity.RemoveClaim(claim);
+                identity.AddClaim(new System.Security.Claims.Claim("access_token", token));
+                context.ShouldRenew = true;
+            }
+        }
     };
 });
 
