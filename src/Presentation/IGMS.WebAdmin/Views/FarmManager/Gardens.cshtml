@@ -14,14 +14,6 @@
 }
 
 <div class="container-fluid px-0">
-    @if (TempData["SuccessMessage"] is string success)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">@success<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-    }
-    @if (TempData["ErrorMessage"] is string error)
-    {
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">@error<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
-    }
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
@@ -56,8 +48,9 @@
             var gardenParcels = parcelsByGarden.GetValueOrDefault(garden.Id) ?? new List<IGMS.Application.DTOs.ParcelResponseDto>();
             var gardenDevices = devicesByGarden.GetValueOrDefault(garden.Id) ?? new List<IGMS.Application.DTOs.ParcelDeviceDto>();
             var panelId = $"garden-panel-{garden.Id}";
-            <div class="accordion-item border-0 rounded-4 shadow-sm mb-3 overflow-hidden">
-                <h2 class="accordion-header d-flex align-items-stretch" id="garden-heading-@garden.Id">
+            <div class="accordion-item manager-garden rounded-4 mb-3 overflow-hidden">
+                <div class="manager-garden-header">
+                <h2 class="accordion-header" id="garden-heading-@garden.Id">
                     <button class="accordion-button collapsed flex-grow-1 py-3" type="button" data-bs-toggle="collapse" data-bs-target="#@panelId" aria-expanded="false" aria-controls="@panelId">
                             <span class="d-flex align-items-center gap-3 w-100 pe-2">
                             @if (!string.IsNullOrWhiteSpace(garden.MediaPath))
@@ -74,27 +67,28 @@
                                 <span class="d-block fw-bold text-dark">@garden.Name</span>
                                 <span class="d-block small text-muted">@(garden.Location ?? "Chưa cập nhật vị trí") · @(garden.ElevationMeters?.ToString("N0") ?? "—") m ASL</span>
                             </span>
-                            <span class="badge rounded-pill text-bg-light">@gardenParcels.Count lô</span>
-                            <span class="badge rounded-pill text-bg-light">@garden.TotalParcelAreaSquareMeters.ToString("N0") m²</span>
+                            <span class="badge rounded-pill manager-chip">@gardenParcels.Count lô</span>
+                            <span class="badge rounded-pill manager-chip">@garden.TotalParcelAreaSquareMeters.ToString("N0") m²</span>
                         </span>
                     </button>
-                    <div class="d-flex align-items-center gap-2 px-3 border-bottom">
-                        <a asp-action="Parcels" asp-route-gardenId="@garden.Id" class="btn btn-sm btn-primary text-nowrap" title="Xem chi tiết các lô của vườn này">
+                </h2>
+                    <div class="manager-garden-actions">
+                        <a asp-action="Parcels" asp-route-gardenId="@garden.Id" class="btn igms-btn-primary text-nowrap" title="Xem chi tiết các lô của vườn này">
                             <i class="bi bi-list-ul me-1"></i>Xem lô
                         </a>
-                        <a asp-action="Nodes" asp-route-gardenId="@garden.Id" class="btn btn-sm btn-outline-warning text-nowrap" title="Xem thông số thiết bị trong các lô thuộc vườn này">
+                        <a asp-action="Nodes" asp-route-gardenId="@garden.Id" class="btn igms-btn-secondary text-nowrap" title="Xem thông số thiết bị trong các lô thuộc vườn này">
                             <i class="bi bi-cpu me-1"></i>Thông số thiết bị
                         </a>
-                        <button type="button" class="btn btn-sm btn-outline-primary" title="Chỉnh sửa vườn"
+                        <button type="button" class="btn igms-btn-secondary" title="Chỉnh sửa vườn" aria-label="Chỉnh sửa vườn @garden.Name"
                                 data-edit-garden data-id="@garden.Id" data-name="@garden.Name" data-location="@garden.Location"
                                 data-elevation="@garden.ElevationMeters" data-latitude="@garden.Latitude" data-longitude="@garden.Longitude" data-description="@garden.Description" data-media-path="@garden.MediaPath">
                             <i class="bi bi-pencil"></i>
                         </button>
-                        <form asp-action="DeleteGarden" asp-route-id="@garden.Id" method="post" onsubmit="return confirm('Xóa vườn này cùng các lô và thiết bị trực thuộc?')">
-                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa vườn"><i class="bi bi-trash"></i></button>
+                        <form asp-action="DeleteGarden" asp-route-id="@garden.Id" method="post" data-igms-confirm="Các lô và thiết bị trực thuộc cũng sẽ bị xóa." data-confirm-title="Xóa vườn @garden.Name" data-confirm-action="Xóa vườn" data-confirm-danger="true">
+                            <button type="submit" class="btn btn-outline-danger" title="Xóa vườn" aria-label="Xóa vườn @garden.Name"><i class="bi bi-trash"></i></button>
                         </form>
                     </div>
-                </h2>
+                </div>
                 <div id="@panelId" class="accordion-collapse collapse" aria-labelledby="garden-heading-@garden.Id" data-bs-parent="#managerGardens">
                     <div class="accordion-body pt-3">
                         @if (!string.IsNullOrWhiteSpace(garden.MediaPath))
@@ -107,13 +101,13 @@
                         }
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <div class="small text-muted">@garden.Description</div>
-                            <button type="button" class="btn btn-sm btn-primary rounded-pill" data-add-parcel data-garden-id="@garden.Id" data-garden-name="@garden.Name">
+                            <button type="button" class="btn igms-btn-secondary" data-add-parcel data-garden-id="@garden.Id" data-garden-name="@garden.Name">
                                 <i class="bi bi-plus-lg me-1"></i>Thêm lô vào vườn này
                             </button>
                         </div>
                         @if (gardenParcels.Count == 0)
                         {
-                            <div class="text-center text-muted border rounded-3 p-4">Vườn này chưa có lô. Có thể thêm lô ngay tại đây hoặc cập nhật sau.</div>
+                            <div class="manager-empty text-center">Vườn này chưa có lô. Có thể thêm lô ngay tại đây hoặc cập nhật sau.</div>
                         }
                         else
                         {
@@ -132,7 +126,7 @@
                                             <td>@parcel.CultivationStatus</td>
                                             <td>
                                                 @if (attachedDevices.Count == 0) { <span class="text-muted small">Chưa gắn</span> }
-                                                else { <span class="badge text-bg-light">@attachedDevices.Count thiết bị</span><div class="small text-muted">@string.Join(", ", attachedDevices.Select(d => d.DeviceCode))</div> }
+                                                else { <span class="badge manager-chip">@attachedDevices.Count thiết bị</span><div class="small text-muted">@string.Join(", ", attachedDevices.Select(d => d.DeviceCode))</div> }
                                             </td>
                                             <td class="text-end text-nowrap">
                                                 <button type="button" class="btn btn-sm btn-outline-primary" data-edit-parcel
@@ -142,7 +136,7 @@
                                                         data-device-ids="@string.Join(",", attachedDevices.Select(d => d.Id))">
                                                     <i class="bi bi-pencil me-1"></i>Sửa
                                                 </button>
-                                                <form asp-action="DeleteManagedParcel" asp-route-id="@parcel.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa lô @parcel.Name?')">
+                                                <form asp-action="DeleteManagedParcel" asp-route-id="@parcel.Id" method="post" class="d-inline" data-igms-confirm="Thiết bị đang gắn với lô sẽ được tháo khỏi lô." data-confirm-title="Xóa lô @parcel.Name" data-confirm-action="Xóa lô" data-confirm-danger="true">
                                                     <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Xóa</button>
                                                 </form>
                                             </td>

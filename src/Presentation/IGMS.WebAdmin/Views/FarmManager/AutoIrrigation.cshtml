@@ -10,11 +10,11 @@
     var primaryDevice = activeDevices.FirstOrDefault(d => d.DeviceCode == "ESP32_ZONE_A_01") ?? activeDevices.FirstOrDefault();
 }
 
-<div class="container-fluid p-0">
+<div class="container-fluid p-0 manager-rules">
     <!-- Page Header -->
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
         <div class="d-flex align-items-center gap-3">
-            <div class="rounded-4 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background: linear-gradient(135deg, #ecfdf5, #d1fae5); color: #059669; width: 48px; height: 48px;">
+            <div class="rounded-4 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background: var(--ui-soft); color: var(--ui-primary); width: 48px; height: 48px;">
                 <i class="bi bi-cpu fs-3"></i>
             </div>
             <div>
@@ -30,14 +30,6 @@
         </div>
     </div>
 
-    @if (TempData["SuccessMessage"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm border-0 d-flex align-items-center gap-2 p-3 mb-4" role="alert" style="background-color: #ecfdf5; color: #065f46;">
-            <i class="bi bi-check-circle-fill fs-5 text-success"></i>
-            <div class="fw-medium small">@TempData["SuccessMessage"]</div>
-            <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
 
     <!-- Hardware Context Bento Bar (Chỉ hiển thị thông số phần cứng thực tế) -->
     <div class="row g-3 g-md-4 mb-4">
@@ -45,7 +37,7 @@
             <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Trạm Thiết Bị Quản Lý</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #eff6ff; color: #2563eb;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
                         <i class="bi bi-cpu-fill fs-6"></i>
                     </div>
                 </div>
@@ -67,7 +59,7 @@
             <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Phân Khu Triển Khai</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #ecfdf5; color: #059669;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
                         <i class="bi bi-geo-alt-fill fs-6"></i>
                     </div>
                 </div>
@@ -86,13 +78,13 @@
             <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Cơ Cấu Chấp Hành</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #fef3c7; color: #d97706;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
                         <i class="bi bi-water fs-6"></i>
                     </div>
                 </div>
                 <div class="fw-bold fs-5 text-dark mb-2">Van Điện Từ 12V</div>
                 <div class="d-flex flex-wrap align-items-center gap-1 pt-1">
-                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1 small fw-semibold">
+                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1 small fw-semibold">
                         Relay Kênh 1
                     </span>
                     <span class="badge bg-light text-muted border rounded-pill px-2 py-1 font-monospace small" style="font-size: 0.72rem;">
@@ -106,7 +98,7 @@
             <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Chế Độ Điều Khiển</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background-color: #f1f5f9; color: #475569;">
+                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
                         <i class="bi bi-sliders2 fs-6"></i>
                     </div>
                 </div>
@@ -149,7 +141,7 @@
                         <div class="p-4 border-bottom bg-white">
                             <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
                                 <div class="d-flex align-items-center gap-3">
-                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="width: 44px; height: 44px; background-color: @(rule.IsEnabled ? "#ecfdf5" : "#f1f5f9"); color: @(rule.IsEnabled ? "#059669" : "#94a3b8");">
+                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="width: 44px; height: 44px; background: var(--ui-soft); color: var(--ui-primary);">
                                         <i class="bi bi-lightning-charge-fill fs-5"></i>
                                     </div>
                                     <div>
@@ -187,7 +179,7 @@
                         </div>
 
                         <!-- 4 Hardware Parameter Tiles (Trực quan & Nông học chính xác) -->
-                        <div class="p-4" style="background-color: #fafbfc;">
+                        <div class="p-4 manager-rule-details">
                             <div class="row g-3">
                                 <!-- Tile 1: Ngưỡng kích hoạt tưới -->
                                 <div class="col-sm-6 col-lg-3">
@@ -245,7 +237,7 @@
                                     <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Thời Gian Nghỉ Ngấm</span>
-                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1 small fw-bold">Cooldown</span>
+                                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1 small fw-bold">Nghỉ ngấm</span>
                                         </div>
                                         <div class="d-flex align-items-baseline gap-1 my-1">
                                             <span class="fs-3 fw-bold text-dark">@rule.CooldownSeconds</span>
@@ -273,7 +265,7 @@
                                 }
                                 else
                                 {
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 small fw-semibold">
+                                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 small fw-semibold">
                                         <i class="bi bi-exclamation-triangle-fill me-1"></i>Chưa đồng bộ xuống thiết bị
                                     </span>
                                 }
@@ -307,7 +299,7 @@
 
                                 <div class="modal-header border-bottom py-3 px-4 bg-light">
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: var(--ui-soft); color: var(--ui-primary); width: 36px; height: 36px;">
                                             <i class="bi bi-sliders2 fs-5"></i>
                                         </div>
                                         <div>
@@ -355,7 +347,7 @@
                                                         </label>
                                                         <div class="input-group">
                                                             <input type="number" step="0.5" min="20" max="80" class="form-control rounded-start-3 fw-bold text-danger" name="DryThreshold" value="@rule.DryThreshold" required>
-                                                            <span class="input-group-text bg-white">%</span>
+                                                            <span class="input-group-text manager-unit">%</span>
                                                         </div>
                                                         <small class="text-muted" style="font-size: 0.72rem;">Đất sâm dưới ngưỡng này sẽ kích hoạt van điện từ</small>
                                                     </div>
@@ -366,7 +358,7 @@
                                                         </label>
                                                         <div class="input-group">
                                                             <input type="number" step="0.5" min="50" max="95" class="form-control rounded-start-3 fw-bold text-success" name="WetThreshold" value="@rule.WetThreshold" required>
-                                                            <span class="input-group-text bg-white">%</span>
+                                                            <span class="input-group-text manager-unit">%</span>
                                                         </div>
                                                         <small class="text-muted" style="font-size: 0.72rem;">Đất đạt độ ẩm này sẽ ngắt van bảo vệ rễ sâm</small>
                                                     </div>
@@ -377,7 +369,7 @@
                                                         </label>
                                                         <div class="input-group">
                                                             <input type="number" step="1" min="5" max="300" class="form-control rounded-start-3 fw-bold text-primary" name="PumpDurationSeconds" value="@rule.PumpDurationSeconds" required>
-                                                            <span class="input-group-text bg-white">giây</span>
+                                                            <span class="input-group-text manager-unit">giây</span>
                                                         </div>
                                                         <small class="text-muted" style="font-size: 0.72rem;">Thời lượng mở van mỗi chu kỳ phun sương vi hạt</small>
                                                     </div>
@@ -388,7 +380,7 @@
                                                         </label>
                                                         <div class="input-group">
                                                             <input type="number" step="1" min="10" max="600" class="form-control rounded-start-3 fw-bold text-dark" name="CooldownSeconds" value="@rule.CooldownSeconds" required>
-                                                            <span class="input-group-text bg-white">giây</span>
+                                                            <span class="input-group-text manager-unit">giây</span>
                                                         </div>
                                                         <small class="text-muted" style="font-size: 0.72rem;">Thời gian hồi giữa 2 lần tưới để nước thấm sâu</small>
                                                     </div>
@@ -473,7 +465,7 @@
 
                 <div class="modal-header border-bottom py-3 px-4 bg-light">
                     <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: var(--ui-soft); color: var(--ui-primary); width: 36px; height: 36px;">
                             <i class="bi bi-plus-circle-fill fs-5"></i>
                         </div>
                         <div>
@@ -520,7 +512,7 @@
                                         </label>
                                         <div class="input-group">
                                             <input type="number" step="0.5" min="20" max="80" class="form-control rounded-start-3 fw-bold text-danger" name="DryThreshold" value="50.0" required>
-                                            <span class="input-group-text bg-white">%</span>
+                                            <span class="input-group-text manager-unit">%</span>
                                         </div>
                                         <small class="text-muted" style="font-size: 0.72rem;">Đất dưới ngưỡng này sẽ kích hoạt van điện từ</small>
                                     </div>
@@ -531,7 +523,7 @@
                                         </label>
                                         <div class="input-group">
                                             <input type="number" step="0.5" min="50" max="95" class="form-control rounded-start-3 fw-bold text-success" name="WetThreshold" value="75.0" required>
-                                            <span class="input-group-text bg-white">%</span>
+                                            <span class="input-group-text manager-unit">%</span>
                                         </div>
                                         <small class="text-muted" style="font-size: 0.72rem;">Đất đạt độ ẩm này sẽ tự khóa van bảo vệ rễ sâm</small>
                                     </div>
@@ -542,7 +534,7 @@
                                         </label>
                                         <div class="input-group">
                                             <input type="number" step="1" min="5" max="300" class="form-control rounded-start-3 fw-bold text-primary" name="PumpDurationSeconds" value="15" required>
-                                            <span class="input-group-text bg-white">giây</span>
+                                            <span class="input-group-text manager-unit">giây</span>
                                         </div>
                                         <small class="text-muted" style="font-size: 0.72rem;">Thời lượng mở van mỗi chu kỳ phun sương</small>
                                     </div>
@@ -553,7 +545,7 @@
                                         </label>
                                         <div class="input-group">
                                             <input type="number" step="1" min="10" max="600" class="form-control rounded-start-3 fw-bold text-dark" name="CooldownSeconds" value="60" required>
-                                            <span class="input-group-text bg-white">giây</span>
+                                            <span class="input-group-text manager-unit">giây</span>
                                         </div>
                                         <small class="text-muted" style="font-size: 0.72rem;">Thời gian hồi giữa 2 lần tưới để nước thấm sâu</small>
                                     </div>

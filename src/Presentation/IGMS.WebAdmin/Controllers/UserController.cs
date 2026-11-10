@@ -57,7 +57,7 @@ public class UserController : Controller
     {
         var model = new CreateUserViewModel();
         await PopulateRolesAndGardens(model);
-        return View(model);
+        return EditorForm(model);
     }
 
     [HttpPost]
@@ -76,7 +76,7 @@ public class UserController : Controller
                     AssignedGardenId = model.AssignedGardenId
                 }, User.Identity?.Name ?? "SystemAdmin");
                 TempData[result.EmailSent ? "SuccessMessage" : "ErrorMessage"] = result.Message;
-                return RedirectToAction(nameof(Index));
+                return IsEditorRequest ? NoContent() : RedirectToAction(nameof(Index));
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             {
@@ -85,7 +85,7 @@ public class UserController : Controller
         }
 
         await PopulateRolesAndGardens(model);
-        return View(model);
+        return EditorForm(model);
     }
 
     [HttpPost]
@@ -126,7 +126,7 @@ public class UserController : Controller
         };
 
         await PopulateRolesAndGardens(model);
-        return View(model);
+        return EditorForm(model);
     }
 
     [HttpPost]
@@ -161,13 +161,13 @@ public class UserController : Controller
                 {
                     foreach (var error in roleResult.Errors) ModelState.AddModelError(string.Empty, error.Description);
                     await PopulateRolesAndGardens(model);
-                    return View(model);
+                    return EditorForm(model);
                 }
                 await _userManager.UpdateSecurityStampAsync(user);
                 await HttpContext.RecordAuditAsync("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Cập nhật tài khoản {user.Email}; quyền {model.Role}; vườn {model.AssignedGardenId?.ToString() ?? "chưa phân công"}; hoạt động: {model.IsActive}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
                 await transaction.CommitAsync();
-                TempData["SuccessMessage"] = "User updated successfully.";
-                return RedirectToAction(nameof(Index));
+                TempData["SuccessMessage"] = "Đã lưu thay đổi tài khoản.";
+                return IsEditorRequest ? NoContent() : RedirectToAction(nameof(Index));
             }
 
             foreach (var error in updateResult.Errors)
@@ -177,7 +177,7 @@ public class UserController : Controller
         }
 
         await PopulateRolesAndGardens(model);
-        return View(model);
+        return EditorForm(model);
     }
 
     [HttpPost]
@@ -204,9 +204,17 @@ public class UserController : Controller
         await _userManager.UpdateSecurityStampAsync(user);
 
         await HttpContext.RecordAuditAsync("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Đổi trạng thái tài khoản {user.Email} thành {(user.IsActive ? "Active" : "Inactive")}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-        TempData["SuccessMessage"] = $"User status changed to {(user.IsActive ? "Active" : "Inactive")}.";
+        TempData["SuccessMessage"] = user.IsActive ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản.";
         return RedirectToAction(nameof(Index));
     }
+
+    private bool IsEditorRequest => Request.Headers["X-IGMS-Editor"] == "1";
+
+    private IActionResult EditorForm(CreateUserViewModel model) =>
+        IsEditorRequest ? PartialView("_CreateForm", model) : View(model);
+
+    private IActionResult EditorForm(EditUserViewModel model) =>
+        IsEditorRequest ? PartialView("_EditForm", model) : View(model);
 
     private async Task ValidateAssignmentAsync(string role, int? gardenId)
     {

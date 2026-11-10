@@ -37,6 +37,9 @@ public interface IAuthService
     /// <summary>
     /// Generates JWT access token and refresh token directly for an already authenticated user.
     /// </summary>
+    /// <summary>Renews API access for a validated server-side session without rotating refresh credentials.</summary>
+    Task<string> GenerateAccessTokenForUserAsync(ApplicationUser user);
+
     Task<AuthResponseDto> GenerateTokenForUserAsync(ApplicationUser user, string? ipAddress = null, string? deviceInfo = null);
 }
 

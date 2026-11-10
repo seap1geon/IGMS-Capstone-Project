@@ -45,7 +45,7 @@ public class GardenController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        await SendMutationAsync(() => Api().PostAsJsonAsync("api/gardens", request), "Tạo vườn thành công.", "Không thể tạo vườn.", "CREATE", $"Vườn: {request.Name}");
+        await SendMutationAsync(() => Api().PostAsJsonAsync("api/gardens", request), "Tạo vườn thành công.", "Không thể tạo vườn.");
         return RedirectToAction(nameof(Index));
     }
 
@@ -59,7 +59,7 @@ public class GardenController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        await SendMutationAsync(() => Api().PutAsJsonAsync($"api/gardens/{id}", request), "Đã cập nhật vườn.", "Không thể cập nhật vườn.", "UPDATE", $"Vườn #{id}: {request.Name}");
+        await SendMutationAsync(() => Api().PutAsJsonAsync($"api/gardens/{id}", request), "Đã cập nhật vườn.", "Không thể cập nhật vườn.");
         return RedirectToAction(nameof(Index));
     }
 
@@ -67,7 +67,7 @@ public class GardenController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
     {
-        await SendMutationAsync(() => Api().DeleteAsync($"api/gardens/{id}"), "Đã xóa vườn và các lô/thiết bị trực thuộc.", "Không thể xóa vườn.", "DELETE", $"Vườn #{id}");
+        await SendMutationAsync(() => Api().DeleteAsync($"api/gardens/{id}"), "Đã xóa vườn và các lô/thiết bị trực thuộc.", "Không thể xóa vườn.");
         return RedirectToAction(nameof(Index));
     }
 
@@ -79,14 +79,14 @@ public class GardenController : Controller
         return client;
     }
 
-    private async Task SendMutationAsync(Func<Task<HttpResponseMessage>> send, string success, string failure, string auditAction, string target)
+    private async Task SendMutationAsync(Func<Task<HttpResponseMessage>> send, string success, string failure)
     {
         try
         {
             using var response = await send();
             if (response.IsSuccessStatusCode)
             {
-                await HttpContext.RecordAuditAsync(auditAction, User.Identity?.Name ?? "Unknown", $"{target}. {success}");
+                // The API commits the audit record together with the garden mutation.
                 TempData["SuccessMessage"] = success;
                 return;
             }

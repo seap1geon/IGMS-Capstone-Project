@@ -737,49 +737,72 @@ public class FarmManagerController : Controller
         return RedirectToAction(nameof(AutoIrrigation));
     }
 
-    /// <summary>
-    /// Task 5: Dynamic Comprehensive Farm Manager Report
-    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Reports()
+    public async Task<IActionResult> Reports(int? gardenId, int days = 30, CancellationToken cancellationToken = default)
     {
-        var ownedGardenIds = await GetScopedGardens().Select(g => g.Id).ToListAsync();
+        if (!ModelState.IsValid || days is not (7 or 30 or 90))
+            return BadRequest("Khoảng báo cáo phải là 7, 30 hoặc 90 ngày.");
 
-        var telemetryList = await _context.TelemetryLogs
-            .Where(t => ownedGardenIds.Contains(t.GardenId))
-            .OrderByDescending(t => t.Timestamp)
-            .Take(500)
-            .ToListAsync();
+        var gardens = await GetScopedGardens().AsNoTracking()
+            .OrderBy(g => g.Name).ThenBy(g => g.Id)
+            .Select(g => new ReportGardenOption(g.Id, g.Name))
+            .ToListAsync(cancellationToken);
+        if (gardenId.HasValue && gardens.All(g => g.Id != gardenId.Value))
+            return NotFound();
 
-        var alerts = await _context.AlertLogs
-            .Where(a => !a.IsDeleted && ownedGardenIds.Contains(a.GardenId))
-            .OrderByDescending(a => a.TriggeredAt)
-            .Take(10)
-            .ToListAsync();
+        var gardenIds = gardens.Where(g => !gardenId.HasValue || g.Id == gardenId.Value)
+            .Select(g => g.Id).ToArray();
 
-        var commands = await _context.IrrigationCommandLogs
-            .Where(c => !c.IsDeleted && ownedGardenIds.Contains(c.GardenId))
-            .OrderByDescending(c => c.CommandSentAt)
-            .Take(10)
-            .ToListAsync();
+        // The report uses Vietnam calendar days. The database stores UTC timestamps.
+        const int vietnamOffsetHours = 7;
+        var endUtc = DateTime.UtcNow;
+        var localToday = endUtc.AddHours(vietnamOffsetHours).Date;
+        var localStart = localToday.AddDays(1 - days);
+        var startUtc = localStart.AddHours(-vietnamOffsetHours);
 
-        var report = new FarmManagerReportViewModel
+        var daily = await _context.TelemetryLogs.AsNoTracking()
+            .Where(t => !t.IsDeleted && gardenIds.Contains(t.GardenId) && t.DataSource == "Device"
+                && t.Timestamp >= startUtc && t.Timestamp < endUtc)
+            .GroupBy(t => t.Timestamp.AddHours(vietnamOffsetHours).Date)
+            .Select(g => new DailyFarmReading(g.Key, g.LongCount(),
+                g.Average(t => (double?)t.SoilMoisture),
+                g.Average(t => (double?)t.AirTemp),
+                g.Average(t => (double?)t.AirHumidity)))
+            .ToListAsync(cancellationToken);
+
+        var alertQuery = _context.AlertLogs.AsNoTracking()
+            .Where(a => !a.IsDeleted && gardenIds.Contains(a.GardenId)
+                && a.TriggeredAt >= startUtc && a.TriggeredAt < endUtc);
+        var commandQuery = _context.IrrigationCommandLogs.AsNoTracking()
+            .Where(c => !c.IsDeleted && gardenIds.Contains(c.GardenId)
+                && c.CommandSentAt >= startUtc && c.CommandSentAt < endUtc);
+        var byDay = daily.ToDictionary(row => row.Date);
+        var count = daily.Sum(row => row.Count);
+
+        return View(new FarmManagerReportViewModel
         {
-            GardenName = (await GetScopedGardens().FirstOrDefaultAsync())?.Name ?? "Vườn Đỉnh Tu Mơ Rông",
-            GardenCount = await GetScopedGardens().CountAsync(),
-            ParcelCount = await GetScopedParcels().CountAsync(),
-            NodeCount = await GetScopedDevices().CountAsync(),
-            ActiveRuleCount = 3,
-            TotalTelemetryPoints = telemetryList.Count > 0 ? await _context.TelemetryLogs.Where(t => ownedGardenIds.Contains(t.GardenId)).CountAsync() : 0,
-            AvgSoilMoisture = telemetryList.Count > 0 ? Math.Round(telemetryList.Average(t => t.SoilMoisture), 1) : 71.2,
-            AvgAirTemp = telemetryList.Count > 0 ? Math.Round(telemetryList.Average(t => t.AirTemp), 1) : 17.8,
-            AvgAirHumidity = telemetryList.Count > 0 ? Math.Round(telemetryList.Average(t => t.AirHumidity), 1) : 87.4,
-            ComplianceScore = 98.4,
-            Alerts = alerts,
-            RecentCommands = commands
-        };
-
-        return View(report);
+            Gardens = gardens,
+            SelectedGardenId = gardenId,
+            Days = days,
+            LocalStart = localStart,
+            LocalEnd = localToday,
+            TotalTelemetryPoints = count,
+            AvgSoilMoisture = count == 0 ? null : daily.Sum(row => row.SoilMoisture * row.Count) / count,
+            AvgAirTemp = count == 0 ? null : daily.Sum(row => row.AirTemp * row.Count) / count,
+            AvgAirHumidity = count == 0 ? null : daily.Sum(row => row.AirHumidity * row.Count) / count,
+            DailyReadings = Enumerable.Range(0, days).Select(offset =>
+            {
+                var date = localStart.AddDays(offset);
+                return byDay.GetValueOrDefault(date) ?? new DailyFarmReading(date, 0, null, null, null);
+            }).ToList(),
+            AlertCount = await alertQuery.CountAsync(cancellationToken),
+            AcknowledgedAlertCount = await alertQuery.CountAsync(a => a.IsAcknowledged, cancellationToken),
+            CommandCount = await commandQuery.CountAsync(cancellationToken),
+            Alerts = await alertQuery.OrderByDescending(a => a.TriggeredAt).ThenByDescending(a => a.Id)
+                .Take(10).ToListAsync(cancellationToken),
+            RecentCommands = await commandQuery.OrderByDescending(c => c.CommandSentAt).ThenByDescending(c => c.Id)
+                .Take(10).ToListAsync(cancellationToken)
+        });
     }
 
     #endregion

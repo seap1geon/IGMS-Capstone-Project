@@ -21,6 +21,7 @@
 
     <!-- Custom Bento Box & Site Styles -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/interactions.css" asp-append-version="true" />
 </head>
 <body class="igms-portal">
     <a href="#main-content" class="skip-link">Đến nội dung chính</a>
@@ -28,89 +29,88 @@
         <!-- ======================================================== -->
         <!-- 1. PERSISTENT FARMMANAGER SIDEBAR                        -->
         <!-- ======================================================== -->
-        <aside class="sidebar-desktop d-none d-lg-flex flex-column flex-shrink-0" style="width: 275px;">
-            <!-- Brand / Farm Manager Header -->
-            <div class="sidebar-brand d-flex align-items-center gap-3">
-                <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm bg-white overflow-hidden" style="width: 44px; height: 44px;">
-                    <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
+        <aside id="desktopSidebar" aria-label="Thanh điều hướng" class="sidebar-desktop d-none d-lg-flex flex-column flex-shrink-0">
+            <div class="sidebar-content">
+                <!-- Brand / Farm Manager Header -->
+                <div class="sidebar-brand d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm bg-white overflow-hidden" style="width: 44px; height: 44px;">
+                        <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
+                    </div>
+                    <div class="sidebar-brand-text">
+                        <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Quản Trị</h5>
+                        <small class="text-white-50" style="font-size: 0.725rem;">Quản lý điều hành vùng trồng</small>
+                    </div>
                 </div>
-                <div>
-                    <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Quản Trị</h5>
-                    <small class="text-white-50" style="font-size: 0.725rem;">Quản lý điều hành vùng trồng</small>
-                </div>
-            </div>
 
-            <!-- Executive Navigation Menu -->
-            <div class="sidebar-nav flex-grow-1 pt-3">
-                <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Bảng Điều Hành</div>
-                <nav class="nav flex-column gap-2">
-                    <!-- Item 1: Tổng Quan Nông Trại (Dashboard) -->
-                    <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Index" ? "active" : "")" 
-                       asp-controller="FarmManager" asp-action="Index">
-                        <i class="bi bi-grid-1x2-fill fs-5"></i>
-                        <span>Tổng Quan Nông Trại</span>
-                    </a>
-
-                    <!-- Item 2: Quản lý Không gian (Dropdown/Links: Garden, Parcel, Device) -->
-                    <div>
-                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center justify-content-between fs-6 fw-semibold @(isSpaceActive ? "active" : "")" 
-                           data-bs-toggle="collapse" href="#spaceManagementCollapse" role="button" 
-                           aria-expanded="@(isSpaceActive ? "true" : "false")"
-                           aria-controls="spaceManagementCollapse">
-                            <div class="d-flex align-items-center gap-3">
-                                <i class="bi bi-geo-alt-fill fs-5"></i>
-                                <span>Quản lý Không gian</span>
-                            </div>
-                            <i class="bi bi-chevron-down small" style="transition: transform 0.2s ease;"></i>
+                <!-- Executive Navigation Menu -->
+                <div class="sidebar-nav flex-grow-1 pt-3">
+                    <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Bảng Điều Hành</div>
+                    <nav class="nav flex-column gap-2">
+                        <!-- Item 1: Tổng Quan Nông Trại (Dashboard) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Index" ? "active" : "")"
+                           asp-controller="FarmManager" asp-action="Index">
+                            <i class="bi bi-grid-1x2-fill fs-5"></i>
+                            <span class="sidebar-link-text">Tổng Quan Nông Trại</span>
                         </a>
-                        <div class="collapse @(isSpaceActive ? "show" : "")" id="spaceManagementCollapse">
-                            <div class="nav flex-column gap-1 ps-4 pt-2">
-                                <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Gardens" ? "active fw-bold text-white bg-white-10" : "text-white-50")" 
-                                   asp-controller="FarmManager" asp-action="Gardens">
-                                    <i class="bi bi-tree-fill"></i>
-                                    <span>Vườn Sâm (Gardens)</span>
-                                </a>
-                                <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Parcels" ? "active fw-bold text-white bg-white-10" : "text-white-50")" 
-                                   asp-controller="FarmManager" asp-action="Parcels">
-                                    <i class="bi bi-bounding-box"></i>
-                                    <span>Lô Canh Tác (Parcels)</span>
-                                </a>
-                                <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Nodes" ? "active fw-bold text-white bg-white-10" : "text-white-50")" 
-                                   asp-controller="FarmManager" asp-action="Nodes">
-                                    <i class="bi bi-cpu-fill"></i>
-                                    <span>Thiết Bị IoT (Nodes)</span>
-                                </a>
+
+                        <!-- Item 2: Quản lý Không gian (Dropdown/Links: Garden, Parcel, Device) -->
+                        <div>
+                            <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center fs-6 fw-semibold @(isSpaceActive ? "active" : "")"
+                               data-bs-toggle="collapse" href="#spaceManagementCollapse" role="button"
+                               aria-expanded="@(isSpaceActive ? "true" : "false")"
+                               aria-controls="spaceManagementCollapse">
+                                <i class="bi bi-geo-alt-fill fs-5"></i>
+                                <span class="sidebar-link-text">Quản lý Không gian</span>
+                                <i class="bi bi-chevron-down small sidebar-chevron ms-auto" aria-hidden="true"></i>
+                            </a>
+                            <div class="collapse @(isSpaceActive ? "show" : "")" id="spaceManagementCollapse">
+                                <div class="nav flex-column gap-1 ps-4 pt-2 sidebar-submenu">
+                                    <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Gardens" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
+                                       asp-controller="FarmManager" asp-action="Gardens">
+                                        <i class="bi bi-tree-fill"></i>
+                                        <span class="sidebar-link-text">Vườn Sâm (Gardens)</span>
+                                    </a>
+                                    <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Parcels" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
+                                       asp-controller="FarmManager" asp-action="Parcels">
+                                        <i class="bi bi-bounding-box"></i>
+                                        <span class="sidebar-link-text">Lô Canh Tác (Parcels)</span>
+                                    </a>
+                                    <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Nodes" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
+                                       asp-controller="FarmManager" asp-action="Nodes">
+                                        <i class="bi bi-cpu-fill"></i>
+                                        <span class="sidebar-link-text">Thiết Bị IoT (Nodes)</span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Item 3: Luật Tưới Tự Động (Threshold Rule Engine configurations) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "AutoIrrigation" ? "active" : "")"
+                           asp-controller="FarmManager" asp-action="AutoIrrigation">
+                            <i class="bi bi-sliders2 fs-5"></i>
+                            <span class="sidebar-link-text">Luật Tưới Tự Động</span>
+                        </a>
+
+                        <!-- Item 4: Báo cáo Tổng hợp (Analytics & Full Reports) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Reports" ? "active" : "")"
+                           asp-controller="FarmManager" asp-action="Reports">
+                            <i class="bi bi-bar-chart-line-fill fs-5"></i>
+                            <span class="sidebar-link-text">Báo cáo Tổng hợp</span>
+                        </a>
+                    </nav>
+                </div>
+
+                <!-- Sidebar Footer / Manager Profile Info -->
+                <div class="sidebar-footer">
+                    <div class="d-flex align-items-center justify-content-between p-3 rounded-3" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);">
+                        <div class="d-flex align-items-center gap-2 w-100">
+                            <i class="bi bi-person-workspace text-success fs-5 flex-shrink-0" aria-hidden="true"></i>
+                            <div class="text-truncate">
+                                <div class="text-white fw-semibold small text-truncate" title="@User.Identity?.Name">@User.Identity?.Name</div>
+                                <div class="text-white-50 small">Quản lý vùng trồng</div>
                             </div>
                         </div>
                     </div>
-
-                    <!-- Item 3: Luật Tưới Tự Động (Threshold Rule Engine configurations) -->
-                    <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "AutoIrrigation" ? "active" : "")" 
-                       asp-controller="FarmManager" asp-action="AutoIrrigation">
-                        <i class="bi bi-sliders2 fs-5"></i>
-                        <span>Luật Tưới Tự Động</span>
-                    </a>
-
-                    <!-- Item 4: Báo cáo Tổng hợp (Analytics & Full Reports) -->
-                    <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Reports" ? "active" : "")" 
-                       asp-controller="FarmManager" asp-action="Reports">
-                        <i class="bi bi-bar-chart-line-fill fs-5"></i>
-                        <span>Báo cáo Tổng hợp</span>
-                    </a>
-                </nav>
-            </div>
-
-            <!-- Sidebar Footer / Manager Profile Info -->
-            <div class="sidebar-footer">
-                <div class="d-flex align-items-center justify-content-between p-3 rounded-3" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);">
-                    <div class="d-flex align-items-center gap-2">
-                        <i class="bi bi-person-workspace text-info fs-5"></i>
-                        <div>
-                            <div class="text-white fw-semibold small">Anh Hải (Quản Lý Vùng)</div>
-                            <div class="text-white-50" style="font-size: 0.68rem;">Đỉnh Tu Mơ Rông & Trà Linh</div>
-                        </div>
-                    </div>
-                    <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill" style="font-size: 0.65rem;">Quản lý</span>
                 </div>
             </div>
         </aside>
@@ -205,6 +205,8 @@
     <script src="~/js/site.js" asp-append-version="true"></script>
 
     <!-- Page Specific Scripts -->
+    <partial name="_InteractionDialogs" />
+    <script src="~/js/interactions.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

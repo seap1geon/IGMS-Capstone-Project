@@ -241,7 +241,9 @@ public class AuthService : IAuthService
         {
             user.RefreshToken = null;
             user.RefreshTokenExpiryTime = null;
-            await _userManager.UpdateAsync(user);
+            var result = await _userManager.UpdateSecurityStampAsync(user);
+            if (!result.Succeeded)
+                throw new InvalidOperationException("Unable to invalidate account sessions.");
         }
 
         await _context.SaveChangesAsync();
@@ -254,6 +256,13 @@ public class AuthService : IAuthService
         if (!user.IsActive || user.RequiresAccountActivation)
             throw new UnauthorizedAccessException("Account activation is required.");
         return await GenerateAuthResponseAsync(user, ipAddress, deviceInfo);
+    }
+
+    public async Task<string> GenerateAccessTokenForUserAsync(ApplicationUser user)
+    {
+        if (!user.IsActive || user.RequiresAccountActivation)
+            throw new UnauthorizedAccessException("Account activation is required.");
+        return GenerateAccessToken(user, await _userManager.GetRolesAsync(user));
     }
 
     #region Private Helpers

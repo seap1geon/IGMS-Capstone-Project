@@ -106,16 +106,23 @@ public class AutoIrrigationRuleViewModel
 /// </summary>
 public class FarmManagerReportViewModel
 {
-    public string GardenName { get; set; } = "Vườn Đỉnh Tu Mơ Rông";
-    public int GardenCount { get; set; }
-    public int ParcelCount { get; set; }
-    public int NodeCount { get; set; }
-    public int ActiveRuleCount { get; set; }
-    public double AvgSoilMoisture { get; set; }
-    public double AvgAirTemp { get; set; }
-    public double AvgAirHumidity { get; set; }
-    public double ComplianceScore { get; set; } = 98.4;
-    public int TotalTelemetryPoints { get; set; }
-    public List<AlertLog> Alerts { get; set; } = new();
-    public List<IrrigationCommandLog> RecentCommands { get; set; } = new();
+    public IReadOnlyList<ReportGardenOption> Gardens { get; init; } = Array.Empty<ReportGardenOption>();
+    public int? SelectedGardenId { get; init; }
+    public int Days { get; init; }
+    public DateTime LocalStart { get; init; }
+    public DateTime LocalEnd { get; init; }
+    public long TotalTelemetryPoints { get; init; }
+    public double? AvgSoilMoisture { get; init; }
+    public double? AvgAirTemp { get; init; }
+    public double? AvgAirHumidity { get; init; }
+    public IReadOnlyList<DailyFarmReading> DailyReadings { get; init; } = Array.Empty<DailyFarmReading>();
+    public int AlertCount { get; init; }
+    public int AcknowledgedAlertCount { get; init; }
+    public int CommandCount { get; init; }
+    public IReadOnlyList<AlertLog> Alerts { get; init; } = Array.Empty<AlertLog>();
+    public IReadOnlyList<IrrigationCommandLog> RecentCommands { get; init; } = Array.Empty<IrrigationCommandLog>();
 }
+
+public sealed record ReportGardenOption(int Id, string Name);
+
+public sealed record DailyFarmReading(DateTime Date, long Count, double? SoilMoisture, double? AirTemp, double? AirHumidity);

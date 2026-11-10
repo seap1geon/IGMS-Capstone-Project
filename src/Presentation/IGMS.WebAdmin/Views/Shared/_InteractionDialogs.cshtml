@@ -1,0 +1,46 @@
+@{
+    var error = TempData["ErrorMessage"] as string;
+    var loginError = TempData["LoginError"] as string;
+    var success = TempData["SuccessMessage"] as string;
+}
+@if (!string.IsNullOrWhiteSpace(error) || !string.IsNullOrWhiteSpace(loginError) || !string.IsNullOrWhiteSpace(success))
+{
+    <div hidden id="igms-flash" data-error="@(error ?? loginError)" data-success="@success"></div>
+    <noscript>
+        <p role="status">@(error ?? loginError ?? success)</p>
+    </noscript>
+}
+
+<dialog id="igms-notice" class="igms-dialog igms-dialog-compact" aria-labelledby="igms-notice-title" aria-describedby="igms-notice-text">
+    <div class="igms-dialog-content">
+        <div class="igms-dialog-symbol" data-notice-symbol aria-hidden="true"></div>
+        <h2 id="igms-notice-title"></h2>
+        <p id="igms-notice-text" class="igms-dialog-message"></p>
+        <form method="dialog" class="igms-dialog-actions">
+            <button type="submit" class="btn igms-btn-primary" autofocus>Đã hiểu</button>
+        </form>
+    </div>
+</dialog>
+
+<dialog id="igms-confirm" class="igms-dialog igms-dialog-compact" aria-labelledby="igms-confirm-title" aria-describedby="igms-confirm-text">
+    <div class="igms-dialog-content">
+        <div class="igms-dialog-symbol igms-dialog-warning" aria-hidden="true">!</div>
+        <h2 id="igms-confirm-title"></h2>
+        <p id="igms-confirm-text" class="igms-dialog-message"></p>
+        <form method="dialog" class="igms-dialog-actions">
+            <button type="submit" value="cancel" class="btn igms-btn-secondary" autofocus>Hủy</button>
+            <button type="submit" value="confirm" class="btn igms-btn-primary" id="igms-confirm-submit">Xác nhận</button>
+        </form>
+    </div>
+</dialog>
+
+<dialog id="igms-editor" class="igms-dialog" aria-labelledby="igms-editor-title">
+    <div class="igms-dialog-heading">
+        <h2 id="igms-editor-title">Thông tin</h2>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content">
+        <p id="igms-editor-status" class="igms-dialog-message" role="status" hidden></p>
+        <div id="igms-editor-form"></div>
+    </div>
+</dialog>

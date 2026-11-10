@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using IGMS.WebApi.Services;
 using IGMS.Application.DTOs;
 using IGMS.Domain.Entities;
 using IGMS.Persistence;
@@ -94,6 +95,7 @@ public class GardensController : ControllerBase
         }
 
         _dbContext.Gardens.Add(garden);
+        ApiAudit.Add(_dbContext, HttpContext, "CREATE", $"Tạo vườn {garden.Name} qua API.");
         await _dbContext.SaveChangesAsync(cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = garden.Id }, ToResponse(garden));
     }
@@ -115,6 +117,7 @@ public class GardensController : ControllerBase
         garden.MediaPath = Clean(request.MediaPath);
         garden.UpdatedAt = DateTime.UtcNow;
         garden.UpdatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        ApiAudit.Add(_dbContext, HttpContext, "UPDATE", $"Cập nhật vườn #{garden.Id} qua API.");
         await _dbContext.SaveChangesAsync(cancellationToken);
         return Ok(ToResponse(garden));
     }
@@ -145,6 +148,7 @@ public class GardensController : ControllerBase
             device.UpdatedBy = garden.UpdatedBy;
         }
 
+        ApiAudit.Add(_dbContext, HttpContext, "DELETE", $"Xóa vườn #{garden.Id} và lô/thiết bị trực thuộc qua API.");
         await _dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
     }

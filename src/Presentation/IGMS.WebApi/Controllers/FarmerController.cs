@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
@@ -26,7 +26,7 @@ public class FarmerController : ControllerBase
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var garden = await _db.Gardens.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gardenId && !g.IsDeleted, cancellationToken);
         return garden is null ? NotFound() : Ok(new FarmerContextDto(
-            User.Identity?.Name ?? "NgÆ°á»i dĂ¹ng", User.IsInRole("SystemAdmin") ? "Quáº£n trá»‹ há»‡ thá»‘ng" : "NĂ´ng há»™",
+            User.Identity?.Name ?? "Người dùng", User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : "Nông hộ",
             garden.Name, garden.Location, garden.ElevationMeters));
     }
 
@@ -117,7 +117,7 @@ public class FarmerController : ControllerBase
 
             if (activeCmd != null && activeCmd.Action == "ON" && activeCmd.Status != "FAILED" && activeCmd.Status != "COMPLETED" && activeCmd.Status != "TIMEOUT" && activeCmd.CommandSentAt.AddSeconds(activeCmd.DurationSec) > DateTime.UtcNow)
             {
-                return Conflict(new { message = "Thiáº¿t bá»‹ Ä‘ang trong chu ká»³ tÆ°á»›i. Vui lĂ²ng ngáº¯t van trÆ°á»›c khi gá»­i lá»‡nh má»›i." });
+                return Conflict(new { message = "Thiết bị đang trong chu kỳ tưới. Vui lòng tắt tưới trước khi gửi lệnh mới." });
             }
         }
         var commandId = $"CMD-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
