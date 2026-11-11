@@ -18,9 +18,11 @@ public sealed class AlertService : IAlertService
     private readonly IGMSDbContext _db;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AlertService> _logger;
+    private readonly NotificationUpdates _notificationUpdates;
 
-    public AlertService(IGMSDbContext db, IConfiguration configuration, ILogger<AlertService> logger)
-        => (_db, _configuration, _logger) = (db, configuration, logger);
+    public AlertService(IGMSDbContext db, IConfiguration configuration, ILogger<AlertService> logger,
+        NotificationUpdates notificationUpdates)
+        => (_db, _configuration, _logger, _notificationUpdates) = (db, configuration, logger, notificationUpdates);
 
     public async Task EvaluateAndAlertAsync(TelemetryDto telemetry, CancellationToken cancellationToken = default)
     {
@@ -117,7 +119,7 @@ public sealed class AlertService : IAlertService
         if (exists) return;
 
         var severity = rule.IsCritical(rule.Value) ? "Critical" : "Warning";
-        await _db.AddAlertWithNotificationsAsync(new AlertLog
+        var recipients = await _db.AddAlertWithNotificationsAsync(new AlertLog
         {
             GardenId = telemetry.GardenId,
             DeviceId = telemetry.DeviceId,
@@ -128,6 +130,7 @@ public sealed class AlertService : IAlertService
             CreatedAt = DateTime.UtcNow
         }, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
+        await _notificationUpdates.PublishAsync(recipients);
         _logger.LogWarning("Created {Severity} alert {AlertType} for device {DeviceId} in garden {GardenId}", severity, rule.Type, telemetry.DeviceId, telemetry.GardenId);
     }
 

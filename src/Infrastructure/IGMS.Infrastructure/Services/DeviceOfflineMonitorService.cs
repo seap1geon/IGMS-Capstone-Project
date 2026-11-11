@@ -14,9 +14,11 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IConfiguration _configuration;
     private readonly ILogger<DeviceOfflineMonitorService> _logger;
+    private readonly NotificationUpdates _notificationUpdates;
 
-    public DeviceOfflineMonitorService(IServiceScopeFactory scopeFactory, IConfiguration configuration, ILogger<DeviceOfflineMonitorService> logger)
-        => (_scopeFactory, _configuration, _logger) = (scopeFactory, configuration, logger);
+    public DeviceOfflineMonitorService(IServiceScopeFactory scopeFactory, IConfiguration configuration,
+        ILogger<DeviceOfflineMonitorService> logger, NotificationUpdates notificationUpdates)
+        => (_scopeFactory, _configuration, _logger, _notificationUpdates) = (scopeFactory, configuration, logger, notificationUpdates);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -46,12 +48,13 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
             })
             .ToListAsync(cancellationToken);
 
+        var recipients = new HashSet<string>(StringComparer.Ordinal);
         foreach (var device in devices.Where(device => !device.LastReading.HasValue || now - device.LastReading.Value > offlineAfter))
         {
             var exists = await db.AlertLogs.AnyAsync(alert => alert.GardenId == device.GardenId && alert.DeviceId == device.DeviceCode && alert.AlertType == "DeviceOffline" && !alert.IsAcknowledged && !alert.IsDeleted, cancellationToken);
             if (exists) continue;
 
-            await db.AddAlertWithNotificationsAsync(new AlertLog
+            var deviceRecipients = await db.AddAlertWithNotificationsAsync(new AlertLog
             {
                 GardenId = device.GardenId,
                 DeviceId = device.DeviceCode,
@@ -63,9 +66,11 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
                 TriggeredAt = now,
                 CreatedAt = now
             }, cancellationToken);
+            recipients.UnionWith(deviceRecipients);
             _logger.LogWarning("Created offline alert for device {DeviceId} in garden {GardenId}", device.DeviceCode, device.GardenId);
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await _notificationUpdates.PublishAsync(recipients.ToArray());
     }
 }

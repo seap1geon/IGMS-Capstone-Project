@@ -32,6 +32,7 @@
     let writing = false;
     let open = false;
     let unreadCount;
+    let connection;
 
     async function request(url, options) {
         const response = await fetch(url, {
@@ -44,7 +45,7 @@
         return response;
     }
 
-    async function refreshCount() {
+    async function refreshCount(forceList = false) {
         const sequence = ++countRequest;
         try {
             const { count } = await (await request(inbox.dataset.countUrl)).json();
@@ -55,7 +56,7 @@
             badge.hidden = count === 0;
             toggle.setAttribute('aria-label', count ? `Thông báo, ${count} chưa đọc` : 'Thông báo');
             readAll.disabled = writing || count === 0;
-            if (open && changed) void refreshList();
+            if (open && (changed || forceList)) void refreshList();
         } catch {
             if (sequence !== countRequest) return;
             badge.hidden = true;
@@ -161,9 +162,36 @@
         }
     }
 
-    function refresh() {
+    function refresh(forceList = false) {
         if (document.hidden || writing) return;
-        void refreshCount();
+        void refreshCount(forceList);
+    }
+
+    async function connectRealtime() {
+        const signalR = window.signalR;
+        if (!signalR || document.hidden) return;
+
+        if (!connection) {
+            connection = new signalR.HubConnectionBuilder()
+                .withUrl(inbox.dataset.hubUrl, {
+                    accessTokenFactory: async () => {
+                        const response = await request(inbox.dataset.tokenUrl, { cache: 'no-store' });
+                        return (await response.json()).accessToken;
+                    }
+                })
+                .withAutomaticReconnect()
+                .build();
+            connection.on('NotificationsChanged', () => refresh(true));
+            connection.onreconnected(() => refresh(true));
+        }
+
+        if (connection.state !== signalR.HubConnectionState.Disconnected) return;
+        try {
+            await connection.start();
+            refresh(true);
+        } catch {
+            // Polling keeps the inbox usable and retries the connection.
+        }
     }
 
     toggle.addEventListener('shown.bs.dropdown', () => {
@@ -179,6 +207,18 @@
         if (!document.hidden && open && !writing) void refreshList();
         refresh();
     });
-    window.setInterval(refresh, 15000);
+    window.setInterval(() => {
+        refresh();
+        void connectRealtime();
+    }, 15000);
     refresh();
+
+    if (window.signalR) {
+        void connectRealtime();
+    } else {
+        const script = document.createElement('script');
+        script.src = 'https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js';
+        script.addEventListener('load', () => void connectRealtime(), { once: true });
+        document.head.append(script);
+    }
 })();

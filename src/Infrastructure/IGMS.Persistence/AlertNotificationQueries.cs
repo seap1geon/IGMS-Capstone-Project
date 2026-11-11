@@ -5,7 +5,7 @@ namespace IGMS.Persistence;
 
 public static class AlertNotificationQueries
 {
-    public static async Task AddAlertWithNotificationsAsync(
+    public static async Task<IReadOnlyList<string>> AddAlertWithNotificationsAsync(
         this IGMSDbContext db, AlertLog alert, CancellationToken cancellationToken)
     {
         var recipientIds = await (
@@ -26,6 +26,7 @@ public static class AlertNotificationQueries
         {
             db.AlertNotifications.Add(new AlertNotification { UserId = userId, Alert = alert });
         }
+        return recipientIds;
     }
 
     public static IQueryable<AlertNotification> NotificationsVisibleTo(this IGMSDbContext db, string userId)

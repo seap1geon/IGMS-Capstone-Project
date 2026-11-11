@@ -1,5 +1,12 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@{
+    var hubBaseUrl = Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033";
+    var hubUrl = hubBaseUrl.TrimEnd('/') + "/hubs/notifications";
+}
 <div id="notification-inbox" class="dropdown"
      data-list-url="@Url.Action("List", "Notifications")"
+     data-hub-url="@hubUrl"
+     data-token-url="@Url.Action("RealtimeToken", "Notifications")"
      data-count-url="@Url.Action("UnreadCount", "Notifications")"
      data-read-url="@Url.Action("MarkRead", "Notifications")"
      data-read-all-url="@Url.Action("MarkAllRead", "Notifications")"

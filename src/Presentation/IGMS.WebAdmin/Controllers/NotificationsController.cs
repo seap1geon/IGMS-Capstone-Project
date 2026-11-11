@@ -11,6 +11,12 @@ namespace IGMS.WebAdmin.Controllers;
 public sealed class NotificationsController(IHttpClientFactory clients) : Controller
 {
     [HttpGet]
+    public IActionResult RealtimeToken()
+        => User.FindFirstValue("access_token") is { Length: > 0 } token
+            ? Json(new { accessToken = token })
+            : Unauthorized();
+
+    [HttpGet]
     public Task<IActionResult> List(int page = 1, CancellationToken ct = default)
         => ForwardAsync(HttpMethod.Get, $"api/notifications?page={page}", ct);
 
