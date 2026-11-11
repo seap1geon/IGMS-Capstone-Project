@@ -117,7 +117,7 @@ public sealed class AlertService : IAlertService
         if (exists) return;
 
         var severity = rule.IsCritical(rule.Value) ? "Critical" : "Warning";
-        _db.AlertLogs.Add(new AlertLog
+        await _db.AddAlertWithNotificationsAsync(new AlertLog
         {
             GardenId = telemetry.GardenId,
             DeviceId = telemetry.DeviceId,
@@ -126,7 +126,7 @@ public sealed class AlertService : IAlertService
             Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Warning threshold: {rule.WarningThreshold:F1}{rule.Unit}; critical threshold: {rule.CriticalThreshold:F1}{rule.Unit}.",
             TriggeredAt = telemetry.Timestamp,
             CreatedAt = DateTime.UtcNow
-        });
+        }, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         _logger.LogWarning("Created {Severity} alert {AlertType} for device {DeviceId} in garden {GardenId}", severity, rule.Type, telemetry.DeviceId, telemetry.GardenId);
     }

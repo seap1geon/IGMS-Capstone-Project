@@ -170,15 +170,6 @@
 .topbar-mqtt-dot { width: .55rem; height: .55rem; border-radius: 50%; background: currentColor; }
 .topbar-mqtt[data-state="online"] .topbar-mqtt-dot { background: #10b981; }
 .topbar-mqtt[data-state="offline"] .topbar-mqtt-dot { background: #ef4444; }
-.topbar-actions #admin-notification-count {
-    top: 2px !important;
-    right: 2px;
-    left: auto !important;
-    transform: translate(25%, -35%) !important;
-    min-width: 1.05rem;
-    font-size: .65rem;
-    padding: .15rem .26rem;
-}
 .header-search { position: relative; min-width: 0; }
 .header-search-field {
     display: flex;
@@ -415,4 +406,35 @@
     color: var(--ui-muted);
     background: var(--ui-soft);
     border-color: var(--ui-line);
+}
+
+.notification-panel {
+    width: min(26rem, calc(100vw - 1.5rem));
+    padding: 0;
+}
+
+.notification-list {
+    max-height: min(26rem, 55vh);
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+
+.notification-count {
+    position: absolute;
+    top: 0;
+    right: 0;
+    transform: translate(30%, -30%);
+    min-width: 1.05rem;
+    padding: .15rem .26rem;
+    font-size: .65rem;
+}
+
+.notification-pagination:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+[data-notification-status]:not(:empty) {
+    padding-block: .75rem;
 }

@@ -1,0 +1,30 @@
+<div id="notification-inbox" class="dropdown"
+     data-list-url="@Url.Action("List", "Notifications")"
+     data-count-url="@Url.Action("UnreadCount", "Notifications")"
+     data-read-url="@Url.Action("MarkRead", "Notifications")"
+     data-read-all-url="@Url.Action("MarkAllRead", "Notifications")"
+     data-related-url="@(User.IsInRole("SystemAdmin") ? Url.Action("Index", "Device") : User.IsInRole("FarmManager") ? Url.Action("Nodes", "FarmManager") : Url.Action("Alerts", "Farmer"))"
+     data-role="@(User.IsInRole("SystemAdmin") ? "admin" : User.IsInRole("FarmManager") ? "manager" : "farmer")">
+    <button id="notification-toggle" type="button" class="btn topbar-icon position-relative"
+            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+            aria-controls="notification-panel" aria-label="Thông báo" title="Thông báo">
+        <i class="bi bi-bell" aria-hidden="true"></i>
+        <span data-notification-count class="notification-count badge rounded-pill bg-danger" hidden aria-hidden="true"></span>
+    </button>
+    <section id="notification-panel" class="dropdown-menu dropdown-menu-end shadow notification-panel"
+             aria-labelledby="notification-heading">
+        <div class="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom">
+            <h2 id="notification-heading" class="h6 mb-0">Thông báo</h2>
+            <button type="button" class="btn btn-sm btn-link p-1" data-notification-read-all disabled>Đánh dấu tất cả đã đọc</button>
+        </div>
+        <p class="small text-body-secondary px-3 mb-0" data-notification-status role="status"></p>
+        <ul class="list-unstyled mb-0 notification-list" data-notification-list></ul>
+        <nav class="notification-pagination px-3 py-2 border-top" data-notification-pages aria-label="Trang thông báo" hidden>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-notification-prev>Trang trước</button>
+            <span class="small" data-notification-page></span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-notification-next>Trang sau</button>
+        </nav>
+        <form hidden>@Html.AntiForgeryToken()</form>
+    </section>
+</div>
+<script defer src="~/js/notifications.js" asp-append-version="true"></script>

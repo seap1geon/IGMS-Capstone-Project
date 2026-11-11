@@ -51,7 +51,7 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
             var exists = await db.AlertLogs.AnyAsync(alert => alert.GardenId == device.GardenId && alert.DeviceId == device.DeviceCode && alert.AlertType == "DeviceOffline" && !alert.IsAcknowledged && !alert.IsDeleted, cancellationToken);
             if (exists) continue;
 
-            db.AlertLogs.Add(new AlertLog
+            await db.AddAlertWithNotificationsAsync(new AlertLog
             {
                 GardenId = device.GardenId,
                 DeviceId = device.DeviceCode,
@@ -62,7 +62,7 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
                     : $"Device has not sent any telemetry for more than {offlineAfter.TotalMinutes:F0} minutes.",
                 TriggeredAt = now,
                 CreatedAt = now
-            });
+            }, cancellationToken);
             _logger.LogWarning("Created offline alert for device {DeviceId} in garden {GardenId}", device.DeviceCode, device.GardenId);
         }
 
