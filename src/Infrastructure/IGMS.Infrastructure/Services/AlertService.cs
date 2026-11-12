@@ -18,9 +18,11 @@ public sealed class AlertService : IAlertService
     private readonly IGMSDbContext _db;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AlertService> _logger;
+    private readonly NotificationUpdates _notificationUpdates;
 
-    public AlertService(IGMSDbContext db, IConfiguration configuration, ILogger<AlertService> logger)
-        => (_db, _configuration, _logger) = (db, configuration, logger);
+    public AlertService(IGMSDbContext db, IConfiguration configuration, ILogger<AlertService> logger,
+        NotificationUpdates notificationUpdates)
+        => (_db, _configuration, _logger, _notificationUpdates) = (db, configuration, logger, notificationUpdates);
 
     public async Task EvaluateAndAlertAsync(TelemetryDto telemetry, CancellationToken cancellationToken = default)
     {
@@ -113,11 +115,15 @@ public sealed class AlertService : IAlertService
 
     private async Task CreateIfNotOpenAsync(TelemetryDto telemetry, AlertRule rule, CancellationToken cancellationToken)
     {
-        var exists = await _db.AlertLogs.AnyAsync(alert => alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted, cancellationToken);
+        var isCritical = rule.IsCritical(rule.Value);
+        var exists = await _db.AlertLogs.AnyAsync(alert =>
+            alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId
+            && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted
+            && (!isCritical || alert.Severity == "Critical"), cancellationToken);
         if (exists) return;
 
-        var severity = rule.IsCritical(rule.Value) ? "Critical" : "Warning";
-        _db.AlertLogs.Add(new AlertLog
+        var severity = isCritical ? "Critical" : "Warning";
+        var recipients = await _db.AddAlertWithNotificationsAsync(new AlertLog
         {
             GardenId = telemetry.GardenId,
             DeviceId = telemetry.DeviceId,
@@ -126,8 +132,9 @@ public sealed class AlertService : IAlertService
             Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Warning threshold: {rule.WarningThreshold:F1}{rule.Unit}; critical threshold: {rule.CriticalThreshold:F1}{rule.Unit}.",
             TriggeredAt = telemetry.Timestamp,
             CreatedAt = DateTime.UtcNow
-        });
+        }, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
+        await _notificationUpdates.PublishAsync(recipients);
         _logger.LogWarning("Created {Severity} alert {AlertType} for device {DeviceId} in garden {GardenId}", severity, rule.Type, telemetry.DeviceId, telemetry.GardenId);
     }
 

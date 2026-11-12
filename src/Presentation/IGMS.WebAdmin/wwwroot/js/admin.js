@@ -31,17 +31,7 @@
         } catch {
             showBrokerStatus('unknown', 'MQTT: Chưa xác định');
             text('mqtt-latency', '—'); text('mqtt-checked', 'Không lấy được trạng thái. Sẽ thử lại.');
-        }
-        try {
-            const response = await fetch('/Dashboard/Notifications', { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
-            if (!response.ok) throw new Error('Notifications unavailable');
-            const data = await response.json();
-            const count = document.getElementById('admin-notification-count');
-            if (count) { count.textContent = data.offline; count.classList.toggle('d-none', data.offline === 0); }
-            const link = document.getElementById('admin-notifications');
-            if (link) { link.title = `${data.offline} thiết bị mất kết nối`; link.setAttribute('aria-label', link.title); }
-        } catch { document.getElementById('admin-notification-count')?.classList.add('d-none'); const link = document.getElementById('admin-notifications'); if (link) link.title = 'Chưa lấy được trạng thái thiết bị'; }
-        finally { running = false; }
+        } finally { running = false; }
     }
     refresh(); setInterval(refresh, 15000); document.addEventListener('visibilitychange', refresh);
 })();

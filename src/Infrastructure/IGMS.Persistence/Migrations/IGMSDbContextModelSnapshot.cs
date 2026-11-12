@@ -129,6 +129,26 @@ namespace IGMS.Persistence.Migrations
                     b.ToTable("AlertLogs", (string)null);
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.AlertNotification", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<long>("AlertLogId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId", "AlertLogId");
+
+                    b.HasIndex("AlertLogId");
+
+                    b.HasIndex("UserId", "ReadAt");
+
+                    b.ToTable("AlertNotifications");
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.ApplicationRole", b =>
                 {
                     b.Property<string>("Id")
@@ -855,6 +875,25 @@ namespace IGMS.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Garden");
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.AlertNotification", b =>
+                {
+                    b.HasOne("IGMS.Domain.Entities.AlertLog", "Alert")
+                        .WithMany()
+                        .HasForeignKey("AlertLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("IGMS.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Alert");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.ApplicationUser", b =>

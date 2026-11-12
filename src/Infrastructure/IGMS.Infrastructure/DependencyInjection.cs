@@ -20,6 +20,7 @@ public static class DependencyInjection
 
         // Register environmental threshold evaluation used after telemetry persistence.
         services.AddScoped<IAlertService, AlertService>();
+        services.AddSingleton<NotificationUpdates>();
 
         // Register Authentication service
         services.AddScoped<IAuthService, AuthService>();

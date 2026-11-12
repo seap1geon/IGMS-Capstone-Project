@@ -103,7 +103,8 @@ builder.Services.AddAuthentication(options =>
             {
                 var accessToken = context.Request.Query["access_token"];
                 var path = context.HttpContext.Request.Path;
-                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/telemetry"))
+                if (!string.IsNullOrEmpty(accessToken)
+                    && (path.StartsWithSegments("/hubs/telemetry") || path.StartsWithSegments(NotificationHub.Route)))
                 {
                     context.Token = accessToken;
                 }
@@ -183,6 +184,7 @@ app.MapControllers();
 // Process liveness only: does not claim that SQL/MQTT or physical devices are ready.
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" })).AllowAnonymous();
 app.MapHub<TelemetryHub>("/hubs/telemetry");
+app.MapHub<NotificationHub>(NotificationHub.Route, options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();
 
