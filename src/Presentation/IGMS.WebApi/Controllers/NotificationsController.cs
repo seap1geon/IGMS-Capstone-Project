@@ -15,12 +15,18 @@ namespace IGMS.WebApi.Controllers;
 public sealed class NotificationsController(IGMSDbContext db) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<NotificationPage>> List(int page = 1, int pageSize = 10, CancellationToken ct = default)
+    public async Task<ActionResult<NotificationPage>> List(int page = 1, int pageSize = 10, CancellationToken ct = default,
+        bool criticalUnread = false, long? afterId = null)
     {
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } userId) return Unauthorized();
 
         pageSize = Math.Clamp(pageSize, 1, 50);
         var query = db.NotificationsVisibleTo(userId).AsNoTracking();
+        if (criticalUnread)
+            query = query.Where(n => n.ReadAt == null && !n.Alert.IsAcknowledged && n.Alert.Severity == "Critical");
+        if (afterId.HasValue)
+            query = query.Where(n => n.AlertLogId > afterId.Value);
+
         var total = await query.CountAsync(ct);
         page = Math.Clamp(page, 1, total == 0 ? 1 : (total - 1) / pageSize + 1);
 

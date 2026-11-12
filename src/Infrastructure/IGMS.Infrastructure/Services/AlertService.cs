@@ -115,10 +115,14 @@ public sealed class AlertService : IAlertService
 
     private async Task CreateIfNotOpenAsync(TelemetryDto telemetry, AlertRule rule, CancellationToken cancellationToken)
     {
-        var exists = await _db.AlertLogs.AnyAsync(alert => alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted, cancellationToken);
+        var isCritical = rule.IsCritical(rule.Value);
+        var exists = await _db.AlertLogs.AnyAsync(alert =>
+            alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId
+            && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted
+            && (!isCritical || alert.Severity == "Critical"), cancellationToken);
         if (exists) return;
 
-        var severity = rule.IsCritical(rule.Value) ? "Critical" : "Warning";
+        var severity = isCritical ? "Critical" : "Warning";
         var recipients = await _db.AddAlertWithNotificationsAsync(new AlertLog
         {
             GardenId = telemetry.GardenId,

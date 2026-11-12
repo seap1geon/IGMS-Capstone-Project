@@ -438,3 +438,39 @@
 [data-notification-status]:not(:empty) {
     padding-block: .75rem;
 }
+
+.notification-critical {
+    position: absolute;
+    top: calc(100% + .5rem);
+    inset-inline-end: 1rem;
+    z-index: 990;
+    width: min(23rem, calc(100vw - 2rem));
+    padding: .85rem 1rem 1rem;
+    border: 1px solid var(--ui-line);
+    border-inline-start: .3rem solid var(--bs-danger);
+    border-radius: .85rem;
+    background: var(--ui-surface);
+    color: var(--ui-text);
+    overflow-wrap: anywhere;
+}
+
+.notification-critical-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    margin-bottom: .35rem;
+}
+
+.notification-critical-label {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    color: var(--bs-danger-text-emphasis);
+    font-weight: 700;
+}
+
+.notification-critical .btn-close {
+    width: 2rem;
+    height: 2rem;
+}

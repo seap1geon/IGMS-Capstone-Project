@@ -7,6 +7,8 @@
      data-list-url="@Url.Action("List", "Notifications")"
      data-hub-url="@hubUrl"
      data-token-url="@Url.Action("RealtimeToken", "Notifications")"
+     data-critical-url="@Url.Action("Critical", "Notifications")"
+     data-user-id="@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value"
      data-count-url="@Url.Action("UnreadCount", "Notifications")"
      data-read-url="@Url.Action("MarkRead", "Notifications")"
      data-read-all-url="@Url.Action("MarkAllRead", "Notifications")"
@@ -34,4 +36,32 @@
         <form hidden>@Html.AntiForgeryToken()</form>
     </section>
 </div>
+<section id="critical-notification" class="notification-critical shadow" aria-labelledby="critical-notification-title" hidden>
+    <div class="notification-critical-header">
+        <span class="notification-critical-label"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Nghiêm trọng</span>
+        <button type="button" class="btn-close" data-critical-dismiss aria-label="Đóng cảnh báo nghiêm trọng"></button>
+    </div>
+    <h2 id="critical-notification-title" class="h6 mb-1"></h2>
+    <p class="small text-body-secondary mb-2" data-critical-context></p>
+    <p class="small mb-2" data-critical-extra hidden></p>
+    <button type="button" class="btn btn-sm btn-outline-danger" data-critical-details>Xem chi tiết</button>
+</section>
+<span class="visually-hidden" data-critical-announcement role="alert"></span>
+
+<dialog id="notification-details" class="igms-dialog" aria-labelledby="notification-details-title">
+    <div class="igms-dialog-heading">
+        <h2 id="notification-details-title"></h2>
+        <form method="dialog">
+            <button type="submit" class="btn igms-dialog-close" aria-label="Đóng chi tiết">&times;</button>
+        </form>
+    </div>
+    <div class="igms-dialog-content">
+        <p class="small text-body-secondary mb-0" data-details-context></p>
+        <p class="igms-dialog-message" data-details-message></p>
+        <div class="igms-dialog-actions">
+            <a class="btn igms-btn-primary" data-details-link></a>
+        </div>
+    </div>
+</dialog>
+
 <script defer src="~/js/notifications.js" asp-append-version="true"></script>

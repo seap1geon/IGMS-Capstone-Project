@@ -21,6 +21,11 @@ public sealed class NotificationsController(IHttpClientFactory clients) : Contro
         => ForwardAsync(HttpMethod.Get, $"api/notifications?page={page}", ct);
 
     [HttpGet]
+    public Task<IActionResult> Critical(long? afterId, CancellationToken ct)
+        => ForwardAsync(HttpMethod.Get,
+            $"api/notifications?criticalUnread=true&pageSize=1&afterId={afterId}", ct);
+
+    [HttpGet]
     public Task<IActionResult> UnreadCount(CancellationToken ct)
         => ForwardAsync(HttpMethod.Get, "api/notifications/unread-count", ct);
 

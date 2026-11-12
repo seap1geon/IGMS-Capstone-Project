@@ -2,7 +2,7 @@
 
 ## Scope and communication
 
-- Follow the current user request. The user's default work area is Authentication and SystemAdmin in WebAdmin/WebAPI; keep implementation and documentation within that area unless the user expands the scope.
+- Follow the scope of the current task. For Authentication and SystemAdmin tasks, keep implementation and documentation within the requested scope across WebAdmin and WebAPI.
 - Inspect adjacent modules when needed to establish a dependency or risk. Explain cross-module changes before expanding implementation scope.
 - For planning or review requests, produce findings and decisions before changing application code, schema, or runtime configuration.
 - Communicate in Vietnamese unless requested otherwise. Report what changed, what was verified, and what still needs a decision or an environment check.
