@@ -95,7 +95,7 @@ public class MqttTelemetryConsumerService : BackgroundService
             }
             else if (topic.EndsWith("/ack"))
             {
-                await HandleCommandAckAsync(payload, topic);
+                if (!e.ApplicationMessage.Retain) await HandleCommandAckAsync(payload, topic);
             }
         }
         catch (Exception ex)
@@ -191,46 +191,10 @@ public class MqttTelemetryConsumerService : BackgroundService
         var ackDto = JsonSerializer.Deserialize<CommandAckDto>(payload);
         if (ackDto == null) return;
 
-        // Update command status in database
         using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<IGMS.Persistence.IGMSDbContext>();
-
-        var command = await dbContext.IrrigationCommandLogs
-            .FirstOrDefaultAsync(c => c.CommandId == ackDto.CommandId);
-
-        if (command != null)
-        {
-            command.Status = ackDto.Status;
-            command.ExecutedAt = ackDto.ExecutedAt;
-            await dbContext.SaveChangesAsync();
-        }
-        else if (ackDto.CommandId.StartsWith("AUTO-", StringComparison.OrdinalIgnoreCase))
-        {
-            // Auto-irrigation triggered by edge device (ESP32)
-            var segments = topic.Split('/');
-            var gardenId = segments.Length > 2 && int.TryParse(segments[2], out var parsedId) ? parsedId : 1;
-            var deviceId = segments.Length > 3 ? segments[3] : "ESP32_ZONE_A_01";
-
-            var autoLog = new IrrigationCommandLog
-            {
-                CommandId = ackDto.CommandId,
-                GardenId = gardenId,
-                DeviceId = deviceId,
-                RelayId = ackDto.RelayId,
-                Action = "ON",
-                DurationSec = 15,
-                Status = ackDto.Status,
-                CommandSource = "Automatic",
-                CommandSentAt = ackDto.ExecutedAt != default ? ackDto.ExecutedAt : DateTime.UtcNow,
-                ExecutedAt = ackDto.ExecutedAt != default ? ackDto.ExecutedAt : DateTime.UtcNow
-            };
-            dbContext.IrrigationCommandLogs.Add(autoLog);
-            await dbContext.SaveChangesAsync();
-            _logger.LogInformation("Auto-irrigation event recorded from edge: {CommandId}", ackDto.CommandId);
-        }
-
-        _logger.LogInformation("Command ACK received: {CommandId} - Status: {Status}",
-            ackDto.CommandId, ackDto.Status);
+        var accepted = await scope.ServiceProvider.GetRequiredService<IIrrigationCommandService>().HandleAckAsync(topic, ackDto);
+        if (!accepted)
+            _logger.LogWarning("Ignored unmatched, invalid, duplicate or late command ACK");
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

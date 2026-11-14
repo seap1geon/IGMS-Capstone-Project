@@ -16,6 +16,12 @@ public static class DependencyInjection
 
         // Register MQTT consumer as hosted background service
         services.AddHostedService<MqttTelemetryConsumerService>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddOptions<IrrigationOptions>().BindConfiguration("Irrigation")
+            .Validate(o => o.MaxDurationSeconds is >= 1 and <= 2700 && o.AckTimeoutSeconds is >= 5 and <= 300,
+                "Irrigation duration must be 1–2700 and ACK timeout 5–300 seconds.").ValidateOnStart();
+        services.AddScoped<IIrrigationCommandService, IrrigationCommandService>();
+        services.AddHostedService<IrrigationTimeoutService>();
         services.AddHostedService<DeviceOfflineMonitorService>();
 
         // Register environmental threshold evaluation used after telemetry persistence.

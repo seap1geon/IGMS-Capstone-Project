@@ -326,6 +326,8 @@ public class FarmerController : Controller
         try
         {
             using var request = new HttpRequestMessage(method, path);
+            if (Request.Headers.TryGetValue("Idempotency-Key", out var key))
+                request.Headers.TryAddWithoutValidation("Idempotency-Key", key.ToArray());
             if (payload is not null) request.Content = System.Net.Http.Json.JsonContent.Create(payload);
             using var response = await Api().SendAsync(request, ct);
             return new ContentResult { StatusCode = (int)response.StatusCode, ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json", Content = await response.Content.ReadAsStringAsync(ct) };

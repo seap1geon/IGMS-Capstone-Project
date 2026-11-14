@@ -374,3 +374,57 @@ dotnet run --project tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfiguration
 They check local/cloud MQTT options, certificate-validation defaults and browser-origin policy. They do not connect to Somee, a broker, Render or hardware. The PR/manual CI workflow builds both web projects and runs these checks without secrets; CI has not run until pushed and triggered.
 
 References: [Render web service ports](https://render.com/docs/web-services), [Render Free limitations](https://render.com/docs/free), [EMQX Serverless TLS/authentication](https://docs.emqx.com/en/cloud/latest/deployments/port_guide_serverless.html), [MQTTnet 4.3.7 connection samples](https://github.com/dotnet/MQTTnet/blob/v4.3.7.1207/Samples/Client/Client_Connection_Samples.cs).
+
+## Remote irrigation delivery lifecycle (B2)
+
+The B2 implementation adds a shared command service for manager/admin `POST /api/irrigation/trigger` and farmer `POST /api/farmer/irrigation`. Active accounts, current database roles/assignments, garden ownership, device status and relay 1 are checked before publishing. Status reads use the same live garden access checks. The web control page is `/Irrigation`; links are available from Farmer Devices and FarmManager AutoIrrigation.
+
+### Start readiness and firmware handoff
+
+`Irrigation__AllowStartCommands` defaults to `false`. OFF remains available to authorized users. In firmware at base commit `2946f05`, the callback sets the relay and duration and immediately emits `SUCCESS`, but `loop()` no longer applies `valveDurationMs` to close the valve. Successful telemetry reception does not verify local auto-stop. Do not enable ON until the hardware owner has verified boot-OFF, bounded duration, auto-stop during Wi-Fi/broker loss, nonblocking reconnect, duplicate CommandId handling, and OFF priority/manual-auto interaction. No firmware is changed by this backend work.
+
+After those checks, configure WebAPI only:
+
+| Environment variable | Default / purpose |
+| --- | --- |
+| `Irrigation__AllowStartCommands` | `false`; enable only after firmware readiness evidence |
+| `Irrigation__MaxDurationSeconds` | `120`, valid 1–2700; ON requests above this are rejected |
+| `Irrigation__AckTimeoutSeconds` | `30`, valid 5–300; missing ACK becomes TIMEOUT |
+
+The shipped ESP32 supports relay 1. OFF duration is normalized to 1 and is never blocked by an outstanding ON. ON requests for the same relay are held for the previous expected duration plus ACK timeout, including commands with uncertain delivery; this is a conservative overlap guard, not proof that a valve is off.
+
+### Delivery, status and retries
+
+- Clients may send a UUID `Idempotency-Key`. It is scoped to the requesting identity and persisted through the derived CommandId; replay returns the same command without publishing again. Reusing it for a different payload returns 409. API calls without a key remain compatible, but clients should supply one for retry safety.
+- SQL Server transaction-owned `sp_getapplock` locks serialize command-key and relay reservations across instances. MQTT publishing is outside the database transaction; commands are never automatically republished. Verify app-lock permission/behavior on an isolated SQL Server database before release.
+- Poll `GET /api/irrigation/commands/{commandId}` or the existing farmer alias `GET /api/farmer/irrigation/{commandId}`. Submit responses preserve top-level `commandId`/`status` and include a detailed `command`. Valid status reads return 404 outside the user's scope.
+- `Pending` means waiting for ACK. Firmware `SUCCESS` becomes `Acknowledged`, which means the device responded, not watering completion. `FAILED` records device failure. MQTT exceptions produce `DeliveryUnknown` because delivery may have happened before the exception. Missing ACK becomes `TIMEOUT`; it never means the valve was stopped.
+- Timely ACKs must match topic garden/device, registered active device, CommandId and relay; only SUCCESS/FAILED with a valid UTC execution time can change Pending/DeliveryUnknown. Duplicate, retained, mismatched and late ACKs do not overwrite a terminal result. Unmatched AUTO/config ACKs are ignored instead of fabricating garden IDs or durations. Automatic/config event lifecycle remains separate firmware work.
+- The response always has `completionConfirmed=false` with the current firmware contract. No response claims measured water volume or proves the relay's physical position.
+- A 5-second worker expires pending delivery; reading a command also expires it so restart/worker delay cannot leave a stale pending status indefinitely. User submissions and accepted ACKs write audit records. Schema and migrations are unchanged.
+
+### Verification without hardware or business data
+
+```powershell
+dotnet build src/Presentation/IGMS.WebApi/IGMS.WebApi.csproj -m:1
+dotnet build src/Presentation/IGMS.WebAdmin/IGMS.WebAdmin.csproj -m:1
+dotnet run --project tests/IGMS.IrrigationChecks/IGMS.IrrigationChecks.csproj
+```
+
+The harness creates an SQLite database in memory, uses recording/failing MQTT doubles, and runs the real controllers/Razor through TestServer with test-only authentication. It does not run production startup, use Somee, connect to EMQX, or send commands to hardware. It exercises live assignment/role changes, command validation, deduplication, ACK matching/timeout and HTTP role/antiforgery boundaries. SQL Server app-lock behavior is verified locally by the optional SQL runner described below. Actual Somee account permissions, JWT/cookie expiry, broker QoS duplicate delivery and hardware auto-stop still need separate acceptance. `--capture-ui` exports ignored Razor HTML under `artifacts/b2-browser` for browser QA. Browser simulations do not prove firmware or cloud behavior.
+
+References for transaction boundaries and explicit conditional updates: [EF Core ExecuteUpdate](https://learn.microsoft.com/en-us/ef/core/saving/execute-insert-update-delete), [SQL Server application locks](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-getapplock-transact-sql).
+
+### SQL Server QA runner (B2)
+
+On Windows with a local SQL Server default instance and Windows authentication, run:
+
+```powershell
+dotnet run --project tests/IGMS.IrrigationChecks/IGMS.IrrigationChecks.csproj -- --sqlserver
+```
+
+This optional mode is deliberately fixed to `localhost`; it never reads the application connection string or accepts a remote target. It creates a database named `IGMS_IrrigationChecks_<GUID>`, applies the committed migrations, seeds only QA identities/devices and removes that exact database in `finally`. The Windows user needs permission to create/drop the QA database. MQTT is a recording/failing test double; no broker or hardware commands are sent. Results are written to ignored `artifacts/b2-sql/result.json`.
+
+The SQL checks exercise parallel replay, competing ON commands, cross-device idempotency, duplicate/late ACKs, timeout, publish/ACK races, transaction-owned locks and live ownership revocation with independent DbContexts. An additional database user created without a login has only SELECT/INSERT/UPDATE on the QA schema; the test verifies that command reservation/app locks/audit work without db_owner. This does not verify the permissions or network behavior of the Somee account.
+
+A SQL round-trip test exposed that datetime2 values lose DateTime.Kind. B2 command snapshots now explicitly mark persisted UTC sent/ACK timestamps as UTC so JSON carries a timezone and browsers do not interpret them as local wall-clock times. No schema/migration change was needed.

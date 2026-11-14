@@ -76,16 +76,20 @@ public class FarmerController : ControllerBase
     [HttpPost("irrigation")]
     public async Task<ActionResult<IrrigationCommandResponse>> CreateIrrigationCommand(FarmerIrrigationRequest request, CancellationToken cancellationToken)
     {
-        if (request.RelayId is < 1 or > 16 || request.DurationSec is < 1 or > 2700 || request.Action is not ("ON" or "OFF")) return BadRequest(new { message = "Invalid relay, action, or duration." });
-        var gardenId = await GetGardenIdAsync(cancellationToken);
-        var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == request.DeviceId && d.GardenId == gardenId && !d.IsDeleted && d.Status == "Active", cancellationToken);
-        if (device is null) return NotFound(new { message = "Active device not found in your garden." });
-        if (await _db.IrrigationCommandLogs.AnyAsync(c => c.GardenId == gardenId && c.DeviceId == request.DeviceId && c.RelayId == request.RelayId && c.Action == "ON" && c.CommandSentAt >= DateTime.UtcNow.AddMinutes(-1) && c.Status == "Pending", cancellationToken)) return Conflict(new { message = "A command for this relay is already pending." });
-        var commandId = $"CMD-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
-        _db.IrrigationCommandLogs.Add(new IrrigationCommandLog { CommandId = commandId, GardenId = gardenId, DeviceId = request.DeviceId, RelayId = request.RelayId, Action = request.Action, DurationSec = request.DurationSec, Status = "Pending", CommandSource = "Manual", RequestedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier), CommandSentAt = DateTime.UtcNow });
-        await _db.SaveChangesAsync(cancellationToken);
-        await _mqtt.PublishIrrigationCommandAsync(gardenId, request.DeviceId, new IrrigationCommandDto { CommandId = commandId, RelayId = request.RelayId, Action = request.Action, DurationSec = request.DurationSec }, cancellationToken);
-        return Accepted($"api/farmer/irrigation/{commandId}", new IrrigationCommandResponse(commandId, "Pending"));
+        var commands = HttpContext.RequestServices.GetRequiredService<IIrrigationCommandService>();
+        var result = await commands.SubmitAsync(User, new(null, request.DeviceId, request.RelayId, request.Action, request.DurationSec),
+            Request.Headers["Idempotency-Key"].FirstOrDefault(), cancellationToken);
+        if (result.Command is { } command)
+            Response.Headers.Location = $"/api/irrigation/commands/{command.CommandId}";
+        return StatusCode(result.StatusCode, new { commandId = result.Command?.CommandId, status = result.Command?.Status,
+            message = result.Message, command = result.Command });
+    }
+
+    [HttpGet("irrigation/{commandId}")]
+    public async Task<IActionResult> IrrigationStatus(string commandId, CancellationToken ct)
+    {
+        var result = await HttpContext.RequestServices.GetRequiredService<IIrrigationCommandService>().GetAsync(User, commandId, ct);
+        return StatusCode(result.StatusCode, new { message = result.Message, command = result.Command });
     }
 
     [HttpGet("reports/environment")]
