@@ -2,8 +2,73 @@
     const root = document.getElementById('farmer-devices');
     if (!root) return;
 
-    const grid = document.getElementById('devices-grid');
+    // Streamline / Ensure Single-Row Contextual Action Bar
+    const controlCard = root.querySelector('.card');
+    if (controlCard) {
+        const oldH1 = controlCard.querySelector('h1');
+        if (oldH1) {
+            const reloadBtn = document.getElementById('reload-devices');
+            const emergencyBtn = document.getElementById('emergency-irrigation');
+            const manualSwitch = document.getElementById('manual-irrigation');
+
+            controlCard.className = 'card contextual-bar mb-3';
+            controlCard.innerHTML = '';
+
+            const bar = document.createElement('div');
+            bar.className = 'contextual-bar-inner';
+
+            const left = document.createElement('div');
+            left.className = 'contextual-bar-left';
+
+            const switchDiv = document.createElement('div');
+            switchDiv.className = 'form-check form-switch mb-0 d-flex align-items-center gap-2';
+            if (manualSwitch) {
+                manualSwitch.className = 'form-check-input igms-switch-primary';
+                manualSwitch.style.cssText = 'cursor: pointer; width: 2.4rem; height: 1.25rem;';
+                switchDiv.appendChild(manualSwitch);
+            }
+            const switchLabel = document.createElement('label');
+            switchLabel.className = 'form-check-label fw-semibold text-dark user-select-none mb-0';
+            switchLabel.htmlFor = 'manual-irrigation';
+            switchLabel.style.cursor = 'pointer';
+            switchLabel.textContent = 'Cho phép bật tưới thủ công';
+            switchDiv.appendChild(switchLabel);
+            left.appendChild(switchDiv);
+
+            const onlineBadge = document.createElement('span');
+            onlineBadge.id = 'devices-online-badge';
+            onlineBadge.className = 'badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill small d-inline-flex align-items-center gap-1.5';
+            onlineBadge.style.fontSize = '0.78rem';
+            onlineBadge.innerHTML = '<span class="alert-pulse-dot" style="width: 7px; height: 7px; background-color: var(--igms-primary, #059669);"></span><span id="devices-count-text">1 thiết bị trực tuyến</span>';
+            left.appendChild(onlineBadge);
+
+            const right = document.createElement('div');
+            right.className = 'contextual-bar-right';
+
+            if (emergencyBtn) {
+                emergencyBtn.className = 'btn btn-outline-danger btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5';
+                emergencyBtn.innerHTML = '<i class="bi bi-slash-circle-fill"></i> <span>Gửi lệnh tắt khẩn cấp</span>';
+                right.appendChild(emergencyBtn);
+            }
+
+            if (reloadBtn) {
+                reloadBtn.className = 'btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5';
+                reloadBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> <span>Làm mới</span>';
+                right.appendChild(reloadBtn);
+            }
+
+            bar.appendChild(left);
+            bar.appendChild(right);
+            controlCard.appendChild(bar);
+        }
+    }
+
     const status = document.getElementById('devices-status');
+    if (status) {
+        status.classList.add('visually-hidden');
+    }
+
+    const grid = document.getElementById('devices-grid');
     const refresh = document.getElementById('reload-devices');
     const manual = document.getElementById('manual-irrigation');
     const emergency = document.getElementById('emergency-irrigation');
@@ -394,7 +459,7 @@
                     </div>
 
                     <!-- Cụm nút hành động Bật / Tắt tưới -->
-                    <div class="d-flex gap-2.5 pt-1">
+                    <div class="d-flex gap-2 pt-1">
                         <button type="button" class="btn-turn-on btn flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1">
                             <i class="bi bi-droplet-fill" aria-hidden="true"></i><span>Bật tưới (10p)</span>
                         </button>
@@ -556,11 +621,15 @@
                 `;
                 grid.append(empty);
                 status.textContent = 'Vườn này chưa có thiết bị.';
+                const countBadge = document.getElementById('devices-count-text');
+                if (countBadge) countBadge.textContent = '0 thiết bị';
             } else {
                 for (const device of data.devices) {
                     grid.append(renderDevice(device, data.devices.length));
                 }
                 status.innerHTML = `<i class="bi bi-check2-circle text-success me-1" aria-hidden="true"></i><span>Đã tải ${data.devices.length} thiết bị trong vườn.</span>`;
+                const countBadge = document.getElementById('devices-count-text');
+                if (countBadge) countBadge.textContent = `${data.devices.length} thiết bị trực tuyến`;
             }
         } catch {
             grid.replaceChildren();

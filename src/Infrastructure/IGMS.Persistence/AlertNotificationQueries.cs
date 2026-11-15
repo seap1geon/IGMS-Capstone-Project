@@ -43,4 +43,21 @@ public static class AlertNotificationQueries
                     || (role.Name == "FarmManager"
                         && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
                 select alert.Id).Any());
+
+    public static async Task<IReadOnlyList<string>> GetGardenRecipientIdsAsync(
+        this IGMSDbContext db, int gardenId, string alertType = "", CancellationToken cancellationToken = default)
+    {
+        return await (
+            from garden in db.Gardens
+            where garden.Id == gardenId && !garden.IsDeleted
+            from user in db.Users
+            join membership in db.UserRoles on user.Id equals membership.UserId
+            join role in db.Roles on membership.RoleId equals role.Id
+            where user.IsActive && !user.RequiresAccountActivation
+            where (role.Name == "SystemAdmin" && alertType == "DeviceOffline")
+                || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id)
+                || (role.Name == "FarmManager"
+                    && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
+            select user.Id).Distinct().ToListAsync(cancellationToken);
+    }
 }

@@ -16,15 +16,25 @@
 }
 
 <div class="manager-report">
-    <header class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-        <div>
-            <h1 class="h3 mb-1">Báo cáo tổng hợp</h1>
-            <p class="text-muted mb-0">@scopeName · @Model.LocalStart.ToString("dd/MM/yyyy") – @Model.LocalEnd.ToString("dd/MM/yyyy") (UTC+7)</p>
+    <div class="card contextual-bar mb-3 d-print-none">
+        <div class="contextual-bar-inner">
+            <div class="contextual-bar-left">
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill small d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.78rem;">
+                    <i class="bi bi-tree-fill"></i>
+                    <span>@scopeName</span>
+                </span>
+                <span class="text-muted small d-none d-md-inline" style="font-size: 0.82rem;">
+                    Chu kỳ: @Model.LocalStart.ToString("dd/MM/yyyy") – @Model.LocalEnd.ToString("dd/MM/yyyy") (UTC+7)
+                </span>
+            </div>
+            <div class="contextual-bar-right">
+                <button type="button" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5 d-print-none" onclick="window.print()">
+                    <i class="bi bi-printer"></i>
+                    <span>In báo cáo</span>
+                </button>
+            </div>
         </div>
-        <button type="button" class="btn igms-btn-secondary d-print-none" onclick="window.print()">
-            <i class="bi bi-printer" aria-hidden="true"></i> In báo cáo
-        </button>
-    </header>
+    </div>
 
     <form asp-action="Reports" method="get" class="card p-3 p-md-4 mb-4 d-print-none">
         <div class="row g-3 align-items-end">

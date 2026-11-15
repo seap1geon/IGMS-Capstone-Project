@@ -2,15 +2,28 @@
     const root = document.getElementById('farmer-alerts');
     if (!root) return;
 
+    // DOM Elements - Action Bar & Filter Controls
     const list = document.getElementById('alerts-container');
     const status = document.getElementById('alerts-status');
-    const pagination = document.getElementById('alerts-pagination');
-    const previous = document.getElementById('alerts-prev');
-    const next = document.getElementById('alerts-next');
-    const refresh = document.getElementById('reload-alerts');
-    const filter = document.getElementById('alerts-filter');
+    const statusText = document.getElementById('alerts-status-text');
+    const refreshBtn = document.getElementById('reload-alerts');
+    const filterInput = document.getElementById('alerts-filter');
+    const toggleGroupSwitch = document.getElementById('toggle-group-alerts');
+    const quickSearchInput = document.getElementById('alerts-quick-search');
+    const resolveAllBtn = document.getElementById('btn-resolve-all-alerts');
+    const cleanupBtn = document.getElementById('btn-cleanup-resolved-alerts');
 
-    // Dialog elements
+    // DOM Elements - Stream Buffer Pill
+    const streamBufferContainer = document.getElementById('alerts-stream-buffer');
+    const streamBufferPill = document.getElementById('alerts-stream-buffer-pill');
+    const streamBufferText = document.getElementById('stream-buffer-text');
+
+    // DOM Elements - Client-side Fast Pagination
+    const paginationContainer = document.getElementById('alerts-client-pagination');
+    const paginationSummary = document.getElementById('pagination-summary');
+    const paginationPages = document.getElementById('pagination-pages');
+
+    // DOM Elements - Detail Dialog
     const detailDialog = document.getElementById('alertDetailDialog');
     const dialogIconBox = document.getElementById('alert-dialog-icon-box');
     const dialogIcon = document.getElementById('alert-dialog-icon');
@@ -23,18 +36,40 @@
     const dialogLastReading = document.getElementById('alert-dialog-last-reading');
     const dialogMessage = document.getElementById('alert-dialog-message');
     const dialogHint = document.getElementById('alert-dialog-hint');
+    const dialogTimelineBox = document.getElementById('alert-dialog-timeline-box');
+    const dialogTimelineHeading = document.getElementById('alert-timeline-heading');
+    const dialogTimelineCount = document.getElementById('alert-timeline-count');
+    const dialogTimelineList = document.getElementById('alert-timeline-list');
+    const dialogSnoozeBtn = document.getElementById('alert-dialog-snooze-btn');
+    const dialogSnoozeText = document.getElementById('alert-dialog-snooze-text');
     const dialogResolvedNotice = document.getElementById('alert-dialog-resolved-notice');
     const confirmBtn = document.getElementById('alert-dialog-confirm-btn');
+    const confirmBtnText = document.getElementById('alert-dialog-confirm-text') || confirmBtn;
 
-    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
-    let page = 1;
-    let lastPage = 1;
-    let currentSelectedAlert = null;
-    let currentSelectedCard = null;
+    const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+
+    // Constants & Application State
+    const PAGE_SIZE = 8;
+    const SNOOZE_DURATION_MS = 15 * 60 * 1000; // 15 phút
+    const SNOOZE_STORAGE_KEY = 'igms_snoozed_alerts';
+    const GROUPING_STORAGE_KEY = 'igms_alert_grouping';
+    const CLEANUP_STORAGE_KEY = 'igms_alerts_cleaned_at';
+
+    let rawAlerts = [];
+    let streamBuffer = [];
+    let isGroupingEnabled = localStorage.getItem(GROUPING_STORAGE_KEY) !== 'false';
+    let currentPage = 1;
+    let currentSelectedIncident = null;
     let loading = false;
     let saving = false;
+    let deepLinkHandled = false;
 
-    // Metadata dictionary for alert types with Vietnamese names, icons, subheadings & field hints
+    // Set initial toggle switch state
+    if (toggleGroupSwitch) {
+        toggleGroupSwitch.checked = isGroupingEnabled;
+    }
+
+    // Metadata dictionary for alert types
     const ALERT_META = {
         DeviceOffline: {
             title: 'Thiết bị mất kết nối',
@@ -104,11 +139,14 @@
         }
     };
 
+    // ==========================================
+    // Date & Time Utility Functions
+    // ==========================================
     function formatDateTimeClean(dateStr) {
         if (!dateStr) return null;
         try {
             const d = new Date(dateStr);
-            if (isNaN(d.getTime())) return dateStr.replace(/\.0000000.*/, '');
+            if (isNaN(d.getTime())) return String(dateStr).replace(/\.0000000.*/, '');
             const pad = n => String(n).padStart(2, '0');
             const hh = pad(d.getHours());
             const mm = pad(d.getMinutes());
@@ -133,6 +171,103 @@
         }
     }
 
+    // ==========================================
+    // Auto-Resolve Detection
+    // ==========================================
+    function isAutoResolved(alert) {
+        if (!alert) return false;
+        if (alert.acknowledgedByUserId === 'System:AutoResolve' || String(alert.acknowledgedByUserId || '').includes('AutoResolve')) {
+            return true;
+        }
+        const msg = alert.message || '';
+        return msg.includes('[Tự động đóng') || msg.includes('Tự động đóng khi') || msg.includes('[Tự động giải tỏa');
+    }
+
+    function getAutoResolveBadge(incident) {
+        if (!incident.isAcknowledged) return '';
+        const alert = incident.latestAlert;
+        if (!isAutoResolved(alert)) return '';
+
+        if (incident.alertType === 'DeviceOffline') {
+            return `
+                <span class="incident-autoresolved-badge" title="Hệ thống tự động giải tỏa khi thiết bị gửi telemetry trở lại">
+                    <i class="bi bi-magic"></i>
+                    <span>Tự động đóng khi kết nối lại</span>
+                </span>
+            `;
+        }
+        return `
+            <span class="incident-autoresolved-badge" title="Hệ thống tự động giải tỏa khi chỉ số môi trường trở lại ngưỡng an toàn">
+                <i class="bi bi-magic"></i>
+                <span>Tự động đóng khi chỉ số bình thường</span>
+            </span>
+        `;
+    }
+
+    // ==========================================
+    // Snooze Storage Management
+    // ==========================================
+    function getSnoozedMap() {
+        try {
+            return JSON.parse(localStorage.getItem(SNOOZE_STORAGE_KEY) || '{}');
+        } catch {
+            return {};
+        }
+    }
+
+    function saveSnoozedMap(map) {
+        try {
+            localStorage.setItem(SNOOZE_STORAGE_KEY, JSON.stringify(map));
+        } catch {
+            // ignore
+        }
+    }
+
+    function cleanExpiredSnoozes() {
+        const map = getSnoozedMap();
+        const now = Date.now();
+        let changed = false;
+        for (const [key, exp] of Object.entries(map)) {
+            if (exp <= now) {
+                delete map[key];
+                changed = true;
+            }
+        }
+        if (changed) saveSnoozedMap(map);
+    }
+
+    function getIncidentSnoozeKey(deviceId, alertType) {
+        return `${deviceId || 'ESP32'}__${alertType || 'General'}`;
+    }
+
+    function getSnoozeRemainingMinutes(deviceId, alertType) {
+        const map = getSnoozedMap();
+        const key = getIncidentSnoozeKey(deviceId, alertType);
+        const exp = map[key] || map[deviceId || 'ESP32'];
+        if (!exp) return 0;
+        const remaining = Math.max(0, Math.ceil((exp - Date.now()) / (60 * 1000)));
+        return remaining;
+    }
+
+    function toggleSnooze(deviceId, alertType) {
+        const map = getSnoozedMap();
+        const key = getIncidentSnoozeKey(deviceId, alertType);
+        const currentRemaining = getSnoozeRemainingMinutes(deviceId, alertType);
+        if (currentRemaining > 0) {
+            delete map[key];
+            delete map[deviceId || 'ESP32'];
+            saveSnoozedMap(map);
+            return 0;
+        } else {
+            map[key] = Date.now() + SNOOZE_DURATION_MS;
+            saveSnoozedMap(map);
+            return 15;
+        }
+    }
+
+    // ==========================================
+    // Parsing & Details Extraction
+    // ==========================================
     function parseAlertDetails(alert) {
         const meta = ALERT_META[alert.alertType] || {
             title: alert.alertType || 'Cảnh báo hệ thống',
@@ -144,19 +279,18 @@
         let rawMessage = alert.message || '';
         let lastReadingText = null;
 
-        // Extract Last reading if present: "Last reading: 2026-10-30T12:45:25.0000000Z." or similar
         const lastReadingMatch = rawMessage.match(/Last reading:\s*([0-9T:\-\.]+Z?)/i);
         if (lastReadingMatch && lastReadingMatch[1]) {
             const rawDate = lastReadingMatch[1].replace(/Z?\.?$/, '');
             lastReadingText = formatDateTimeClean(rawDate);
         }
 
-        // Clean description without the raw timestamp suffix
         let cleanSummary = rawMessage
             .replace(/Last reading:\s*[0-9T:\-\.]+Z?\.?/gi, '')
+            .replace(/\[Tự động đóng.*?\]/gi, '')
+            .replace(/\[Tự động giải tỏa.*?\]/gi, '')
             .trim();
 
-        // Translate English system phrases to friendly Vietnamese
         cleanSummary = cleanSummary
             .replace('Device has not sent any telemetry for more than 15 minutes.', 'Thiết bị không gửi tín hiệu quan trắc trong hơn 15 phút qua.')
             .replace(/Device has not sent telemetry for more than (\d+) minutes\.?/gi, 'Thiết bị không gửi tín hiệu đo trong hơn $1 phút.')
@@ -193,20 +327,23 @@
             return {
                 badge: '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1"><i class="bi bi-exclamation-octagon-fill me-1"></i>Nguy cấp</span>',
                 iconClass: 'alert-icon-critical',
-                levelText: 'Nguy cấp'
+                levelText: 'Nguy cấp',
+                rank: 3
             };
         }
         if (s === 'warning' || s === 'medium') {
             return {
                 badge: '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Cảnh báo</span>',
                 iconClass: 'alert-icon-warning',
-                levelText: 'Cảnh báo'
+                levelText: 'Cảnh báo',
+                rank: 2
             };
         }
         return {
             badge: '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2 py-1"><i class="bi bi-info-circle-fill me-1"></i>Thông tin</span>',
             iconClass: 'alert-icon-info',
-            levelText: 'Thông tin'
+            levelText: 'Thông tin',
+            rank: 1
         };
     }
 
@@ -217,9 +354,95 @@
         return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 d-inline-flex align-items-center gap-1"><span class="alert-pulse-dot" aria-hidden="true"></span>Chưa xử lý</span>';
     }
 
+    // ==========================================
+    // Smart Incident Grouping Logic
+    // ==========================================
+    function groupAlerts(alertsList) {
+        cleanExpiredSnoozes();
+        if (!isGroupingEnabled) {
+            const listSingle = alertsList.map(a => {
+                const remainingMinutes = getSnoozeRemainingMinutes(a.deviceId, a.alertType);
+                return {
+                    key: `single_${a.id}`,
+                    id: a.id,
+                    deviceId: a.deviceId,
+                    alertType: a.alertType,
+                    severity: a.severity,
+                    isAcknowledged: Boolean(a.isAcknowledged),
+                    latestAlert: a,
+                    triggeredAt: a.triggeredAt,
+                    firstTriggeredAt: a.triggeredAt,
+                    count: 1,
+                    items: [a],
+                    snoozeRemainingMinutes: remainingMinutes
+                };
+            });
+            // Ưu tiên hiển thị: Chưa xử lý lên đầu, sau đó theo thời gian mới nhất giảm dần
+            listSingle.sort((a, b) => (a.isAcknowledged === b.isAcknowledged ? 0 : a.isAcknowledged ? 1 : -1) || new Date(b.triggeredAt) - new Date(a.triggeredAt));
+            return listSingle;
+        }
+
+        const groupMap = new Map();
+
+        for (const alert of alertsList) {
+            const dev = alert.deviceId || 'ESP32';
+            const type = alert.alertType || 'General';
+            const statusKey = alert.isAcknowledged ? 'resolved' : 'unresolved';
+            const key = `${dev}__${type}__${statusKey}`;
+
+            if (!groupMap.has(key)) {
+                groupMap.set(key, {
+                    key,
+                    id: alert.id,
+                    deviceId: dev,
+                    alertType: type,
+                    severity: alert.severity,
+                    isAcknowledged: Boolean(alert.isAcknowledged),
+                    latestAlert: alert,
+                    triggeredAt: alert.triggeredAt,
+                    firstTriggeredAt: alert.triggeredAt,
+                    count: 0,
+                    items: [],
+                    snoozeRemainingMinutes: getSnoozeRemainingMinutes(dev, type)
+                });
+            }
+
+            const incident = groupMap.get(key);
+            incident.count++;
+            incident.items.push(alert);
+
+            if (new Date(alert.triggeredAt) > new Date(incident.triggeredAt)) {
+                incident.triggeredAt = alert.triggeredAt;
+                incident.latestAlert = alert;
+                incident.id = alert.id;
+            }
+            if (new Date(alert.triggeredAt) < new Date(incident.firstTriggeredAt)) {
+                incident.firstTriggeredAt = alert.triggeredAt;
+            }
+
+            const currentRank = getSeverityInfo(incident.severity).rank;
+            const newRank = getSeverityInfo(alert.severity).rank;
+            if (newRank > currentRank) {
+                incident.severity = alert.severity;
+            }
+        }
+
+        const incidents = Array.from(groupMap.values());
+        for (const inc of incidents) {
+            inc.items.sort((a, b) => new Date(b.triggeredAt) - new Date(a.triggeredAt));
+        }
+
+        // Ưu tiên hiển thị: Sự cố Chưa xử lý lên đầu, sau đó theo thời gian phát sinh mới nhất giảm dần
+        incidents.sort((a, b) => (a.isAcknowledged === b.isAcknowledged ? 0 : a.isAcknowledged ? 1 : -1) || new Date(b.triggeredAt) - new Date(a.triggeredAt));
+        return incidents;
+    }
+
+    // ==========================================
+    // UI Rendering Functions
+    // ==========================================
     function renderSkeleton() {
         list.replaceChildren();
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < 4; i++) {
             const card = document.createElement('article');
             card.className = 'igms-alert-card border p-3 d-flex align-items-center gap-3';
             card.innerHTML = `
@@ -242,7 +465,7 @@
         }
     }
 
-    function renderEmptyState() {
+    function renderEmptyState(message = 'Không có cảnh báo nào') {
         list.replaceChildren();
         const empty = document.createElement('div');
         empty.className = 'igms-empty-state card rounded-4 border p-5 text-center';
@@ -250,22 +473,48 @@
             <div class="igms-empty-icon mb-3">
                 <i class="bi bi-bell-slash text-muted" style="font-size: 3rem;"></i>
             </div>
-            <h3 class="h5 fw-bold mb-2">Không có cảnh báo nào</h3>
+            <h3 class="h5 fw-bold mb-2">${message}</h3>
             <p class="text-muted mb-0">Hệ thống đang hoạt động an toàn và không ghi nhận sự cố bất thường.</p>
         `;
         list.append(empty);
+        if (paginationContainer) paginationContainer.style.display = 'none';
     }
 
-    function renderAlert(alert) {
-        const { meta, cleanSummary } = parseAlertDetails(alert);
-        const sev = getSeverityInfo(alert.severity);
+    function renderIncidentCard(incident) {
+        const { meta, cleanSummary } = parseAlertDetails(incident.latestAlert);
+        const sev = getSeverityInfo(incident.severity);
 
         const card = document.createElement('article');
-        card.className = `igms-alert-card ${alert.isAcknowledged ? 'is-resolved' : 'is-unresolved'}`;
+        card.className = `igms-alert-card ${incident.isAcknowledged ? 'is-resolved' : 'is-unresolved'}`;
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
-        card.setAttribute('data-alert-id', alert.id);
-        card.setAttribute('aria-label', `${meta.title} - ${alert.deviceId || 'ESP32'} - ${alert.isAcknowledged ? 'Đã xử lý' : 'Chưa xử lý'}`);
+        card.setAttribute('data-incident-key', incident.key);
+        card.setAttribute('data-alert-id', incident.id);
+        card.setAttribute('aria-label', `${meta.title} - ${incident.deviceId || 'ESP32'} - ${incident.isAcknowledged ? 'Đã xử lý' : 'Chưa xử lý'}`);
+
+        let repeatBadgeHtml = '';
+        if (incident.count > 1) {
+            const timeSinceFirst = formatTimeShort(incident.firstTriggeredAt);
+            repeatBadgeHtml = `
+                <span class="incident-repeat-badge ${incident.isAcknowledged ? 'is-resolved' : ''}">
+                    <i class="bi bi-arrow-repeat"></i>
+                    <span>Lặp lại ${incident.count} lần${timeSinceFirst ? ` (Từ ${timeSinceFirst})` : ''}</span>
+                </span>
+            `;
+        }
+
+        let snoozeBadgeHtml = '';
+        if (incident.snoozeRemainingMinutes > 0) {
+            snoozeBadgeHtml = `
+                <span class="incident-snooze-badge" title="Tạm ẩn chuông/thông báo lặp trong ${incident.snoozeRemainingMinutes} phút">
+                    <i class="bi bi-bell-slash"></i>
+                    <span>Đang tạm ẩn (${incident.snoozeRemainingMinutes}p)</span>
+                </span>
+            `;
+        }
+
+        // Badge Auto-Resolved
+        const autoResolvedBadgeHtml = getAutoResolveBadge(incident);
 
         card.innerHTML = `
             <div class="alert-icon-box ${sev.iconClass}">
@@ -274,63 +523,236 @@
             <div class="flex-grow-1 min-w-0">
                 <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
                     <span class="fw-bold text-dark text-truncate alert-title-text">${meta.title}</span>
-                    <span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.72rem;">${alert.deviceId || 'ESP32'}</span>
+                    <span class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.72rem;">${incident.deviceId || 'ESP32'}</span>
                     ${sev.badge}
+                    ${repeatBadgeHtml}
+                    ${snoozeBadgeHtml}
+                    ${autoResolvedBadgeHtml}
                 </div>
                 <p class="mb-0 text-muted small text-truncate alert-summary-text">${cleanSummary}</p>
             </div>
             <div class="d-flex align-items-center gap-3 flex-shrink-0 ms-auto ms-sm-0">
                 <div class="text-end d-none d-sm-block">
-                    <div class="small fw-semibold text-nowrap text-secondary">${formatDateTimeClean(alert.triggeredAt)}</div>
-                    <div class="mt-1 alert-status-slot">${getStatusBadge(alert.isAcknowledged)}</div>
+                    <div class="small fw-semibold text-nowrap text-secondary">${formatDateTimeClean(incident.triggeredAt)}</div>
+                    <div class="mt-1 alert-status-slot">${getStatusBadge(incident.isAcknowledged)}</div>
                 </div>
                 <div class="d-sm-none text-end">
-                    <div class="small fw-semibold text-nowrap mb-1 text-secondary">${formatTimeShort(alert.triggeredAt)}</div>
-                    <div class="alert-status-slot">${getStatusBadge(alert.isAcknowledged)}</div>
+                    <div class="small fw-semibold text-nowrap mb-1 text-secondary">${formatTimeShort(incident.triggeredAt)}</div>
+                    <div class="alert-status-slot">${getStatusBadge(incident.isAcknowledged)}</div>
                 </div>
                 <i class="bi bi-chevron-right alert-chevron" aria-hidden="true"></i>
             </div>
         `;
 
-        card.addEventListener('click', () => openAlertDetail(alert, card));
+        card.addEventListener('click', () => openAlertDetail(incident, card));
         card.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                openAlertDetail(alert, card);
+                openAlertDetail(incident, card);
             }
         });
 
         return card;
     }
 
-    function openAlertDetail(alert, cardElement) {
-        currentSelectedAlert = alert;
-        currentSelectedCard = cardElement;
+    // ==========================================
+    // Client-side Filter, Archive & Fast Pagination
+    // ==========================================
+    function getFilteredIncidents() {
+        const incidents = groupAlerts(rawAlerts);
+        const filterVal = filterInput ? filterInput.value : '';
+        const searchVal = quickSearchInput ? quickSearchInput.value.trim().toLowerCase() : '';
+        const cleanedAt = Number(localStorage.getItem(CLEANUP_STORAGE_KEY) || 0);
 
+        return incidents.filter(inc => {
+            // Lọc theo tab
+            if (filterVal === 'true' && !inc.isAcknowledged) return false;
+            if (filterVal === 'false' && inc.isAcknowledged) return false;
+
+            // Nếu người dùng đang ở tab "Tất cả" (view mặc định):
+            // Tự động ẩn các cảnh báo đã xử lý cũ (phát sinh trước mốc Dọn dẹp) để màn hình chính luôn thoáng sạch.
+            // Người dùng vẫn có thể xem lại 100% bằng cách chọn tab "Đã xử lý"!
+            if (filterVal === '' && cleanedAt > 0 && inc.isAcknowledged) {
+                const trigTime = new Date(inc.triggeredAt).getTime();
+                const ackTime = inc.latestAlert.acknowledgedAt ? new Date(inc.latestAlert.acknowledgedAt).getTime() : trigTime;
+                if (trigTime <= cleanedAt || ackTime <= cleanedAt) {
+                    return false;
+                }
+            }
+
+            // Lọc nhanh theo search input
+            if (searchVal) {
+                const title = (ALERT_META[inc.alertType]?.title || inc.alertType || '').toLowerCase();
+                const device = (inc.deviceId || '').toLowerCase();
+                const message = (inc.latestAlert.message || '').toLowerCase();
+                if (!title.includes(searchVal) && !device.includes(searchVal) && !message.includes(searchVal)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+    }
+
+    function renderView() {
+        const filtered = getFilteredIncidents();
+        const totalItems = filtered.length;
+
+        updateResolveAllButton();
+        updateCleanupButton();
+
+        if (totalItems === 0) {
+            renderEmptyState(quickSearchInput?.value ? 'Không tìm thấy sự cố phù hợp' : 'Không có cảnh báo nào cần xử lý');
+            setAlertsStatus('0 cảnh báo');
+            return;
+        }
+
+        const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+
+        const startIndex = (currentPage - 1) * PAGE_SIZE;
+        const endIndex = Math.min(startIndex + PAGE_SIZE, totalItems);
+        const pageItems = filtered.slice(startIndex, endIndex);
+
+        list.replaceChildren();
+        for (const incident of pageItems) {
+            list.append(renderIncidentCard(incident));
+        }
+
+        renderPagination(totalItems, totalPages, startIndex, endIndex);
+
+        setAlertsStatus(isGroupingEnabled
+            ? `${totalItems} nhóm sự cố (${rawAlerts.length} cảnh báo)`
+            : `${totalItems} cảnh báo`);
+    }
+
+    function renderPagination(totalItems, totalPages, startIndex, endIndex) {
+        if (!paginationContainer || !paginationPages) return;
+
+        if (totalItems <= PAGE_SIZE) {
+            paginationContainer.style.display = 'none';
+            return;
+        }
+
+        paginationContainer.style.display = 'flex';
+
+        if (paginationSummary) {
+            paginationSummary.textContent = `Hiển thị ${startIndex + 1} - ${endIndex} trên ${totalItems} ${isGroupingEnabled ? 'sự cố' : 'cảnh báo'}`;
+        }
+
+        paginationPages.replaceChildren();
+
+        const prevLi = document.createElement('li');
+        prevLi.className = `page-item ${currentPage === 1 ? 'disabled' : ''}`;
+        prevLi.innerHTML = `<button type="button" class="page-link" aria-label="Trang trước"><i class="bi bi-chevron-left"></i></button>`;
+        if (currentPage > 1) {
+            prevLi.addEventListener('click', () => {
+                currentPage--;
+                renderView();
+                window.scrollTo({ top: root.offsetTop - 80, behavior: 'smooth' });
+            });
+        }
+        paginationPages.append(prevLi);
+
+        for (let p = 1; p <= totalPages; p++) {
+            if (totalPages > 7) {
+                if (p > 1 && p < currentPage - 1 && p !== 2) continue;
+                if (p < totalPages && p > currentPage + 1 && p !== totalPages - 1) continue;
+            }
+
+            const pageLi = document.createElement('li');
+            pageLi.className = `page-item ${p === currentPage ? 'active' : ''}`;
+            pageLi.innerHTML = `<button type="button" class="page-link">${p}</button>`;
+            const targetPage = p;
+            pageLi.addEventListener('click', () => {
+                if (currentPage !== targetPage) {
+                    currentPage = targetPage;
+                    renderView();
+                    window.scrollTo({ top: root.offsetTop - 80, behavior: 'smooth' });
+                }
+            });
+            paginationPages.append(pageLi);
+        }
+
+        const nextLi = document.createElement('li');
+        nextLi.className = `page-item ${currentPage === totalPages ? 'disabled' : ''}`;
+        nextLi.innerHTML = `<button type="button" class="page-link" aria-label="Trang sau"><i class="bi bi-chevron-right"></i></button>`;
+        if (currentPage < totalPages) {
+            nextLi.addEventListener('click', () => {
+                currentPage++;
+                renderView();
+                window.scrollTo({ top: root.offsetTop - 80, behavior: 'smooth' });
+            });
+        }
+        paginationPages.append(nextLi);
+    }
+
+    // ==========================================
+    // Dialog Detail & Timeline
+    // ==========================================
+    function openAlertDetail(incident, cardElement) {
+        currentSelectedIncident = incident;
+
+        const alert = incident.latestAlert;
         const { meta, lastReadingText, cleanSummary } = parseAlertDetails(alert);
-        const sev = getSeverityInfo(alert.severity);
+        const sev = getSeverityInfo(incident.severity);
 
-        // Populate Dialog Header
-        dialogIconBox.className = `alert-icon-box ${sev.iconClass} flex-shrink-0`;
+        dialogIconBox.className = `topbar-page-badge ${sev.iconClass} d-flex align-items-center justify-content-center rounded-3 flex-shrink-0`;
         dialogIcon.className = `bi ${meta.icon} fs-5`;
         dialogTitle.textContent = meta.title;
-        dialogDevice.textContent = alert.deviceId || 'ESP32';
+        dialogDevice.textContent = incident.deviceId || 'ESP32';
         dialogSub.textContent = meta.sub;
 
-        // Populate Bento 2-column info grid
         dialogSeverity.innerHTML = sev.badge;
-        dialogStatus.innerHTML = getStatusBadge(alert.isAcknowledged);
-        dialogTime.textContent = formatDateTimeClean(alert.triggeredAt) || '—';
+        dialogStatus.innerHTML = getStatusBadge(incident.isAcknowledged);
+        dialogTime.textContent = formatDateTimeClean(incident.triggeredAt) || '—';
         dialogLastReading.textContent = lastReadingText || (alert.alertType === 'DeviceOffline' ? 'Không có dữ liệu' : formatDateTimeClean(alert.triggeredAt));
 
-        // Populate Description and Troubleshooting Hint
         dialogMessage.textContent = cleanSummary;
         dialogHint.textContent = meta.hint;
 
-        // Footer Action Handling
-        if (alert.isAcknowledged) {
+        if (incident.count > 1 && dialogTimelineBox && dialogTimelineList) {
+            dialogTimelineBox.style.display = 'block';
+            if (dialogTimelineHeading) {
+                dialogTimelineHeading.textContent = `Chuỗi sự cố lặp lại (${incident.count} cảnh báo)`;
+            }
+            if (dialogTimelineCount) {
+                dialogTimelineCount.textContent = `${incident.count} lần`;
+            }
+
+            dialogTimelineList.replaceChildren();
+            for (const item of incident.items) {
+                const itemDetails = parseAlertDetails(item);
+                const autoTag = isAutoResolved(item) ? '<span class="badge bg-success-subtle text-success py-0.5 px-1.5 ms-1" style="font-size: 0.65rem;"><i class="bi bi-magic me-0.5"></i>Tự động đóng</span>' : '';
+                const row = document.createElement('div');
+                row.className = 'incident-timeline-item';
+                row.innerHTML = `
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="incident-timeline-time">${formatDateTimeClean(item.triggeredAt)}</span>
+                        ${item.isAcknowledged ? '<span class="badge bg-success-subtle text-success py-0.5 px-1.5" style="font-size: 0.65rem;">Đã xử lý</span>' : '<span class="badge bg-danger-subtle text-danger py-0.5 px-1.5" style="font-size: 0.65rem;">Chưa xử lý</span>'}
+                        ${autoTag}
+                    </div>
+                    <div class="incident-timeline-reading text-truncate ms-2" style="max-width: 250px;">
+                        ${itemDetails.lastReadingText ? `Đo lúc ${itemDetails.lastReadingText}` : (item.message || 'Ghi nhận sự cố')}
+                    </div>
+                `;
+                dialogTimelineList.append(row);
+            }
+        } else if (dialogTimelineBox) {
+            dialogTimelineBox.style.display = 'none';
+        }
+
+        updateSnoozeButtonState(incident);
+
+        if (incident.isAcknowledged) {
             dialogResolvedNotice.classList.remove('d-none');
             dialogResolvedNotice.style.display = 'inline-flex';
+            if (isAutoResolved(incident.latestAlert)) {
+                dialogResolvedNotice.innerHTML = '<i class="bi bi-magic me-1"></i> Sự cố này đã được hệ thống tự động giải tỏa';
+            } else {
+                dialogResolvedNotice.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Sự cố này đã được xác nhận xử lý';
+            }
             confirmBtn.classList.add('d-none');
             confirmBtn.style.display = 'none';
         } else {
@@ -339,7 +761,13 @@
             confirmBtn.classList.remove('d-none');
             confirmBtn.style.display = 'inline-flex';
             confirmBtn.disabled = false;
-            confirmBtn.innerHTML = '<i class="bi bi-check2-circle fs-6"></i> <span>Xác nhận đã xử lý</span>';
+
+            const unresolvedCount = incident.items.filter(i => !i.isAcknowledged).length;
+            if (unresolvedCount > 1) {
+                confirmBtnText.innerHTML = `<i class="bi bi-check2-all fs-6"></i> <span>Xác nhận xử lý toàn bộ chuỗi (${unresolvedCount} cảnh báo)</span>`;
+            } else {
+                confirmBtnText.innerHTML = `<i class="bi bi-check2-circle fs-6"></i> <span>Xác nhận đã xử lý</span>`;
+            }
         }
 
         if (typeof detailDialog.showModal === 'function') {
@@ -347,102 +775,302 @@
         }
     }
 
-    let deepLinkHandled = false;
-
-    function handleDeepLink(items) {
-        if (deepLinkHandled) return;
-        const urlParams = new URLSearchParams(window.location.search);
-        const targetAlertId = urlParams.get('openAlertId') || urlParams.get('alertId') || urlParams.get('id');
-        if (!targetAlertId) return;
-
-        const targetAlert = items?.find(a => String(a.id) === String(targetAlertId));
-        const card = list.querySelector(`[data-alert-id="${targetAlertId}"]`);
-
-        if (card && targetAlert) {
-            deepLinkHandled = true;
-
-            // Clean the parameter from the URL so F5 doesn't re-trigger
-            const cleanUrl = new URL(window.location.href);
-            cleanUrl.searchParams.delete('openAlertId');
-            cleanUrl.searchParams.delete('alertId');
-            cleanUrl.searchParams.delete('id');
-            window.history.replaceState({}, document.title, cleanUrl.toString());
-
-            // Smooth scroll & pulse
-            setTimeout(() => {
-                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                card.classList.add('igms-alert-highlight');
-                openAlertDetail(targetAlert, card);
-            }, 150);
-        } else if (!card && filter && filter.value !== '') {
-            // If user is filtering (e.g. only Unresolved) and the alert is not on this view,
-            // switch filter to "Tất cả" to find it!
-            const radioAll = document.getElementById('filter-all');
-            if (radioAll) radioAll.checked = true;
-            filter.value = '';
-            void load(1);
+    function updateSnoozeButtonState(incident) {
+        if (!dialogSnoozeBtn) return;
+        const remaining = getSnoozeRemainingMinutes(incident.deviceId, incident.alertType);
+        if (remaining > 0) {
+            dialogSnoozeBtn.className = 'btn btn-warning btn-sm rounded-pill fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2';
+            dialogSnoozeBtn.innerHTML = `<i class="bi bi-bell"></i> <span>Bỏ tạm ẩn (còn ${remaining}p)</span>`;
+        } else {
+            dialogSnoozeBtn.className = 'btn btn-outline-secondary btn-sm rounded-pill fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2';
+            dialogSnoozeBtn.innerHTML = `<i class="bi bi-bell-slash"></i> <span>Tạm ẩn 15 phút</span>`;
         }
     }
 
-    window.igmsOpenAlertDetail = (alertId) => {
-        const card = list.querySelector(`[data-alert-id="${alertId}"]`);
-        if (card) {
-            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            card.classList.add('igms-alert-highlight');
-            setTimeout(() => card.classList.remove('igms-alert-highlight'), 3000);
+    // ==========================================
+    // Batch Acknowledge Functions
+    // ==========================================
+    async function acknowledgeAlertIds(idList) {
+        if (!idList || !idList.length) return;
+        const rootUrl = root.dataset.acknowledgeUrl;
+
+        const CHUNK_SIZE = 5;
+        for (let i = 0; i < idList.length; i += CHUNK_SIZE) {
+            const chunk = idList.slice(i, i + CHUNK_SIZE);
+            await Promise.all(chunk.map(id => {
+                const url = new URL(rootUrl, location.href);
+                url.searchParams.set('id', id);
+                url.searchParams.set('unresolve', 'false');
+                return fetch(url, {
+                    method: 'POST',
+                    headers: { RequestVerificationToken: token }
+                });
+            }));
         }
-    };
+    }
 
-    async function load(requestedPage) {
-        if (loading) return;
-        loading = true;
-        filter.disabled = refresh.disabled = previous.disabled = next.disabled = true;
-        status.textContent = 'Đang tải cảnh báo…';
-        renderSkeleton();
-        pagination.hidden = true;
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', async () => {
+            if (!currentSelectedIncident || saving) return;
+            saving = true;
+            confirmBtn.disabled = true;
+            confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> <span>Đang xử lý…</span>';
 
+            try {
+                const unackItems = currentSelectedIncident.items.filter(i => !i.isAcknowledged);
+                const idsToAck = unackItems.map(i => i.id);
+
+                await acknowledgeAlertIds(idsToAck);
+
+                for (const item of currentSelectedIncident.items) {
+                    item.isAcknowledged = true;
+                }
+                currentSelectedIncident.isAcknowledged = true;
+
+                for (const raw of rawAlerts) {
+                    if (idsToAck.includes(raw.id)) {
+                        raw.isAcknowledged = true;
+                    }
+                }
+
+                if (typeof detailDialog.close === 'function') {
+                    detailDialog.close();
+                }
+
+                if (window.igmsToast) {
+                    window.igmsToast(`Đã xử lý chuỗi sự cố (${idsToAck.length} cảnh báo).`, 'success');
+                } else if (window.igmsNotify) {
+                    window.igmsNotify(`Đã xử lý chuỗi sự cố (${idsToAck.length} cảnh báo).`);
+                }
+
+                renderView();
+                updateAlertCounters();
+            } catch (err) {
+                console.error('Lỗi khi xác nhận chuỗi sự cố:', err);
+                if (window.igmsToast) {
+                    window.igmsToast('Không thể xác nhận cảnh báo. Vui lòng thử lại.', 'danger');
+                }
+                confirmBtn.disabled = false;
+                confirmBtn.innerHTML = '<i class="bi bi-check2-circle fs-6"></i> <span>Thử lại</span>';
+            } finally {
+                saving = false;
+            }
+        });
+    }
+
+    if (dialogSnoozeBtn) {
+        dialogSnoozeBtn.addEventListener('click', () => {
+            if (!currentSelectedIncident) return;
+            const newMinutes = toggleSnooze(currentSelectedIncident.deviceId, currentSelectedIncident.alertType);
+            currentSelectedIncident.snoozeRemainingMinutes = newMinutes;
+
+            updateSnoozeButtonState(currentSelectedIncident);
+            renderView();
+
+            if (newMinutes > 0) {
+                if (window.igmsToast) {
+                    window.igmsToast(`Đã tạm ẩn cảnh báo lặp từ ${currentSelectedIncident.deviceId} trong 15 phút.`, 'warning');
+                }
+            } else {
+                if (window.igmsToast) {
+                    window.igmsToast(`Đã bỏ tạm ẩn cho ${currentSelectedIncident.deviceId}.`, 'info');
+                }
+            }
+        });
+    }
+
+    function updateResolveAllButton() {
+        if (!resolveAllBtn) return;
+        const unackCount = rawAlerts.filter(a => !a.isAcknowledged).length;
+        if (unackCount > 0) {
+            resolveAllBtn.style.display = 'inline-flex';
+            resolveAllBtn.innerHTML = `<i class="bi bi-check-all fs-6"></i> <span>Xử lý tất cả (${unackCount})</span>`;
+        } else {
+            resolveAllBtn.style.display = 'none';
+        }
+    }
+
+    function updateCleanupButton() {
+        if (!cleanupBtn) return;
+        const resolvedCount = rawAlerts.filter(a => a.isAcknowledged).length;
+        if (resolvedCount > 0) {
+            cleanupBtn.style.display = 'inline-flex';
+            cleanupBtn.innerHTML = `<i class="bi bi-stars text-warning"></i> <span>Dọn dẹp đã xử lý (${resolvedCount})</span>`;
+        } else {
+            cleanupBtn.style.display = 'none';
+        }
+    }
+
+    // Xử lý nút Dọn dẹp đã xử lý
+    if (cleanupBtn) {
+        cleanupBtn.addEventListener('click', () => {
+            const resolvedCount = rawAlerts.filter(a => a.isAcknowledged).length;
+            if (resolvedCount === 0) return;
+
+            localStorage.setItem(CLEANUP_STORAGE_KEY, String(Date.now()));
+            currentPage = 1;
+            renderView();
+
+            if (window.igmsToast) {
+                window.igmsToast(`Đã dọn dẹp gọn ${resolvedCount} cảnh báo đã xử lý khỏi màn hình chính. Dữ liệu lịch sử vẫn được bảo toàn cho Báo cáo.`, 'success');
+            }
+        });
+    }
+
+    if (resolveAllBtn) {
+        resolveAllBtn.addEventListener('click', async () => {
+            const unackAlerts = rawAlerts.filter(a => !a.isAcknowledged);
+            if (!unackAlerts.length) return;
+
+            const confirmed = window.confirm(`Bạn có chắc chắn muốn xác nhận đã xử lý toàn bộ ${unackAlerts.length} cảnh báo chưa xử lý không?`);
+            if (!confirmed) return;
+
+            resolveAllBtn.disabled = true;
+            resolveAllBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Đang xử lý...';
+
+            try {
+                const ids = unackAlerts.map(a => a.id);
+                await acknowledgeAlertIds(ids);
+
+                for (const a of rawAlerts) {
+                    a.isAcknowledged = true;
+                }
+
+                if (window.igmsToast) {
+                    window.igmsToast(`Đã xử lý toàn bộ ${ids.length} cảnh báo thành công!`, 'success');
+                } else if (window.igmsNotify) {
+                    window.igmsNotify(`Đã xử lý toàn bộ ${ids.length} cảnh báo thành công!`);
+                }
+
+                renderView();
+                updateAlertCounters();
+            } catch (err) {
+                console.error('Lỗi xử lý tất cả cảnh báo:', err);
+                if (window.igmsToast) {
+                    window.igmsToast('Có lỗi xảy ra khi xử lý toàn bộ cảnh báo.', 'danger');
+                }
+            } finally {
+                resolveAllBtn.disabled = false;
+                updateResolveAllButton();
+                updateCleanupButton();
+            }
+        });
+    }
+
+    // ==========================================
+    // Live Stream Buffer & Zero-Jitter Realtime
+    // ==========================================
+    async function handleLiveStreamUpdate() {
         try {
             const url = new URL(root.dataset.alertsUrl, location.href);
-            if (filter.value) url.searchParams.set('acknowledged', filter.value);
-            url.searchParams.set('pageSize', '10');
+            url.searchParams.set('pageSize', '100');
+            url.searchParams.set('page', '1');
 
-            async function fetchPage(pageNumber) {
-                url.searchParams.set('page', pageNumber);
-                const response = await fetch(url);
-                if (response.redirected || !response.ok) throw new Error('Network error');
-                return response.json();
+            const response = await fetch(url);
+            if (response.redirected || !response.ok) return;
+            const result = await response.json();
+            const fetchedAlerts = result.items || [];
+
+            const currentIds = new Set(rawAlerts.map(a => a.id));
+            const newIncomingAlerts = fetchedAlerts.filter(a => !currentIds.has(a.id));
+
+            if (!newIncomingAlerts.length) {
+                rawAlerts = fetchedAlerts;
+                renderView();
+                updateAlertCounters();
+                return;
             }
 
-            let result = await fetchPage(requestedPage);
-            lastPage = Math.max(1, Math.ceil(result.totalCount / result.pageSize));
-            if (!result.items.length && requestedPage > lastPage) {
-                requestedPage = lastPage;
-                result = await fetchPage(requestedPage);
-            }
-            page = requestedPage;
-            list.replaceChildren();
+            let hasNewGroup = false;
+            const existingKeys = new Set(groupAlerts(rawAlerts).map(i => i.key));
 
-            if (!result.items.length) {
-                renderEmptyState();
-            } else {
-                for (const alert of result.items) {
-                    list.append(renderAlert(alert));
+            for (const newAlert of newIncomingAlerts) {
+                const dev = newAlert.deviceId || 'ESP32';
+                const type = newAlert.alertType || 'General';
+                const statusKey = newAlert.isAcknowledged ? 'resolved' : 'unresolved';
+                const key = `${dev}__${type}__${statusKey}`;
+
+                if (existingKeys.has(key)) {
+                    const card = list.querySelector(`[data-incident-key="${key}"]`);
+                    if (card) {
+                        card.classList.remove('igms-alert-pulse');
+                        void card.offsetWidth;
+                        card.classList.add('igms-alert-pulse');
+                        setTimeout(() => card.classList.remove('igms-alert-pulse'), 2500);
+                    }
+                } else {
+                    hasNewGroup = true;
                 }
             }
 
-            handleDeepLink(result.items);
+            rawAlerts = fetchedAlerts;
 
-            status.textContent = result.totalCount
-                ? `${result.totalCount} cảnh báo · Trang ${page} / ${lastPage}`
-                : 'Hiện không có cảnh báo nào trong bộ lọc này.';
+            const isUserReadingBelow = window.scrollY > 150;
+            const isDialogOpen = detailDialog && detailDialog.open;
+
+            if (hasNewGroup && (isUserReadingBelow || isDialogOpen)) {
+                streamBuffer.push(...newIncomingAlerts);
+                if (streamBufferContainer && streamBufferText) {
+                    streamBufferContainer.style.display = 'flex';
+                    streamBufferText.textContent = `↑ Có ${streamBuffer.length} cảnh báo mới — Nhấn để xem`;
+                }
+            } else {
+                renderView();
+            }
 
             updateAlertCounters();
+        } catch (err) {
+            console.warn('Lỗi khi cập nhật realtime:', err);
+        }
+    }
 
-            pagination.hidden = result.totalCount <= result.pageSize;
-            previous.disabled = page <= 1;
-            next.disabled = page * result.pageSize >= result.totalCount;
-        } catch {
-            status.textContent = 'Không thể tải cảnh báo. Chọn Làm mới để thử lại.';
+    if (streamBufferPill) {
+        streamBufferPill.addEventListener('click', () => {
+            window.scrollTo({ top: root.offsetTop - 80, behavior: 'smooth' });
+            streamBuffer = [];
+            if (streamBufferContainer) streamBufferContainer.style.display = 'none';
+            currentPage = 1;
+            renderView();
+        });
+    }
+
+    // ==========================================
+    // Fetch Initial Data
+    // ==========================================
+    function setAlertsStatus(text, iconClass = 'bi-bell-fill text-warning') {
+        if (!status) return;
+        if (statusText) {
+            statusText.textContent = text;
+        } else {
+            status.innerHTML = `<i class="bi ${iconClass} me-1" aria-hidden="true"></i><span id="alerts-status-text">${text}</span>`;
+        }
+    }
+
+    async function loadAlerts() {
+        if (loading) return;
+        loading = true;
+        if (filterInput) filterInput.disabled = true;
+        if (refreshBtn) refreshBtn.disabled = true;
+        setAlertsStatus('Đang tải cảnh báo…', 'bi-arrow-clockwise text-muted');
+        renderSkeleton();
+
+        try {
+            const url = new URL(root.dataset.alertsUrl, location.href);
+            url.searchParams.set('pageSize', '100');
+            url.searchParams.set('page', '1');
+
+            const response = await fetch(url);
+            if (response.redirected || !response.ok) throw new Error('Network error');
+            const result = await response.json();
+
+            rawAlerts = result.items || [];
+            currentPage = 1;
+            renderView();
+            handleDeepLink(rawAlerts);
+            updateAlertCounters();
+        } catch (err) {
+            console.error('Lỗi tải cảnh báo:', err);
+            setAlertsStatus('Lỗi tải dữ liệu', 'bi-exclamation-triangle text-danger');
             list.replaceChildren();
             const errBox = document.createElement('div');
             errBox.className = 'card rounded-4 border border-danger-subtle p-4 text-center';
@@ -457,108 +1085,109 @@
                 </div>
             `;
             list.append(errBox);
-            document.getElementById('btn-retry-alerts')?.addEventListener('click', () => load(requestedPage));
+            document.getElementById('btn-retry-alerts')?.addEventListener('click', loadAlerts);
         } finally {
-            filter.disabled = refresh.disabled = false;
+            if (filterInput) filterInput.disabled = false;
+            if (refreshBtn) refreshBtn.disabled = false;
             loading = false;
-        }
-    }
-
-    async function unreadCount() {
-        try {
-            const url = new URL(root.dataset.alertsUrl, location.href);
-            url.searchParams.set('acknowledged', 'false');
-            url.searchParams.set('pageSize', '1');
-            const response = await fetch(url);
-            return response.ok && !response.redirected ? (await response.json()).totalCount : null;
-        } catch {
-            return null;
         }
     }
 
     async function updateAlertCounters() {
         try {
-            const unread = await unreadCount();
-            if (unread != null) {
-                document.querySelectorAll('#alert-counter, .alert-counter-mobile, .sidebar-alert-count, [data-notification-unread-badge]').forEach(counter => {
-                    counter.textContent = unread > 99 ? '99+' : unread;
-                    counter.style.display = unread > 0 ? '' : 'none';
-                });
-            }
+            const totalAll = rawAlerts.length;
+            const totalUnresolved = rawAlerts.filter(a => !a.isAcknowledged).length;
+            const totalResolved = Math.max(0, totalAll - totalUnresolved);
+
+            const badgeAll = document.getElementById('badge-count-all');
+            const badgeUnresolved = document.getElementById('badge-count-unresolved');
+            const badgeResolved = document.getElementById('badge-count-resolved');
+
+            if (badgeAll) badgeAll.textContent = totalAll > 99 ? '99+' : totalAll;
+            if (badgeUnresolved) badgeUnresolved.textContent = totalUnresolved > 99 ? '99+' : totalUnresolved;
+            if (badgeResolved) badgeResolved.textContent = totalResolved > 99 ? '99+' : totalResolved;
+
+            document.querySelectorAll('#alert-counter, .alert-counter-mobile, .sidebar-alert-count, [data-notification-unread-badge]').forEach(counter => {
+                counter.textContent = totalUnresolved > 99 ? '99+' : totalUnresolved;
+                counter.style.display = totalUnresolved > 0 ? '' : 'none';
+            });
         } catch {
             // ignore
         }
     }
 
-    // Acknowledge Action via Dialog
-    if (confirmBtn) {
-        confirmBtn.addEventListener('click', async () => {
-            if (!currentSelectedAlert || saving) return;
-            saving = true;
-            confirmBtn.disabled = true;
-            confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> <span>Đang xử lý…</span>';
+    // ==========================================
+    // Deep Link & Global Handlers
+    // ==========================================
+    function handleDeepLink(items) {
+        if (deepLinkHandled) return;
+        const urlParams = new URLSearchParams(window.location.search);
+        const targetAlertId = urlParams.get('openAlertId') || urlParams.get('alertId') || urlParams.get('id');
+        if (!targetAlertId) return;
 
-            try {
-                const url = new URL(root.dataset.acknowledgeUrl, location.href);
-                url.searchParams.set('id', currentSelectedAlert.id);
-                url.searchParams.set('unresolve', 'false');
+        const targetAlert = items?.find(a => String(a.id) === String(targetAlertId));
+        if (targetAlert) {
+            deepLinkHandled = true;
 
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: { RequestVerificationToken: token }
-                });
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('openAlertId');
+            cleanUrl.searchParams.delete('alertId');
+            cleanUrl.searchParams.delete('id');
+            window.history.replaceState({}, document.title, cleanUrl.toString());
 
-                if (response.redirected || !response.ok) throw new Error('Acknowledge failed');
+            const incidents = groupAlerts(rawAlerts);
+            const targetIncident = incidents.find(inc => inc.items.some(i => String(i.id) === String(targetAlertId)));
 
-                currentSelectedAlert.isAcknowledged = true;
-                if (typeof detailDialog.close === 'function') {
-                    detailDialog.close();
-                }
+            if (targetIncident) {
+                setTimeout(() => {
+                    openAlertDetail(targetIncident);
+                }, 200);
+            }
+        }
+    }
 
-                // Optimistically update card in DOM without jitter or full reload
-                if (currentSelectedCard) {
-                    currentSelectedCard.classList.remove('is-unresolved');
-                    currentSelectedCard.classList.add('is-resolved');
-                    currentSelectedCard.querySelectorAll('.alert-status-slot').forEach(slot => {
-                        slot.innerHTML = getStatusBadge(true);
-                    });
+    window.igmsOpenAlertDetail = (alertId) => {
+        const incidents = groupAlerts(rawAlerts);
+        const targetIncident = incidents.find(inc => inc.items.some(i => String(i.id) === String(alertId)));
+        if (targetIncident) {
+            openAlertDetail(targetIncident);
+        }
+    };
 
-                    // If user is currently filtering by "Chưa xử lý", animate fade out and remove card
-                    if (filter.value === 'false') {
-                        currentSelectedCard.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
-                        currentSelectedCard.style.opacity = '0';
-                        currentSelectedCard.style.transform = 'translateY(-10px)';
-                        setTimeout(() => {
-                            currentSelectedCard.remove();
-                            if (!list.children.length) {
-                                renderEmptyState();
-                            }
-                        }, 300);
-                    }
-                }
-
-                if (window.igmsToast) {
-                    window.igmsToast('Đã đánh dấu cảnh báo là đã xử lý.', 'success');
-                } else if (window.igmsNotify) {
-                    window.igmsNotify('Đã đánh dấu cảnh báo là đã xử lý.');
-                }
-
-                updateAlertCounters();
-            } catch {
-                if (window.igmsToast) {
-                    window.igmsToast('Không thể xác nhận cảnh báo. Vui lòng thử lại.', 'danger');
-                } else if (window.igmsNotify) {
-                    window.igmsNotify('Không thể xác nhận cảnh báo. Vui lòng thử lại.', true);
-                }
-                confirmBtn.disabled = false;
-                confirmBtn.innerHTML = '<i class="bi bi-check2-circle fs-6"></i> <span>Xác nhận đã xử lý</span>';
-            } finally {
-                saving = false;
+    // ==========================================
+    // Event Listeners
+    // ==========================================
+    if (toggleGroupSwitch) {
+        toggleGroupSwitch.addEventListener('change', (e) => {
+            isGroupingEnabled = e.target.checked;
+            localStorage.setItem(GROUPING_STORAGE_KEY, String(isGroupingEnabled));
+            currentPage = 1;
+            renderView();
+            if (window.igmsToast) {
+                window.igmsToast(isGroupingEnabled ? 'Đã bật gom nhóm cảnh báo trùng lặp.' : 'Đã tắt gom nhóm (hiển thị từng bản ghi riêng lẻ).', 'info');
             }
         });
     }
 
-    // Backdrop click & Close Buttons for Dialog
+    document.querySelectorAll('input[name="alerts-filter-tab"]').forEach(radio => {
+        radio.addEventListener('change', (e) => {
+            if (filterInput) filterInput.value = e.target.value;
+            currentPage = 1;
+            renderView();
+        });
+    });
+
+    if (quickSearchInput) {
+        quickSearchInput.addEventListener('input', () => {
+            currentPage = 1;
+            renderView();
+        });
+    }
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', loadAlerts);
+    }
+
     if (detailDialog) {
         detailDialog.querySelectorAll('[data-close-dialog]').forEach(btn => {
             btn.addEventListener('click', () => detailDialog.close());
@@ -582,22 +1211,15 @@
         });
     }
 
-    // Filter and Pagination Event Listeners
-    if (filter) {
-        filter.addEventListener('change', () => load(1));
-    }
-
-    document.querySelectorAll('input[name="alerts-filter-tab"]').forEach(radio => {
-        radio.addEventListener('change', event => {
-            if (filter) filter.value = event.target.value;
-            load(1);
-        });
+    window.addEventListener('igms:alerts-updated', () => {
+        handleLiveStreamUpdate();
     });
 
-    if (refresh) refresh.addEventListener('click', () => load(page));
-    if (previous) previous.addEventListener('click', () => load(page - 1));
-    if (next) next.addEventListener('click', () => load(page + 1));
+    setInterval(() => {
+        if (!document.hidden && !loading && !saving) {
+            handleLiveStreamUpdate();
+        }
+    }, 15000);
 
-    // Initial load
-    void load(1);
+    void loadAlerts();
 })();

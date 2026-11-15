@@ -560,4 +560,53 @@ document.addEventListener('DOMContentLoaded', () => {
             if (compact.matches) toggle.focus();
         }
     });
+
+    // Streamline Farmer Reports header if old markup is rendered
+    const reportPeriod = document.getElementById('reportPeriod');
+    if (reportPeriod) {
+        const chartIcon = document.querySelector('.bi-bar-chart-line-fill');
+        if (chartIcon) {
+            const oldHeaderRow = chartIcon.closest('.d-flex.flex-column, .d-flex.flex-md-row');
+            if (oldHeaderRow) {
+                const bar = document.createElement('div');
+                bar.className = 'card contextual-bar mb-4';
+                bar.innerHTML = `
+                    <div class="contextual-bar-inner">
+                        <div class="contextual-bar-left">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill small d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.78rem;">
+                                <i class="bi bi-tree-fill"></i>
+                                <span id="reportGardenName">Vườn Sâm Ngọc Linh</span>
+                            </span>
+                            <span class="text-muted small d-none d-md-inline" style="font-size: 0.82rem;">
+                                Dữ liệu quan trắc vi khí hậu & vận hành tưới
+                            </span>
+                        </div>
+                        <div class="contextual-bar-right">
+                            <span class="badge bg-light text-secondary border rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5" style="font-size: 0.78rem;">
+                                <i class="bi bi-calendar3 text-success"></i>
+                                <span id="reportPeriod">${reportPeriod.textContent || '30 ngày gần nhất'}</span>
+                            </span>
+                            <button type="button" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5" onclick="window.print()">
+                                <i class="bi bi-printer"></i>
+                                <span>In báo cáo</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+                oldHeaderRow.replaceWith(bar);
+            }
+        }
+    }
+
+    // Normalize metrics card labels: "Độ Ẩm Đất Sâm" -> "Độ Ẩm Đất", "Nhiệt Độ Rừng" -> "Nhiệt Độ"
+    document.querySelectorAll('.card span, .card div, th').forEach(el => {
+        if (el.children.length === 0) {
+            const txt = el.textContent.trim();
+            if (/^độ ẩm đất sâm$/i.test(txt)) {
+                el.textContent = 'Độ Ẩm Đất';
+            } else if (/^nhiệt độ rừng$/i.test(txt)) {
+                el.textContent = 'Nhiệt Độ';
+            }
+        }
+    });
 });

@@ -368,6 +368,19 @@
             }
 
             if (previousCursor === null || !latest) return;
+
+            // Kiểm tra nếu sự cố đang bị người dùng Tạm ẩn (Snooze 15m)
+            try {
+                const snoozedMap = JSON.parse(localStorage.getItem('igms_snoozed_alerts') || '{}');
+                const dev = latest.deviceId || 'ESP32';
+                const key = `${dev}__${latest.alertType || 'General'}`;
+                const exp = snoozedMap[key] || snoozedMap[dev];
+                if (exp && exp > Date.now()) {
+                    // Đang trong thời gian tạm ẩn -> Không hiện banner critical làm phiền
+                    return;
+                }
+            } catch {}
+
             visibleCritical = latest;
             criticalTotal += total;
             if (criticalTitle) criticalTitle.textContent = alertTitle(latest);
@@ -643,8 +656,14 @@
                 })
                 .withAutomaticReconnect()
                 .build();
-            connection.on('NotificationsChanged', () => refresh(true));
-            connection.onreconnected(() => refresh(true));
+            connection.on('NotificationsChanged', () => {
+                refresh(true);
+                window.dispatchEvent(new CustomEvent('igms:alerts-updated'));
+            });
+            connection.onreconnected(() => {
+                refresh(true);
+                window.dispatchEvent(new CustomEvent('igms:alerts-updated'));
+            });
         }
 
         if (connection.state !== signalR.HubConnectionState.Disconnected) return;

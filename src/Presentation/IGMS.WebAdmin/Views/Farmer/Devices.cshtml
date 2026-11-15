@@ -4,21 +4,27 @@
 }
 
 <section id="farmer-devices" data-devices-url="@Url.Action("DashboardData")" data-command-url="@Url.Action("CreateIrrigationCommand")">
-    <!-- 1. Streamlined Control Bar (1 Single Row, No Header Duplication) -->
-    <div class="card rounded-4 border p-3 px-md-4 mb-4 bg-white shadow-sm">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
-                <input type="checkbox" class="form-check-input igms-switch-primary" id="manual-irrigation" role="switch" style="cursor: pointer; width: 2.4rem; height: 1.25rem;">
-                <label class="form-check-label fw-semibold text-dark user-select-none mb-0" for="manual-irrigation" style="cursor: pointer;">
-                    Cho phép bật tưới thủ công
-                </label>
+    <!-- Contextual Action Bar (1 Single Row, No Header Duplication) -->
+    <div class="card contextual-bar mb-3">
+        <div class="contextual-bar-inner">
+            <div class="contextual-bar-left">
+                <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                    <input type="checkbox" class="form-check-input igms-switch-primary" id="manual-irrigation" role="switch" style="cursor: pointer; width: 2.4rem; height: 1.25rem;">
+                    <label class="form-check-label fw-semibold text-dark user-select-none mb-0" for="manual-irrigation" style="cursor: pointer;">
+                        Cho phép bật tưới thủ công
+                    </label>
+                </div>
+                <span id="devices-online-badge" class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill small d-inline-flex align-items-center gap-1.5" style="font-size: 0.78rem;">
+                    <span class="alert-pulse-dot" style="width: 7px; height: 7px; background-color: var(--igms-primary, #059669);"></span>
+                    <span id="devices-count-text">1 thiết bị trực tuyến</span>
+                </span>
             </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <button type="button" class="btn btn-outline-danger btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1" id="emergency-irrigation" disabled>
+            <div class="contextual-bar-right">
+                <button type="button" class="btn btn-outline-danger btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5" id="emergency-irrigation" disabled>
                     <i class="bi bi-slash-circle-fill"></i>
                     <span>Gửi lệnh tắt khẩn cấp</span>
                 </button>
-                <button type="button" id="reload-devices" class="btn igms-btn-secondary btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1">
+                <button type="button" id="reload-devices" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5">
                     <i class="bi bi-arrow-clockwise"></i>
                     <span>Làm mới</span>
                 </button>

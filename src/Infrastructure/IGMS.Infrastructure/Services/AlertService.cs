@@ -31,6 +31,9 @@ public sealed class AlertService : IAlertService
             .FirstOrDefaultAsync(d => d.DeviceCode == telemetry.DeviceId && d.GardenId == telemetry.GardenId && !d.IsDeleted, cancellationToken);
         if (device is null) return;
 
+        // 1. Tự động giải tỏa cảnh báo DeviceOffline nếu thiết bị gửi telemetry trở lại
+        await AutoResolveDeviceOfflineAsync(telemetry, cancellationToken);
+
         var lowSoilWarning = GetValue("AlertRules:SoilMoisture:LowWarning", 65d);
         if (device.ParcelId.HasValue)
         {
@@ -54,6 +57,10 @@ public sealed class AlertService : IAlertService
             Rule("RssiWeak", "Device radio signal is weak", Metric.Rssi, telemetry.RssiDbm, "dBm", GetValue("AlertRules:Rssi:Warning", -75d), GetValue("AlertRules:Rssi:Critical", -85d), value => value < GetValue("AlertRules:Rssi:Warning", -75d), value => value < GetValue("AlertRules:Rssi:Critical", -85d))
         };
 
+        // 2. Tự động giải tỏa các cảnh báo khi chỉ số đo đã quay lại ngưỡng an toàn
+        await AutoResolveSafeMetricsAsync(telemetry, rules, cancellationToken);
+
+        // 3. Đánh giá và tạo cảnh báo mới cho các vi phạm kéo dài
         foreach (var rule in rules.Where(rule => rule.IsBreached(rule.Value)))
         {
             if (await IsSustainedAsync(telemetry, duration, rule, cancellationToken))
@@ -61,6 +68,109 @@ public sealed class AlertService : IAlertService
                 await CreateIfNotOpenAsync(telemetry, rule, cancellationToken);
             }
         }
+    }
+
+    private async Task AutoResolveDeviceOfflineAsync(TelemetryDto telemetry, CancellationToken cancellationToken)
+    {
+        var offlineAlerts = await _db.AlertLogs
+            .Where(a => a.GardenId == telemetry.GardenId && a.DeviceId == telemetry.DeviceId && a.AlertType == "DeviceOffline" && !a.IsAcknowledged && !a.IsDeleted)
+            .ToListAsync(cancellationToken);
+
+        if (offlineAlerts.Count == 0) return;
+
+        var now = DateTime.UtcNow;
+        foreach (var alert in offlineAlerts)
+        {
+            alert.IsAcknowledged = true;
+            alert.AcknowledgedAt = now;
+            alert.AcknowledgedByUserId = "System:AutoResolve";
+            if (!alert.Message.Contains("[Tự động đóng"))
+            {
+                alert.Message += " [Tự động đóng khi thiết bị kết nối lại]";
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var recipients = await _db.GetGardenRecipientIdsAsync(telemetry.GardenId, "DeviceOffline", cancellationToken);
+        await _notificationUpdates.PublishAsync(recipients);
+        _logger.LogInformation("Auto-resolved {Count} DeviceOffline alerts for device {DeviceId} as it resumed telemetry.", offlineAlerts.Count, telemetry.DeviceId);
+    }
+
+    private async Task AutoResolveSafeMetricsAsync(TelemetryDto telemetry, AlertRule[] rules, CancellationToken cancellationToken)
+    {
+        var safeAlertTypesToResolve = new List<string>();
+
+        var soilLow = rules.First(r => r.Type == "SoilMoistureLow");
+        var soilHigh = rules.First(r => r.Type == "SoilMoistureHigh");
+        if (!soilLow.IsBreached(soilLow.Value) && !soilHigh.IsBreached(soilHigh.Value))
+        {
+            safeAlertTypesToResolve.Add("SoilMoistureLow");
+            safeAlertTypesToResolve.Add("SoilMoistureHigh");
+        }
+
+        var tempLow = rules.First(r => r.Type == "AirTemperatureLow");
+        var tempHigh = rules.First(r => r.Type == "AirTemperatureHigh");
+        if (!tempLow.IsBreached(tempLow.Value) && !tempHigh.IsBreached(tempHigh.Value))
+        {
+            safeAlertTypesToResolve.Add("AirTemperatureLow");
+            safeAlertTypesToResolve.Add("AirTemperatureHigh");
+        }
+
+        var humLow = rules.First(r => r.Type == "AirHumidityLow");
+        var humHigh = rules.First(r => r.Type == "AirHumidityHigh");
+        if (!humLow.IsBreached(humLow.Value) && !humHigh.IsBreached(humHigh.Value))
+        {
+            safeAlertTypesToResolve.Add("AirHumidityLow");
+            safeAlertTypesToResolve.Add("AirHumidityHigh");
+        }
+
+        var lightLow = rules.First(r => r.Type == "LightLow");
+        var lightHigh = rules.First(r => r.Type == "LightHigh");
+        if (!lightLow.IsBreached(lightLow.Value) && !lightHigh.IsBreached(lightHigh.Value))
+        {
+            safeAlertTypesToResolve.Add("LightLow");
+            safeAlertTypesToResolve.Add("LightHigh");
+        }
+
+        var battery = rules.First(r => r.Type == "BatteryLow");
+        if (!battery.IsBreached(battery.Value))
+        {
+            safeAlertTypesToResolve.Add("BatteryLow");
+        }
+
+        var rssi = rules.First(r => r.Type == "RssiWeak");
+        if (!rssi.IsBreached(rssi.Value))
+        {
+            safeAlertTypesToResolve.Add("RssiWeak");
+        }
+
+        if (safeAlertTypesToResolve.Count == 0) return;
+
+        var alertsToResolve = await _db.AlertLogs
+            .Where(a => a.GardenId == telemetry.GardenId && a.DeviceId == telemetry.DeviceId
+                        && safeAlertTypesToResolve.Contains(a.AlertType) && !a.IsAcknowledged && !a.IsDeleted)
+            .ToListAsync(cancellationToken);
+
+        if (alertsToResolve.Count == 0) return;
+
+        var now = DateTime.UtcNow;
+        foreach (var alert in alertsToResolve)
+        {
+            alert.IsAcknowledged = true;
+            alert.AcknowledgedAt = now;
+            alert.AcknowledgedByUserId = "System:AutoResolve";
+            if (!alert.Message.Contains("[Tự động đóng"))
+            {
+                alert.Message += " [Tự động đóng khi chỉ số bình thường]";
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var recipients = await _db.GetGardenRecipientIdsAsync(telemetry.GardenId, "", cancellationToken);
+        await _notificationUpdates.PublishAsync(recipients);
+        _logger.LogInformation("Auto-resolved {Count} threshold alerts for device {DeviceId} as metrics normalized.", alertsToResolve.Count, telemetry.DeviceId);
     }
 
     public async Task<IEnumerable<AlertDto>> GetActiveAlertsAsync(int gardenId, CancellationToken cancellationToken = default)
@@ -95,8 +205,6 @@ public sealed class AlertService : IAlertService
             .OrderBy(reading => reading.Timestamp)
             .ToListAsync(cancellationToken);
 
-        // A reading close to the beginning of the window proves the breach was sustained;
-        // otherwise one delayed packet must not create an alert.
         if (values.Count == 0 || values[0].Timestamp > start.AddMinutes(1)) return false;
 
         return values.All(reading => rule.IsBreached(GetMetricValue(reading, rule.Metric)));
@@ -116,14 +224,30 @@ public sealed class AlertService : IAlertService
     private async Task CreateIfNotOpenAsync(TelemetryDto telemetry, AlertRule rule, CancellationToken cancellationToken)
     {
         var isCritical = rule.IsCritical(rule.Value);
-        var exists = await _db.AlertLogs.AnyAsync(alert =>
+        var existingAlert = await _db.AlertLogs.FirstOrDefaultAsync(alert =>
             alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId
-            && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted
-            && (!isCritical || alert.Severity == "Critical"), cancellationToken);
-        if (exists) return;
+            && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted, cancellationToken);
+
+        if (existingAlert != null)
+        {
+            // Chống sinh bản ghi rác: Nếu đã có cảnh báo cùng loại đang mở -> KHÔNG TẠO MỚI.
+            // Nếu mức độ nghiêm trọng nâng lên Critical mà bản hiện tại chỉ là Warning: nâng cấp bản ghi hiện tại
+            if (isCritical && existingAlert.Severity != "Critical")
+            {
+                existingAlert.Severity = "Critical";
+                existingAlert.Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Warning threshold: {rule.WarningThreshold:F1}{rule.Unit}; critical threshold: {rule.CriticalThreshold:F1}{rule.Unit}.";
+                existingAlert.TriggeredAt = telemetry.Timestamp;
+                await _db.SaveChangesAsync(cancellationToken);
+
+                var recipients = await _db.GetGardenRecipientIdsAsync(telemetry.GardenId, rule.Type, cancellationToken);
+                await _notificationUpdates.PublishAsync(recipients);
+                _logger.LogWarning("Escalated alert {AlertType} to Critical for device {DeviceId} in garden {GardenId}", rule.Type, telemetry.DeviceId, telemetry.GardenId);
+            }
+            return;
+        }
 
         var severity = isCritical ? "Critical" : "Warning";
-        var recipients = await _db.AddAlertWithNotificationsAsync(new AlertLog
+        var recipientsNew = await _db.AddAlertWithNotificationsAsync(new AlertLog
         {
             GardenId = telemetry.GardenId,
             DeviceId = telemetry.DeviceId,
@@ -134,7 +258,7 @@ public sealed class AlertService : IAlertService
             CreatedAt = DateTime.UtcNow
         }, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
-        await _notificationUpdates.PublishAsync(recipients);
+        await _notificationUpdates.PublishAsync(recipientsNew);
         _logger.LogWarning("Created {Severity} alert {AlertType} for device {DeviceId} in garden {GardenId}", severity, rule.Type, telemetry.DeviceId, telemetry.GardenId);
     }
 
