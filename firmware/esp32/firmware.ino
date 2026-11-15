@@ -291,11 +291,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 // Đồng bộ thời gian thực NTP (bắt buộc trước khi bắt tay TLS)
 void syncNtpTime() {
   Serial.print("[NTP] Đang đồng bộ thời gian thực UTC");
-  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  configTime(0, 0, "time.google.com", "time.cloudflare.com", "pool.ntp.org");
   time_t now = time(nullptr);
   int retry = 0;
-  while (now < 1700000000 && retry < 40) {
-    delay(500);
+  while (now < 1700000000 && retry < 30) {
+    delay(300);
     Serial.print(".");
     now = time(nullptr);
     retry++;
@@ -305,11 +305,11 @@ void syncNtpTime() {
   if (now >= 1700000000) {
     struct tm timeinfo;
     gmtime_r(&now, &timeinfo);
-    Serial.printf("[NTP]  Đồng bộ giờ UTC thành công: %04d-%02d-%02d %02d:%02d:%02d UTC\n",
+    Serial.printf("[NTP] ✅ Đồng bộ giờ UTC thành công: %04d-%02d-%02d %02d:%02d:%02d UTC\n",
                   timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday,
                   timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
   } else {
-    Serial.println("[NTP] ⚠️ Chưa đồng bộ được giờ NTP! Bắt tay TLS 8883 có thể gặp lỗi.");
+    Serial.println("[NTP] ⚠️ Chưa đồng bộ được giờ NTP (có thể do mạng 4G chặn UDP 123). Backend sẽ tự động gán giờ nhận thực tế.");
   }
 }
 

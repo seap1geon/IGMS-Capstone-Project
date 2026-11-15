@@ -39,7 +39,7 @@
 
                 <div class="mb-4">
                     <label asp-for="ManagerId" class="form-label fw-medium">Phân công Quản lý (FarmManager)</label>
-                    <select asp-for="ManagerId" asp-items="Model.AvailableManagers" class="form-select searchable-select">
+                    <select asp-for="ManagerId" asp-items="Model.AvailableManagers" class="form-select igms-choices" data-search-placeholder="Tìm kiếm Quản lý...">
                         <option value="">-- Chọn Quản lý --</option>
                     </select>
                     <span asp-validation-for="ManagerId" class="text-danger"></span>

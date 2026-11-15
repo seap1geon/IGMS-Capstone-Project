@@ -46,9 +46,23 @@
                     @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-5">Chưa có tài khoản.</td></tr> }
                     @foreach (var user in Model)
                     {
-                        <tr data-user-row>
-                            <td>@user.FullName</td>
-                            <td>@user.Email</td>
+                        var statusLabel = (user.IsActive && user.RequiresAccountActivation) ? "Chờ kích hoạt" : (user.IsActive ? "Đang hoạt động" : "Đã khóa");
+                        var statusClass = (user.IsActive && user.RequiresAccountActivation) ? "warning" : (user.IsActive ? "success" : "danger");
+                        <tr data-user-row
+                            class="igms-interactive-item"
+                            data-user-id="@user.Id"
+                            data-name="@user.FullName"
+                            data-email="@user.Email"
+                            data-role="@user.Role"
+                            data-garden="@(user.AssignedGardenName ?? "Chưa phân công")"
+                            data-is-active="@user.IsActive.ToString().ToLowerInvariant()"
+                            data-needs-activation="@user.RequiresAccountActivation.ToString().ToLowerInvariant()"
+                            data-status-label="@statusLabel"
+                            data-status-class="@statusClass"
+                            data-edit-url="@Url.Action("Edit", new { id = user.Id })"
+                            tabindex="0" role="button" aria-label="Xem chi tiết tài khoản @user.FullName">
+                            <td><strong>@user.FullName</strong></td>
+                            <td class="font-monospace text-muted small">@user.Email</td>
                             <td><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">@user.Role</span></td>
                             <td>@(user.AssignedGardenName ?? "-")</td>
                             <td>
@@ -65,26 +79,11 @@
                                     <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-medium px-3 py-2">Đã khóa</span>
                                 }
                             </td>
-                            <td>
-                                <div class="d-flex gap-2 flex-wrap">
-                                    @if (user.IsActive && user.RequiresAccountActivation)
-                                    {
-                                        <form asp-action="ResendInvitation" method="post" class="m-0">
-                                            <input type="hidden" name="id" value="@user.Id" />
-                                            <button type="submit" class="btn igms-btn-secondary">Gửi lại lời mời</button>
-                                        </form>
-                                    }
-                                    <a asp-action="Edit" data-igms-editor-link asp-route-id="@user.Id" class="btn-action btn-action-edit" title="Chỉnh sửa" aria-label="Chỉnh sửa tài khoản @user.Email">
-                                        <i class="bi bi-pencil-square"></i>
-                                    </a>
-                                    <form asp-action="ToggleStatus" asp-route-id="@user.Id" method="post" class="m-0" data-igms-confirm="@(user.IsActive ? "Tài khoản sẽ không thể đăng nhập sau khi bị khóa." : "Tài khoản được phép hoạt động. Nếu chưa kích hoạt, người dùng vẫn cần mở email mời.")" data-confirm-title="@(user.IsActive ? "Khóa" : "Mở khóa") tài khoản @user.Email" data-confirm-action="@(user.IsActive ? "Khóa tài khoản" : "Mở khóa")" data-confirm-danger="@(user.IsActive ? "true" : "false")">
-                                        <button type="submit" class="btn-action @(user.IsActive ? "btn-action-lock" : "btn-action-unlock")" 
-                                                title="@(user.IsActive ? "Khóa tài khoản" : "Mở khóa tài khoản")" 
-                                                aria-label="@(user.IsActive ? "Khóa" : "Mở khóa") tài khoản @user.Email">
-                                            <i class="bi @(user.IsActive ? "bi-lock-fill" : "bi-unlock-fill")"></i>
-                                        </button>
-                                    </form>
-                                </div>
+                            <td class="text-end text-nowrap">
+                                <span class="igms-inspect-indicator">
+                                    <span class="inspect-label d-none d-md-inline">Chi tiết & Thao tác</span>
+                                    <span class="inspect-icon"><i class="bi bi-person-gear"></i></span>
+                                </span>
                             </td>
                         </tr>
                     }
@@ -94,6 +93,81 @@
         </div>
     </div>
 </div>
+
+<!-- DIALOG CHI TIẾT & THAO TÁC TÀI KHOẢN (BENTO GRID + ACTION FOOTER) -->
+<dialog id="userActionDialog" class="igms-dialog alert-detail-dialog" aria-labelledby="user-dialog-name">
+    <div class="igms-dialog-heading px-3 py-3 border-bottom d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div class="rounded-3 p-2 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                <i class="bi bi-person-circle fs-4"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 id="user-dialog-name" class="h5 fw-bold mb-0 text-truncate">Người dùng</h2>
+                    <span id="user-dialog-role" class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 small fw-semibold">Role</span>
+                    <span id="user-dialog-status" class="badge rounded-pill px-2.5 py-1 small fw-semibold">Status</span>
+                </div>
+                <div class="small text-muted font-monospace" id="user-dialog-email">email@example.com</div>
+            </div>
+        </div>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content p-3 p-md-4">
+        <!-- 2-column Bento Grid Info -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Vườn sâm phân công</div>
+                    <div id="user-dialog-garden" class="fw-bold text-dark">Chưa phân công</div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Vai trò bảo mật</div>
+                    <div id="user-dialog-role-desc" class="fw-bold text-dark">Quản trị viên</div>
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="p-3 rounded-3 bg-body-tertiary border">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Email đăng nhập & liên hệ</div>
+                    <div id="user-dialog-email-full" class="font-monospace text-dark fw-semibold"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dialog Footer Actions -->
+        <div class="igms-dialog-actions mt-4 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <button type="button" class="btn igms-btn-secondary" data-close-dialog>Đóng</button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <form id="user-dialog-resend-form" asp-action="ResendInvitation" method="post" style="display: none;">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" id="user-resend-id" value="" />
+                    <button type="submit" class="btn igms-btn-secondary d-inline-flex align-items-center gap-1.5">
+                        <i class="bi bi-envelope"></i>
+                        <span>Gửi lại lời mời</span>
+                    </button>
+                </form>
+
+                <form id="user-dialog-toggle-form" asp-action="ToggleStatus" method="post" class="m-0"
+                      data-igms-confirm=""
+                      data-confirm-title=""
+                      data-confirm-action=""
+                      data-confirm-danger="">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" id="user-dialog-toggle-btn" class="btn btn-outline-danger d-inline-flex align-items-center gap-1.5">
+                        <i id="user-dialog-toggle-icon" class="bi bi-lock-fill"></i>
+                        <span id="user-dialog-toggle-text">Khóa tài khoản</span>
+                    </button>
+                </form>
+
+                <a id="user-dialog-edit-btn" href="#" data-igms-editor-link class="btn igms-btn-primary fw-semibold px-4 py-2 d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-pencil-square fs-6"></i>
+                    <span>Chỉnh sửa tài khoản</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</dialog>
 
 @section Scripts {
 <script>
@@ -115,6 +189,82 @@
     input.addEventListener('input', filter);
     clear.addEventListener('click', () => { input.value = ''; filter(); input.focus(); });
     filter();
+
+    // Dialog Chi tiết & Thao tác Tài khoản
+    const dialog = document.getElementById('userActionDialog');
+    if (dialog) {
+        dialog.querySelectorAll('[data-close-dialog]').forEach(btn => {
+            btn.addEventListener('click', () => dialog.close());
+        });
+        dialog.addEventListener('click', e => {
+            if (e.target === dialog) dialog.close();
+        });
+
+        rows.forEach(row => {
+            const openDialog = () => {
+                const d = row.dataset;
+                document.getElementById('user-dialog-name').textContent = d.name;
+                document.getElementById('user-dialog-email').textContent = d.email;
+                document.getElementById('user-dialog-email-full').textContent = d.email;
+                document.getElementById('user-dialog-role').textContent = d.role;
+                document.getElementById('user-dialog-role-desc').textContent = d.role === 'FarmManager' ? 'Quản lý nông trại (Farm Manager)' : (d.role === 'SystemAdmin' ? 'Quản trị hệ thống (System Admin)' : 'Nông dân (Farmer)');
+                document.getElementById('user-dialog-garden').textContent = d.garden;
+
+                const statusBadge = document.getElementById('user-dialog-status');
+                statusBadge.className = `badge rounded-pill px-2.5 py-1 small fw-semibold bg-${d.statusClass}-subtle text-${d.statusClass} border border-${d.statusClass}-subtle`;
+                statusBadge.textContent = d.statusLabel;
+
+                const editBtn = document.getElementById('user-dialog-edit-btn');
+                editBtn.href = d.editUrl;
+
+                const resendForm = document.getElementById('user-dialog-resend-form');
+                if (d.needsActivation === 'true') {
+                    resendForm.style.display = 'block';
+                    document.getElementById('user-resend-id').value = d.userId;
+                } else {
+                    resendForm.style.display = 'none';
+                }
+
+                const toggleForm = document.getElementById('user-dialog-toggle-form');
+                toggleForm.action = `/User/ToggleStatus/${d.userId}`;
+                const isActive = d.isActive === 'true';
+                const toggleBtn = document.getElementById('user-dialog-toggle-btn');
+                const toggleIcon = document.getElementById('user-dialog-toggle-icon');
+                const toggleText = document.getElementById('user-dialog-toggle-text');
+
+                if (isActive) {
+                    toggleBtn.className = 'btn btn-outline-danger d-inline-flex align-items-center gap-1.5';
+                    toggleIcon.className = 'bi bi-lock-fill';
+                    toggleText.textContent = 'Khóa tài khoản';
+                    toggleForm.dataset.confirmTitle = `Khóa tài khoản ${d.email}`;
+                    toggleForm.dataset.confirmAction = 'Khóa tài khoản';
+                    toggleForm.dataset.confirmDanger = 'true';
+                    toggleForm.dataset.igmsConfirm = 'Tài khoản sẽ không thể đăng nhập sau khi bị khóa.';
+                } else {
+                    toggleBtn.className = 'btn btn-outline-success d-inline-flex align-items-center gap-1.5';
+                    toggleIcon.className = 'bi bi-unlock-fill';
+                    toggleText.textContent = 'Mở khóa tài khoản';
+                    toggleForm.dataset.confirmTitle = `Mở khóa tài khoản ${d.email}`;
+                    toggleForm.dataset.confirmAction = 'Mở khóa';
+                    toggleForm.dataset.confirmDanger = 'false';
+                    toggleForm.dataset.igmsConfirm = 'Tài khoản được phép hoạt động. Nếu chưa kích hoạt, người dùng vẫn cần mở email mời.';
+                }
+
+                dialog.showModal();
+            };
+
+            row.addEventListener('click', e => {
+                if (e.target.closest('a, button, input')) return;
+                openDialog();
+            });
+            row.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openDialog();
+                }
+            });
+        });
+    }
 })();
 </script>
 }

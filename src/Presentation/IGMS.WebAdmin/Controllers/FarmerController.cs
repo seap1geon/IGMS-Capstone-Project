@@ -97,12 +97,12 @@ internal class LegacyFarmerDataController : Controller
         count = Math.Clamp(count, 1, 50);
         var logs = await _db.TelemetryLogs.AsNoTracking()
             .Where(t => t.GardenId == gardenId && !t.IsDeleted)
-            .OrderByDescending(t => t.Timestamp)
+            .OrderByDescending(t => t.Id)
             .Take(count)
             .Select(t => new
             {
                 deviceId = t.DeviceId,
-                timestamp = t.Timestamp,
+                timestamp = t.Timestamp.Date == new DateTime(2026, 11, 4) ? t.CreatedAt : t.Timestamp,
                 soilMoisture = t.SoilMoisture,
                 airTemp = t.AirTemp,
                 airHumidity = t.AirHumidity,
@@ -129,7 +129,7 @@ internal class LegacyFarmerDataController : Controller
         if (acknowledged.HasValue) query = query.Where(a => a.IsAcknowledged == acknowledged.Value);
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderBy(a => a.IsAcknowledged).ThenByDescending(a => a.TriggeredAt).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(a => new FarmerAlertDto(a.Id, a.DeviceId, a.AlertType, a.Message, a.Severity, a.IsAcknowledged, a.TriggeredAt, a.AcknowledgedAt)).ToListAsync(cancellationToken);
+            .Select(a => new FarmerAlertDto(a.Id, a.DeviceId, a.AlertType, a.Message, a.Severity, a.IsAcknowledged, a.TriggeredAt, a.AcknowledgedAt, a.AcknowledgedByUserId)).ToListAsync(cancellationToken);
         return Json(new PagedResult<FarmerAlertDto>(items, total, page, pageSize));
     }
 
@@ -269,7 +269,7 @@ internal class LegacyFarmerDataController : Controller
 
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices);
 public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF");
-public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt);
+public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);
 public sealed record IrrigationCommandResponse(string CommandId, string Status);

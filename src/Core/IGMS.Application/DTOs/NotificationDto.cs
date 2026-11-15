@@ -10,7 +10,9 @@ public sealed record NotificationDto(
     string Message,
     string Severity,
     DateTime TriggeredAt,
-    DateTime? ReadAt);
+    DateTime? ReadAt,
+    bool IsAcknowledged = false,
+    DateTime? AcknowledgedAt = null);
 
 public sealed record NotificationPage(
     IReadOnlyList<NotificationDto> Items, int Page, int PageSize, int TotalCount);

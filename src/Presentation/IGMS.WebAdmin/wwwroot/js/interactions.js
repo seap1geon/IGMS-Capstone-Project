@@ -4,6 +4,81 @@
     const editor = document.getElementById('igms-editor');
     if (!notice?.showModal || !confirmation || !editor) return;
 
+    // Toast Notification System (Modern Non-blocking UX)
+    window.igmsToast = (message, type = 'success', duration = 3500) => {
+        if (!message) return;
+        const container = document.getElementById('igms-toast-container') || document.body;
+        
+        const toast = document.createElement('div');
+        toast.className = `toast igms-toast igms-toast-${type} show align-items-center border-0 shadow-lg`;
+        toast.setAttribute('role', type === 'danger' ? 'alert' : 'status');
+        toast.setAttribute('aria-live', type === 'danger' ? 'assertive' : 'polite');
+        toast.setAttribute('aria-atomic', 'true');
+
+        const icons = {
+            success: 'bi-check-circle-fill text-success',
+            danger: 'bi-exclamation-triangle-fill text-danger',
+            warning: 'bi-exclamation-circle-fill text-warning',
+            info: 'bi-info-circle-fill text-info'
+        };
+        const iconClass = icons[type] || icons.info;
+
+        toast.innerHTML = `
+            <div class="d-flex p-3 align-items-center">
+                <i class="bi ${iconClass} fs-5 me-3 flex-shrink-0" aria-hidden="true"></i>
+                <div class="toast-body p-0 flex-grow-1 text-break lh-sm">
+                    ${message}
+                </div>
+                <button type="button" class="btn-close ms-2 me-0 p-1 flex-shrink-0" aria-label="Đóng"></button>
+            </div>
+            <div class="igms-toast-progress"><div class="igms-toast-progress-bar"></div></div>
+        `;
+
+        const progressBar = toast.querySelector('.igms-toast-progress-bar');
+        if (progressBar && duration > 0) {
+            progressBar.style.animationDuration = `${duration}ms`;
+        }
+
+        let timeoutId = null;
+        let remainingTime = duration;
+        let startTime = Date.now();
+
+        const closeToast = () => {
+            if (toast.classList.contains('igms-toast-hiding')) return;
+            toast.classList.add('igms-toast-hiding');
+            toast.addEventListener('animationend', () => {
+                toast.remove();
+            }, { once: true });
+            setTimeout(() => toast.remove(), 400);
+        };
+
+        const startTimer = (ms) => {
+            if (ms <= 0) return;
+            startTime = Date.now();
+            if (progressBar) progressBar.style.animationPlayState = 'running';
+            timeoutId = setTimeout(closeToast, ms);
+        };
+
+        const pauseTimer = () => {
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+                timeoutId = null;
+                remainingTime -= (Date.now() - startTime);
+                if (progressBar) progressBar.style.animationPlayState = 'paused';
+            }
+        };
+
+        toast.addEventListener('mouseenter', pauseTimer);
+        toast.addEventListener('mouseleave', () => startTimer(remainingTime));
+        toast.addEventListener('focusin', pauseTimer);
+        toast.addEventListener('focusout', () => startTimer(remainingTime));
+
+        toast.querySelector('.btn-close').addEventListener('click', closeToast);
+
+        container.appendChild(toast);
+        startTimer(duration);
+    };
+
     const pendingNotices = [];
     function showNextNotice() {
         if (notice.open || !pendingNotices.length) return;
@@ -15,16 +90,21 @@
         symbol.classList.toggle('igms-dialog-error', error);
         notice.showModal();
     }
-    window.igmsNotify = (message, error = false) => {
+    window.igmsModalNotice = (message, error = false) => {
         if (!message) return;
         pendingNotices.push({ message, error });
         showNextNotice();
     };
+    window.igmsNotify = (message, error = false) => {
+        if (!message) return;
+        // Non-blocking toast default
+        window.igmsToast(message, error ? 'danger' : 'success');
+    };
     notice.addEventListener('close', showNextNotice);
     const flash = document.getElementById('igms-flash');
     if (flash) {
-        window.igmsNotify(flash.dataset.error, true);
-        window.igmsNotify(flash.dataset.success);
+        if (flash.dataset.error) window.igmsNotify(flash.dataset.error, true);
+        if (flash.dataset.success) window.igmsNotify(flash.dataset.success);
     }
 
     const confirmed = new WeakSet();

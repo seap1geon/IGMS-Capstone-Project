@@ -13,27 +13,31 @@
     }
 </style>
 
-<!-- Page Header Section -->
-<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
-    <div class="d-flex align-items-center gap-3">
-        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background-color: #ecfdf5; color: #059669; width: 44px; height: 44px;">
-            <i class="bi bi-bar-chart-line-fill fs-4"></i>
+<!-- Contextual Action Bar (1 Single Row, No Header Duplication) -->
+<div class="card contextual-bar mb-4">
+    <div class="contextual-bar-inner">
+        <!-- Bên trái: Badge vị trí vườn/thiết bị + Dòng chú thích ngắn gọn -->
+        <div class="contextual-bar-left">
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill small d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.78rem;">
+                <i class="bi bi-tree-fill"></i>
+                <span id="reportGardenName">Vườn Sâm Ngọc Linh</span>
+            </span>
+            <span class="text-muted small d-none d-md-inline" style="font-size: 0.82rem;">
+                Dữ liệu quan trắc vi khí hậu & vận hành tưới
+            </span>
         </div>
-        <div>
-            <h4 class="mb-0 fw-bold text-dark">Báo Cáo Phân Tích & Xu Hướng</h4>
-            <p class="text-muted small mb-0">Tổng hợp dữ liệu telemetry, cảnh báo và lệnh tưới thực tế của vườn được giao.</p>
+
+        <!-- Bên phải: Time Range Badge + Nút In / Xuất báo cáo -->
+        <div class="contextual-bar-right">
+            <span class="badge bg-light text-secondary border rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5" style="font-size: 0.78rem;">
+                <i class="bi bi-calendar3 text-success"></i>
+                <span id="reportPeriod">30 ngày gần nhất</span>
+            </span>
+            <button type="button" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5" onclick="window.print()">
+                <i class="bi bi-printer"></i>
+                <span>In báo cáo</span>
+            </button>
         </div>
-    </div>
-    
-    <!-- Time Range Badge -->
-    <div class="d-flex align-items-center gap-2">
-        <span class="badge bg-light text-secondary border rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2">
-            <i class="bi bi-calendar3 text-primary"></i>
-            <span id="reportPeriod">30 ngày gần nhất</span>
-        </span>
-        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-2" onclick="window.print()">
-            <i class="bi bi-printer me-1"></i>In báo cáo
-        </button>
     </div>
 </div>
 

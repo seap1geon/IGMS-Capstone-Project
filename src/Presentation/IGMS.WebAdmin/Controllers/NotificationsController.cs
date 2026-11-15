@@ -1,14 +1,16 @@
 using System.Net.Http.Headers;
 using System.Security.Claims;
+using IGMS.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace IGMS.WebAdmin.Controllers;
 
 [Authorize(Roles = "SystemAdmin,FarmManager,Farmer")]
 [Route("Notifications/[action]")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class NotificationsController(IHttpClientFactory clients) : Controller
+public sealed class NotificationsController(IHttpClientFactory clients, IGMSDbContext db) : Controller
 {
     [HttpGet]
     public IActionResult RealtimeToken()
@@ -18,7 +20,7 @@ public sealed class NotificationsController(IHttpClientFactory clients) : Contro
 
     [HttpGet]
     public Task<IActionResult> List(int page = 1, CancellationToken ct = default)
-        => ForwardAsync(HttpMethod.Get, $"api/notifications?page={page}", ct);
+        => ForwardAsync(HttpMethod.Get, $"api/notifications?page={page}&pageSize=15", ct);
 
     [HttpGet]
     public Task<IActionResult> Critical(long? afterId, CancellationToken ct)
@@ -36,6 +38,21 @@ public sealed class NotificationsController(IHttpClientFactory clients) : Contro
     [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> MarkAllRead(CancellationToken ct)
         => ForwardAsync(HttpMethod.Post, "api/notifications/read-all", ct);
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Acknowledge(long id, CancellationToken ct)
+    {
+        var alert = await db.AlertLogs.FirstOrDefaultAsync(a => a.Id == id && !a.IsDeleted, ct);
+        if (alert is null) return NotFound();
+        if (!alert.IsAcknowledged)
+        {
+            alert.IsAcknowledged = true;
+            alert.AcknowledgedAt = DateTime.UtcNow;
+            alert.AcknowledgedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            await db.SaveChangesAsync(ct);
+        }
+        return NoContent();
+    }
 
     private async Task<IActionResult> ForwardAsync(HttpMethod method, string path, CancellationToken ct)
     {

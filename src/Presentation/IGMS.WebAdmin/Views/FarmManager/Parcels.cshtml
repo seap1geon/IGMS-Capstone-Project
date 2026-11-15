@@ -159,7 +159,9 @@
                         }
                         @foreach (var item in gardenParcels)
                         {
-                            <tr>
+                            <tr class="igms-interactive-item"
+                                data-parcel-row="@item.Id"
+                                tabindex="0" role="button" aria-label="Xem chi tiết hồ sơ lô @item.Name">
                                 <td class="px-3"><strong>@item.Name</strong><div class="small text-muted">Mã lô #@item.Id</div></td>
                                 <td class="text-nowrap">@(item.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") m²</td>
                                 <td class="text-nowrap">@(item.PlantCount?.ToString("N0") ?? "Chưa cập nhật")</td>
@@ -178,8 +180,10 @@
                                     }
                                 </td>
                                 <td class="text-end text-nowrap px-3">
-                                    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#parcelDetailsModal-@item.Id" title="Chi tiết"><i class="bi bi-eye"></i></button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editParcelModal-@item.Id" title="Sửa"><i class="bi bi-pencil"></i></button>
+                                    <span class="igms-inspect-indicator">
+                                        <span class="inspect-label d-none d-lg-inline">Chi tiết & Sửa</span>
+                                        <span class="inspect-icon"><i class="bi bi-eye"></i></span>
+                                    </span>
                                 </td>
                             </tr>
                         }
@@ -281,7 +285,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold text-secondary">Trạng thái sinh trưởng</label>
-                            <select name="CultivationStatus" class="form-select rounded-3">
+                            <select name="CultivationStatus" class="form-select rounded-3 igms-choices">
                                 <option value="Growing" selected>Đang sinh trưởng</option>
                                 <option value="Dormant">Nghỉ sinh trưởng</option>
                                 <option value="Harvested">Đã thu hoạch</option>
@@ -423,7 +427,7 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small fw-semibold text-secondary">Trạng thái sinh trưởng</label>
-                                <select name="CultivationStatus" class="form-select rounded-3">
+                                <select name="CultivationStatus" class="form-select rounded-3 igms-choices">
                                     <option value="Growing" selected="@(item.CultivationStatus == "Growing")">Đang sinh trưởng</option>
                                     <option value="Dormant" selected="@(item.CultivationStatus == "Dormant")">Nghỉ sinh trưởng</option>
                                     <option value="Harvested" selected="@(item.CultivationStatus == "Harvested")">Đã thu hoạch</option>
@@ -575,6 +579,26 @@
             createGardenName.value = gardenLocation ? `${gardenName} (${gardenLocation})` : gardenName;
         }
         createGarden?.dispatchEvent(new Event('change'));
+    });
+
+    // Kích hoạt Details Modal khi click vào dòng bảng
+    document.querySelectorAll('[data-parcel-row]').forEach(row => {
+        const id = row.dataset.parcelRow;
+        const modalEl = document.getElementById(`parcelDetailsModal-${id}`);
+        if (!modalEl) return;
+        const modalInstance = new bootstrap.Modal(modalEl);
+
+        const openModal = () => modalInstance.show();
+        row.addEventListener('click', e => {
+            if (e.target.closest('a, button, input')) return;
+            openModal();
+        });
+        row.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openModal();
+            }
+        });
     });
 })();
 </script>

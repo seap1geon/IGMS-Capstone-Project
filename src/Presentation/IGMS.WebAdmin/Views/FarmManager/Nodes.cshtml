@@ -171,7 +171,12 @@
                                 @foreach (var node in parcelGroup)
                                 {
                 <div class="col-md-6 col-xl-4">
-                    <div class="card node-card border-0 rounded-4 shadow-sm bg-white p-4 h-100 transition-all position-relative" data-device-code="@node.DeviceCode" data-garden-id="@node.GardenId" style="border-top: 4px solid @(node.DeviceType == "Actuator" ? "#2563eb" : "#059669") !important;">
+                    <div class="card node-card igms-interactive-item border-0 rounded-4 shadow-sm bg-white p-4 h-100 transition-all position-relative"
+                         data-node-card="@node.Id"
+                         data-device-code="@node.DeviceCode"
+                         data-garden-id="@node.GardenId"
+                         tabindex="0" role="button" aria-label="Xem chi tiết thiết bị @node.DeviceCode"
+                         style="border-top: 4px solid @(node.DeviceType == "Actuator" ? "#2563eb" : "#059669") !important;">
                         <!-- Top Header of Card -->
                         <div class="d-flex align-items-start justify-content-between mb-2">
                             <div class="d-flex align-items-center gap-3">
@@ -194,9 +199,6 @@
                         <div class="mb-3 p-2 rounded-3" style="background: var(--ui-soft); border: 1px dashed var(--ui-line);">
                             <div class="d-flex align-items-center justify-content-between">
                                 <small class="text-secondary fw-semibold" style="font-size: 0.72rem;"><i class="bi bi-lightning-charge text-warning me-1"></i>Quy Tắc Tưới Áp Dụng:</small>
-                                <button type="button" class="btn btn-link p-0 text-primary small text-decoration-none" data-bs-toggle="modal" data-bs-target="#assignRuleModal-@node.Id" style="font-size: 0.75rem;">
-                                    <i class="bi bi-pencil me-1"></i>@(string.IsNullOrWhiteSpace(node.AppliedRuleName) ? "Đặt quy tắc" : "Đổi")
-                                </button>
                             </div>
                             <div class="mt-1">
                                 @if (!string.IsNullOrWhiteSpace(node.AppliedRuleName))
@@ -230,7 +232,7 @@
                             </div>
                             <div class="col-6">
                                 <div class="p-2 rounded-3 bg-light border-0">
-                                    <div class="text-muted small fw-medium" style="font-size: 0.72rem;">Nhiệt Độ Rừng</div>
+                                    <div class="text-muted small fw-medium" style="font-size: 0.72rem;">Nhiệt Độ</div>
                                     <div class="d-flex align-items-baseline gap-1 mt-1">
                                         <span id="live-temp-@node.Id" class="fw-bold fs-5 text-dark">@(node.LastTemp?.ToString("F1") ?? "--")</span>
                                         <small class="text-muted fw-semibold">°C</small>
@@ -260,16 +262,111 @@
                         <!-- Card Controls Footers -->
                         <div class="d-flex align-items-center justify-content-between pt-2 border-top">
                             <span class="badge bg-light text-muted border small font-monospace">@node.FirmwareVersion</span>
-                            <div class="d-flex align-items-center gap-1">
-                                <button type="button" class="btn btn-sm btn-light text-primary rounded-circle p-1" data-bs-toggle="modal" data-bs-target="#editDeviceModal-@node.Id" title="Chỉnh sửa thiết bị">
-                                    <i class="bi bi-pencil-square fs-6"></i>
+                            <span class="igms-inspect-indicator">
+                                <span class="inspect-label">Chi tiết & Cấu hình</span>
+                                <span class="inspect-icon"><i class="bi bi-gear-wide-connected"></i></span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MODAL CHI TIẾT VÀ THAO TÁC THIẾT BỊ (BENTO DIALOG) -->
+                <div class="modal fade" id="nodeDetailsModal-@node.Id" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered modal-lg">
+                        <div class="modal-content border-0 rounded-4 shadow">
+                            <div class="modal-header border-bottom py-3 px-4 bg-light">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center @(node.DeviceType == "Actuator" ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success")" style="width: 44px; height: 44px;">
+                                        <i class="bi @(node.DeviceType == "Actuator" ? "bi-sliders2" : "bi-cpu-fill") fs-4"></i>
+                                    </div>
+                                    <div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <h5 class="modal-title fw-bold text-dark mb-0 font-monospace">@node.DeviceCode</h5>
+                                            <span class="badge @(node.IsOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle") rounded-pill px-2.5 py-1 small fw-semibold">
+                                                <i class="bi bi-dot"></i>@(node.IsOnline ? "Online" : "Offline")
+                                            </span>
+                                        </div>
+                                        <small class="text-muted">@(node.ParcelName ?? "Chưa gắn lô") · @node.GardenName</small>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                            </div>
+                            <div class="modal-body p-4">
+                                <div class="row g-3 mb-4">
+                                    <div class="col-sm-6">
+                                        <div class="p-3 rounded-3 bg-light border-0 h-100">
+                                            <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Vị trí lắp đặt</div>
+                                            <div class="fw-bold text-dark">@node.GardenName</div>
+                                            <div class="small text-muted">@(node.ParcelName ?? "Chưa gắn vào lô")</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="p-3 rounded-3 bg-light border-0 h-100">
+                                            <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Quy tắc tưới tự động</div>
+                                            <div class="fw-bold text-dark">@(string.IsNullOrWhiteSpace(node.AppliedRuleName) ? "Chưa kích hoạt quy tắc" : node.AppliedRuleName)</div>
+                                            <div class="small text-muted">@(node.DeviceType == "Actuator" ? "Tủ điều khiển Actuator" : "Trạm cảm biến vi khí hậu")</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <div class="text-muted small fw-medium" style="font-size: 0.72rem;">Độ ẩm đất</div>
+                                            <div class="fw-bold fs-5 text-dark mt-1">@(node.LastSoilMoisture?.ToString("F1") ?? "--") <small class="text-muted fs-6">%</small></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <div class="text-muted small fw-medium" style="font-size: 0.72rem;">Nhiệt độ</div>
+                                            <div class="fw-bold fs-5 text-dark mt-1">@(node.LastTemp?.ToString("F1") ?? "--") <small class="text-muted fs-6">°C</small></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <div class="text-muted small fw-medium" style="font-size: 0.72rem;">Độ ẩm không khí</div>
+                                            <div class="fw-bold fs-5 text-dark mt-1">@(node.LastHumidity?.ToString("F1") ?? "--") <small class="text-muted fs-6">%</small></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-6 col-md-3">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <div class="text-muted small fw-medium" style="font-size: 0.72rem;">Ánh sáng tán cây</div>
+                                            <div class="fw-bold fs-5 text-dark mt-1">@(node.LastLightLux?.ToString("N0") ?? "--") <small class="text-muted fs-6">lux</small></div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Pin & Cường độ sóng</div>
+                                            <div class="d-flex align-items-center gap-3">
+                                                <span><i class="bi bi-battery-charging text-primary me-1"></i>Pin: <strong>@(node.BatteryPct?.ToString() ?? "--")%</strong></span>
+                                                <span><i class="bi bi-reception-4 text-secondary me-1"></i>RSSI: <strong>@(node.RssiDbm?.ToString() ?? "--") dBm</strong></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Phiên bản Firmware</div>
+                                            <span class="badge bg-white text-dark border font-monospace px-2.5 py-1">@(string.IsNullOrWhiteSpace(node.FirmwareVersion) ? "Chưa cập nhật" : node.FirmwareVersion)</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="p-3 rounded-3 bg-light border-0">
+                                            <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Mô tả triển khai</div>
+                                            <p class="mb-0 text-secondary small lh-base">@(string.IsNullOrWhiteSpace(node.Description) ? "Trạm quan trắc cảm biến môi trường vi khí hậu sâm Ngọc Linh" : node.Description)</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="modal-footer border-top py-3 px-4 bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <button type="button" class="btn btn-outline-danger rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#deleteDeviceModal-@node.Id">
+                                    <i class="bi bi-trash me-1"></i>Xóa thiết bị
                                 </button>
-                                <button type="button" class="btn btn-sm btn-light text-success rounded-circle p-1" data-bs-toggle="modal" data-bs-target="#assignRuleModal-@node.Id" title="Đặt quy tắc">
-                                    <i class="bi bi-sliders2 fs-6"></i>
-                                </button>
-                                <button type="button" class="btn btn-sm btn-light text-danger rounded-circle p-1" data-bs-toggle="modal" data-bs-target="#deleteDeviceModal-@node.Id" title="Xóa thiết bị">
-                                    <i class="bi bi-trash fs-6"></i>
-                                </button>
+                                <div class="d-flex align-items-center gap-2">
+                                    <button type="button" class="btn btn-outline-success rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#assignRuleModal-@node.Id">
+                                        <i class="bi bi-sliders2 me-1"></i>Đặt quy tắc
+                                    </button>
+                                    <button type="button" class="btn btn-primary rounded-pill px-3 shadow-sm fw-semibold" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editDeviceModal-@node.Id">
+                                        <i class="bi bi-pencil-square me-1"></i>Cấu hình
+                                    </button>
+                                    <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Đóng</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -367,7 +464,7 @@
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Vườn Quản Lý</label>
-                                        <select class="form-select rounded-3" name="gardenId">
+                                        <select class="form-select rounded-3 igms-choices" name="gardenId" data-search-placeholder="Tìm kiếm vườn...">
                                             @foreach (var garden in ownedGardens)
                                             {
                                                 <option value="@garden.Id" selected="@(node.GardenId == garden.Id)">@garden.Name</option>
@@ -376,7 +473,7 @@
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào</label>
-                                        <select class="form-select rounded-3" name="parcelId">
+                                        <select class="form-select rounded-3 igms-choices" name="parcelId" data-search-placeholder="Tìm kiếm lô canh tác...">
                                             <option value="">-- Chưa gán lô --</option>
                                             @foreach (var parcel in ownedParcels)
                                             {
@@ -385,15 +482,18 @@
                                         </select>
                                     </div>
                                     <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary">Loại Thiết Bị</label>
-                                        <select class="form-select rounded-3" name="deviceType">
-                                            <option value="SensorNode" selected="@(node.DeviceType == "SensorNode")">SensorNode (Đo vi khí hậu đa tầng)</option>
-                                            <option value="Actuator" selected="@(node.DeviceType == "Actuator")">Actuator (Điều khiển van tưới & relay bơm)</option>
-                                        </select>
+                                        <label class="form-label small fw-semibold text-secondary d-block">Loại Thiết Bị</label>
+                                        <div class="btn-group igms-pill-tabs w-100" role="group" aria-label="Loại thiết bị">
+                                            <input type="radio" class="btn-check" name="deviceType" id="edit-node-type-sensor-@node.Id" value="SensorNode" @(node.DeviceType == "SensorNode" ? "checked" : "") autocomplete="off">
+                                            <label class="btn flex-fill" for="edit-node-type-sensor-@node.Id"><i class="bi bi-broadcast me-1"></i>SensorNode</label>
+
+                                            <input type="radio" class="btn-check" name="deviceType" id="edit-node-type-actuator-@node.Id" value="Actuator" @(node.DeviceType == "Actuator" ? "checked" : "") autocomplete="off">
+                                            <label class="btn flex-fill" for="edit-node-type-actuator-@node.Id"><i class="bi bi-toggles me-1"></i>Actuator</label>
+                                        </div>
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Quy Tắc Tưới Tự Động Áp Dụng</label>
-                                        <select class="form-select rounded-3" name="appliedRuleId">
+                                        <select class="form-select rounded-3 igms-choices" name="appliedRuleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
                                             <option value="">-- Không áp dụng quy tắc --</option>
                                             @foreach (var rule in availableRules)
                                             {
@@ -444,7 +544,7 @@
                                 <div class="modal-body p-4">
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Chọn Quy Tắc Tưới Kích Hoạt Tự Động</label>
-                                        <select class="form-select rounded-3" name="ruleId">
+                                        <select class="form-select rounded-3 igms-choices" name="ruleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
                                             <option value="">-- Không áp dụng quy tắc nào --</option>
                                             @foreach (var rule in availableRules)
                                             {
@@ -658,6 +758,26 @@
             }
 
             start();
+
+            // Mở Node Details Modal khi click vào thẻ node-card
+            document.querySelectorAll('[data-node-card]').forEach(card => {
+                const id = card.dataset.nodeCard;
+                const modalEl = document.getElementById(`nodeDetailsModal-${id}`);
+                if (!modalEl) return;
+                const modalInstance = new bootstrap.Modal(modalEl);
+
+                const openModal = () => modalInstance.show();
+                card.addEventListener('click', e => {
+                    if (e.target.closest('a, button, input')) return;
+                    openModal();
+                });
+                card.addEventListener('keydown', e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openModal();
+                    }
+                });
+            });
         })();
     </script>
 }
@@ -689,7 +809,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Vườn Quản Lý</label>
-                        <select class="form-select rounded-3" name="gardenId">
+                        <select class="form-select rounded-3 igms-choices" name="gardenId" data-search-placeholder="Tìm kiếm vườn...">
                             @foreach (var garden in ownedGardens)
                             {
                                 <option value="@garden.Id">@garden.Name</option>
@@ -698,7 +818,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào</label>
-                        <select class="form-select rounded-3" name="parcelId">
+                        <select class="form-select rounded-3 igms-choices" name="parcelId" data-search-placeholder="Tìm kiếm lô canh tác...">
                             <option value="">-- Chưa gán lô --</option>
                             @foreach (var parcel in ownedParcels)
                             {
@@ -707,15 +827,18 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary">Loại Thiết Bị</label>
-                        <select class="form-select rounded-3" name="deviceType">
-                            <option value="SensorNode">SensorNode (Đo vi khí hậu đa tầng)</option>
-                            <option value="Actuator">Actuator (Điều khiển van tưới & relay bơm)</option>
-                        </select>
+                        <label class="form-label small fw-semibold text-secondary d-block">Loại Thiết Bị</label>
+                        <div class="btn-group igms-pill-tabs w-100" role="group" aria-label="Loại thiết bị">
+                            <input type="radio" class="btn-check" name="deviceType" id="create-node-type-sensor" value="SensorNode" checked autocomplete="off">
+                            <label class="btn flex-fill" for="create-node-type-sensor"><i class="bi bi-broadcast me-1"></i>SensorNode</label>
+
+                            <input type="radio" class="btn-check" name="deviceType" id="create-node-type-actuator" value="Actuator" autocomplete="off">
+                            <label class="btn flex-fill" for="create-node-type-actuator"><i class="bi bi-toggles me-1"></i>Actuator</label>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Quy Tắc Tưới Tự Động Áp Dụng</label>
-                        <select class="form-select rounded-3" name="appliedRuleId">
+                        <select class="form-select rounded-3 igms-choices" name="appliedRuleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
                             <option value="">-- Chọn quy tắc tưới mẫu --</option>
                             @foreach (var rule in availableRules)
                             {
