@@ -72,21 +72,25 @@
                         </span>
                     </button>
                 </h2>
-                    <div class="manager-garden-actions">
-                        <a asp-action="Parcels" asp-route-gardenId="@garden.Id" class="btn igms-btn-primary text-nowrap" title="Xem chi tiết các lô của vườn này">
-                            <i class="bi bi-list-ul me-1"></i>Xem lô
-                        </a>
-                        <a asp-action="Nodes" asp-route-gardenId="@garden.Id" class="btn igms-btn-secondary text-nowrap" title="Xem thông số thiết bị trong các lô thuộc vườn này">
-                            <i class="bi bi-cpu me-1"></i>Thông số thiết bị
-                        </a>
-                        <button type="button" class="btn igms-btn-secondary" title="Chỉnh sửa vườn" aria-label="Chỉnh sửa vườn @garden.Name"
-                                data-edit-garden data-id="@garden.Id" data-name="@garden.Name" data-location="@garden.Location"
-                                data-elevation="@garden.ElevationMeters" data-latitude="@garden.Latitude" data-longitude="@garden.Longitude" data-description="@garden.Description" data-media-path="@garden.MediaPath">
-                            <i class="bi bi-pencil"></i>
+                    <div class="manager-garden-actions pe-2">
+                        <button type="button" class="btn btn-link text-decoration-none p-1 igms-inspect-indicator"
+                                data-inspect-garden
+                                data-id="@garden.Id"
+                                data-name="@garden.Name"
+                                data-location="@(garden.Location ?? "Chưa cập nhật vị trí")"
+                                data-elevation="@(garden.ElevationMeters?.ToString("N0") ?? "—")"
+                                data-latitude="@(garden.Latitude?.ToString() ?? "")"
+                                data-longitude="@(garden.Longitude?.ToString() ?? "")"
+                                data-description="@(garden.Description ?? "")"
+                                data-media-path="@garden.MediaPath"
+                                data-parcels-count="@gardenParcels.Count"
+                                data-total-area="@garden.TotalParcelAreaSquareMeters.ToString("N0")"
+                                data-parcels-url="@Url.Action("Parcels", new { gardenId = garden.Id })"
+                                data-nodes-url="@Url.Action("Nodes", new { gardenId = garden.Id })"
+                                title="Xem chi tiết & thao tác với vườn @garden.Name">
+                            <span class="inspect-label d-none d-md-inline">Chi tiết & Thao tác</span>
+                            <span class="inspect-icon"><i class="bi bi-three-dots-vertical"></i></span>
                         </button>
-                        <form asp-action="DeleteGarden" asp-route-id="@garden.Id" method="post" data-igms-confirm="Các lô và thiết bị trực thuộc cũng sẽ bị xóa." data-confirm-title="Xóa vườn @garden.Name" data-confirm-action="Xóa vườn" data-confirm-danger="true">
-                            <button type="submit" class="btn btn-outline-danger" title="Xóa vườn" aria-label="Xóa vườn @garden.Name"><i class="bi bi-trash"></i></button>
-                        </form>
                     </div>
                 </div>
                 <div id="@panelId" class="accordion-collapse collapse" aria-labelledby="garden-heading-@garden.Id" data-bs-parent="#managerGardens">
@@ -118,7 +122,12 @@
                                     @foreach (var parcel in gardenParcels)
                                     {
                                         var attachedDevices = parcel.Devices ?? new List<IGMS.Application.DTOs.ParcelDeviceDto>();
-                                        <tr>
+                                        <tr class="igms-interactive-item" data-edit-parcel
+                                            data-id="@parcel.Id" data-garden-id="@garden.Id" data-name="@parcel.Name"
+                                            data-area="@parcel.AreaSquareMeters" data-plant-count="@parcel.PlantCount" data-soil="@parcel.SoilType" data-description="@parcel.Description"
+                                            data-threshold="@parcel.IrrigationThreshold" data-status="@parcel.CultivationStatus"
+                                            data-device-ids="@string.Join(",", attachedDevices.Select(d => d.Id))"
+                                            tabindex="0" role="button" aria-label="Xem và chỉnh sửa lô @parcel.Name">
                                             <td><strong>@parcel.Name</strong><div class="small text-muted">#@parcel.Id · @parcel.Description</div></td>
                                             <td>@(parcel.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") m²<div class="small text-muted">@(parcel.SoilType ?? "Chưa nhập loại đất")</div></td>
                                             <td>@(parcel.PlantCount?.ToString("N0") ?? "Chưa cập nhật")</td>
@@ -129,16 +138,10 @@
                                                 else { <span class="badge manager-chip">@attachedDevices.Count thiết bị</span><div class="small text-muted">@string.Join(", ", attachedDevices.Select(d => d.DeviceCode))</div> }
                                             </td>
                                             <td class="text-end text-nowrap">
-                                                <button type="button" class="btn btn-sm btn-outline-primary" data-edit-parcel
-                                                        data-id="@parcel.Id" data-garden-id="@garden.Id" data-name="@parcel.Name"
-                                                        data-area="@parcel.AreaSquareMeters" data-plant-count="@parcel.PlantCount" data-soil="@parcel.SoilType" data-description="@parcel.Description"
-                                                        data-threshold="@parcel.IrrigationThreshold" data-status="@parcel.CultivationStatus"
-                                                        data-device-ids="@string.Join(",", attachedDevices.Select(d => d.Id))">
-                                                    <i class="bi bi-pencil me-1"></i>Sửa
-                                                </button>
-                                                <form asp-action="DeleteManagedParcel" asp-route-id="@parcel.Id" method="post" class="d-inline" data-igms-confirm="Thiết bị đang gắn với lô sẽ được tháo khỏi lô." data-confirm-title="Xóa lô @parcel.Name" data-confirm-action="Xóa lô" data-confirm-danger="true">
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Xóa</button>
-                                                </form>
+                                                <span class="igms-inspect-indicator">
+                                                    <span class="inspect-label d-none d-md-inline">Xem & Sửa</span>
+                                                    <span class="inspect-icon"><i class="bi bi-pencil-square"></i></span>
+                                                </span>
                                             </td>
                                         </tr>
                                     }
@@ -199,10 +202,101 @@
                     <div class="col-md-6"><label class="form-label">Mô tả / cấu hình</label><input class="form-control" name="NewDevice.Description" id="newDeviceDescription" maxlength="1000"></div>
                 </div></div>
             </div></div>
-            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-primary">Lưu lô và thiết bị</button></div>
+            <div class="modal-footer d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-outline-danger" id="parcelModalDeleteBtn" style="display: none;">
+                    <i class="bi bi-trash me-1"></i>Xóa lô này
+                </button>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-primary">Lưu lô và thiết bị</button>
+                </div>
+            </div>
         </form>
     </div></div>
 </div>
+
+<!-- Form xóa lô ẩn được kích hoạt an toàn từ parcelModal -->
+<form id="deleteParcelFormPost" asp-action="DeleteManagedParcel" method="post" style="display:none;"
+      data-igms-confirm="Thiết bị đang gắn với lô sẽ được tháo khỏi lô."
+      data-confirm-title="Xóa lô canh tác"
+      data-confirm-action="Xóa lô"
+      data-confirm-danger="true">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="id" id="deleteParcelIdInput" value="">
+</form>
+
+<!-- DIALOG CHI TIẾT & THAO TÁC VƯỜN (BENTO GRID + ACTION FOOTER) -->
+<dialog id="gardenActionDialog" class="igms-dialog alert-detail-dialog" aria-labelledby="garden-dialog-title">
+    <div class="igms-dialog-heading px-3 py-3 border-bottom d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div class="rounded-3 p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                <i class="bi bi-tree-fill fs-4"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 id="garden-dialog-title" class="h5 fw-bold mb-0 text-truncate">Vườn Sâm</h2>
+                    <span id="garden-dialog-parcels-badge" class="badge bg-secondary-subtle text-secondary rounded-pill font-monospace" style="font-size: 0.72rem;">0 lô</span>
+                    <span id="garden-dialog-area-badge" class="badge bg-success-subtle text-success rounded-pill font-monospace" style="font-size: 0.72rem;">0 m²</span>
+                </div>
+                <div class="small text-muted" id="garden-dialog-location">Vị trí</div>
+            </div>
+        </div>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content p-3 p-md-4">
+        <!-- 2-column Bento Grid Info -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Độ cao địa hình</div>
+                    <div id="garden-dialog-elevation" class="fw-bold fs-6 text-dark">— m ASL</div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Tọa độ định vị GPS</div>
+                    <div id="garden-dialog-coords" class="font-monospace small fw-semibold text-dark">Chưa cập nhật</div>
+                </div>
+            </div>
+            <div class="col-12" id="garden-dialog-media-container" style="display: none;">
+                <div class="p-3 rounded-3 bg-body-tertiary border text-center" id="garden-dialog-media-box">
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="p-3 rounded-3 bg-body-tertiary border">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Mô tả & Quy hoạch</div>
+                    <p id="garden-dialog-description" class="mb-0 text-secondary lh-base small"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dialog Footer Actions: Xem lô, Thông số thiết bị, Sửa, Xóa -->
+        <div class="igms-dialog-actions mt-4 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <button type="button" class="btn igms-btn-secondary" data-close-dialog>Đóng</button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a id="garden-dialog-view-parcels" href="#" class="btn igms-btn-primary text-nowrap">
+                    <i class="bi bi-list-ul me-1"></i>Xem danh sách lô
+                </a>
+                <a id="garden-dialog-view-nodes" href="#" class="btn igms-btn-secondary text-nowrap">
+                    <i class="bi bi-cpu me-1"></i>Thông số thiết bị
+                </a>
+                <button type="button" class="btn igms-btn-secondary" id="garden-dialog-edit-btn" title="Chỉnh sửa thông tin vườn">
+                    <i class="bi bi-pencil me-1"></i>Sửa
+                </button>
+                <form id="garden-dialog-delete-form" asp-action="DeleteGarden" method="post" class="d-inline"
+                      data-igms-confirm="Các lô và thiết bị trực thuộc cũng sẽ bị xóa."
+                      data-confirm-title="Xóa vườn"
+                      data-confirm-action="Xóa vườn"
+                      data-confirm-danger="true">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-outline-danger" title="Xóa vườn">
+                        <i class="bi bi-trash me-1"></i>Xóa
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</dialog>
 
 @* Render options as HTML templates so persisted device text is safely encoded by Razor. *@
 <div id="deviceOptionTemplates" hidden>
@@ -242,6 +336,7 @@
     const templates = document.getElementById('deviceOptionTemplates');
     const deviceOptions = document.getElementById('parcelDeviceOptions');
     const parcelGarden = document.getElementById('parcelGardenId');
+    const gardenActionDialog = document.getElementById('gardenActionDialog');
 
     function renderGardenMedia(path) {
         const preview = document.getElementById('gardenMediaPreview');
@@ -268,20 +363,84 @@
         renderGardenMedia('');
         document.getElementById('gardenModalTitle').textContent = 'Thêm vườn sâm'; gardenModal.show();
     });
-    document.querySelectorAll('[data-edit-garden]').forEach(button => button.addEventListener('click', () => {
+
+    function fillGardenEditModal(data) {
         gardenForm.reset();
-        document.getElementById('gardenId').value = button.dataset.id;
-        document.getElementById('gardenName').value = button.dataset.name || '';
-        document.getElementById('gardenLocation').value = button.dataset.location || '';
-        document.getElementById('gardenElevation').value = button.dataset.elevation || '';
-        document.getElementById('gardenLatitude').value = button.dataset.latitude || '';
-        document.getElementById('gardenLongitude').value = button.dataset.longitude || '';
-        document.getElementById('gardenDescription').value = button.dataset.description || '';
-        document.getElementById('gardenMediaPath').value = button.dataset.mediaPath || '';
-        renderGardenMedia(button.dataset.mediaPath || '');
+        document.getElementById('gardenId').value = data.id || '';
+        document.getElementById('gardenName').value = data.name || '';
+        document.getElementById('gardenLocation').value = data.location || '';
+        document.getElementById('gardenElevation').value = data.elevation || '';
+        document.getElementById('gardenLatitude').value = data.latitude || '';
+        document.getElementById('gardenLongitude').value = data.longitude || '';
+        document.getElementById('gardenDescription').value = data.description || '';
+        document.getElementById('gardenMediaPath').value = data.mediaPath || '';
+        renderGardenMedia(data.mediaPath || '');
         document.getElementById('gardenMediaFile').value = '';
-        document.getElementById('gardenModalTitle').textContent = 'Chỉnh sửa vườn sâm'; gardenModal.show();
-    }));
+        document.getElementById('gardenModalTitle').textContent = 'Chỉnh sửa vườn sâm';
+        gardenModal.show();
+    }
+
+    // Xử lý Inspect Garden Dialog
+    let currentGardenData = null;
+    if (gardenActionDialog) {
+        gardenActionDialog.querySelectorAll('[data-close-dialog]').forEach(btn => {
+            btn.addEventListener('click', () => gardenActionDialog.close());
+        });
+        gardenActionDialog.addEventListener('click', e => {
+            if (e.target === gardenActionDialog) gardenActionDialog.close();
+        });
+
+        document.getElementById('garden-dialog-edit-btn').addEventListener('click', () => {
+            gardenActionDialog.close();
+            if (currentGardenData) fillGardenEditModal(currentGardenData);
+        });
+
+        document.querySelectorAll('[data-inspect-garden]').forEach(button => {
+            button.addEventListener('click', e => {
+                e.stopPropagation();
+                const d = button.dataset;
+                currentGardenData = d;
+                document.getElementById('garden-dialog-title').textContent = d.name;
+                document.getElementById('garden-dialog-location').textContent = d.location;
+                document.getElementById('garden-dialog-parcels-badge').textContent = `${d.parcelsCount} lô`;
+                document.getElementById('garden-dialog-area-badge').textContent = `${d.totalArea} m²`;
+                document.getElementById('garden-dialog-elevation').textContent = `${d.elevation} m ASL`;
+
+                const lat = d.latitude;
+                const lng = d.longitude;
+                document.getElementById('garden-dialog-coords').textContent = (lat && lng) ? `${lat}, ${lng}` : 'Chưa cập nhật tọa độ';
+
+                document.getElementById('garden-dialog-description').textContent = d.description || 'Không có mô tả thêm.';
+
+                const mediaContainer = document.getElementById('garden-dialog-media-container');
+                const mediaBox = document.getElementById('garden-dialog-media-box');
+                mediaBox.replaceChildren();
+                if (d.mediaPath) {
+                    mediaContainer.style.display = 'block';
+                    const isVideo = /\.(mp4|webm|mov)$/i.test(d.mediaPath);
+                    const media = document.createElement(isVideo ? 'video' : 'img');
+                    media.src = d.mediaPath;
+                    media.className = 'rounded-3 border';
+                    media.style.maxWidth = '100%';
+                    media.style.maxHeight = '240px';
+                    media.style.objectFit = 'contain';
+                    if (isVideo) { media.controls = true; media.playsInline = true; }
+                    mediaBox.appendChild(media);
+                } else {
+                    mediaContainer.style.display = 'none';
+                }
+
+                document.getElementById('garden-dialog-view-parcels').href = d.parcelsUrl;
+                document.getElementById('garden-dialog-view-nodes').href = d.nodesUrl;
+
+                const delForm = document.getElementById('garden-dialog-delete-form');
+                delForm.action = `/FarmManager/DeleteGarden/${d.id}`;
+                delForm.dataset.confirmTitle = `Xóa vườn ${d.name}`;
+
+                gardenActionDialog.showModal();
+            });
+        });
+    }
 
     function renderDeviceOptions(gardenId, parcelId, selectedIds) {
         deviceOptions.replaceChildren();
@@ -304,7 +463,9 @@
         document.getElementById('noAvailableDevices').hidden = choices.length > 0;
     }
 
+    let currentEditingParcelId = null;
     function openParcel({ id = '', gardenId, name = '', area = '', plantCount = '', soil = '', description = '', threshold = 65, status = 'Growing', deviceIds = [] }) {
+        currentEditingParcelId = id;
         parcelForm.reset();
         document.getElementById('newDeviceCode').required = false;
         document.getElementById('newDeviceType').required = false;
@@ -321,19 +482,50 @@
         document.getElementById('parcelGardenLabel').textContent = parcelGarden.options[parcelGarden.selectedIndex]?.text || '';
         document.getElementById('newDeviceFields').hidden = true;
         renderDeviceOptions(gardenId, id, deviceIds);
+
+        const delBtn = document.getElementById('parcelModalDeleteBtn');
+        if (id) {
+            delBtn.style.display = 'inline-flex';
+            delBtn.onclick = () => {
+                parcelModal.hide();
+                const delForm = document.getElementById('deleteParcelFormPost');
+                document.getElementById('deleteParcelIdInput').value = id;
+                delForm.action = `/FarmManager/DeleteManagedParcel/${id}`;
+                delForm.dataset.confirmTitle = `Xóa lô ${name}`;
+                delForm.requestSubmit();
+            };
+        } else {
+            delBtn.style.display = 'none';
+        }
+
         parcelModal.show();
     }
 
     document.querySelectorAll('[data-add-parcel]').forEach(button => button.addEventListener('click', () =>
         openParcel({ gardenId: button.dataset.gardenId })));
-    document.querySelectorAll('[data-edit-parcel]').forEach(button => button.addEventListener('click', () =>
-        openParcel({
-            id: button.dataset.id, gardenId: button.dataset.gardenId, name: button.dataset.name,
-            area: button.dataset.area, soil: button.dataset.soil, description: button.dataset.description,
-            plantCount: button.dataset.plantCount,
-            threshold: button.dataset.threshold, status: button.dataset.status,
-            deviceIds: (button.dataset.deviceIds || '').split(',').filter(Boolean)
-        })));
+
+    document.querySelectorAll('[data-edit-parcel]').forEach(row => {
+        const trigger = () => {
+            openParcel({
+                id: row.dataset.id, gardenId: row.dataset.gardenId, name: row.dataset.name,
+                area: row.dataset.area, soil: row.dataset.soil, description: row.dataset.description,
+                plantCount: row.dataset.plantCount,
+                threshold: row.dataset.threshold, status: row.dataset.status,
+                deviceIds: (row.dataset.deviceIds || '').split(',').filter(Boolean)
+            });
+        };
+        row.addEventListener('click', e => {
+            if (e.target.closest('a, button, input')) return;
+            trigger();
+        });
+        row.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                trigger();
+            }
+        });
+    });
+
     parcelGarden.addEventListener('change', () => renderDeviceOptions(parcelGarden.value, document.getElementById('parcelId').value, []));
     document.getElementById('addNewDevice').addEventListener('change', event => {
         document.getElementById('newDeviceFields').hidden = !event.target.checked;
@@ -343,3 +535,4 @@
 })();
 </script>
 }
+

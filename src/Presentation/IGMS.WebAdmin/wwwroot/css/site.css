@@ -1786,3 +1786,111 @@ html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
   background: #12181b;
 }
 
+/* ======================================================== */
+/* Interactive Card & Row Pattern ("Clickable + Action Dialog") */
+/* ======================================================== */
+.igms-interactive-item {
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.2s ease;
+}
+
+div.igms-interactive-item:hover,
+div.igms-interactive-item:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(5, 150, 105, 0.38) !important;
+  box-shadow: 0 6px 20px rgba(5, 150, 105, 0.12) !important;
+}
+
+tr.igms-interactive-item {
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+tr.igms-interactive-item:hover td,
+tr.igms-interactive-item:focus-visible td {
+  background-color: rgba(16, 185, 129, 0.05) !important;
+}
+
+tr.igms-interactive-item:hover td:first-child {
+  box-shadow: inset 3px 0 0 #10b981;
+}
+
+/* Indicator con mắt tinh tế trên mỗi thẻ / dòng */
+.igms-inspect-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--ui-muted, #64748b);
+  font-size: 0.78rem;
+  font-weight: 500;
+  user-select: none;
+}
+
+.igms-inspect-indicator .inspect-label {
+  opacity: 0.7;
+  color: var(--ui-muted, #64748b);
+  font-size: 0.75rem;
+  transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              color 0.2s ease;
+  white-space: nowrap;
+}
+
+.igms-interactive-item:hover .igms-inspect-indicator .inspect-label,
+.igms-interactive-item:focus-visible .igms-inspect-indicator .inspect-label {
+  opacity: 1;
+  color: #059669;
+  transform: translateX(-2px);
+}
+
+.igms-inspect-indicator .inspect-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-soft, #f1f5f9);
+  color: var(--ui-text, #475569);
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  font-size: 0.85rem;
+}
+
+.igms-interactive-item:hover .igms-inspect-indicator .inspect-icon,
+.igms-interactive-item:focus-visible .igms-inspect-indicator .inspect-icon {
+  background: #ecfdf5;
+  color: #059669;
+  transform: scale(1.1);
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.2);
+}
+
+/* Dark mode overrides for interactive item */
+[data-theme="dark"] div.igms-interactive-item:hover,
+[data-theme="dark"] div.igms-interactive-item:focus-visible {
+  border-color: rgba(16, 185, 129, 0.4) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4) !important;
+}
+
+[data-theme="dark"] tr.igms-interactive-item:hover td,
+[data-theme="dark"] tr.igms-interactive-item:focus-visible td {
+  background-color: rgba(16, 185, 129, 0.1) !important;
+}
+
+[data-theme="dark"] .igms-inspect-indicator .inspect-icon {
+  background: #243037;
+  color: #94a3b8;
+}
+
+[data-theme="dark"] .igms-interactive-item:hover .igms-inspect-indicator .inspect-icon {
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+}
+
+[data-theme="dark"] .igms-interactive-item:hover .igms-inspect-indicator .inspect-label {
+  color: #6ee7b7;
+}
+
+

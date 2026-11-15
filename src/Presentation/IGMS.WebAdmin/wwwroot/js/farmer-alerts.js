@@ -712,10 +712,12 @@
         dialogMessage.textContent = cleanSummary;
         dialogHint.textContent = meta.hint;
 
-        if (incident.count > 1 && dialogTimelineBox && dialogTimelineList) {
+        if (dialogTimelineBox && dialogTimelineList && incident.items && incident.items.length > 0) {
             dialogTimelineBox.style.display = 'block';
             if (dialogTimelineHeading) {
-                dialogTimelineHeading.textContent = `Chuỗi sự cố lặp lại (${incident.count} cảnh báo)`;
+                dialogTimelineHeading.textContent = incident.count > 1
+                    ? `Chuỗi sự cố lặp lại (${incident.count} cảnh báo)`
+                    : 'Lịch sử sự cố (1 lần)';
             }
             if (dialogTimelineCount) {
                 dialogTimelineCount.textContent = `${incident.count} lần`;
@@ -882,22 +884,34 @@
     function updateResolveAllButton() {
         if (!resolveAllBtn) return;
         const unackCount = rawAlerts.filter(a => !a.isAcknowledged).length;
+        resolveAllBtn.style.display = 'inline-flex';
         if (unackCount > 0) {
-            resolveAllBtn.style.display = 'inline-flex';
+            resolveAllBtn.disabled = false;
+            resolveAllBtn.classList.remove('opacity-50');
             resolveAllBtn.innerHTML = `<i class="bi bi-check-all fs-6"></i> <span>Xử lý tất cả (${unackCount})</span>`;
+            resolveAllBtn.title = `Xác nhận đã xử lý toàn bộ ${unackCount} cảnh báo`;
         } else {
-            resolveAllBtn.style.display = 'none';
+            resolveAllBtn.disabled = true;
+            resolveAllBtn.classList.add('opacity-50');
+            resolveAllBtn.innerHTML = `<i class="bi bi-check-all fs-6 text-muted"></i> <span>Xử lý tất cả (0)</span>`;
+            resolveAllBtn.title = 'Hiện không có cảnh báo chưa xử lý nào';
         }
     }
 
     function updateCleanupButton() {
         if (!cleanupBtn) return;
         const resolvedCount = rawAlerts.filter(a => a.isAcknowledged).length;
+        cleanupBtn.style.display = 'inline-flex';
         if (resolvedCount > 0) {
-            cleanupBtn.style.display = 'inline-flex';
+            cleanupBtn.disabled = false;
+            cleanupBtn.classList.remove('opacity-50');
             cleanupBtn.innerHTML = `<i class="bi bi-stars text-warning"></i> <span>Dọn dẹp đã xử lý (${resolvedCount})</span>`;
+            cleanupBtn.title = `Dọn dẹp ${resolvedCount} cảnh báo đã xử lý khỏi màn hình chính`;
         } else {
-            cleanupBtn.style.display = 'none';
+            cleanupBtn.disabled = true;
+            cleanupBtn.classList.add('opacity-50');
+            cleanupBtn.innerHTML = `<i class="bi bi-stars text-muted"></i> <span>Dọn dẹp đã xử lý (0)</span>`;
+            cleanupBtn.title = 'Hiện không có cảnh báo đã xử lý nào để dọn dẹp';
         }
     }
 

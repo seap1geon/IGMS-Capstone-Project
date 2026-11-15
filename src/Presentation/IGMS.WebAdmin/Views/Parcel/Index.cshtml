@@ -58,13 +58,21 @@
                     }
                     @foreach (var parcel in parcels)
                     {
-                        <tr data-search="@($"{parcel.Name} {parcel.GardenName}".ToLowerInvariant())">
+                        <tr class="igms-interactive-item"
+                            data-parcel-row="@parcel.Id"
+                            data-search="@($"{parcel.Name} {parcel.GardenName}".ToLowerInvariant())"
+                            tabindex="0" role="button" aria-label="Xem chi tiết và chỉnh sửa lô @parcel.Name">
                             <td class="px-4"><strong>@parcel.Name</strong><small class="d-block text-muted">Mã lô #@parcel.Id</small>@if (parcel.Devices.Count > 0) { <small class="d-block text-primary mt-1"><i class="bi bi-cpu me-1"></i>@string.Join(", ", parcel.Devices.Select(d => d.DeviceCode))</small> }</td>
                             <td><a asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@parcel.GardenId" class="fw-semibold text-decoration-none"><i class="bi bi-tree-fill text-success me-1"></i>@parcel.GardenName</a><small class="d-block text-muted">@(parcel.GardenLocation ?? "Chưa cập nhật vị trí")</small></td>
                             <td>@(parcel.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") m²<small class="d-block text-muted">@(parcel.SoilType ?? "Chưa cập nhật thổ nhưỡng")</small></td>
                             <td class="text-center"><span class="badge bg-primary-subtle text-primary rounded-pill">&lt; @parcel.IrrigationThreshold.ToString("0.#")%</span></td>
                             <td><span class="badge bg-success-subtle text-success rounded-pill">@StatusLabel(parcel.CultivationStatus)</span></td>
-                            <td class="text-end px-4"><button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editParcel-@parcel.Id">Chỉnh sửa</button><button class="btn btn-sm btn-outline-danger ms-1" data-bs-toggle="modal" data-bs-target="#deleteParcel-@parcel.Id">Xóa</button></td>
+                            <td class="text-end px-4 text-nowrap">
+                                <span class="igms-inspect-indicator">
+                                    <span class="inspect-label d-none d-md-inline">Chi tiết & Sửa</span>
+                                    <span class="inspect-icon"><i class="bi bi-pencil-square"></i></span>
+                                </span>
+                            </td>
                         </tr>
                     }
                     <tr id="noSearchResults" class="d-none"><td colspan="6" class="text-center py-4 text-muted">Không tìm thấy lô phù hợp.</td></tr>
@@ -116,7 +124,15 @@
                 <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="AddNewDevice" value="true" id="editAddNewDevice-@parcel.Id" data-new-device-toggle><label class="form-check-label fw-semibold" for="editAddNewDevice-@parcel.Id">Đăng ký thiết bị mới cho lô này</label></div><div class="new-device-fields border rounded-3 p-3 mt-2 d-none"><div class="row g-3"><div class="col-md-6"><label class="form-label">Mã thiết bị *</label><input name="NewDevice.DeviceCode" class="form-control" maxlength="100" placeholder="Ví dụ: ESP32-PARCEL-A1" disabled /></div><div class="col-md-6"><label class="form-label">Loại thiết bị *</label><input name="NewDevice.DeviceType" class="form-control" maxlength="100" placeholder="Cảm biến độ ẩm, bộ điều khiển..." disabled /></div><div class="col-md-6"><label class="form-label">Ngày lắp đặt</label><input name="NewDevice.InstallDate" type="date" class="form-control" disabled /></div><div class="col-12"><label class="form-label">Ghi chú</label><textarea name="NewDevice.Description" class="form-control" rows="2" maxlength="1000" disabled></textarea></div><div class="col-12"><small class="text-muted">Thiết bị mới sẽ được lưu ở trạng thái Chờ kết nối. Mã này cần trùng với mã thiết bị thật khi thiết bị gửi dữ liệu lên hệ thống.</small></div></div></div></div>
                 <div class="col-12"><label class="form-label">Mô tả</label><textarea name="Description" class="form-control" rows="2" maxlength="1000">@parcel.Description</textarea></div>
             </div></div>
-            <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button class="btn btn-primary" type="submit">Lưu thay đổi</button></div>
+            <div class="modal-footer d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-medium" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#deleteParcel-@parcel.Id">
+                    <i class="bi bi-trash me-1"></i>Xóa lô này
+                </button>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Hủy</button>
+                    <button class="btn btn-primary rounded-pill px-4 fw-semibold" type="submit">Lưu thay đổi</button>
+                </div>
+            </div>
         </form>
     </div></div></div>
     <div class="modal fade" id="deleteParcel-@parcel.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 rounded-4">
@@ -188,6 +204,26 @@
         let visible = 0;
         rows.forEach(row => { const show = row.dataset.search.includes(query); row.classList.toggle('d-none', !show); if (show) visible++; });
         document.getElementById('noSearchResults')?.classList.toggle('d-none', visible > 0 || rows.length === 0);
+    });
+
+    // Kích hoạt Edit Modal khi click vào dòng bảng
+    document.querySelectorAll('[data-parcel-row]').forEach(row => {
+        const id = row.dataset.parcelRow;
+        const modalEl = document.getElementById(`editParcel-${id}`);
+        if (!modalEl) return;
+        const modalInstance = new bootstrap.Modal(modalEl);
+
+        const openModal = () => modalInstance.show();
+        row.addEventListener('click', e => {
+            if (e.target.closest('a, button, input')) return;
+            openModal();
+        });
+        row.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openModal();
+            }
+        });
     });
 </script>
 }
