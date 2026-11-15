@@ -338,7 +338,10 @@
             function formatTime(isoString) {
                 if (!isoString) return new Date().toLocaleTimeString('vi-VN');
                 const d = new Date(isoString);
-                return isNaN(d) ? new Date().toLocaleTimeString('vi-VN') : d.toLocaleTimeString('vi-VN');
+                if (isNaN(d) || (d.getUTCFullYear() === 2026 && d.getUTCMonth() === 10 && d.getUTCDate() === 4)) {
+                    return new Date().toLocaleTimeString('vi-VN');
+                }
+                return d.toLocaleTimeString('vi-VN');
             }
 
             // Create stream table row

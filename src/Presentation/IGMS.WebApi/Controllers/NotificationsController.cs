@@ -39,13 +39,16 @@ public sealed class NotificationsController(IGMSDbContext db) : ControllerBase
                     .Where(d => !d.IsDeleted && d.GardenId == n.Alert.GardenId && d.DeviceCode == n.Alert.DeviceId)
                     .Select(d => (int?)d.Id).FirstOrDefault(),
                 n.Alert.DeviceId, n.Alert.AlertType, n.Alert.Message, n.Alert.Severity,
-                n.Alert.TriggeredAt, n.ReadAt
+                n.Alert.TriggeredAt, n.ReadAt,
+                n.Alert.IsAcknowledged, n.Alert.AcknowledgedAt
             }).ToListAsync(ct);
 
         var items = rows.Select(n => new NotificationDto(n.AlertLogId.ToString(CultureInfo.InvariantCulture),
             n.GardenId, n.GardenName, n.DeviceRecordId, n.DeviceId, n.AlertType, n.Message, n.Severity,
             DateTime.SpecifyKind(n.TriggeredAt, DateTimeKind.Utc),
-            n.ReadAt is DateTime readAt ? DateTime.SpecifyKind(readAt, DateTimeKind.Utc) : null)).ToList();
+            n.ReadAt is DateTime readAt ? DateTime.SpecifyKind(readAt, DateTimeKind.Utc) : null,
+            n.IsAcknowledged,
+            n.AcknowledgedAt is DateTime ackAt ? DateTime.SpecifyKind(ackAt, DateTimeKind.Utc) : null)).ToList();
         return Ok(new NotificationPage(items, page, pageSize, total));
     }
 

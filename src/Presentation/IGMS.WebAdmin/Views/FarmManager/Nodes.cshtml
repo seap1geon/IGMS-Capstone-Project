@@ -367,7 +367,7 @@
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Vườn Quản Lý</label>
-                                        <select class="form-select rounded-3" name="gardenId">
+                                        <select class="form-select rounded-3 igms-choices" name="gardenId" data-search-placeholder="Tìm kiếm vườn...">
                                             @foreach (var garden in ownedGardens)
                                             {
                                                 <option value="@garden.Id" selected="@(node.GardenId == garden.Id)">@garden.Name</option>
@@ -376,7 +376,7 @@
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào</label>
-                                        <select class="form-select rounded-3" name="parcelId">
+                                        <select class="form-select rounded-3 igms-choices" name="parcelId" data-search-placeholder="Tìm kiếm lô canh tác...">
                                             <option value="">-- Chưa gán lô --</option>
                                             @foreach (var parcel in ownedParcels)
                                             {
@@ -385,15 +385,18 @@
                                         </select>
                                     </div>
                                     <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary">Loại Thiết Bị</label>
-                                        <select class="form-select rounded-3" name="deviceType">
-                                            <option value="SensorNode" selected="@(node.DeviceType == "SensorNode")">SensorNode (Đo vi khí hậu đa tầng)</option>
-                                            <option value="Actuator" selected="@(node.DeviceType == "Actuator")">Actuator (Điều khiển van tưới & relay bơm)</option>
-                                        </select>
+                                        <label class="form-label small fw-semibold text-secondary d-block">Loại Thiết Bị</label>
+                                        <div class="btn-group igms-pill-tabs w-100" role="group" aria-label="Loại thiết bị">
+                                            <input type="radio" class="btn-check" name="deviceType" id="edit-node-type-sensor-@node.Id" value="SensorNode" @(node.DeviceType == "SensorNode" ? "checked" : "") autocomplete="off">
+                                            <label class="btn flex-fill" for="edit-node-type-sensor-@node.Id"><i class="bi bi-broadcast me-1"></i>SensorNode</label>
+
+                                            <input type="radio" class="btn-check" name="deviceType" id="edit-node-type-actuator-@node.Id" value="Actuator" @(node.DeviceType == "Actuator" ? "checked" : "") autocomplete="off">
+                                            <label class="btn flex-fill" for="edit-node-type-actuator-@node.Id"><i class="bi bi-toggles me-1"></i>Actuator</label>
+                                        </div>
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Quy Tắc Tưới Tự Động Áp Dụng</label>
-                                        <select class="form-select rounded-3" name="appliedRuleId">
+                                        <select class="form-select rounded-3 igms-choices" name="appliedRuleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
                                             <option value="">-- Không áp dụng quy tắc --</option>
                                             @foreach (var rule in availableRules)
                                             {
@@ -444,7 +447,7 @@
                                 <div class="modal-body p-4">
                                     <div class="mb-3">
                                         <label class="form-label small fw-semibold text-secondary">Chọn Quy Tắc Tưới Kích Hoạt Tự Động</label>
-                                        <select class="form-select rounded-3" name="ruleId">
+                                        <select class="form-select rounded-3 igms-choices" name="ruleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
                                             <option value="">-- Không áp dụng quy tắc nào --</option>
                                             @foreach (var rule in availableRules)
                                             {
@@ -689,7 +692,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Vườn Quản Lý</label>
-                        <select class="form-select rounded-3" name="gardenId">
+                        <select class="form-select rounded-3 igms-choices" name="gardenId" data-search-placeholder="Tìm kiếm vườn...">
                             @foreach (var garden in ownedGardens)
                             {
                                 <option value="@garden.Id">@garden.Name</option>
@@ -698,7 +701,7 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào</label>
-                        <select class="form-select rounded-3" name="parcelId">
+                        <select class="form-select rounded-3 igms-choices" name="parcelId" data-search-placeholder="Tìm kiếm lô canh tác...">
                             <option value="">-- Chưa gán lô --</option>
                             @foreach (var parcel in ownedParcels)
                             {
@@ -707,15 +710,18 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary">Loại Thiết Bị</label>
-                        <select class="form-select rounded-3" name="deviceType">
-                            <option value="SensorNode">SensorNode (Đo vi khí hậu đa tầng)</option>
-                            <option value="Actuator">Actuator (Điều khiển van tưới & relay bơm)</option>
-                        </select>
+                        <label class="form-label small fw-semibold text-secondary d-block">Loại Thiết Bị</label>
+                        <div class="btn-group igms-pill-tabs w-100" role="group" aria-label="Loại thiết bị">
+                            <input type="radio" class="btn-check" name="deviceType" id="create-node-type-sensor" value="SensorNode" checked autocomplete="off">
+                            <label class="btn flex-fill" for="create-node-type-sensor"><i class="bi bi-broadcast me-1"></i>SensorNode</label>
+
+                            <input type="radio" class="btn-check" name="deviceType" id="create-node-type-actuator" value="Actuator" autocomplete="off">
+                            <label class="btn flex-fill" for="create-node-type-actuator"><i class="bi bi-toggles me-1"></i>Actuator</label>
+                        </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Quy Tắc Tưới Tự Động Áp Dụng</label>
-                        <select class="form-select rounded-3" name="appliedRuleId">
+                        <select class="form-select rounded-3 igms-choices" name="appliedRuleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
                             <option value="">-- Chọn quy tắc tưới mẫu --</option>
                             @foreach (var rule in availableRules)
                             {

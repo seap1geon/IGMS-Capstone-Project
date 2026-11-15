@@ -2,33 +2,103 @@
     var displayName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
     var displayRole = ViewBag.CurrentUserRole as string ?? (User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : User.IsInRole("FarmManager") ? "Quản lý vùng trồng" : "Nông hộ");
     var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(name => char.ToUpperInvariant(name[0])));
+
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var pageTitle = ViewData["Title"]?.ToString() ?? "Hệ thống IGMS";
+
+    string subsystem = "IGMS FIELD";
+    string pageIcon = "bi-grid-1x2-fill";
+
+    if (User.IsInRole("SystemAdmin"))
+    {
+        subsystem = "IGMS ADMIN";
+        pageIcon = controller switch
+        {
+            "Device" => "bi-cpu-fill",
+            "User" => "bi-people-fill",
+            "AuditLogs" => "bi-journal-text",
+            "Profile" => "bi-person-badge-fill",
+            _ => "bi-shield-check"
+        };
+    }
+    else if (User.IsInRole("FarmManager"))
+    {
+        subsystem = "IGMS MANAGER";
+        pageIcon = action switch
+        {
+            "Gardens" => "bi-tree-fill",
+            "Parcels" => "bi-bounding-box-circles",
+            "Nodes" => "bi-diagram-3-fill",
+            "AutoIrrigation" => "bi-sliders2-vertical",
+            "Reports" => "bi-bar-chart-fill",
+            _ => controller == "Garden" ? "bi-tree-fill" :
+                 controller == "Parcel" ? "bi-bounding-box-circles" :
+                 controller == "Profile" ? "bi-person-badge-fill" : "bi-grid-1x2-fill"
+        };
+    }
+    else
+    {
+        subsystem = "IGMS FARMER";
+        pageIcon = action switch
+        {
+            "Devices" => "bi-sliders",
+            "Alerts" => "bi-bell-fill",
+            "Reports" => "bi-bar-chart-fill",
+            _ => controller == "Profile" ? "bi-person-badge-fill" : "bi-grid-1x2-fill"
+        };
+    }
+
+    if (ViewData["PageIcon"] is string customIcon && !string.IsNullOrWhiteSpace(customIcon))
+    {
+        pageIcon = customIcon;
+    }
 }
 <!-- Shared application header -->
 <header class="top-navbar">
-    <div class="topbar-context">
-        <button class="btn topbar-icon d-lg-none" type="button" data-bs-toggle="offcanvas"
+    <div class="topbar-context d-flex align-items-center gap-3 min-w-0">
+        <button class="btn topbar-icon d-lg-none flex-shrink-0" type="button" data-bs-toggle="offcanvas"
                 data-bs-target="#sidebarMobileOffcanvas" aria-controls="sidebarMobileOffcanvas" aria-label="Mở menu điều hướng">
             <i class="bi bi-list fs-5" aria-hidden="true"></i>
         </button>
-        <button class="btn topbar-icon d-none d-lg-inline-flex" type="button" id="desktopSidebarToggle"
-                aria-controls="desktopSidebar" aria-expanded="true"
-                aria-label="Thu gọn thanh bên" title="Thu gọn thanh bên">
-            <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
-        </button>
-        <span class="topbar-title" title="@ViewData["Title"]">@ViewData["Title"]</span>
+
+        <!-- Contextual Icon Badge (40x40) -->
+        <div class="topbar-page-badge d-none d-sm-flex align-items-center justify-content-center rounded-3 flex-shrink-0" aria-hidden="true">
+            <i class="bi @pageIcon"></i>
+        </div>
+
+        <!-- 2-Tier Contextual Title Group -->
+        <div class="topbar-heading-group min-w-0 d-flex flex-column justify-content-center">
+            <div class="topbar-eyebrow d-flex align-items-center gap-2">
+                <span class="topbar-status-dot pulse-online" aria-hidden="true"></span>
+                <span class="topbar-subsystem">@subsystem • TRỰC TUYẾN</span>
+            </div>
+            <h1 class="topbar-title h5 mb-0 fw-bold" title="@pageTitle">@pageTitle</h1>
+        </div>
     </div>
 
-    <div class="header-search" id="header-search" role="search" aria-label="Tìm trong trang">
+    <!-- Smart Command & In-page Search Palette -->
+    <div class="header-search" id="header-search" role="search" aria-label="Tìm kiếm thông minh & điều hướng">
         <div class="header-search-field">
-            <i class="bi bi-search" aria-hidden="true"></i>
+            <i class="bi bi-search text-muted" aria-hidden="true"></i>
             <input id="globalPageSearch" type="search" autocomplete="off" spellcheck="false"
-                   placeholder="Tìm trong trang…" aria-label="Tìm trong trang hiện tại" aria-controls="page-search-panel" />
+                   placeholder="Tìm lệnh, nội dung trong trang… (/)" aria-label="Tìm trong trang hoặc điều hướng" aria-controls="page-search-panel" />
             <button type="button" id="page-search-clear" class="header-search-clear" aria-label="Xóa tìm kiếm" hidden>&times;</button>
-            <kbd aria-hidden="true">/</kbd>
+            <div class="search-kbd-shortcuts d-none d-md-flex align-items-center gap-1" aria-hidden="true">
+                <kbd class="topbar-search-kbd">Ctrl</kbd>
+                <kbd class="topbar-search-kbd">K</kbd>
+            </div>
         </div>
-        <div id="page-search-panel" class="header-search-panel" hidden>
-            <p id="page-search-status" role="status"></p>
-            <ul id="page-search-results" aria-label="Kết quả tìm kiếm"></ul>
+        <div id="page-search-panel" class="header-search-panel igms-command-palette shadow-lg" hidden>
+            <div class="palette-header px-3 py-2 border-bottom d-flex align-items-center justify-content-between">
+                <span id="page-search-status" class="palette-status small text-muted">Gõ từ khóa để tìm kiếm...</span>
+                <span class="badge bg-secondary-subtle text-secondary small py-1 px-2 rounded-pill font-monospace" style="font-size: 0.65rem;">
+                    ESC: đóng · ↑↓: chọn · ↵: vào
+                </span>
+            </div>
+            <div id="palette-content" class="palette-scrollable py-2">
+                <ul id="page-search-results" class="palette-results-list list-unstyled mb-0" aria-label="Kết quả tìm kiếm"></ul>
+            </div>
         </div>
     </div>
 

@@ -18,7 +18,7 @@
 
     <div class="mb-4">
         <label asp-for="Role" class="form-label fw-medium">Vai trò</label>
-        <select asp-for="Role" asp-items="Model.Roles" class="form-select searchable-select">
+        <select asp-for="Role" asp-items="Model.Roles" class="form-select igms-choices" data-search-placeholder="Tìm vai trò...">
             <option value="">-- Chọn vai trò --</option>
         </select>
         <span asp-validation-for="Role" class="text-danger"></span>
@@ -26,7 +26,7 @@
 
     <div class="mb-4">
         <label asp-for="AssignedGardenId" class="form-label fw-medium">Vườn được phân công (tùy chọn)</label>
-        <select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="form-select searchable-select">
+        <select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="form-select igms-choices" data-search-placeholder="Tìm kiếm vườn...">
             <option value="">-- Chưa phân công --</option>
         </select>
         <span asp-validation-for="AssignedGardenId" class="text-danger"></span>

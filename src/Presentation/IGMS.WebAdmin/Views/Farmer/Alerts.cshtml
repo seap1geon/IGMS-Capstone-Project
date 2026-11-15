@@ -15,12 +15,18 @@
         </button>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <label for="alerts-filter" class="form-label mb-0">Trạng thái</label>
-        <select id="alerts-filter" class="form-select w-auto">
-            <option value="">Tất cả</option>
-            <option value="false">Chưa xử lý</option>
-            <option value="true">Đã xử lý</option>
-        </select>
+        <span class="form-label mb-0 me-1 fw-semibold">Trạng thái:</span>
+        <div class="btn-group igms-pill-tabs" role="group" aria-label="Bộ lọc trạng thái">
+            <input type="radio" class="btn-check" name="alerts-filter-tab" id="filter-all" value="" checked autocomplete="off">
+            <label class="btn" for="filter-all">Tất cả</label>
+
+            <input type="radio" class="btn-check" name="alerts-filter-tab" id="filter-unresolved" value="false" autocomplete="off">
+            <label class="btn" for="filter-unresolved"><i class="bi bi-clock me-1"></i>Chưa xử lý</label>
+
+            <input type="radio" class="btn-check" name="alerts-filter-tab" id="filter-resolved" value="true" autocomplete="off">
+            <label class="btn" for="filter-resolved"><i class="bi bi-check-circle me-1"></i>Đã xử lý</label>
+        </div>
+        <input type="hidden" id="alerts-filter" value="">
     </div>
     <p id="alerts-status" class="text-muted" role="status">Đang tải cảnh báo…</p>
     <div id="alerts-container" class="d-grid gap-3"></div>
@@ -30,17 +36,84 @@
     </nav>
 </section>
 
-<dialog id="alert-detail" class="igms-dialog" aria-labelledby="alert-detail-title">
-    <div class="igms-dialog-heading">
-        <h2 id="alert-detail-title">Chi tiết cảnh báo</h2>
+<dialog id="alertDetailDialog" class="igms-dialog alert-detail-dialog" aria-labelledby="alert-dialog-title">
+    <div class="igms-dialog-heading px-3 py-3 border-bottom d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div id="alert-dialog-icon-box" class="topbar-page-badge d-flex align-items-center justify-content-center rounded-3 flex-shrink-0">
+                <i id="alert-dialog-icon" class="bi bi-exclamation-triangle-fill fs-5"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 id="alert-dialog-title" class="h5 fw-bold mb-0 text-truncate">Chi tiết cảnh báo</h2>
+                    <span id="alert-dialog-device" class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.72rem;">ESP32</span>
+                </div>
+                <div class="small text-muted" id="alert-dialog-sub">Trạm quan trắc vi khí hậu</div>
+            </div>
+        </div>
         <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
     </div>
-    <div class="igms-dialog-content">
-        <p class="text-muted small" id="alert-detail-meta"></p>
-        <p class="igms-dialog-message" id="alert-detail-text"></p>
-        <div class="igms-dialog-actions">
+    <div class="igms-dialog-content p-3 p-md-4">
+        <!-- 2-column Bento Grid Info -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Mức độ nghiêm trọng</div>
+                    <div id="alert-dialog-severity"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Trạng thái hiện tại</div>
+                    <div id="alert-dialog-status"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Thời điểm phát sinh</div>
+                    <div id="alert-dialog-time" class="fw-semibold small"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Lần đo đạc cuối cùng</div>
+                    <div id="alert-dialog-last-reading" class="fw-semibold small text-muted">Không có dữ liệu</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detailed Description -->
+        <div class="mb-4">
+            <h6 class="fw-bold mb-2 d-flex align-items-center gap-2">
+                <i class="bi bi-card-text text-success"></i> Mô tả sự cố chi tiết
+            </h6>
+            <div class="p-3 rounded-3 bg-body-tertiary border">
+                <p id="alert-dialog-message" class="mb-0 text-body lh-base"></p>
+            </div>
+        </div>
+
+        <!-- Troubleshooting Field Guide Box -->
+        <div class="p-3 rounded-3 border border-success-subtle bg-success-subtle bg-opacity-10 mb-2">
+            <div class="d-flex align-items-start gap-2">
+                <i class="bi bi-lightbulb-fill text-success fs-5 flex-shrink-0 mt-1"></i>
+                <div>
+                    <h6 class="fw-bold text-success mb-1">Gợi ý khắc phục ngoài thực địa</h6>
+                    <p id="alert-dialog-hint" class="small text-muted mb-0 lh-base"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dialog Footer Actions -->
+        <div class="igms-dialog-actions mt-4 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
             <button type="button" class="btn igms-btn-secondary" data-close-dialog>Đóng</button>
-            <button type="button" class="btn igms-btn-primary" id="acknowledge-alert">Đánh dấu đã xử lý</button>
+            <div id="alert-dialog-action-area" class="d-flex align-items-center gap-2">
+                <span id="alert-dialog-resolved-notice" class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small fw-semibold" style="display: none;">
+                    <i class="bi bi-check-circle-fill me-1"></i> Cảnh báo này đã được xử lý
+                </span>
+                <button type="button" class="btn btn-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2" id="alert-dialog-confirm-btn">
+                    <i class="bi bi-check2-circle fs-6"></i>
+                    <span>Xác nhận đã xử lý</span>
+                </button>
+            </div>
         </div>
     </div>
 </dialog>

@@ -4,26 +4,31 @@
 }
 
 <section id="farmer-devices" data-devices-url="@Url.Action("DashboardData")" data-command-url="@Url.Action("CreateIrrigationCommand")">
-    <div class="card rounded-4 border p-3 p-md-4 mb-4">
-        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-            <div>
-                <h1 class="h3 fw-bold mb-1"><i class="bi bi-sliders me-2" aria-hidden="true"></i>Điều khiển thiết bị</h1>
-                <p class="text-muted mb-0">Gửi lệnh bật hoặc tắt tưới đến thiết bị trong vườn.</p>
+    <!-- 1. Streamlined Control Bar (1 Single Row, No Header Duplication) -->
+    <div class="card rounded-4 border p-3 px-md-4 mb-4 bg-white shadow-sm">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                <input type="checkbox" class="form-check-input igms-switch-primary" id="manual-irrigation" role="switch" style="cursor: pointer; width: 2.4rem; height: 1.25rem;">
+                <label class="form-check-label fw-semibold text-dark user-select-none mb-0" for="manual-irrigation" style="cursor: pointer;">
+                    Cho phép bật tưới thủ công
+                </label>
             </div>
-            <button type="button" id="reload-devices" class="btn igms-btn-secondary">
-                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Làm mới
-            </button>
-        </div>
-        <div class="d-flex flex-wrap align-items-center gap-3 border-top pt-3 mt-3">
-            <div class="form-check form-switch mb-0">
-                <input type="checkbox" class="form-check-input" id="manual-irrigation">
-                <label class="form-check-label" for="manual-irrigation">Cho phép bật tưới thủ công</label>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-danger btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1" id="emergency-irrigation" disabled>
+                    <i class="bi bi-slash-circle-fill"></i>
+                    <span>Gửi lệnh tắt khẩn cấp</span>
+                </button>
+                <button type="button" id="reload-devices" class="btn igms-btn-secondary btn-sm px-3 py-2 fw-semibold d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    <span>Làm mới</span>
+                </button>
             </div>
-            <button type="button" class="btn btn-outline-danger" id="emergency-irrigation" disabled>Gửi lệnh tắt khẩn cấp</button>
         </div>
     </div>
-    <p id="devices-status" class="text-muted" role="status">Đang tải thiết bị…</p>
-    <div class="row g-3" id="devices-grid"></div>
+
+    <!-- Hidden accessible status text to prevent visual clutter -->
+    <p id="devices-status" class="visually-hidden" role="status">Đang tải thiết bị…</p>
+    <div class="row g-4" id="devices-grid"></div>
 </section>
 
 <dialog id="emergency-irrigation-dialog" class="igms-dialog" aria-labelledby="emergency-irrigation-title">

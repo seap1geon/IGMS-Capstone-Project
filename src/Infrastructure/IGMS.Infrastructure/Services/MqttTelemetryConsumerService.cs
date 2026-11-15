@@ -156,6 +156,14 @@ public class MqttTelemetryConsumerService : BackgroundService
             await dbContext.SaveChangesAsync();
         }
 
+        // Fallback to real UTC time if device clock has not synchronized via NTP (fallback date: 2026-11-04)
+        var utcNow = DateTime.UtcNow;
+        if (telemetryDto.Timestamp.Date == new DateTime(2026, 11, 4) ||
+            Math.Abs((telemetryDto.Timestamp - utcNow).TotalMinutes) > 30)
+        {
+            telemetryDto.Timestamp = utcNow;
+        }
+
         var telemetryLog = new TelemetryLog
         {
             DeviceId = telemetryDto.DeviceId,

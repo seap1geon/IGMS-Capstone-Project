@@ -4,9 +4,6 @@
         let theme = 'light';
         try {
             theme = localStorage.getItem('theme') === 'dark' ? 'dark' : 'light';
-            if (localStorage.getItem('igms-sidebar') === 'collapsed') {
-                document.documentElement.dataset.sidebar = 'collapsed';
-            }
         } catch { }
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.style.colorScheme = theme;

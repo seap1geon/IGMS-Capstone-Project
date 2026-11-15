@@ -180,7 +180,7 @@
             <input type="hidden" name="id" id="parcelId">
             <div class="modal-header"><div><h5 class="modal-title" id="parcelModalTitle">Thêm lô canh tác</h5><div class="small text-muted" id="parcelGardenLabel"></div></div><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body"><div class="row g-3">
-                <div class="col-md-6"><label class="form-label">Vườn trực thuộc *</label><select class="form-select" name="GardenId" id="parcelGardenId" required>
+                <div class="col-md-6"><label class="form-label">Vườn trực thuộc *</label><select class="form-select igms-choices" name="GardenId" id="parcelGardenId" required data-search-placeholder="Tìm kiếm vườn...">
                     @foreach (var garden in Model.Gardens) { <option value="@garden.Id">@garden.Name</option> }
                 </select></div>
                 <div class="col-md-6"><label class="form-label">Tên lô *</label><input class="form-control" name="Name" id="parcelName" maxlength="200" required></div>
@@ -188,7 +188,7 @@
                 <div class="col-md-4"><label class="form-label">Số lượng cây trồng</label><input class="form-control" name="PlantCount" id="parcelPlantCount" type="number" min="0" step="1" placeholder="Chưa cập nhật"></div>
                 <div class="col-md-8"><label class="form-label">Loại đất</label><input class="form-control" name="SoilType" id="parcelSoil" maxlength="100"></div>
                 <div class="col-md-4"><label class="form-label">Ngưỡng tưới (%)</label><input class="form-control" name="IrrigationThreshold" id="parcelThreshold" type="number" min="0" max="100" step="0.1" value="65" required></div>
-                <div class="col-md-8"><label class="form-label">Trạng thái</label><select class="form-select" name="CultivationStatus" id="parcelStatus"><option value="Growing">Đang sinh trưởng</option><option value="Dormant">Nghỉ sinh trưởng</option><option value="Harvested">Đã thu hoạch</option><option value="Inactive">Ngưng canh tác</option></select></div>
+                <div class="col-md-8"><label class="form-label">Trạng thái</label><select class="form-select igms-choices" name="CultivationStatus" id="parcelStatus"><option value="Growing">Đang sinh trưởng</option><option value="Dormant">Nghỉ sinh trưởng</option><option value="Harvested">Đã thu hoạch</option><option value="Inactive">Ngưng canh tác</option></select></div>
                 <div class="col-12"><label class="form-label">Mô tả</label><textarea class="form-control" name="Description" id="parcelDescription" rows="2" maxlength="1000"></textarea></div>
                 <div class="col-12"><div class="border rounded-3 p-3"><div class="fw-semibold mb-1">Thiết bị của lô</div><div class="small text-muted mb-2">Chọn thiết bị chưa gắn lô để gắn vào đây; thiết bị mới có thể tạo và cấu hình ngay bên dưới.</div><div id="parcelDeviceOptions" class="d-grid gap-2"></div><div id="noAvailableDevices" class="small text-muted">Không có thiết bị sẵn sàng trong vườn này.</div></div></div>
                 <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="AddNewDevice" value="true" id="addNewDevice"><label class="form-check-label fw-semibold" for="addNewDevice">Thêm thiết bị mới và cấu hình cho lô này</label></div></div>
@@ -309,14 +309,14 @@
         document.getElementById('newDeviceCode').required = false;
         document.getElementById('newDeviceType').required = false;
         document.getElementById('parcelId').value = id;
-        parcelGarden.value = gardenId;
+        if (window.setChoicesValue) window.setChoicesValue(parcelGarden, gardenId); else parcelGarden.value = gardenId;
         document.getElementById('parcelName').value = name;
         document.getElementById('parcelArea').value = area;
         document.getElementById('parcelPlantCount').value = plantCount;
         document.getElementById('parcelSoil').value = soil;
         document.getElementById('parcelDescription').value = description;
         document.getElementById('parcelThreshold').value = threshold;
-        document.getElementById('parcelStatus').value = status;
+        if (window.setChoicesValue) window.setChoicesValue(document.getElementById('parcelStatus'), status); else document.getElementById('parcelStatus').value = status;
         document.getElementById('parcelModalTitle').textContent = id ? 'Chỉnh sửa lô canh tác' : 'Thêm lô canh tác';
         document.getElementById('parcelGardenLabel').textContent = parcelGarden.options[parcelGarden.selectedIndex]?.text || '';
         document.getElementById('newDeviceFields').hidden = true;

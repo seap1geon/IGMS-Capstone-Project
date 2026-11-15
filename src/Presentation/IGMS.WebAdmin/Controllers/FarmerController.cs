@@ -97,12 +97,12 @@ internal class LegacyFarmerDataController : Controller
         count = Math.Clamp(count, 1, 50);
         var logs = await _db.TelemetryLogs.AsNoTracking()
             .Where(t => t.GardenId == gardenId && !t.IsDeleted)
-            .OrderByDescending(t => t.Timestamp)
+            .OrderByDescending(t => t.Id)
             .Take(count)
             .Select(t => new
             {
                 deviceId = t.DeviceId,
-                timestamp = t.Timestamp,
+                timestamp = t.Timestamp.Date == new DateTime(2026, 11, 4) ? t.CreatedAt : t.Timestamp,
                 soilMoisture = t.SoilMoisture,
                 airTemp = t.AirTemp,
                 airHumidity = t.AirHumidity,

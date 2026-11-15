@@ -3,19 +3,41 @@
 function initChoices() {
     if (typeof Choices === 'undefined') return;
 
-    document.querySelectorAll('.searchable-select:not(.choices-initialized)').forEach(el => {
-        new Choices(el, {
+    document.querySelectorAll('.igms-choices:not(.choices-initialized), .searchable-select:not(.choices-initialized)').forEach(el => {
+        const searchPlaceholder = el.dataset.searchPlaceholder || 'Gõ để tìm kiếm...';
+        const hasPlaceholder = el.hasAttribute('placeholder') || el.dataset.placeholder !== undefined || !!el.querySelector('option[value=""]');
+        const instance = new Choices(el, {
             searchEnabled: true,
+            searchPlaceholderValue: searchPlaceholder,
+            noResultsText: 'Không tìm thấy kết quả phù hợp',
             itemSelectText: '',
-            placeholder: true
+            shouldSort: false,
+            placeholder: hasPlaceholder,
+            allowHTML: false
         });
+        el._choices = instance;
+        el.choicesInstance = instance;
         el.classList.add('choices-initialized');
     });
 }
 
+// Global helper to update a select backed by Choices.js
+window.initChoices = initChoices;
+window.setChoicesValue = (elOrSelector, val) => {
+    const el = typeof elOrSelector === 'string' ? document.querySelector(elOrSelector) : elOrSelector;
+    if (!el) return;
+    const instance = el._choices || el.choicesInstance;
+    if (instance && typeof instance.setChoiceByValue === 'function') {
+        instance.setChoiceByValue(String(val ?? ''));
+    } else {
+        el.value = val;
+    }
+};
+
 // Bind initChoices() to DOMContentLoaded and Bootstrap's shown.bs.modal event
 document.addEventListener('DOMContentLoaded', initChoices);
 document.addEventListener('shown.bs.modal', initChoices);
+document.addEventListener('igms:init-choices', initChoices);
 
 // Restore a saved theme when Back/Forward reuses an earlier document.
 function restoreSavedTheme() {
@@ -61,38 +83,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// Keep the desktop menu links available in both sidebar widths.
+// Provide accessible titles for desktop menu icons and sync hover state
 document.addEventListener('DOMContentLoaded', () => {
     const sidebar = document.getElementById('desktopSidebar');
-    const toggle = document.getElementById('desktopSidebarToggle');
-    if (!sidebar || !toggle) return;
-
-    const root = document.documentElement;
+    if (!sidebar) return;
 
     sidebar.querySelectorAll('.nav-link').forEach(link => {
         const label = link.querySelector('.sidebar-link-text');
         if (label) link.title = label.textContent.trim();
     });
 
-    function apply(collapsed) {
-        root.dataset.sidebar = collapsed ? 'collapsed' : 'expanded';
-        toggle.setAttribute('aria-expanded', String(!collapsed));
-        const label = collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
-        toggle.setAttribute('aria-label', label);
-        toggle.title = label;
-        toggle.querySelector('i').className = collapsed ? 'bi bi-layout-sidebar-inset' : 'bi bi-layout-sidebar';
-    }
-
-    apply(root.dataset.sidebar === 'collapsed');
-    toggle.addEventListener('click', () => {
-        const collapsed = root.dataset.sidebar !== 'collapsed';
-        sidebar.classList.add('sidebar-animate');
-        apply(collapsed);
-        try { localStorage.setItem('igms-sidebar', root.dataset.sidebar); } catch { }
-    });
-    window.addEventListener('pageshow', event => {
-        if (!event.persisted) return;
-        try { apply(localStorage.getItem('igms-sidebar') === 'collapsed'); } catch { }
+    sidebar.addEventListener('mouseenter', () => document.body.classList.add('sidebar-hovered'));
+    sidebar.addEventListener('mouseleave', () => document.body.classList.remove('sidebar-hovered'));
+    sidebar.addEventListener('focusin', () => document.body.classList.add('sidebar-hovered'));
+    sidebar.addEventListener('focusout', () => {
+        if (!sidebar.contains(document.activeElement)) {
+            document.body.classList.remove('sidebar-hovered');
+        }
     });
 });
 
@@ -125,7 +132,9 @@ document.addEventListener('DOMContentLoaded', () => {
     new MutationObserver(updateCharts).observe(document.documentElement, { attributes:true, attributeFilter:['data-theme'] });
 });
 
-// Find visible content without filtering tables or interrupting controls.
+// ========================================================
+// Smart Command & In-page Search Palette (Hotkeys: / and Ctrl+K)
+// ========================================================
 document.addEventListener('DOMContentLoaded', () => {
     const search = document.getElementById('globalPageSearch');
     if (!search) return;
@@ -137,102 +146,414 @@ document.addEventListener('DOMContentLoaded', () => {
     const results = document.getElementById('page-search-results');
     const status = document.getElementById('page-search-status');
     const compact = window.matchMedia('(max-width: 1199px)');
+
     let highlighted;
     let highlightTimer;
+    let selectedIndex = -1;
 
-    const normalize = text => text.toLocaleLowerCase('vi-VN').normalize('NFD')
+    const normalize = text => (text || '').toLocaleLowerCase('vi-VN').normalize('NFD')
         .replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
-    const visible = node => node.getClientRects().length &&
-        !node.closest('[hidden], [aria-hidden="true"], .modal, dialog, [data-page-search-ignore]');
+
+    const visible = node => node && node.getClientRects().length &&
+        !node.closest('[hidden], [aria-hidden="true"], .modal, dialog, [data-page-search-ignore], .header-search');
 
     function setCompactOpen(open) {
+        if (!area || !toggle) return;
         area.classList.toggle('is-open', open);
         toggle.setAttribute('aria-expanded', String(open));
         toggle.setAttribute('aria-label', open ? 'Đóng tìm kiếm trong trang' : 'Mở tìm kiếm trong trang');
     }
 
     function dismiss() {
+        if (!panel) return;
         panel.hidden = true;
+        selectedIndex = -1;
         if (compact.matches) setCompactOpen(false);
     }
 
     function jumpTo(target) {
         dismiss();
-        if (!target.isConnected) return;
-        highlighted?.classList.remove('page-search-match');
+        if (!target || !target.isConnected) return;
+        if (highlighted) {
+            highlighted.classList.remove('igms-search-highlight-pulse', 'page-search-match');
+        }
         clearTimeout(highlightTimer);
         highlighted = target;
-        target.classList.add('page-search-match');
+
+        // Apply smooth scroll and pulse highlight
+        target.classList.add('igms-search-highlight-pulse');
         if (!target.hasAttribute('tabindex')) {
             target.tabIndex = -1;
             target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
         }
         target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: 'center' });
-        highlightTimer = setTimeout(() => target.classList.remove('page-search-match'), 2200);
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        highlightTimer = setTimeout(() => {
+            target.classList.remove('igms-search-highlight-pulse');
+        }, 2200);
     }
 
-    function update() {
-        const query = normalize(search.value);
-        clear.hidden = !search.value;
+    // Highlight matching keywords with <mark>
+    function renderHighlightedHtml(text, query) {
+        if (!query) return escapeHtml(text);
+        const normText = normalize(text);
+        const normQuery = normalize(query);
+        const idx = normText.indexOf(normQuery);
+        if (idx === -1) return escapeHtml(text);
+
+        const matched = text.substring(idx, idx + query.length);
+        const before = escapeHtml(text.substring(0, idx));
+        const after = escapeHtml(text.substring(idx + query.length));
+        return `${before}<mark class="palette-mark">${escapeHtml(matched)}</mark>${after}`;
+    }
+
+    function escapeHtml(str) {
+        return (str || '').replace(/[&<>"']/g, m => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
+    }
+
+    // Detect type of item to assign relevant icons & badges
+    function classifyElement(text, target) {
+        const lower = text.toLowerCase();
+        if (/esp32|node|thiết bị|trạm|cổng|mac|firmware/.test(lower)) {
+            return { icon: 'bi-cpu-fill', badge: 'Thiết bị' };
+        }
+        if (/nhiệt độ|độ ẩm|pin|môi trường|ánh sáng|áp suất|ec|ph|cảm biến|lưu lượng|mực nước/.test(lower)) {
+            return { icon: 'bi-activity', badge: 'Chỉ số cảm biến' };
+        }
+        if (target.matches('tr') || target.closest('tbody')) {
+            return { icon: 'bi-table', badge: 'Bảng dữ liệu' };
+        }
+        if (/cảnh báo|nguy cấp|lỗi|mất kết nối|quá nhiệt/.test(lower)) {
+            return { icon: 'bi-exclamation-triangle-fill', badge: 'Cảnh báo' };
+        }
+        if (target.matches('button, a, input, select') || /bơm|van|tưới|công tắc/.test(lower)) {
+            return { icon: 'bi-sliders2-vertical', badge: 'Thao tác' };
+        }
+        return { icon: 'bi-card-text', badge: 'Nội dung' };
+    }
+
+    // Render default Empty-Query State (Quick Nav + Quick Actions)
+    function renderDefaultPalette() {
         results.replaceChildren();
-        panel.hidden = !query;
-        if (!query) return;
-        const targets = document.querySelectorAll('main :is(h1,h2,h3,h4,h5,h6,tbody tr), main .card:not(:has(h1,h2,h3,h4,h5,h6,table))');
+        selectedIndex = -1;
+
+        // 1. Gather navigation links from active sidebar
+        const sidebarLinks = Array.from(document.querySelectorAll('.sidebar-desktop .nav-link, #sidebarMobileOffcanvas .nav-link'))
+            .filter(a => a.href && !a.href.endsWith('#') && a.textContent.trim())
+            .filter((a, idx, self) => self.findIndex(s => s.getAttribute('href') === a.getAttribute('href')) === idx);
+
+        if (sidebarLinks.length > 0) {
+            const navHeader = document.createElement('li');
+            navHeader.className = 'palette-section-title';
+            navHeader.textContent = 'Điều hướng nhanh';
+            results.appendChild(navHeader);
+
+            sidebarLinks.forEach(link => {
+                const iconClass = link.querySelector('i')?.className || 'bi-arrow-right-circle';
+                const label = link.querySelector('.sidebar-link-text')?.textContent.trim() || link.textContent.trim();
+                const isActive = link.classList.contains('active');
+
+                const li = document.createElement('li');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'palette-item';
+                btn.innerHTML = `
+                    <div class="palette-item-icon"><i class="${iconClass}"></i></div>
+                    <div class="palette-item-content">
+                        <div class="palette-item-title">${escapeHtml(label)}</div>
+                        <div class="palette-item-subtitle">${isActive ? 'Trang đang xem' : 'Chuyển nhanh tới phân hệ này'}</div>
+                    </div>
+                    <span class="palette-item-badge">${isActive ? 'Hiện tại' : 'Đi tới &rarr;'}</span>
+                `;
+                btn.addEventListener('click', () => {
+                    dismiss();
+                    window.location.href = link.href;
+                });
+                li.appendChild(btn);
+                results.appendChild(li);
+            });
+        }
+
+        // 2. Quick Actions
+        const actionHeader = document.createElement('li');
+        actionHeader.className = 'palette-section-title';
+        actionHeader.textContent = 'Thao tác nhanh';
+        results.appendChild(actionHeader);
+
+        // Action 1: Toggle Dark/Light Mode
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const themeLi = document.createElement('li');
+        const themeBtn = document.createElement('button');
+        themeBtn.type = 'button';
+        themeBtn.className = 'palette-item';
+        themeBtn.innerHTML = `
+            <div class="palette-item-icon"><i class="bi ${isDark ? 'bi-sun-fill' : 'bi-moon-stars'}"></i></div>
+            <div class="palette-item-content">
+                <div class="palette-item-title">Đổi giao diện: ${isDark ? 'Chế độ Sáng' : 'Chế độ Tối'}</div>
+                <div class="palette-item-subtitle">Chuyển đổi theme Light / Dark cho toàn bộ trang</div>
+            </div>
+            <span class="palette-item-badge">Giao diện</span>
+        `;
+        themeBtn.addEventListener('click', () => {
+            dismiss();
+            const darkToggle = document.getElementById('darkModeToggle');
+            if (darkToggle) darkToggle.click();
+        });
+        themeLi.appendChild(themeBtn);
+        results.appendChild(themeLi);
+
+        // Action 2: Refresh Page Data
+        const refreshLi = document.createElement('li');
+        const refreshBtn = document.createElement('button');
+        refreshBtn.type = 'button';
+        refreshBtn.className = 'palette-item';
+        refreshBtn.innerHTML = `
+            <div class="palette-item-icon"><i class="bi bi-arrow-clockwise"></i></div>
+            <div class="palette-item-content">
+                <div class="palette-item-title">Làm mới dữ liệu trang</div>
+                <div class="palette-item-subtitle">Cập nhật ngay chỉ số và trạng thái thời gian thực</div>
+            </div>
+            <span class="palette-item-badge">F5</span>
+        `;
+        refreshBtn.addEventListener('click', () => {
+            dismiss();
+            const pageRefresh = document.querySelector('#btn-refresh-alerts, #btn-refresh-devices, [data-action="refresh"]');
+            if (pageRefresh) pageRefresh.click();
+            else window.location.reload();
+        });
+        refreshLi.appendChild(refreshBtn);
+        results.appendChild(refreshLi);
+
+        // Action 3: Profile
+        const profileLi = document.createElement('li');
+        const profileBtn = document.createElement('button');
+        profileBtn.type = 'button';
+        profileBtn.className = 'palette-item';
+        profileBtn.innerHTML = `
+            <div class="palette-item-icon"><i class="bi bi-person-circle"></i></div>
+            <div class="palette-item-content">
+                <div class="palette-item-title">Hồ sơ cá nhân & Thiết lập</div>
+                <div class="palette-item-subtitle">Cập nhật thông tin, 2FA và bảo mật tài khoản</div>
+            </div>
+            <span class="palette-item-badge">Tài khoản</span>
+        `;
+        profileBtn.addEventListener('click', () => {
+            dismiss();
+            window.location.href = '/Profile';
+        });
+        profileLi.appendChild(profileBtn);
+        results.appendChild(profileLi);
+
+        if (status) status.textContent = 'Gợi ý điều hướng và thao tác nhanh';
+    }
+
+    // Live In-Page Scanner
+    function update() {
+        const rawQuery = search.value.trim();
+        const query = normalize(rawQuery);
+        clear.hidden = !search.value;
+        selectedIndex = -1;
+
+        if (!query) {
+            renderDefaultPalette();
+            panel.hidden = false;
+            return;
+        }
+
+        results.replaceChildren();
+
+        // Target scan: Bento cards, Cards, Table rows, Headings
+        const targets = document.querySelectorAll(`
+            main .bento-card,
+            main .card:not(:has(.bento-card)),
+            main table tbody tr,
+            main :is(h1,h2,h3,h4,h5,h6):not(table :is(h1,h2,h3,h4,h5,h6))
+        `);
+
         let count = 0;
+        const matchedItems = [];
+
         for (const target of targets) {
-            if (!visible(target) || (target.matches('h1,h2,h3,h4,h5,h6') && target.closest('tr'))) continue;
+            if (!visible(target)) continue;
+
             const text = target.textContent.replace(/\s+/g, ' ').trim();
             if (!normalize(text).includes(query)) continue;
-            count++;
-            if (count > 8) continue;
 
-            const item = document.createElement('li');
-            const result = document.createElement('button');
-            result.type = 'button';
-            result.className = 'header-search-result';
-            const title = target.matches('tr') ? target.cells[0]?.textContent.trim() : text;
-            result.textContent = (title || text).slice(0, 115);
-            result.addEventListener('click', () => jumpTo(target));
-            item.append(result);
-            results.append(item);
+            // Extract best snippet/title
+            let itemTitle = '';
+            let itemSubtitle = '';
+
+            if (target.matches('tr')) {
+                const cells = Array.from(target.cells).map(c => c.textContent.trim()).filter(Boolean);
+                itemTitle = cells.slice(0, 2).join(' · ');
+                itemSubtitle = cells.slice(2).join(' | ');
+            } else if (target.matches('.bento-card, .card')) {
+                const heading = target.querySelector('.bento-title, .card-title, h4, h5, h6');
+                const val = target.querySelector('.bento-value, .fs-1, .fs-2, .fs-3, .fw-bold');
+                itemTitle = heading ? heading.textContent.trim() : text.slice(0, 60);
+                if (val && !itemTitle.includes(val.textContent.trim())) {
+                    itemTitle += ` (${val.textContent.trim()})`;
+                }
+                itemSubtitle = text.slice(0, 100);
+            } else {
+                itemTitle = text.slice(0, 80);
+                itemSubtitle = 'Khối nội dung trên màn hình';
+            }
+
+            count++;
+            if (matchedItems.length < 10) {
+                matchedItems.push({
+                    target,
+                    title: itemTitle || text.slice(0, 60),
+                    subtitle: itemSubtitle || '',
+                    fullText: text
+                });
+            }
         }
-        status.textContent = !count ? 'Không tìm thấy. Thử tên, mã hoặc tiêu đề khác.'
-            : count > 8 ? 'Hiển thị 8 trong ' + count + ' kết quả' : count + ' kết quả trong trang';
+
+        if (matchedItems.length === 0) {
+            const emptyLi = document.createElement('li');
+            emptyLi.className = 'palette-empty-box';
+            emptyLi.innerHTML = `
+                <i class="bi bi-search text-muted mb-2 d-block" style="font-size: 1.8rem;"></i>
+                <div class="fw-semibold text-secondary mb-1">Không tìm thấy nội dung phù hợp</div>
+                <div class="small text-muted">Thử tìm theo mã thiết bị, tên cảm biến hoặc tiêu đề khác.</div>
+            `;
+            results.appendChild(emptyLi);
+            if (status) status.textContent = `0 kết quả cho "${rawQuery}"`;
+        } else {
+            const sectionHeader = document.createElement('li');
+            sectionHeader.className = 'palette-section-title';
+            sectionHeader.textContent = `Kết quả trong trang (${count})`;
+            results.appendChild(sectionHeader);
+
+            matchedItems.forEach(item => {
+                const meta = classifyElement(item.fullText, item.target);
+                const li = document.createElement('li');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'palette-item';
+                btn.innerHTML = `
+                    <div class="palette-item-icon"><i class="bi ${meta.icon}"></i></div>
+                    <div class="palette-item-content">
+                        <div class="palette-item-title">${renderHighlightedHtml(item.title, rawQuery)}</div>
+                        <div class="palette-item-subtitle">${escapeHtml(item.subtitle.slice(0, 85))}</div>
+                    </div>
+                    <span class="palette-item-badge">${meta.badge}</span>
+                `;
+                btn.addEventListener('click', () => jumpTo(item.target));
+                li.appendChild(btn);
+                results.appendChild(li);
+            });
+
+            if (status) {
+                status.textContent = count > 10
+                    ? `Hiển thị 10 trong ${count} kết quả cho "${rawQuery}"`
+                    : `${count} kết quả cho "${rawQuery}"`;
+            }
+        }
+
+        panel.hidden = false;
     }
 
     function focusSearch() {
         if (compact.matches) setCompactOpen(true);
         search.focus();
+        update();
     }
 
+    // Keyboard navigation in Palette (ArrowUp, ArrowDown, Enter)
     search.addEventListener('input', update);
-    search.addEventListener('focus', update);
+    search.addEventListener('focus', () => {
+        if (panel.hidden) update();
+    });
+
     search.addEventListener('keydown', event => {
-        if (event.key === 'Enter' && !panel.hidden) {
+        const items = Array.from(results.querySelectorAll('.palette-item'));
+        if (!items.length) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                dismiss();
+            }
+            return;
+        }
+
+        if (event.key === 'ArrowDown') {
             event.preventDefault();
-            results.querySelector('button')?.click();
+            selectedIndex = (selectedIndex + 1) % items.length;
+            updateSelection(items);
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            selectedIndex = (selectedIndex - 1 + items.length) % items.length;
+            updateSelection(items);
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            if (selectedIndex >= 0 && items[selectedIndex]) {
+                items[selectedIndex].click();
+            } else if (items[0]) {
+                items[0].click();
+            }
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            dismiss();
+            search.blur();
         }
     });
-    clear.addEventListener('click', () => { search.value = ''; search.focus(); update(); });
+
+    function updateSelection(items) {
+        items.forEach((item, idx) => {
+            const isSel = idx === selectedIndex;
+            item.classList.toggle('is-active', isSel);
+            if (isSel) {
+                item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        });
+    }
+
+    clear.addEventListener('click', () => {
+        search.value = '';
+        search.focus();
+        update();
+    });
+
     toggle.addEventListener('click', () => {
         if (area.classList.contains('is-open')) dismiss();
         else focusSearch();
     });
+
     document.addEventListener('pointerdown', event => {
         if (!area.contains(event.target) && !toggle.contains(event.target)) dismiss();
     });
+
     document.addEventListener('focusin', event => {
         if (!area.contains(event.target) && !toggle.contains(event.target)) dismiss();
     });
+
     compact.addEventListener('change', dismiss);
+
+    // Global Hotkeys: `/` (when not typing) and `Ctrl+K` / `Cmd+K` (always)
     document.addEventListener('keydown', event => {
         if (event.defaultPrevented || document.querySelector('dialog[open], .modal.show')) return;
         const typing = event.target.closest('input, textarea, select, [contenteditable="true"]');
+
+        // Ctrl + K or Cmd + K (Works globally)
+        if ((event.ctrlKey || event.metaKey) && (event.key === 'k' || event.key === 'K')) {
+            event.preventDefault();
+            focusSearch();
+            return;
+        }
+
+        // `/` shortcut (Only when not actively typing)
         if (event.key === '/' && !typing && !event.altKey && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
             focusSearch();
+            return;
         }
+
+        // Escape
         if (event.key === 'Escape' && area.contains(document.activeElement)) {
             event.preventDefault();
             dismiss();
