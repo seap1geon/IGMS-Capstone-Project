@@ -91,7 +91,7 @@ public sealed class AlertService : IAlertService
     {
         var start = telemetry.Timestamp - duration;
         var values = await _db.TelemetryLogs.AsNoTracking()
-            .Where(reading => reading.GardenId == telemetry.GardenId && reading.DeviceId == telemetry.DeviceId && reading.Timestamp >= start && reading.Timestamp <= telemetry.Timestamp)
+            .Where(reading => reading.GardenId == telemetry.GardenId && reading.DeviceId == telemetry.DeviceId && reading.ParcelId == telemetry.ParcelId && reading.Timestamp >= start && reading.Timestamp <= telemetry.Timestamp)
             .OrderBy(reading => reading.Timestamp)
             .ToListAsync(cancellationToken);
 
@@ -117,7 +117,7 @@ public sealed class AlertService : IAlertService
     {
         var isCritical = rule.IsCritical(rule.Value);
         var exists = await _db.AlertLogs.AnyAsync(alert =>
-            alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId
+            alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId && alert.ParcelId == telemetry.ParcelId
             && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted
             && (!isCritical || alert.Severity == "Critical"), cancellationToken);
         if (exists) return;
@@ -126,6 +126,7 @@ public sealed class AlertService : IAlertService
         var recipients = await _db.AddAlertWithNotificationsAsync(new AlertLog
         {
             GardenId = telemetry.GardenId,
+            ParcelId = telemetry.ParcelId,
             DeviceId = telemetry.DeviceId,
             AlertType = rule.Type,
             Severity = severity,

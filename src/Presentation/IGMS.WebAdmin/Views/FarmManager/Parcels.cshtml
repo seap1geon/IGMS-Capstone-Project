@@ -7,6 +7,10 @@
     var assignableDevices = (ViewBag.AssignableDevices as IEnumerable<IGMS.Application.DTOs.ParcelDeviceDto>)?.ToList() ?? new List<IGMS.Application.DTOs.ParcelDeviceDto>();
     int? selectedGardenId = ViewBag.SelectedGardenId as int?;
     string? selectedGardenName = ViewBag.SelectedGardenName as string;
+    var farmers = ViewBag.EligibleFarmers as IEnumerable<IGMS.Application.DTOs.ParcelFarmerDto> ?? [];
+    var assignments = ViewBag.ParcelAssignments as Dictionary<int, IGMS.Application.DTOs.ParcelAssignmentDto?> ?? new();
+    var unassignedOnly = ViewBag.UnassignedOnly is true;
+    var selectedFarmerId = ViewBag.SelectedFarmerId as string;
     var totalArea = parcelsList.Sum(p => p.AreaSquareMeters ?? 0);
 }
 
@@ -108,6 +112,28 @@
         <span class="badge rounded-pill text-bg-primary">@parcelsList.Count lô</span>
     </div>
 
+    @if (ownedGardens.Any())
+    {
+        <form asp-action="Parcels" method="get" class="d-flex flex-wrap align-items-end gap-3 mb-3">
+            <input type="hidden" name="gardenId" value="@selectedGardenId" />
+            <div>
+                <label class="form-label mb-1" for="filterFarmer">Nông hộ phụ trách</label>
+                <select id="filterFarmer" name="farmerId" class="form-select form-select-sm">
+                    <option value="">Tất cả nông hộ</option>
+                    @foreach (var farmer in farmers)
+                    {
+                        <option value="@farmer.Id" selected="@(farmer.Id == selectedFarmerId)">@farmer.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="form-check mb-1">
+                <input class="form-check-input" type="checkbox" id="unassignedOnly" name="unassignedOnly" value="true" checked="@unassignedOnly" />
+                <label class="form-check-label" for="unassignedOnly">Chỉ lô chưa giao</label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Lọc lô</button>
+        </form>
+    }
+
     @if (!ownedGardens.Any())
     {
         <div class="card border-0 rounded-4 shadow-sm p-5 text-center">
@@ -150,12 +176,12 @@
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light"><tr>
                             <th class="py-3 px-3">Tên lô</th><th>Diện tích</th><th>Số cây</th><th>Ngưỡng tưới</th><th>Trạng thái</th>
-                            <th>Loại đất</th><th>Quy hoạch / mô tả</th><th>Thiết bị gắn</th><th class="text-end px-3">Thao tác</th>
+                            <th>Loại đất</th><th>Quy hoạch / mô tả</th><th>Thiết bị gắn</th><th>Nông hộ phụ trách</th><th class="text-end px-3">Thao tác</th>
                         </tr></thead>
                         <tbody>
                         @if (gardenParcels.Count == 0)
                         {
-                            <tr><td colspan="9" class="text-center text-muted py-4">Vườn này chưa có lô. Dùng nút “Thêm lô” để khai báo.</td></tr>
+                            <tr><td colspan="10" class="text-center text-muted py-4">@(unassignedOnly || selectedFarmerId != null ? "Không có lô phù hợp với bộ lọc." : "Vườn này chưa có lô. Dùng nút Thêm lô để khai báo.")</td></tr>
                         }
                         @foreach (var item in gardenParcels)
                         {
@@ -175,6 +201,42 @@
                                         {
                                             <div class="small"><i class="bi bi-cpu text-primary me-1"></i><a asp-action="Nodes" asp-route-deviceId="@device.Id" asp-route-gardenId="@item.GardenId" asp-route-parcelId="@item.Id" class="fw-semibold text-decoration-none">@device.DeviceCode</a><span class="text-muted"> · @(device.DeviceType ?? "Thiết bị")</span></div>
                                         }
+                                    }
+                                </td>
+                                <td style="min-width: 230px;">
+                                    @{
+                                        var assignment = assignments.GetValueOrDefault(item.Id);
+                                        var eligible = farmers.Where(f => f.GardenId == item.GardenId).ToList();
+                                    }
+                                    <div class="small fw-semibold mb-1">
+                                        @(assignment?.IsEffective == true ? assignment.FarmerName : "Chưa giao")
+                                    </div>
+                                    @if (assignment is { IsEffective: false })
+                                    {
+                                        <div class="small text-muted mb-1">@assignment.FarmerName · Phân công hết hiệu lực</div>
+                                    }
+                                    @if (eligible.Count > 0 || assignment != null)
+                                    {
+                                        <form asp-action="SetParcelFarmer" method="post" class="d-flex gap-2">
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <input type="hidden" name="expectedAssignmentId" value="@assignment?.Id" />
+                                            <input type="hidden" name="returnGardenId" value="@selectedGardenId" />
+                                            <input type="hidden" name="unassignedOnly" value="@unassignedOnly.ToString().ToLowerInvariant()" />
+                                            <input type="hidden" name="filterFarmerId" value="@selectedFarmerId" />
+                                            <label class="visually-hidden" for="farmer-@item.Id">Nông hộ phụ trách lô @item.Name</label>
+                                            <select class="form-select form-select-sm" id="farmer-@item.Id" name="farmerId">
+                                                <option value="">@(assignment == null ? "Chọn nông hộ" : "Thu hồi phân công")</option>
+                                                @foreach (var farmer in eligible)
+                                                {
+                                                    <option value="@farmer.Id" selected="@(assignment?.FarmerId == farmer.Id)">@farmer.Name</option>
+                                                }
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="Lưu phân công lô @item.Name">Lưu</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <div class="small text-muted">Chưa có Farmer đủ điều kiện trong vườn.</div>
                                     }
                                 </td>
                                 <td class="text-end text-nowrap px-3">

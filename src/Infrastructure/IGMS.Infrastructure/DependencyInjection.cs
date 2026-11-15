@@ -1,5 +1,6 @@
 using IGMS.Application.Interfaces;
 using IGMS.Infrastructure.Services;
+using IGMS.Infrastructure.Hubs;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IGMS.Infrastructure;
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddSingleton<IMqttService, MqttPublisherService>();
 
         // Register MQTT consumer as hosted background service
+        services.AddSingleton<TelemetrySubscriptions>();
         services.AddHostedService<MqttTelemetryConsumerService>();
         services.AddHostedService<DeviceOfflineMonitorService>();
 

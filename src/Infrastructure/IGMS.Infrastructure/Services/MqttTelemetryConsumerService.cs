@@ -4,6 +4,7 @@ using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
 using IGMS.Infrastructure.Hubs;
+using IGMS.Persistence;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,18 +26,20 @@ public class MqttTelemetryConsumerService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHubContext<TelemetryHub> _hubContext;
     private readonly IConfiguration _configuration;
+    private readonly TelemetrySubscriptions _subscriptions;
     private IMqttClient? _mqttClient;
 
     public MqttTelemetryConsumerService(
         ILogger<MqttTelemetryConsumerService> logger,
         IServiceScopeFactory scopeFactory,
         IHubContext<TelemetryHub> hubContext,
-        IConfiguration configuration)
+        IConfiguration configuration, TelemetrySubscriptions subscriptions)
     {
         _logger = logger;
         _scopeFactory = scopeFactory;
         _hubContext = hubContext;
         _configuration = configuration;
+        _subscriptions = subscriptions;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -160,6 +163,7 @@ public class MqttTelemetryConsumerService : BackgroundService
         {
             DeviceId = telemetryDto.DeviceId,
             GardenId = telemetryDto.GardenId,
+            ParcelId = registeredDevice.ParcelId,
             Timestamp = telemetryDto.Timestamp,
             SoilMoisture = (float)telemetryDto.SoilMoisture,
             AirTemp = (float)telemetryDto.AirTemp,
@@ -171,16 +175,16 @@ public class MqttTelemetryConsumerService : BackgroundService
         };
 
         telemetryDto.DataSource = telemetryLog.DataSource;
+        telemetryDto.ParcelId = registeredDevice.ParcelId;
 
         await repository.AddAsync(telemetryLog);
 
         var alertService = scope.ServiceProvider.GetRequiredService<IAlertService>();
         await alertService.EvaluateAndAlertAsync(telemetryDto);
 
-        // Broadcast to SignalR clients in the garden group
-        await _hubContext.Clients
-            .Group($"garden_{telemetryDto.GardenId}")
-            .SendAsync("ReceiveTelemetry", telemetryDto);
+        var connections = await _subscriptions.GetRecipientsAsync(dbContext, telemetryDto.GardenId, telemetryDto.ParcelId);
+        if (connections.Count > 0)
+            await _hubContext.Clients.Clients(connections).SendAsync("ReceiveTelemetry", telemetryDto);
 
         _logger.LogInformation("Telemetry persisted and broadcast for device {DeviceId} in garden {GardenId}",
             telemetryDto.DeviceId, telemetryDto.GardenId);
@@ -189,7 +193,11 @@ public class MqttTelemetryConsumerService : BackgroundService
     private async Task HandleCommandAckAsync(string payload, string topic)
     {
         var ackDto = JsonSerializer.Deserialize<CommandAckDto>(payload);
-        if (ackDto == null) return;
+        if (ackDto == null || string.IsNullOrWhiteSpace(ackDto.CommandId)) return;
+        var segments = topic.Split('/');
+        if (segments.Length != 5 || segments[0] != "igms" || segments[1] != "actuator" ||
+            segments[4] != "ack" || !int.TryParse(segments[2], out var gardenId)) return;
+        var deviceId = segments[3];
 
         // Update command status in database
         using var scope = _scopeFactory.CreateScope();
@@ -200,6 +208,8 @@ public class MqttTelemetryConsumerService : BackgroundService
 
         if (command != null)
         {
+            if (command.GardenId != gardenId || command.DeviceId != deviceId || command.RelayId != ackDto.RelayId)
+                return;
             command.Status = ackDto.Status;
             command.ExecutedAt = ackDto.ExecutedAt;
             await dbContext.SaveChangesAsync();
@@ -207,14 +217,15 @@ public class MqttTelemetryConsumerService : BackgroundService
         else if (ackDto.CommandId.StartsWith("AUTO-", StringComparison.OrdinalIgnoreCase))
         {
             // Auto-irrigation triggered by edge device (ESP32)
-            var segments = topic.Split('/');
-            var gardenId = segments.Length > 2 && int.TryParse(segments[2], out var parsedId) ? parsedId : 1;
-            var deviceId = segments.Length > 3 ? segments[3] : "ESP32_ZONE_A_01";
+            var device = await dbContext.Devices.AsNoTracking().FirstOrDefaultAsync(d =>
+                d.GardenId == gardenId && d.DeviceCode == deviceId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status == "Active");
+            if (device is null) return;
 
             var autoLog = new IrrigationCommandLog
             {
                 CommandId = ackDto.CommandId,
                 GardenId = gardenId,
+                ParcelId = device.ParcelId,
                 DeviceId = deviceId,
                 RelayId = ackDto.RelayId,
                 Action = "ON",
