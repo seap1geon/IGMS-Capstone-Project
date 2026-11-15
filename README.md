@@ -374,3 +374,17 @@ dotnet run --project tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfiguration
 They check local/cloud MQTT options, certificate-validation defaults and browser-origin policy. They do not connect to Somee, a broker, Render or hardware. The PR/manual CI workflow builds both web projects and runs these checks without secrets; CI has not run until pushed and triggered.
 
 References: [Render web service ports](https://render.com/docs/web-services), [Render Free limitations](https://render.com/docs/free), [EMQX Serverless TLS/authentication](https://docs.emqx.com/en/cloud/latest/deployments/port_guide_serverless.html), [MQTTnet 4.3.7 connection samples](https://github.com/dotnet/MQTTnet/blob/v4.3.7.1207/Samples/Client/Client_Connection_Samples.cs).
+
+## B3 — Parcel assignments
+
+FarmManager opens **Quản lý lô** to see the devices and designated Farmer for each parcel, filter the list, and assign, replace, or revoke the Farmer. A Farmer can manage multiple parcels in their current garden. A parcel has at most one open assignment. The API keeps the start, end and actor for each assignment. Updates require the assignment ID last shown by the API, or null for a parcel that has never been assigned or has already been revoked.
+
+### Rollout on Render
+
+1. Apply the EF migration on a QA database before deploying WebAPI and WebAdmin together. Both applications can apply migrations on startup. Back up and confirm the production database target before deploying.
+2. With `ParcelAssignments__EnforceAccess` absent or false on WebAPI, FarmManager can prepare assignments using the existing garden-level Farmer scope. Assign a Farmer and attach each device to the correct parcel before switching access.
+3. Coordinate the journal workflow with the mobile team. The existing Farmer API routes remain available. `GET /api/farmer/parcels` lists the accessible parcels. Dashboard devices and alerts include `parcelId`. Creating a journal without a parcel automatically selects the only assigned parcel, if there is exactly one. With several assigned parcels, send the selected `parcelId`. Updating a journal without `parcelId` retains the existing value when parcel access is enabled.
+4. Set `ParcelAssignments__EnforceAccess=true` on **WebAPI** when assignments are ready. Farmers in a garden without an assigned parcel receive empty device, telemetry, report and alert data. Their own legacy journals in their current garden remain visible.
+5. Verify both an assigned and an unassigned Farmer on the deployed web and with the mobile team. Reassign a parcel and verify refresh and new telemetry on an already-open session. Rollback of the access switch restores garden-wide Farmer visibility, so review that scope before switching it off.
+
+New telemetry, alerts and irrigation commands retain their originating parcel after a device moves. Existing records without a known parcel remain usable in garden-level manager views. SignalR keeps the `/hubs/telemetry` route, `JoinGardenGroup` and `ReceiveTelemetry`; each new event checks live parcel access before sending. MQTT topics and firmware remain compatible.

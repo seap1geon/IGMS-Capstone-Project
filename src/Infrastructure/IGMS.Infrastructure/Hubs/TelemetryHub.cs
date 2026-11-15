@@ -1,74 +1,47 @@
-using Microsoft.AspNetCore.Authorization;
-using IGMS.Persistence;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Logging;
 using System.Security.Claims;
+using IGMS.Persistence;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 
 namespace IGMS.Infrastructure.Hubs;
 
-/// <summary>
-/// SignalR hub for real-time telemetry streaming to Web and Mobile clients.
-/// Clients join garden-specific groups to receive targeted updates.
-/// </summary>
 [Authorize(Roles = "SystemAdmin,FarmManager,Farmer")]
-public class TelemetryHub : Hub
+public class TelemetryHub(IGMSDbContext db, TelemetrySubscriptions subscriptions) : Hub
 {
-    private readonly ILogger<TelemetryHub> _logger;
-    private readonly IGMSDbContext _dbContext;
-
-    public TelemetryHub(ILogger<TelemetryHub> logger, IGMSDbContext dbContext)
-    {
-        _logger = logger;
-        _dbContext = dbContext;
-    }
-
-    /// <summary>
-    /// Allows a client to join a garden-specific group for receiving telemetry.
-    /// </summary>
     public async Task JoinGardenGroup(string gardenId)
     {
-        if (!await CanAccessGardenAsync(gardenId))
+        if (!int.TryParse(gardenId, out var id) || Context.User is not { } user ||
+            !await TelemetrySubscriptions.CanJoinAsync(db, user, id, Context.ConnectionAborted))
             throw new HubException("You are not assigned to this garden.");
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"garden_{gardenId}");
-        _logger.LogInformation("Client {ConnectionId} joined garden group {GardenId}", Context.ConnectionId, gardenId);
+
+        subscriptions.Join(Context.ConnectionId, id);
     }
 
-    /// <summary>
-    /// Allows a client to leave a garden-specific group.
-    /// </summary>
-    public async Task LeaveGardenGroup(string gardenId)
+    public Task LeaveGardenGroup(string gardenId)
     {
-        if (!await CanAccessGardenAsync(gardenId))
-            throw new HubException("You are not assigned to this garden.");
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"garden_{gardenId}");
-        _logger.LogInformation("Client {ConnectionId} left garden group {GardenId}", Context.ConnectionId, gardenId);
+        if (int.TryParse(gardenId, out var id))
+            subscriptions.Leave(Context.ConnectionId, id);
+        return Task.CompletedTask;
     }
 
     public override async Task OnConnectedAsync()
     {
-        var assignedGardenId = Context.User?.FindFirstValue("garden_id");
-        if (!string.IsNullOrWhiteSpace(assignedGardenId))
+        if (Context.User is { } user)
         {
-            await Groups.AddToGroupAsync(Context.ConnectionId, $"garden_{assignedGardenId}");
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            var gardenId = await db.Users.Where(u => u.Id == userId).Select(u => u.AssignedGardenId)
+                .SingleOrDefaultAsync(Context.ConnectionAborted);
+            subscriptions.Connect(Context.ConnectionId, user);
+            if (gardenId.HasValue && await TelemetrySubscriptions.CanJoinAsync(db, user, gardenId.Value, Context.ConnectionAborted))
+                subscriptions.Join(Context.ConnectionId, gardenId.Value);
         }
-        _logger.LogInformation("Client connected: {ConnectionId}", Context.ConnectionId);
         await base.OnConnectedAsync();
     }
 
-    public override async Task OnDisconnectedAsync(Exception? exception)
+    public override Task OnDisconnectedAsync(Exception? exception)
     {
-        _logger.LogInformation("Client disconnected: {ConnectionId}", Context.ConnectionId);
-        await base.OnDisconnectedAsync(exception);
-    }
-
-    private async Task<bool> CanAccessGardenAsync(string gardenId)
-    {
-        if (Context.User?.IsInRole("SystemAdmin") == true) return true;
-        if (!int.TryParse(gardenId, out var id)) return false;
-        var userId = Context.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var assignedGardenId = int.TryParse(Context.User?.FindFirst("garden_id")?.Value, out var assigned) ? assigned : (int?)null;
-        return await _dbContext.Gardens.AnyAsync(g => g.Id == id && !g.IsDeleted &&
-            ((assignedGardenId.HasValue && assignedGardenId.Value == g.Id) || (userId != null && g.CreatedBy == userId)));
+        subscriptions.Disconnect(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
     }
 }

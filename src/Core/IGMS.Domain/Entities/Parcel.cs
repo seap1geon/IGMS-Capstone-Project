@@ -20,5 +20,6 @@ public class Parcel : BaseEntity
     // Navigation properties
     public Garden Garden { get; set; } = null!;
     public ICollection<FarmingJournal> FarmingJournals { get; set; } = new List<FarmingJournal>();
+    public ICollection<ParcelAssignment> Assignments { get; set; } = new List<ParcelAssignment>();
     public ICollection<Device> Devices { get; set; } = new List<Device>();
 }

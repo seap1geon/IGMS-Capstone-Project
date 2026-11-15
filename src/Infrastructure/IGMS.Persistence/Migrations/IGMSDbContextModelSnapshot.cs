@@ -106,6 +106,9 @@ namespace IGMS.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int?>("ParcelId")
+                        .HasColumnType("int");
+
                     b.Property<string>("Severity")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -543,6 +546,9 @@ namespace IGMS.Persistence.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<int?>("ParcelId")
+                        .HasColumnType("int");
+
                     b.Property<int>("RelayId")
                         .HasColumnType("int");
 
@@ -636,6 +642,48 @@ namespace IGMS.Persistence.Migrations
                     b.ToTable("Parcels", (string)null);
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.ParcelAssignment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AssignedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EndedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("FarmerId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("ParcelId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParcelId")
+                        .IsUnique()
+                        .HasFilter("[EndedAt] IS NULL");
+
+                    b.HasIndex("FarmerId", "EndedAt");
+
+                    b.ToTable("ParcelAssignments");
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>
                 {
                     b.Property<long>("Id")
@@ -682,6 +730,9 @@ namespace IGMS.Persistence.Migrations
                     b.Property<float>("LightLux")
                         .HasPrecision(8, 2)
                         .HasColumnType("real(8)");
+
+                    b.Property<int?>("ParcelId")
+                        .HasColumnType("int");
 
                     b.Property<int>("RssiDbm")
                         .HasColumnType("int");
@@ -971,6 +1022,25 @@ namespace IGMS.Persistence.Migrations
                     b.Navigation("Garden");
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.ParcelAssignment", b =>
+                {
+                    b.HasOne("IGMS.Domain.Entities.ApplicationUser", "Farmer")
+                        .WithMany()
+                        .HasForeignKey("FarmerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IGMS.Domain.Entities.Parcel", "Parcel")
+                        .WithMany("Assignments")
+                        .HasForeignKey("ParcelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Farmer");
+
+                    b.Navigation("Parcel");
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>
                 {
                     b.HasOne("IGMS.Domain.Entities.Garden", "Garden")
@@ -1068,6 +1138,8 @@ namespace IGMS.Persistence.Migrations
 
             modelBuilder.Entity("IGMS.Domain.Entities.Parcel", b =>
                 {
+                    b.Navigation("Assignments");
+
                     b.Navigation("Devices");
 
                     b.Navigation("FarmingJournals");

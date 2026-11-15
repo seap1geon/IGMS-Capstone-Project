@@ -282,7 +282,7 @@ public class FarmManagerController : Controller
     /// Task 2: Dynamic Parcels list scoped to tenant
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Parcels(int? gardenId)
+    public async Task<IActionResult> Parcels(int? gardenId, bool unassignedOnly = false, string? farmerId = null)
     {
         try
         {
@@ -302,6 +302,16 @@ public class FarmManagerController : Controller
 
             if (selectedGarden != null)
                 parcels = parcels.Where(p => p.GardenId == selectedGarden.Id).ToList();
+
+            var farmers = await client.GetFromJsonAsync<List<ParcelFarmerDto>>("api/parcels/eligible-farmers") ?? [];
+            ViewBag.EligibleFarmers = farmers.Where(f => !gardenId.HasValue || f.GardenId == gardenId).ToList();
+            ViewBag.UnassignedOnly = unassignedOnly;
+            ViewBag.SelectedFarmerId = farmerId;
+            if (unassignedOnly)
+                parcels = parcels.Where(p => p.FarmerAssignment?.IsEffective != true).ToList();
+            else if (!string.IsNullOrWhiteSpace(farmerId))
+                parcels = parcels.Where(p => p.FarmerAssignment is { IsEffective: true } assignment && assignment.FarmerId == farmerId).ToList();
+            ViewBag.ParcelAssignments = parcels.ToDictionary(p => p.Id, p => p.FarmerAssignment);
 
             ViewBag.SelectedGardenId = gardenId;
             ViewBag.SelectedGardenName = selectedGarden?.Name;
@@ -326,6 +336,32 @@ public class FarmManagerController : Controller
             ViewBag.OwnedGardens = Array.Empty<Garden>();
             return View(new List<Parcel>());
         }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetParcelFarmer(int id, string? farmerId, long? expectedAssignmentId,
+        int? returnGardenId, bool unassignedOnly, string? filterFarmerId, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await CreateApiClient().PutAsJsonAsync($"api/parcels/{id}/farmer-assignment",
+                new SetParcelFarmerRequest(farmerId, expectedAssignmentId), ct);
+            if (response.IsSuccessStatusCode)
+                TempData["SuccessMessage"] = "Đã lưu phân công lô.";
+            else
+                TempData["ErrorMessage"] = response.StatusCode switch
+                {
+                    System.Net.HttpStatusCode.Conflict => "Phân công đã thay đổi. Kiểm tra danh sách và thử lại.",
+                    System.Net.HttpStatusCode.UnprocessableEntity => "Chọn Farmer đang hoạt động trong cùng vườn.",
+                    _ => "Không thể cập nhật phân công của lô này."
+                };
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Unable to update assignment for parcel {ParcelId}", id);
+            TempData["ErrorMessage"] = "Không kết nối được API để lưu phân công.";
+        }
+        return RedirectToAction(nameof(Parcels), new { gardenId = returnGardenId, unassignedOnly, farmerId = filterFarmerId });
     }
 
     /// <summary>

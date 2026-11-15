@@ -8,6 +8,8 @@ namespace IGMS.Application.DTOs;
 /// </summary>
 public class TelemetryDto
 {
+    public int? ParcelId { get; set; }
+
     [JsonPropertyName("device_id")]
     public string DeviceId { get; set; } = string.Empty;
 
