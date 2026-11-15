@@ -878,3 +878,94 @@ html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
 }
 [data-theme="dark"] .igms-portal .text-warning-emphasis { color: #f2c685 !important; }
 [data-theme="light"] .igms-portal .bg-warning-subtle.text-warning { color: #784a12 !important; }
+
+/* ======================================================== */
+/* Modern UX: Skeleton Loading (Shimmer) & Micro-animations */
+/* ======================================================== */
+@keyframes igmsShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: igmsShimmer 1.5s infinite ease-in-out;
+  border-radius: 0.5rem;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.skeleton-text {
+  height: 1rem;
+  margin-bottom: 0.5rem;
+  width: 100%;
+}
+
+.skeleton-title {
+  height: 1.5rem;
+  width: 60%;
+  margin-bottom: 0.75rem;
+}
+
+.skeleton-btn {
+  height: 2.25rem;
+  width: 5.5rem;
+  border-radius: 0.5rem;
+}
+
+.skeleton-card {
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Pulsing Badge & Live Indicator */
+@keyframes igmsPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(0.98);
+  }
+}
+
+.pulse {
+  animation: igmsPulse 1.8s infinite ease-in-out;
+}
+
+/* Empty & Error State Cards */
+.igms-empty-state {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  border-radius: 1rem;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+}
+
+.igms-empty-icon {
+  font-size: 2.5rem;
+  color: #94a3b8;
+  margin-bottom: 0.75rem;
+}
+
+/* Dark mode overrides for Skeleton & Empty State */
+[data-theme="dark"] .skeleton {
+  background: linear-gradient(90deg, #1e282d 25%, #2a383f 50%, #1e282d 75%);
+  background-size: 200% 100%;
+}
+
+[data-theme="dark"] .igms-empty-state {
+  background: var(--ui-surface, #1a2226);
+  border-color: var(--ui-line, #35434a);
+}
+
+[data-theme="dark"] .igms-empty-icon {
+  color: var(--ui-muted, #adbcc1);
+}
+
