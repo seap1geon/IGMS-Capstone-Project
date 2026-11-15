@@ -9,6 +9,8 @@ public class AlertLog : BaseEntity
 {
     public long Id { get; set; }
     public string? DeviceId { get; set; }
+    public int? ClimateProfileId { get; set; }
+    public DateTime? RecoveredAt { get; set; }
     public int GardenId { get; set; }
     public int? ParcelId { get; set; }
     public string AlertType { get; set; } = string.Empty;

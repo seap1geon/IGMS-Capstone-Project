@@ -40,6 +40,15 @@ public class TelemetryDto
     [JsonPropertyName("data_source")]
     public string DataSource { get; set; } = "Device";
 
+    [JsonPropertyName("air_temp_measured")]
+    public bool AirTemperatureMeasured { get; set; }
+
+    [JsonPropertyName("air_humidity_measured")]
+    public bool AirHumidityMeasured { get; set; }
+
+    [JsonIgnore]
+    public int? ClimateProfileId { get; set; }
+
     [JsonPropertyName("pump_status")]
     public string? PumpStatus { get; set; }
 }

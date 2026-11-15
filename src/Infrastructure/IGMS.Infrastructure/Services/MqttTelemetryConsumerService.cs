@@ -161,10 +161,23 @@ public class MqttTelemetryConsumerService : BackgroundService
 
         // Fallback to real UTC time if device clock has not synchronized via NTP (fallback date: 2026-11-04)
         var utcNow = DateTime.UtcNow;
-        if (telemetryDto.Timestamp.Date == new DateTime(2026, 11, 4) ||
-            Math.Abs((telemetryDto.Timestamp - utcNow).TotalMinutes) > 30)
+        var useReceiptTime = telemetryDto.Timestamp.Date == new DateTime(2026, 11, 4) ||
+            Math.Abs((telemetryDto.Timestamp - utcNow).TotalMinutes) > 30;
+        if (useReceiptTime)
         {
             telemetryDto.Timestamp = utcNow;
+            telemetryDto.AirTemperatureMeasured = false;
+            telemetryDto.AirHumidityMeasured = false;
+        }
+
+        if (!useReceiptTime && _configuration.GetValue<bool>("AlertRules:UseParcelClimateProfiles") && registeredDevice.ParcelId is int parcelId)
+        {
+            var allowTrial = _configuration.GetValue<bool>("AlertRules:AllowTrialClimateProfiles");
+            telemetryDto.ClimateProfileId = await dbContext.ParcelClimateProfiles.AsNoTracking()
+                .Where(p => p.ParcelId == parcelId && p.Parcel.GardenId == telemetryDto.GardenId && !p.Parcel.IsDeleted &&
+                    (p.Approved || allowTrial) && p.EffectiveAt <= telemetryDto.Timestamp)
+                .OrderByDescending(p => p.EffectiveAt).ThenByDescending(p => p.Id)
+                .Select(p => (int?)p.Id).FirstOrDefaultAsync();
         }
 
         var telemetryLog = new TelemetryLog
@@ -173,6 +186,9 @@ public class MqttTelemetryConsumerService : BackgroundService
             GardenId = telemetryDto.GardenId,
             ParcelId = registeredDevice.ParcelId,
             Timestamp = telemetryDto.Timestamp,
+            ClimateProfileId = telemetryDto.ClimateProfileId,
+            AirTemperatureMeasured = telemetryDto.AirTemperatureMeasured,
+            AirHumidityMeasured = telemetryDto.AirHumidityMeasured,
             SoilMoisture = (float)telemetryDto.SoilMoisture,
             AirTemp = (float)telemetryDto.AirTemp,
             AirHumidity = (float)telemetryDto.AirHumidity,
@@ -188,7 +204,15 @@ public class MqttTelemetryConsumerService : BackgroundService
         await repository.AddAsync(telemetryLog);
 
         var alertService = scope.ServiceProvider.GetRequiredService<IAlertService>();
-        await alertService.EvaluateAndAlertAsync(telemetryDto);
+        try
+        {
+            await alertService.EvaluateAndAlertAsync(telemetryDto);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Alert evaluation failed for {DeviceId} in garden {GardenId}",
+                telemetryDto.DeviceId, telemetryDto.GardenId);
+        }
 
         var connections = await _subscriptions.GetRecipientsAsync(dbContext, telemetryDto.GardenId, telemetryDto.ParcelId);
         if (connections.Count > 0)

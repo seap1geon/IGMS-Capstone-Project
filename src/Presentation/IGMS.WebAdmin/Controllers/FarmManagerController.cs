@@ -364,6 +364,57 @@ public class FarmManagerController : Controller
         return RedirectToAction(nameof(Parcels), new { gardenId = returnGardenId, unassignedOnly, farmerId = filterFarmerId });
     }
 
+    [HttpGet]
+    public async Task<IActionResult> ParcelClimate(int parcelId, DateOnly? date, CancellationToken ct)
+    {
+        var day = date ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        if (day.Year is < 2000 or > 2100) return BadRequest();
+        using var client = CreateApiClient();
+        var path = $"api/parcels/{parcelId}/climate";
+        try
+        {
+            using var response = await client.GetAsync($"{path}/profiles", ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return NotFound();
+            response.EnsureSuccessStatusCode();
+            var profiles = await response.Content.ReadFromJsonAsync<List<ParcelClimateProfile>>(cancellationToken: ct) ?? [];
+            var daily = await client.GetFromJsonAsync<ParcelClimateDaily>($"{path}/daily?date={day:yyyy-MM-dd}", ct);
+            return View(new ParcelClimateViewModel(parcelId, day, profiles, daily));
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Unable to load climate profile for parcel {ParcelId}", parcelId);
+            TempData["ErrorMessage"] = "Không tải được hồ sơ khí hậu của lô.";
+            return RedirectToAction(nameof(Parcels));
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveParcelClimate(int parcelId, ParcelClimateProfileRequest request, CancellationToken ct)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Kiểm tra các trường bắt buộc và phạm vi giá trị của hồ sơ.";
+            return RedirectToAction(nameof(ParcelClimate), new { parcelId });
+        }
+        try
+        {
+            using var client = CreateApiClient();
+            using var response = await client.PostAsJsonAsync($"api/parcels/{parcelId}/climate/profiles", request, ct);
+            if (response.IsSuccessStatusCode)
+                TempData["SuccessMessage"] = "Đã lưu phiên bản hồ sơ khí hậu.";
+            else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return NotFound();
+            else
+                TempData["ErrorMessage"] = "Không lưu được hồ sơ. Kiểm tra nguồn HTTPS, thứ tự ngưỡng và khoảng mất mẫu.";
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Unable to save climate profile for parcel {ParcelId}", parcelId);
+            TempData["ErrorMessage"] = "Không kết nối được API để lưu hồ sơ.";
+        }
+        return RedirectToAction(nameof(ParcelClimate), new { parcelId });
+    }
+
     /// <summary>
     /// Task 3: Dynamic IoT Nodes list with telemetry state
     /// </summary>

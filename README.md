@@ -388,3 +388,32 @@ FarmManager opens **Quản lý lô** to see the devices and designated Farmer fo
 5. Verify both an assigned and an unassigned Farmer on the deployed web and with the mobile team. Reassign a parcel and verify refresh and new telemetry on an already-open session. Rollback of the access switch restores garden-wide Farmer visibility, so review that scope before switching it off.
 
 New telemetry, alerts and irrigation commands retain their originating parcel after a device moves. Existing records without a known parcel remain usable in garden-level manager views. SignalR keeps the `/hubs/telemetry` route, `JoinGardenGroup` and `ReceiveTelemetry`; each new event checks live parcel access before sending. MQTT topics and firmware remain compatible.
+
+## B4 — Cảnh báo khí hậu sâm Ngọc Linh
+
+Trong WebAdmin, FarmManager mở **Quản lý lô → Khí hậu** để xem và lưu phiên bản hồ sơ theo lô. Hồ sơ có giai đoạn cây, nguồn HTTPS, ngưỡng nóng và RH thấp, thời gian vượt ngưỡng và hồi phục. Nút xác nhận đã duyệt ghi nhận quyết định của người quản lý. Thống kê theo giờ và ngày dùng múi giờ UTC+7, phân riêng thiết bị và phiên bản hồ sơ. Phút vượt ngưỡng là thời gian ước tính giữa hai mẫu liên tiếp hợp lệ cùng vượt ngưỡng, trong giới hạn khoảng mất mẫu.
+
+- `AlertRules__UseParcelClimateProfiles` mặc định `false`. Sau khi migration `AddParcelClimateProfiles` đã qua QA, kiểm tra firmware và chuẩn bị hồ sơ đã duyệt, bật trên WebAPI để dùng hồ sơ. Khi bật, cảnh báo môi trường cũ được thay bằng cảnh báo nóng và RH thấp của hồ sơ. Các cảnh báo tín hiệu yếu và thiết bị offline tiếp tục hoạt động.
+- `AlertRules__AllowTrialClimateProfiles` mặc định `false`. Chỉ bật với dữ liệu QA. Bản tin firmware có thêm `air_temp_measured` và `air_humidity_measured`. Firmware cũ thiếu cờ và các mẫu dự phòng bị loại khỏi phép đánh giá B4; không suy ra giá trị đất, tán che hay lượng nước.
+- Xác nhận xử lý và hồi phục là hai trạng thái riêng. Hồi phục yêu cầu đủ mẫu hợp lệ liên tục. Phiên bản hồ sơ ghi trên bản tin và cảnh báo dùng để truy xuất lô, nguồn và ngưỡng từng áp dụng.
+- Bản tích hợp lưu mã lô vào dữ liệu đo và cảnh báo khí hậu. Trước khi phát hành, xác nhận quyền theo lô, SignalR và dữ liệu ESP32 thực địa. Ngưỡng trên WebAPI phục vụ cảnh báo, độc lập với điều khiển tưới trên thiết bị.
+
+Nguồn tham khảo về bối cảnh kỹ thuật tại vườn, không dùng giá trị trung bình làm ngưỡng tức thời. [Hướng dẫn trồng và chăm sóc](https://samngoclinh.danang.gov.vn/huong-dan-ky-thuat-trong-va-cham-soc-cay-sam-ngoc-linh-122.html) · [Khuyến cáo thời tiết cực đoan](https://samngoclinh.danang.gov.vn/khuyen-cao-chu-dong-ung-pho-voi-thoi-tiet-cuc-doan-bao-ve-vuon-sam-ngoc-linh-duoi-tan-rung-191.html)
+
+### Bàn giao nghiệm thu B3 và B4
+
+Từ thư mục IGMS, thành viên giữ ESP32 lấy nhánh bàn giao với một checkout sạch:
+
+```bash
+git fetch origin
+git switch --track origin/feature/b3-b4-integration
+```
+
+Nếu đã có nhánh local, dùng `git switch feature/b3-b4-integration` rồi `git pull --ff-only`.
+
+1. Chạy WebAdmin và WebAPI trỏ cùng database SQL Server QA. Dùng MQTT broker QA và tài khoản thiết bị QA. FarmManager gắn ESP32 vào lô và giao lô cho Farmer cùng vườn.
+2. Trên **WebAPI QA**, đặt `ParcelAssignments__EnforceAccess=true` và `AlertRules__UseParcelClimateProfiles=true`. Với hồ sơ thử nghiệm QA, đặt thêm `AlertRules__AllowTrialClimateProfiles=true`. Tạo và lưu hồ sơ trước khi gửi mẫu.
+3. Build và nạp `firmware/esp32/firmware.ino`. Xác nhận timestamp UTC của thiết bị đã đồng bộ, đúng topic và mã thiết bị, và hai cờ đo thật theo trạng thái cảm biến. Các bản tin phải có timestamp đúng để được dùng cho B4.
+4. Tạo một đợt vượt ngưỡng trong QA. Kiểm tra đúng Farmer xem được cảnh báo và nhận thông báo. Đăng nhập bằng Farmer lô khác để kiểm tra cách ly. Đổi phân công rồi gửi mẫu mới, xác nhận Farmer cũ ngừng nhận số đo và mất quyền xem cảnh báo. Ghi lại commit, mã vườn/lô/thiết bị, thời gian và kết quả.
+
+Các cờ mặc định tắt. Trước khi đưa lên môi trường thật, nhóm xác nhận ngưỡng theo lô và kiểm tra cấu hình deploy cùng database đích.

@@ -347,6 +347,12 @@
         };
     }
 
+    function getRecoveryBadge(items) {
+        return items.some(item => item.recoveredAt)
+            ? '<span class="badge bg-success-subtle text-success ms-1">Chỉ số đã hồi phục</span>'
+            : '';
+    }
+
     function getStatusBadge(isAcknowledged) {
         if (isAcknowledged) {
             return '<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 d-inline-flex align-items-center"><i class="bi bi-check2 me-1"></i>Đã xử lý</span>';
@@ -534,11 +540,11 @@
             <div class="d-flex align-items-center gap-3 flex-shrink-0 ms-auto ms-sm-0">
                 <div class="text-end d-none d-sm-block">
                     <div class="small fw-semibold text-nowrap text-secondary">${formatDateTimeClean(incident.triggeredAt)}</div>
-                    <div class="mt-1 alert-status-slot">${getStatusBadge(incident.isAcknowledged)}</div>
+                    <div class="mt-1 alert-status-slot">${getStatusBadge(incident.isAcknowledged)}${getRecoveryBadge(incident.items)}</div>
                 </div>
                 <div class="d-sm-none text-end">
                     <div class="small fw-semibold text-nowrap mb-1 text-secondary">${formatTimeShort(incident.triggeredAt)}</div>
-                    <div class="alert-status-slot">${getStatusBadge(incident.isAcknowledged)}</div>
+                    <div class="alert-status-slot">${getStatusBadge(incident.isAcknowledged)}${getRecoveryBadge(incident.items)}</div>
                 </div>
                 <i class="bi bi-chevron-right alert-chevron" aria-hidden="true"></i>
             </div>
@@ -705,7 +711,7 @@
         dialogSub.textContent = meta.sub;
 
         dialogSeverity.innerHTML = sev.badge;
-        dialogStatus.innerHTML = getStatusBadge(incident.isAcknowledged);
+        dialogStatus.innerHTML = getStatusBadge(incident.isAcknowledged) + getRecoveryBadge(incident.items);
         dialogTime.textContent = formatDateTimeClean(incident.triggeredAt) || '—';
         dialogLastReading.textContent = lastReadingText || (alert.alertType === 'DeviceOffline' ? 'Không có dữ liệu' : formatDateTimeClean(alert.triggeredAt));
 
