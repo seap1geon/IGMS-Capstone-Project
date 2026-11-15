@@ -374,3 +374,14 @@ dotnet run --project tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfiguration
 They check local/cloud MQTT options, certificate-validation defaults and browser-origin policy. They do not connect to Somee, a broker, Render or hardware. The PR/manual CI workflow builds both web projects and runs these checks without secrets; CI has not run until pushed and triggered.
 
 References: [Render web service ports](https://render.com/docs/web-services), [Render Free limitations](https://render.com/docs/free), [EMQX Serverless TLS/authentication](https://docs.emqx.com/en/cloud/latest/deployments/port_guide_serverless.html), [MQTTnet 4.3.7 connection samples](https://github.com/dotnet/MQTTnet/blob/v4.3.7.1207/Samples/Client/Client_Connection_Samples.cs).
+
+## B4 — Cảnh báo khí hậu sâm Ngọc Linh
+
+Trong WebAdmin, FarmManager mở **Quản lý lô → Khí hậu** để xem và lưu phiên bản hồ sơ theo lô. Hồ sơ có giai đoạn cây, nguồn HTTPS, ngưỡng nóng và RH thấp, thời gian vượt ngưỡng và hồi phục. Nút xác nhận đã duyệt ghi nhận quyết định của người quản lý. Thống kê theo giờ và ngày dùng múi giờ UTC+7, phân riêng thiết bị và phiên bản hồ sơ. Phút vượt ngưỡng là thời gian ước tính giữa hai mẫu liên tiếp hợp lệ cùng vượt ngưỡng, trong giới hạn khoảng mất mẫu.
+
+- `AlertRules__UseParcelClimateProfiles` mặc định `false`. Sau khi migration `AddParcelClimateProfiles` đã qua QA, kiểm tra firmware và chuẩn bị hồ sơ đã duyệt, bật trên WebAPI để dùng hồ sơ. Khi bật, cảnh báo môi trường cũ được thay bằng cảnh báo nóng và RH thấp của hồ sơ. Các cảnh báo tín hiệu yếu và thiết bị offline tiếp tục hoạt động.
+- `AlertRules__AllowTrialClimateProfiles` mặc định `false`. Chỉ bật với dữ liệu QA. Bản tin firmware có thêm `air_temp_measured` và `air_humidity_measured`. Firmware cũ thiếu cờ và các mẫu dự phòng bị loại khỏi phép đánh giá B4; không suy ra giá trị đất, tán che hay lượng nước.
+- Xác nhận xử lý và hồi phục là hai trạng thái riêng. Hồi phục yêu cầu đủ mẫu hợp lệ liên tục. Phiên bản hồ sơ ghi trên bản tin và cảnh báo dùng để truy xuất lô, nguồn và ngưỡng từng áp dụng.
+- Trước khi phát hành cùng B3, hợp nhất EF snapshot từ cả hai nhánh và giữ việc ghi `ParcelId` của B3 trong consumer. Gán `AlertLog.ParcelId` từ hồ sơ khi tạo cảnh báo B4 để hộp thông báo dùng đúng phân công. Chạy lại QA phân quyền, SignalR và kiểm tra thiết bị thực địa. Các ngưỡng B4 ở WebAPI phục vụ cảnh báo, độc lập với quy tắc tưới trên thiết bị.
+
+Nguồn tham khảo về bối cảnh kỹ thuật tại vườn, không dùng giá trị trung bình làm ngưỡng tức thời. [Hướng dẫn trồng và chăm sóc](https://samngoclinh.danang.gov.vn/huong-dan-ky-thuat-trong-va-cham-soc-cay-sam-ngoc-linh-122.html) · [Khuyến cáo thời tiết cực đoan](https://samngoclinh.danang.gov.vn/khuyen-cao-chu-dong-ung-pho-voi-thoi-tiet-cuc-doan-bao-ve-vuon-sam-ngoc-linh-duoi-tan-rung-191.html)

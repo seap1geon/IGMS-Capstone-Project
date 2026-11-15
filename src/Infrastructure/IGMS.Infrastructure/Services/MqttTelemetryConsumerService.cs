@@ -156,11 +156,24 @@ public class MqttTelemetryConsumerService : BackgroundService
             await dbContext.SaveChangesAsync();
         }
 
+        if (_configuration.GetValue<bool>("AlertRules:UseParcelClimateProfiles") && registeredDevice.ParcelId is int parcelId)
+        {
+            var allowTrial = _configuration.GetValue<bool>("AlertRules:AllowTrialClimateProfiles");
+            telemetryDto.ClimateProfileId = await dbContext.ParcelClimateProfiles.AsNoTracking()
+                .Where(p => p.ParcelId == parcelId && p.Parcel.GardenId == telemetryDto.GardenId && !p.Parcel.IsDeleted &&
+                    (p.Approved || allowTrial) && p.EffectiveAt <= telemetryDto.Timestamp)
+                .OrderByDescending(p => p.EffectiveAt).ThenByDescending(p => p.Id)
+                .Select(p => (int?)p.Id).FirstOrDefaultAsync();
+        }
+
         var telemetryLog = new TelemetryLog
         {
             DeviceId = telemetryDto.DeviceId,
             GardenId = telemetryDto.GardenId,
             Timestamp = telemetryDto.Timestamp,
+            ClimateProfileId = telemetryDto.ClimateProfileId,
+            AirTemperatureMeasured = telemetryDto.AirTemperatureMeasured,
+            AirHumidityMeasured = telemetryDto.AirHumidityMeasured,
             SoilMoisture = (float)telemetryDto.SoilMoisture,
             AirTemp = (float)telemetryDto.AirTemp,
             AirHumidity = (float)telemetryDto.AirHumidity,
@@ -175,7 +188,15 @@ public class MqttTelemetryConsumerService : BackgroundService
         await repository.AddAsync(telemetryLog);
 
         var alertService = scope.ServiceProvider.GetRequiredService<IAlertService>();
-        await alertService.EvaluateAndAlertAsync(telemetryDto);
+        try
+        {
+            await alertService.EvaluateAndAlertAsync(telemetryDto);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Alert evaluation failed for {DeviceId} in garden {GardenId}",
+                telemetryDto.DeviceId, telemetryDto.GardenId);
+        }
 
         // Broadcast to SignalR clients in the garden group
         await _hubContext.Clients

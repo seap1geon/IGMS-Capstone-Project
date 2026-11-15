@@ -16,6 +16,7 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
 
     public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
     public DbSet<Garden> Gardens => Set<Garden>();
+    public DbSet<ParcelClimateProfile> ParcelClimateProfiles => Set<ParcelClimateProfile>();
     public DbSet<Parcel> Parcels => Set<Parcel>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<TelemetryLog> TelemetryLogs => Set<TelemetryLog>();

@@ -82,6 +82,9 @@ namespace IGMS.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<int?>("ClimateProfileId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -106,6 +109,9 @@ namespace IGMS.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<DateTime?>("RecoveredAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Severity")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -123,6 +129,10 @@ namespace IGMS.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("GardenId", "TriggeredAt");
+
+                    b.HasIndex("ClimateProfileId", "DeviceId", "AlertType")
+                        .IsUnique()
+                        .HasFilter("[ClimateProfileId] IS NOT NULL AND [RecoveredAt] IS NULL AND [IsDeleted] = 0");
 
                     b.HasIndex("GardenId", "IsAcknowledged", "TriggeredAt");
 
@@ -636,6 +646,66 @@ namespace IGMS.Persistence.Migrations
                     b.ToTable("Parcels", (string)null);
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.ParcelClimateProfile", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Approved")
+                        .HasColumnType("bit");
+
+                    b.Property<double>("CriticalHumidityRh")
+                        .HasColumnType("float");
+
+                    b.Property<double>("CriticalTemperatureC")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime>("EffectiveAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("GrowthStage")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<double>("HighTemperatureC")
+                        .HasColumnType("float");
+
+                    b.Property<double>("LowHumidityRh")
+                        .HasColumnType("float");
+
+                    b.Property<int>("MaxSampleGapSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ParcelId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecordedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("RecoveryMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SourceUrl")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("SustainMinutes")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParcelId", "EffectiveAt");
+
+                    b.ToTable("ParcelClimateProfiles");
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>
                 {
                     b.Property<long>("Id")
@@ -648,11 +718,20 @@ namespace IGMS.Persistence.Migrations
                         .HasPrecision(5, 2)
                         .HasColumnType("real(5)");
 
+                    b.Property<bool>("AirHumidityMeasured")
+                        .HasColumnType("bit");
+
                     b.Property<float>("AirTemp")
                         .HasPrecision(5, 2)
                         .HasColumnType("real(5)");
 
+                    b.Property<bool>("AirTemperatureMeasured")
+                        .HasColumnType("bit");
+
                     b.Property<int>("BatteryPct")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ClimateProfileId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -704,6 +783,9 @@ namespace IGMS.Persistence.Migrations
                     b.HasIndex("DeviceId", "Timestamp");
 
                     b.HasIndex("GardenId", "Timestamp");
+
+                    b.HasIndex("ClimateProfileId", "DeviceId", "Timestamp")
+                        .HasFilter("[ClimateProfileId] IS NOT NULL");
 
                     b.ToTable("TelemetryLogs", (string)null);
                 });
@@ -969,6 +1051,17 @@ namespace IGMS.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Garden");
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.ParcelClimateProfile", b =>
+                {
+                    b.HasOne("IGMS.Domain.Entities.Parcel", "Parcel")
+                        .WithMany()
+                        .HasForeignKey("ParcelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Parcel");
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>

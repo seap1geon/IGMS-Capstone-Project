@@ -24,5 +24,7 @@ public class TelemetryLogConfiguration : IEntityTypeConfiguration<TelemetryLog>
 
         builder.HasIndex(t => new { t.GardenId, t.Timestamp });
         builder.HasIndex(t => new { t.DeviceId, t.Timestamp });
+        builder.HasIndex(t => new { t.ClimateProfileId, t.DeviceId, t.Timestamp })
+            .HasFilter("[ClimateProfileId] IS NOT NULL");
     }
 }

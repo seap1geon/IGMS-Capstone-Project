@@ -22,7 +22,7 @@
 
     function metadata(alert) {
         const time = new Date(alert.triggeredAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-        return [alert.severity, alert.deviceId, time, alert.isAcknowledged ? 'Đã xử lý' : 'Chưa xử lý'].filter(Boolean).join(' · ');
+        return [alert.severity, alert.deviceId, time, alert.recoveredAt ? 'Chỉ số đã hồi phục' : '', alert.isAcknowledged ? 'Đã xử lý' : 'Chưa xử lý'].filter(Boolean).join(' · ');
     }
     function formatAlertMessage(alert) {
         if (!alert.message) return '';

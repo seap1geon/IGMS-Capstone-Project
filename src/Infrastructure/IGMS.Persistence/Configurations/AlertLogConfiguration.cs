@@ -21,6 +21,8 @@ public class AlertLogConfiguration : IEntityTypeConfiguration<AlertLog>
             .HasForeignKey(a => a.GardenId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.HasIndex(a => new { a.ClimateProfileId, a.DeviceId, a.AlertType }).IsUnique()
+            .HasFilter("[ClimateProfileId] IS NOT NULL AND [RecoveredAt] IS NULL AND [IsDeleted] = 0");
         builder.HasIndex(a => new { a.GardenId, a.TriggeredAt });
         builder.HasIndex(a => new { a.GardenId, a.IsAcknowledged, a.TriggeredAt });
     }

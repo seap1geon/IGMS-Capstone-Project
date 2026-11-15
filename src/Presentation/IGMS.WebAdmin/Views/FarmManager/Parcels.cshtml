@@ -178,6 +178,7 @@
                                     }
                                 </td>
                                 <td class="text-end text-nowrap px-3">
+                                    <a asp-action="ParcelClimate" asp-route-parcelId="@item.Id" class="btn btn-sm btn-outline-primary">Khí hậu</a>
                                     <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#parcelDetailsModal-@item.Id" title="Chi tiết"><i class="bi bi-eye"></i></button>
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editParcelModal-@item.Id" title="Sửa"><i class="bi bi-pencil"></i></button>
                                 </td>

@@ -3,6 +3,7 @@ using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
 using IGMS.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -26,13 +27,30 @@ public sealed class AlertService : IAlertService
 
     public async Task EvaluateAndAlertAsync(TelemetryDto telemetry, CancellationToken cancellationToken = default)
     {
-        var duration = TimeSpan.FromMinutes(GetValue("AlertRules:SustainMinutes", 10));
+        var duration = TimeSpan.FromMinutes(Math.Max(1, GetValue("AlertRules:SustainMinutes", 10)));
+        var maxGap = TimeSpan.FromSeconds(Math.Max(1, GetValue("AlertRules:MaxSampleGapSeconds", 60)));
+        var maxAge = TimeSpan.FromSeconds(Math.Max(1, GetValue("AlertRules:MaxSampleAgeSeconds", 120)));
+        var now = DateTime.UtcNow;
+        if (telemetry.Timestamp < now - maxAge || telemetry.Timestamp > now.AddSeconds(30))
+            return;
+
         var device = await _db.Devices.AsNoTracking()
             .FirstOrDefaultAsync(d => d.DeviceCode == telemetry.DeviceId && d.GardenId == telemetry.GardenId && !d.IsDeleted, cancellationToken);
         if (device is null) return;
 
+        var useProfiles = GetValue("AlertRules:UseParcelClimateProfiles", false);
+        if (useProfiles && telemetry.ClimateProfileId is int profileId && device.ParcelId is int parcelId)
+        {
+            var allowTrial = GetValue("AlertRules:AllowTrialClimateProfiles", false);
+            var profile = await _db.ParcelClimateProfiles.AsNoTracking().SingleOrDefaultAsync(p =>
+                p.Id == profileId && p.ParcelId == parcelId && p.Parcel.GardenId == telemetry.GardenId &&
+                !p.Parcel.IsDeleted && p.EffectiveAt <= telemetry.Timestamp && (p.Approved || allowTrial), cancellationToken);
+            if (profile != null)
+                await EvaluateProfileAsync(telemetry, profile, cancellationToken);
+        }
+
         var lowSoilWarning = GetValue("AlertRules:SoilMoisture:LowWarning", 65d);
-        if (device.ParcelId.HasValue)
+        if (!useProfiles && device.ParcelId.HasValue)
         {
             lowSoilWarning = await _db.Parcels.AsNoTracking()
                 .Where(p => p.Id == device.ParcelId.Value && p.GardenId == telemetry.GardenId && !p.IsDeleted)
@@ -54,12 +72,16 @@ public sealed class AlertService : IAlertService
             Rule("RssiWeak", "Device radio signal is weak", Metric.Rssi, telemetry.RssiDbm, "dBm", GetValue("AlertRules:Rssi:Warning", -75d), GetValue("AlertRules:Rssi:Critical", -85d), value => value < GetValue("AlertRules:Rssi:Warning", -75d), value => value < GetValue("AlertRules:Rssi:Critical", -85d))
         };
 
-        foreach (var rule in rules.Where(rule => rule.IsBreached(rule.Value)))
+        var breached = rules.Where(rule => (!useProfiles || rule.Metric == Metric.Rssi) && rule.IsBreached(rule.Value)).ToArray();
+        if (breached.Length == 0) return;
+
+        var readings = await GetContinuousWindowAsync(telemetry, duration, maxGap, cancellationToken, telemetry.ClimateProfileId);
+        if (readings.Count == 0) return;
+
+        foreach (var rule in breached.Where(rule => readings.All(reading => rule.IsBreached(GetMetricValue(reading, rule.Metric)))))
         {
-            if (await IsSustainedAsync(telemetry, duration, rule, cancellationToken))
-            {
-                await CreateIfNotOpenAsync(telemetry, rule, cancellationToken);
-            }
+            var isCritical = readings.All(reading => rule.IsCritical(GetMetricValue(reading, rule.Metric)));
+            await CreateIfNotOpenAsync(telemetry, rule, isCritical, cancellationToken);
         }
     }
 
@@ -87,19 +109,116 @@ public sealed class AlertService : IAlertService
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<bool> IsSustainedAsync(TelemetryDto telemetry, TimeSpan duration, AlertRule rule, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<TelemetryLog>> GetContinuousWindowAsync(
+        TelemetryDto telemetry, TimeSpan duration, TimeSpan maxGap, CancellationToken cancellationToken,
+        int? climateProfileId = null)
     {
-        var start = telemetry.Timestamp - duration;
-        var values = await _db.TelemetryLogs.AsNoTracking()
-            .Where(reading => reading.GardenId == telemetry.GardenId && reading.DeviceId == telemetry.DeviceId && reading.Timestamp >= start && reading.Timestamp <= telemetry.Timestamp)
-            .OrderBy(reading => reading.Timestamp)
-            .ToListAsync(cancellationToken);
+        var end = telemetry.Timestamp;
+        var start = end - duration;
+        var earliest = start - maxGap;
+        var query = _db.TelemetryLogs.AsNoTracking().Where(reading =>
+            reading.GardenId == telemetry.GardenId && reading.DeviceId == telemetry.DeviceId && !reading.IsDeleted);
 
-        // A reading close to the beginning of the window proves the breach was sustained;
-        // otherwise one delayed packet must not create an alert.
-        if (values.Count == 0 || values[0].Timestamp > start.AddMinutes(1)) return false;
+        // Persisted newer data supersedes an out-of-order packet.
+        if (await query.AnyAsync(reading => reading.Timestamp > end, cancellationToken)) return [];
 
-        return values.All(reading => rule.IsBreached(GetMetricValue(reading, rule.Metric)));
+        var values = await query.Where(reading => reading.Timestamp >= earliest && reading.Timestamp <= end)
+            .OrderBy(reading => reading.Timestamp).ThenBy(reading => reading.Id).ToListAsync(cancellationToken);
+
+        var first = values.FindLastIndex(reading => reading.Timestamp <= start);
+        if (first < 0 || values[^1].Timestamp != end) return [];
+
+        // Use the sample at or before the window boundary so the entire interval is covered.
+        var windowStart = values[first].Timestamp;
+        while (first > 0 && values[first - 1].Timestamp == windowStart)
+            first--;
+
+        for (var i = first; i < values.Count; i++)
+        {
+            if (values[i].DataSource != "Device" || values[i].ClimateProfileId != climateProfileId ||
+                (i > first && values[i].Timestamp - values[i - 1].Timestamp > maxGap))
+                return [];
+        }
+
+        return values.GetRange(first, values.Count - first);
+    }
+
+    private async Task EvaluateProfileAsync(TelemetryDto telemetry, ParcelClimateProfile profile, CancellationToken ct)
+    {
+        var sustain = TimeSpan.FromMinutes(profile.SustainMinutes);
+        var recovery = TimeSpan.FromMinutes(profile.RecoveryMinutes);
+        var gap = TimeSpan.FromSeconds(profile.MaxSampleGapSeconds);
+        var longest = sustain > recovery ? sustain : recovery;
+        var rules = new[]
+        {
+            new ClimateRule("AirTemperatureHigh", "Nhiệt độ không khí cao kéo dài", "°C", telemetry.AirTemp,
+                profile.HighTemperatureC, profile.CriticalTemperatureC, true, r => r.AirTemperatureMeasured, r => r.AirTemp),
+            new ClimateRule("AirHumidityLow", "Độ ẩm không khí thấp kéo dài", "%RH", telemetry.AirHumidity,
+                profile.LowHumidityRh, profile.CriticalHumidityRh, false, r => r.AirHumidityMeasured, r => r.AirHumidity)
+        };
+
+        // A missing or invalid metric breaks that metric's window, independently of the other sensor.
+        var fullWindow = await GetContinuousWindowAsync(telemetry, longest, gap, ct, profile.Id);
+        var shorter = longest == sustain ? recovery : sustain;
+        IReadOnlyList<TelemetryLog>? shorterWindow = null;
+        foreach (var rule in rules)
+        {
+            var duration = rule.Crosses(rule.Current, rule.Threshold) ? sustain : recovery;
+            var window = duration == longest ? fullWindow :
+                shorterWindow ??= await GetContinuousWindowAsync(telemetry, shorter, gap, ct, profile.Id);
+            if (window.Count == 0 || window.Any(r => !rule.Measured(r) || !double.IsFinite(rule.Read(r)))) continue;
+
+            var open = _db.AlertLogs.Where(a => a.ClimateProfileId == profile.Id && a.DeviceId == telemetry.DeviceId &&
+                a.AlertType == rule.Type && a.RecoveredAt == null && !a.IsDeleted);
+            if (window.All(r => !rule.Crosses(rule.Read(r), rule.Threshold)))
+            {
+                await open.Where(a => a.TriggeredAt < telemetry.Timestamp)
+                    .ExecuteUpdateAsync(a => a.SetProperty(row => row.RecoveredAt, (DateTime?)telemetry.Timestamp), ct);
+                continue;
+            }
+            if (!window.All(r => rule.Crosses(rule.Read(r), rule.Threshold))) continue;
+
+            var critical = window.All(r => rule.Crosses(rule.Read(r), rule.CriticalThreshold));
+            var severity = critical ? "Critical" : "Warning";
+            var mode = profile.Approved ? "Đã duyệt" : "Thử nghiệm";
+            var message = $"{rule.Description} tại lô #{profile.ParcelId}. Giá trị {rule.Current:F1} {rule.Unit}, " +
+                $"ngưỡng {rule.Threshold:F1} {rule.Unit}. Hồ sơ #{profile.Id} ({mode}).";
+            var activeAlert = await open.SingleOrDefaultAsync(ct);
+            if (activeAlert != null)
+            {
+                if (critical && activeAlert.Severity != severity)
+                {
+                    activeAlert.Severity = severity;
+                    activeAlert.Message = message;
+                    await _db.SaveChangesAsync(ct);
+                }
+                continue;
+            }
+
+            var alert = new AlertLog
+            {
+                GardenId = telemetry.GardenId, ClimateProfileId = profile.Id, DeviceId = telemetry.DeviceId,
+                AlertType = rule.Type, Severity = severity, Message = message, TriggeredAt = telemetry.Timestamp
+            };
+            var recipients = await _db.AddAlertWithNotificationsAsync(alert, ct);
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+            {
+                // A concurrent evaluator already recorded the open episode.
+                _db.ChangeTracker.Clear();
+                continue;
+            }
+            await _notificationUpdates.PublishAsync(recipients);
+        }
+    }
+
+    private sealed record ClimateRule(string Type, string Description, string Unit, double Current, double Threshold,
+        double CriticalThreshold, bool High, Func<TelemetryLog, bool> Measured, Func<TelemetryLog, double> Read)
+    {
+        public bool Crosses(double value, double threshold) => High ? value > threshold : value < threshold;
     }
 
     private static double GetMetricValue(TelemetryLog reading, Metric metric) => metric switch
@@ -113,12 +232,11 @@ public sealed class AlertService : IAlertService
         _ => throw new ArgumentOutOfRangeException(nameof(metric))
     };
 
-    private async Task CreateIfNotOpenAsync(TelemetryDto telemetry, AlertRule rule, CancellationToken cancellationToken)
+    private async Task CreateIfNotOpenAsync(TelemetryDto telemetry, AlertRule rule, bool isCritical, CancellationToken cancellationToken)
     {
-        var isCritical = rule.IsCritical(rule.Value);
         var exists = await _db.AlertLogs.AnyAsync(alert =>
             alert.GardenId == telemetry.GardenId && alert.DeviceId == telemetry.DeviceId
-            && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted
+            && alert.ClimateProfileId == null && alert.AlertType == rule.Type && !alert.IsAcknowledged && !alert.IsDeleted
             && (!isCritical || alert.Severity == "Critical"), cancellationToken);
         if (exists) return;
 
