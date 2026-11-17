@@ -3,6 +3,8 @@
     ViewData["Title"] = "Báo cáo Phân tích";
 }
 
+@await Html.PartialAsync("_FarmAssistant", (int?)null)
+
 <style>
     .metric-trend-card {
         transition: transform 0.2s ease, box-shadow 0.2s ease;

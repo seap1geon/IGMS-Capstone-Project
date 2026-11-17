@@ -15,6 +15,8 @@
     };
 }
 
+@await Html.PartialAsync("_FarmAssistant", (int?)Model.ParcelId)
+
 <a asp-action="Parcels" class="btn btn-outline-secondary mb-3">Quay về quản lý lô</a>
 <h1 class="h3 mb-3">Khí hậu sâm Ngọc Linh · Lô #@Model.ParcelId</h1>
 

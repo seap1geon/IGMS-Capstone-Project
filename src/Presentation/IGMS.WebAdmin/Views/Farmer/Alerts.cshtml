@@ -3,6 +3,8 @@
     ViewData["Title"] = "Cảnh báo";
 }
 
+@await Html.PartialAsync("_FarmAssistant", (int?)null)
+
 <section class="admin-panel"
          data-alerts-url="@Url.Action("AlertsData")" data-acknowledge-url="@Url.Action("AcknowledgeAlert")" id="farmer-alerts">
 
