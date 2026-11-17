@@ -1,0 +1,128 @@
+@model IGMS.WebAdmin.Models.ParcelClimateViewModel
+@{
+    Layout = "_LayoutManager";
+    ViewData["Title"] = "Khí hậu lô sâm Ngọc Linh";
+    var latest = Model.Profiles.FirstOrDefault();
+    var fields = new (string Name, string Label, string? Value, string Min, string Max, string Step)[]
+    {
+        ("HighTemperatureC", "Nhiệt độ cao (°C)", latest?.HighTemperatureC.ToString(System.Globalization.CultureInfo.InvariantCulture), "-40", "80", "0.1"),
+        ("CriticalTemperatureC", "Nhiệt độ nghiêm trọng (°C)", latest?.CriticalTemperatureC.ToString(System.Globalization.CultureInfo.InvariantCulture), "-40", "80", "0.1"),
+        ("LowHumidityRh", "Độ ẩm không khí thấp (%RH)", latest?.LowHumidityRh.ToString(System.Globalization.CultureInfo.InvariantCulture), "0", "100", "0.1"),
+        ("CriticalHumidityRh", "Độ ẩm không khí nghiêm trọng (%RH)", latest?.CriticalHumidityRh.ToString(System.Globalization.CultureInfo.InvariantCulture), "0", "100", "0.1"),
+        ("SustainMinutes", "Thời gian vượt ngưỡng (phút)", latest?.SustainMinutes.ToString(), "1", "120", "1"),
+        ("RecoveryMinutes", "Thời gian hồi phục (phút)", latest?.RecoveryMinutes.ToString(), "1", "120", "1"),
+        ("MaxSampleGapSeconds", "Khoảng mất mẫu tối đa (giây)", latest?.MaxSampleGapSeconds.ToString(), "5", "120", "1")
+    };
+}
+
+<a asp-action="Parcels" class="btn btn-outline-secondary mb-3">Quay về quản lý lô</a>
+<h1 class="h3 mb-3">Khí hậu sâm Ngọc Linh · Lô #@Model.ParcelId</h1>
+
+<section class="card p-4 mb-4">
+    <h2 class="h5">Dữ liệu trong ngày</h2>
+    <form asp-action="ParcelClimate" method="get" class="d-flex align-items-end gap-2 mb-3">
+        <input type="hidden" name="parcelId" value="@Model.ParcelId" />
+        <div>
+            <label for="date" class="form-label">Ngày đo (UTC+7)</label>
+            <input type="date" name="date" id="date" class="form-control" value="@Model.Date.ToString("yyyy-MM-dd")" required />
+        </div>
+        <button class="btn btn-outline-primary">Xem dữ liệu</button>
+    </form>
+    @if (Model.Daily?.Series.Count > 0)
+    {
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead><tr><th>Thiết bị</th><th>Chỉ số</th><th>Mẫu hợp lệ</th><th>Thấp / TB / Cao</th><th>Phút đủ mẫu</th><th>Phút vượt ngưỡng</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Daily.Series)
+                {
+                    @foreach (var metric in new[] { (Label: "Nhiệt độ (°C)", Value: row.Temperature), (Label: "Độ ẩm (%RH)", Value: row.Humidity) })
+                    {
+                        <tr>
+                            <th scope="row">@row.DeviceId <small class="text-muted">· Hồ sơ #@row.ProfileId</small></th>
+                            <td>@metric.Label</td><td>@metric.Value.ValidSamples / @row.Samples</td>
+                            <td>@Value(metric.Value.Min) / @Value(metric.Value.Average) / @Value(metric.Value.Max)</td>
+                            <td>@metric.Value.CoveredMinutes.ToString("0.##")</td><td>@metric.Value.BreachMinutes.ToString("0.##")</td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+        @foreach (var row in Model.Daily.Series)
+        {
+            var byHour = row.Hourly.ToDictionary(p => p.Hour);
+            <details class="border rounded p-3 mt-2">
+                <summary>Theo giờ · @row.DeviceId · Hồ sơ #@row.ProfileId</summary>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Giờ</th><th>Nhiệt độ trung bình (°C)</th><th>Độ ẩm trung bình (%RH)</th></tr></thead>
+                        <tbody>
+                        @for (var hour = 0; hour < 24; hour++)
+                        {
+                            var point = byHour.GetValueOrDefault(hour);
+                            <tr><th scope="row">@hour.ToString("00"):00</th><td>@Value(point?.Temperature)</td><td>@Value(point?.Humidity)</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+    }
+    else
+    {
+        <p class="text-muted mb-0">Chưa có bản ghi gắn hồ sơ khí hậu trong ngày này.</p>
+    }
+</section>
+
+<section class="card p-4 mb-4">
+    <h2 class="h5">Lưu phiên bản hồ sơ</h2>
+    <form asp-action="SaveParcelClimate" method="post" class="row g-3">
+        <input type="hidden" name="parcelId" value="@Model.ParcelId" />
+        <div class="col-md-4">
+            <label class="form-label" for="GrowthStage">Giai đoạn cây</label>
+            <input class="form-control" id="GrowthStage" name="GrowthStage" value="@latest?.GrowthStage" maxlength="120" required />
+        </div>
+        <div class="col-md-8">
+            <label class="form-label" for="SourceUrl">Liên kết tài liệu làm căn cứ</label>
+            <input class="form-control" id="SourceUrl" name="SourceUrl" type="url" value="@latest?.SourceUrl" maxlength="1000" required />
+        </div>
+        @foreach (var field in fields)
+        {
+            <div class="col-sm-6 col-lg-4">
+                <label class="form-label" for="@field.Name">@field.Label</label>
+                <input class="form-control" id="@field.Name" name="@field.Name" type="number" min="@field.Min" max="@field.Max"
+                       step="@field.Step" value="@field.Value" required />
+            </div>
+        }
+        <div class="col-12">
+            <div class="form-check">
+                <input type="checkbox" class="form-check-input" id="Approved" name="Approved" value="true" />
+                <label for="Approved" class="form-check-label">Xác nhận ngưỡng đã được duyệt cho lô này</label>
+            </div>
+        </div>
+        <div class="col-12"><button class="btn btn-primary">Lưu hồ sơ</button></div>
+    </form>
+</section>
+
+@if (Model.Profiles.Count > 0)
+{
+    <section class="card p-4">
+        <h2 class="h5">Lịch sử hồ sơ</h2>
+        <ul class="list-group list-group-flush">
+            @foreach (var profile in Model.Profiles)
+            {
+                <li class="list-group-item px-0">
+                    <strong>#@profile.Id · @profile.GrowthStage</strong>
+                    <span class="ms-2">@(profile.Approved ? "Đã duyệt" : "Thử nghiệm")</span>
+                    <span class="text-muted ms-2">@profile.EffectiveAt.AddHours(7).ToString("dd/MM/yyyy HH:mm")</span>
+                    <a class="ms-2" href="@profile.SourceUrl" rel="noopener noreferrer">Xem tài liệu</a>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@functions {
+    private static string Value(double? value) => value?.ToString("0.##") ?? "—";
+}

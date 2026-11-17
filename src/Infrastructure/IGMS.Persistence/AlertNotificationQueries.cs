@@ -8,18 +8,7 @@ public static class AlertNotificationQueries
     public static async Task<IReadOnlyList<string>> AddAlertWithNotificationsAsync(
         this IGMSDbContext db, AlertLog alert, CancellationToken cancellationToken)
     {
-        var recipientIds = await (
-            from garden in db.Gardens
-            where garden.Id == alert.GardenId && !garden.IsDeleted
-            from user in db.Users
-            join membership in db.UserRoles on user.Id equals membership.UserId
-            join role in db.Roles on membership.RoleId equals role.Id
-            where user.IsActive && !user.RequiresAccountActivation
-            where (role.Name == "SystemAdmin" && alert.AlertType == "DeviceOffline")
-                || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id)
-                || (role.Name == "FarmManager"
-                    && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
-            select user.Id).Distinct().ToListAsync(cancellationToken);
+        var recipientIds = await db.GetAlertRecipientIdsAsync(alert.GardenId, alert.ParcelId, alert.AlertType, cancellationToken);
 
         db.AlertLogs.Add(alert);
         foreach (var userId in recipientIds)
@@ -39,13 +28,14 @@ public static class AlertNotificationQueries
                 where alert.Id == notification.AlertLogId && !alert.IsDeleted && !garden.IsDeleted
                 where user.Id == userId && user.IsActive && !user.RequiresAccountActivation
                 where (role.Name == "SystemAdmin" && alert.AlertType == "DeviceOffline")
-                    || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id)
+                    || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id
+                        && (!db.ParcelAccessEnabled || db.EffectiveParcelAssignments().Any(a => a.FarmerId == user.Id && a.ParcelId == alert.ParcelId)))
                     || (role.Name == "FarmManager"
                         && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
                 select alert.Id).Any());
 
-    public static async Task<IReadOnlyList<string>> GetGardenRecipientIdsAsync(
-        this IGMSDbContext db, int gardenId, string alertType = "", CancellationToken cancellationToken = default)
+    public static async Task<IReadOnlyList<string>> GetAlertRecipientIdsAsync(
+        this IGMSDbContext db, int gardenId, int? parcelId, string alertType, CancellationToken cancellationToken)
     {
         return await (
             from garden in db.Gardens
@@ -55,7 +45,8 @@ public static class AlertNotificationQueries
             join role in db.Roles on membership.RoleId equals role.Id
             where user.IsActive && !user.RequiresAccountActivation
             where (role.Name == "SystemAdmin" && alertType == "DeviceOffline")
-                || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id)
+                || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id
+                    && (!db.ParcelAccessEnabled || db.EffectiveParcelAssignments().Any(a => a.FarmerId == user.Id && a.ParcelId == parcelId)))
                 || (role.Name == "FarmManager"
                     && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
             select user.Id).Distinct().ToListAsync(cancellationToken);

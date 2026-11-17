@@ -43,6 +43,7 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
             {
                 device.DeviceCode,
                 device.GardenId,
+                device.ParcelId,
                 LastReading = db.TelemetryLogs.Where(reading => reading.GardenId == device.GardenId && reading.DeviceId == device.DeviceCode)
                     .Max(reading => (DateTime?)reading.Timestamp)
             })
@@ -51,12 +52,13 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
         var recipients = new HashSet<string>(StringComparer.Ordinal);
         foreach (var device in devices.Where(device => !device.LastReading.HasValue || now - device.LastReading.Value > offlineAfter))
         {
-            var exists = await db.AlertLogs.AnyAsync(alert => alert.GardenId == device.GardenId && alert.DeviceId == device.DeviceCode && alert.AlertType == "DeviceOffline" && !alert.IsAcknowledged && !alert.IsDeleted, cancellationToken);
+            var exists = await db.AlertLogs.AnyAsync(alert => alert.GardenId == device.GardenId && alert.DeviceId == device.DeviceCode && alert.ParcelId == device.ParcelId && alert.AlertType == "DeviceOffline" && !alert.IsAcknowledged && !alert.IsDeleted, cancellationToken);
             if (exists) continue;
 
             var deviceRecipients = await db.AddAlertWithNotificationsAsync(new AlertLog
             {
                 GardenId = device.GardenId,
+                ParcelId = device.ParcelId,
                 DeviceId = device.DeviceCode,
                 AlertType = "DeviceOffline",
                 Severity = "Critical",

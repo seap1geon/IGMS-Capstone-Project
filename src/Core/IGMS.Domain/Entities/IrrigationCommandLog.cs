@@ -12,6 +12,7 @@ public class IrrigationCommandLog : BaseEntity
     public string CommandId { get; set; } = string.Empty;
     public string DeviceId { get; set; } = string.Empty;
     public int GardenId { get; set; }
+    public int? ParcelId { get; set; }
     public int RelayId { get; set; }
     public string Action { get; set; } = string.Empty; // ON, OFF
     public int DurationSec { get; set; }

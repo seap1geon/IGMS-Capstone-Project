@@ -42,12 +42,11 @@ public class IrrigationController : ControllerBase
         if (User.IsInRole("FarmManager"))
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var parsed) ? parsed : (int?)null;
-            gardenQuery = gardenQuery.Where(g => (assignedGardenId.HasValue && g.Id == assignedGardenId.Value) ||
-                (userId != null && g.CreatedBy == userId));
+            gardenQuery = _dbContext.ManagedGardens(userId).Where(g => g.Id == request.GardenId);
         }
         if (!await gardenQuery.AnyAsync()) return Forbid();
-        if (!await _dbContext.Devices.AnyAsync(d => d.DeviceCode == request.DeviceId && d.GardenId == request.GardenId && !d.IsDeleted && d.Status == "Active"))
+        var device = await _dbContext.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == request.DeviceId && d.GardenId == request.GardenId && !d.IsDeleted && d.Status == "Active");
+        if (device is null)
             return NotFound(new { message = "Active device not found in the selected garden." });
 
         var commandId = $"CMD-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
@@ -66,6 +65,7 @@ public class IrrigationController : ControllerBase
             CommandId = commandId,
             DeviceId = request.DeviceId,
             GardenId = request.GardenId,
+            ParcelId = device.ParcelId,
             RelayId = request.RelayId,
             Action = request.Action,
             DurationSec = request.DurationSec,
