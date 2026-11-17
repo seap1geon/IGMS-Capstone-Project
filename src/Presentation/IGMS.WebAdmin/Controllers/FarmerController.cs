@@ -296,6 +296,7 @@ public class FarmerController : Controller
     [HttpGet] public async Task<IActionResult> Alerts(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
     [HttpGet] public async Task<IActionResult> Reports(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
     [HttpGet] public Task<IActionResult> DashboardData(CancellationToken ct) => ForwardAsync(HttpMethod.Get, "api/farmer/dashboard", ct);
+    [HttpGet] public Task<IActionResult> RecentTelemetry(int count = 10, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/telemetry/recent?count={count}", ct);
     [HttpGet] public Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 10, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/alerts?acknowledged={acknowledged?.ToString().ToLowerInvariant()}&page={page}&pageSize={pageSize}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> AcknowledgeAlert(long id, bool? unresolve = false, CancellationToken ct = default) => ForwardAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve?.ToString().ToLowerInvariant()}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateIrrigationCommand([FromBody] FarmerIrrigationRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/irrigation", ct, request);
@@ -329,6 +330,8 @@ public class FarmerController : Controller
         try
         {
             using var request = new HttpRequestMessage(method, path);
+            if (Request.Headers.TryGetValue("Idempotency-Key", out var key))
+                request.Headers.TryAddWithoutValidation("Idempotency-Key", key.ToArray());
             if (payload is not null) request.Content = System.Net.Http.Json.JsonContent.Create(payload);
             using var response = await Api().SendAsync(request, ct);
             return new ContentResult { StatusCode = (int)response.StatusCode, ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json", Content = await response.Content.ReadAsStringAsync(ct) };

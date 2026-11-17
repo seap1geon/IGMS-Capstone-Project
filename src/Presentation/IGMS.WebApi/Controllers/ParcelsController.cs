@@ -1,3 +1,5 @@
+using IGMS.WebApi.Services;
+using Microsoft.Data.SqlClient;
 using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Domain.Entities;
@@ -29,7 +31,9 @@ public class ParcelsController : ControllerBase
             .OrderBy(p => p.Name)
             .ToListAsync(cancellationToken);
 
-        return Ok(parcels.Select(ToResponse).ToList());
+        var result = parcels.Select(ToResponse).ToList();
+        await PopulateAssignmentsAsync(result, cancellationToken);
+        return Ok(result);
     }
 
     [HttpGet("{id:int}")]
@@ -41,7 +45,10 @@ public class ParcelsController : ControllerBase
             .Include(p => p.Garden)
             .Include(p => p.Devices.Where(d => !d.IsDeleted))
             .FirstOrDefaultAsync(p => p.Id == id && managedGardenIds.Contains(p.GardenId) && !p.IsDeleted, cancellationToken);
-        return parcel == null ? NotFound() : Ok(ToResponse(parcel));
+        if (parcel == null) return NotFound();
+        var result = ToResponse(parcel);
+        await PopulateAssignmentsAsync([result], cancellationToken);
+        return Ok(result);
     }
 
     [HttpPost]
@@ -107,6 +114,9 @@ public class ParcelsController : ControllerBase
             .FirstOrDefaultAsync(p => p.Id == id && managedGardenIds.Contains(p.GardenId) && !p.IsDeleted, cancellationToken);
         if (parcel == null) return NotFound();
 
+        if (parcel.GardenId != gardenId)
+            return BadRequest(new { message = "Chỉ có thể cập nhật lô và thiết bị trong cùng vườn." });
+
         var devices = await GetAssignableDevicesAsync(request.DeviceIds, gardenId, id, cancellationToken);
         if (devices == null) return UnprocessableEntity(new { message = "Chỉ có thể gán thiết bị đang hoạt động, chưa thuộc lô khác và cùng vùng trồng." });
         if (request.AddNewDevice && !ValidNewDevice(request.NewDevice))
@@ -140,7 +150,9 @@ public class ParcelsController : ControllerBase
         parcel.UpdatedAt = DateTime.UtcNow;
         parcel.UpdatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
         await _db.SaveChangesAsync(cancellationToken);
-        return Ok(ToResponse(parcel));
+        var result = ToResponse(parcel);
+        await PopulateAssignmentsAsync([result], cancellationToken);
+        return Ok(result);
     }
 
     [HttpDelete("{id:int}")]
@@ -151,6 +163,12 @@ public class ParcelsController : ControllerBase
             p => p.Id == id && managedGardenIds.Contains(p.GardenId) && !p.IsDeleted, cancellationToken);
         if (parcel == null) return NotFound();
 
+        var assignment = await _db.ParcelAssignments.SingleOrDefaultAsync(a => a.ParcelId == id && a.EndedAt == null, cancellationToken);
+        if (assignment != null)
+        {
+            assignment.EndedAt = DateTime.UtcNow;
+            assignment.EndedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        }
         parcel.IsDeleted = true;
         foreach (var device in parcel.Devices) device.ParcelId = null;
         parcel.UpdatedAt = DateTime.UtcNow;
@@ -159,13 +177,99 @@ public class ParcelsController : ControllerBase
         return NoContent();
     }
 
-    private IQueryable<Garden> GetManagedGardens()
+    [HttpGet("eligible-farmers")]
+    public async Task<ActionResult<List<ParcelFarmerDto>>> EligibleFarmers(CancellationToken ct)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var assignedGardenId = int.TryParse(User.FindFirstValue("garden_id"), out var id) ? id : (int?)null;
-        return _db.Gardens.Where(g => !g.IsDeleted &&
-            ((userId != null && g.CreatedBy == userId) ||
-             (assignedGardenId.HasValue && g.Id == assignedGardenId.Value)));
+        var gardens = GetManagedGardens().Select(g => g.Id);
+        return Ok(await EligibleFarmersQuery().Where(u => gardens.Contains(u.AssignedGardenId!.Value))
+            .OrderBy(u => u.FullName).ThenBy(u => u.Id)
+            .Select(u => new ParcelFarmerDto(u.Id, u.FullName, u.AssignedGardenId!.Value)).ToListAsync(ct));
+    }
+
+    [HttpGet("{id:int}/farmer-assignments")]
+    public async Task<ActionResult<List<ParcelAssignmentDto>>> AssignmentHistory(int id, CancellationToken ct)
+    {
+        if (!await ManagedParcels().AnyAsync(p => p.Id == id, ct)) return NotFound();
+        var assignments = _db.ParcelAssignments.Where(a => a.ParcelId == id)
+            .OrderByDescending(a => a.StartedAt).ThenByDescending(a => a.Id);
+        return Ok((await AssignmentRows(assignments).ToListAsync(ct)).Select(row => row.Assignment).ToList());
+    }
+
+    [HttpPut("{id:int}/farmer-assignment")]
+    public async Task<IActionResult> SetFarmer(int id, SetParcelFarmerRequest request, CancellationToken ct)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null) return Unauthorized();
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var parcel = await ManagedParcels().SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (parcel is null) return NotFound();
+        var farmerId = Clean(request.FarmerId);
+        if (farmerId != null && !await EligibleFarmersQuery().AnyAsync(u => u.Id == farmerId && u.AssignedGardenId == parcel.GardenId, ct))
+            return UnprocessableEntity(new { message = "Chọn tài khoản Farmer đang hoạt động trong cùng vườn." });
+
+        var current = await _db.ParcelAssignments.SingleOrDefaultAsync(a => a.ParcelId == id && a.EndedAt == null, ct);
+        if (current?.Id != request.ExpectedAssignmentId)
+            return Conflict(new { message = "Phân công đã thay đổi. Tải lại trang và thử lại." });
+        if (current?.FarmerId == farmerId) return NoContent();
+
+        var now = DateTime.UtcNow;
+        try
+        {
+            if (current != null)
+            {
+                current.EndedAt = now;
+                current.EndedByUserId = actor;
+                await _db.SaveChangesAsync(ct);
+            }
+            if (farmerId != null)
+                _db.ParcelAssignments.Add(new ParcelAssignment
+                {
+                    ParcelId = id, FarmerId = farmerId, AssignedByUserId = actor, StartedAt = now
+                });
+            ApiAudit.Add(_db, HttpContext, "ParcelAssignment",
+                $"Lô #{id}: đổi Farmer từ {current?.FarmerId ?? "chưa giao"} sang {farmerId ?? "chưa giao"}.");
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return NoContent();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { message = "Phân công đã thay đổi. Tải lại trang và thử lại." });
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Conflict(new { message = "Lô vừa được phân công. Tải lại trang và thử lại." });
+        }
+    }
+
+    private IQueryable<Garden> GetManagedGardens() => _db.ManagedGardens(User.FindFirstValue(ClaimTypes.NameIdentifier));
+    private IQueryable<Parcel> ManagedParcels()
+    {
+        var gardenIds = GetManagedGardens().Select(g => g.Id);
+        return _db.Parcels.Where(p => !p.IsDeleted && gardenIds.Contains(p.GardenId));
+    }
+    private IQueryable<ApplicationUser> EligibleFarmersQuery() => _db.Users.Where(u => u.AssignedGardenId != null &&
+        _db.ActiveRoleMembers("Farmer").Contains(u.Id));
+
+    private sealed record AssignmentRow(int ParcelId, ParcelAssignmentDto Assignment);
+
+    private IQueryable<AssignmentRow> AssignmentRows(IQueryable<ParcelAssignment> assignments)
+    {
+        var effective = _db.EffectiveParcelAssignments();
+        return assignments.AsNoTracking().Select(a => new AssignmentRow(a.ParcelId,
+            new ParcelAssignmentDto(a.Id, a.FarmerId, a.Farmer.FullName, a.StartedAt, a.EndedAt,
+                a.AssignedByUserId, a.EndedByUserId, effective.Any(active => active.Id == a.Id))));
+    }
+
+    private async Task PopulateAssignmentsAsync(List<ParcelResponseDto> parcels, CancellationToken ct)
+    {
+        if (parcels.Count == 0) return;
+        var ids = parcels.Select(p => p.Id).ToArray();
+        var open = _db.ParcelAssignments.Where(a => ids.Contains(a.ParcelId) && a.EndedAt == null);
+        var assignments = await AssignmentRows(open).ToListAsync(ct);
+        var byParcel = assignments.ToDictionary(a => a.ParcelId, a => a.Assignment);
+        foreach (var parcel in parcels)
+            parcel.FarmerAssignment = byParcel.GetValueOrDefault(parcel.Id);
     }
 
     private async Task<List<Device>?> GetAssignableDevicesAsync(

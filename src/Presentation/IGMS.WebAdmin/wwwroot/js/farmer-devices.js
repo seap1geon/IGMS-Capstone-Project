@@ -279,9 +279,11 @@
     }
 
     async function sendCommand(deviceCode, action, durationSec) {
+        const headers = { 'Content-Type': 'application/json', RequestVerificationToken: token };
+        if (globalThis.crypto?.randomUUID) headers['Idempotency-Key'] = crypto.randomUUID();
         const response = await fetch(root.dataset.commandUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', RequestVerificationToken: token },
+            headers,
             body: JSON.stringify({
                 deviceId: deviceCode,
                 relayId: 1,
@@ -565,12 +567,8 @@
             try {
                 const duration = control.selectedDuration || 600;
                 await sendCommand(device.deviceCode, 'ON', duration);
-                control.deadline = Date.now() + duration * 1000;
-                control.totalDuration = duration;
-                control.wasIrrigating = true;
-
                 if (window.igmsToast) {
-                    window.igmsToast(`✓ Đã kích hoạt van tưới ${device.deviceCode} thành công (${formatDurationLabel(duration)})`, 'success', 3500);
+                    window.igmsToast(`Đã gửi yêu cầu bật tưới cho ${device.deviceCode}. Xem phản hồi tại Theo dõi lệnh tưới.`, 'success', 3500);
                 }
 
                 await load();
@@ -593,11 +591,8 @@
 
             try {
                 await sendCommand(device.deviceCode, 'OFF', 1);
-                control.deadline = 0;
-                control.wasIrrigating = false;
-
                 if (window.igmsToast) {
-                    window.igmsToast(`✓ Đã ngắt van tưới ${device.deviceCode} an toàn`, 'info', 3500);
+                    window.igmsToast(`Đã gửi yêu cầu tắt tưới cho ${device.deviceCode}. Xem phản hồi tại Theo dõi lệnh tưới.`, 'info', 3500);
                 }
 
                 await load();

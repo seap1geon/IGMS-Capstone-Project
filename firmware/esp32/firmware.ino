@@ -530,10 +530,10 @@ void loop() {
     float temp = sht31.readTemperature();
     float humidity = sht31.readHumidity();
 
-    if (isnan(temp) || isnan(humidity)) {
-      temp = 22.5;     // Giá trị mẫu dự phòng khi chưa cắm cảm biến
-      humidity = 82.0;
-    }
+    const bool temperatureMeasured = isfinite(temp) && temp >= -80.0 && temp <= 80.0;
+    const bool humidityMeasured = isfinite(humidity) && humidity >= 0.0 && humidity <= 100.0;
+    if (!temperatureMeasured) temp = 22.5;  // Giữ giá trị dự phòng cho client cũ.
+    if (!humidityMeasured) humidity = 82.0;
 
     // Giá trị ánh sáng / pin mẫu (theo mục 7 tài liệu bàn giao)
     float lux = 1800.0 + random(0, 500);
@@ -541,20 +541,22 @@ void loop() {
     int rssi = WiFi.RSSI();
 
     // Chuẩn hóa JSON theo đúng bảng hợp đồng dữ liệu Mục 7
-    StaticJsonDocument<350> jsonDoc;
+    StaticJsonDocument<512> jsonDoc;
     jsonDoc["device_id"]     = DEVICE_ID;
     jsonDoc["garden_id"]     = GARDEN_ID;
     jsonDoc["timestamp"]     = getIsoUtcTime();
     jsonDoc["soil_moisture"] = round(soilMoisture * 10) / 10.0;
     jsonDoc["air_temp"]      = round(temp * 10) / 10.0;
     jsonDoc["air_humidity"]  = round(humidity * 10) / 10.0;
+    jsonDoc["air_temp_measured"] = temperatureMeasured;
+    jsonDoc["air_humidity_measured"] = humidityMeasured;
     jsonDoc["light_lux"]     = round(lux);
     jsonDoc["battery_pct"]   = battery;
     jsonDoc["rssi_dbm"]      = rssi;
     jsonDoc["data_source"]   = "Device";
     jsonDoc["pump_status"]   = isValveOpen ? "ON" : "OFF";
 
-    char buffer[400];
+    char buffer[512];
     serializeJson(jsonDoc, buffer);
     // Gửi telemetry không retained (theo yêu cầu mục 7)
     if (client.connected()) {
