@@ -87,7 +87,10 @@ internal class LegacyFarmerDataController : Controller
                 readings.TryGetValue(d.DeviceCode, out var reading) ? reading.Timestamp : null,
                 readings.TryGetValue(d.DeviceCode, out reading) ? reading.SoilMoisture : null,
                 readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirTemp : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirHumidity : null)).ToList()));
+                readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirHumidity : null,
+                readings.TryGetValue(d.DeviceCode, out reading) ? reading.LightLux : null,
+                readings.TryGetValue(d.DeviceCode, out reading) ? reading.BatteryPct : null,
+                readings.TryGetValue(d.DeviceCode, out reading) ? reading.RssiDbm : null)).ToList()));
     }
 
     [HttpGet]
@@ -268,7 +271,7 @@ internal class LegacyFarmerDataController : Controller
 }
 
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF");
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF");
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);
@@ -327,6 +330,8 @@ public class FarmerController : Controller
         try
         {
             using var request = new HttpRequestMessage(method, path);
+            if (Request.Headers.TryGetValue("Idempotency-Key", out var key))
+                request.Headers.TryAddWithoutValidation("Idempotency-Key", key.ToArray());
             if (payload is not null) request.Content = System.Net.Http.Json.JsonContent.Create(payload);
             using var response = await Api().SendAsync(request, ct);
             return new ContentResult { StatusCode = (int)response.StatusCode, ContentType = response.Content.Headers.ContentType?.ToString() ?? "application/json", Content = await response.Content.ReadAsStringAsync(ct) };

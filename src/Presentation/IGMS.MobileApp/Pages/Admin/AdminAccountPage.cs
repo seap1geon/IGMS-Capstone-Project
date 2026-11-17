@@ -4,7 +4,7 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
 
-public sealed class AdminAccountPage : ContentPage
+public sealed class AdminAccountPage : WorkspaceTabView
 {
     private readonly ManagementService _management;
     private readonly Label _profile = new() { FontSize = 14, LineHeight = 1.5, TextColor = Color.FromArgb("#24352A") };
@@ -19,9 +19,8 @@ public sealed class AdminAccountPage : ContentPage
     public AdminAccountPage(ManagementService management)
     {
         _management = management;
-        Title = "Tài khoản";
         BackgroundColor = Color.FromArgb("#F6F9F6");
-        _role.ItemsSource = new List<string> { "Farmer", "FarmManager", "SystemAdmin" };
+        _role.ItemsSource = new List<string> { "Farmer", "FarmManager" };
 
         var header = new VerticalStackLayout
         {
@@ -109,11 +108,7 @@ public sealed class AdminAccountPage : ContentPage
         Content = _refreshView;
     }
 
-    protected override async void OnAppearing()
-    {
-        base.OnAppearing();
-        await LoadProfileAsync();
-    }
+    public override Task OnTabSelectedAsync() => LoadProfileAsync();
 
     private async Task LoadProfileAsync()
     {

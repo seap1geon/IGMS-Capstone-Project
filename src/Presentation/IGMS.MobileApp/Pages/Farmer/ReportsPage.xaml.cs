@@ -2,11 +2,11 @@ using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp;
 
-public partial class ReportsPage : ContentPage
+public partial class ReportsPage : WorkspaceTabView
 {
     private readonly FarmerService _farmerService;
     public ReportsPage(FarmerService farmerService) { InitializeComponent(); _farmerService = farmerService; }
-    protected override async void OnAppearing() { base.OnAppearing(); await LoadAsync(); }
+    public override Task OnTabSelectedAsync() => LoadAsync();
     private async Task LoadAsync()
     {
         try
@@ -22,7 +22,7 @@ public partial class ReportsPage : ContentPage
             AcknowledgedLabel.Text = $"{report.AcknowledgedAlertCount}/{report.AlertCount} đã xác nhận";
             CommandsLabel.Text = report.SuccessfulCommandCount.ToString();
         }
-        catch (Exception ex) { await DisplayAlertAsync("Báo cáo", ex.Message, "Đóng"); }
+        catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Báo cáo", ex.Message, "Đóng"); }
         finally { PageRefresh.IsRefreshing = false; }
     }
     private async void OnRefreshing(object sender, EventArgs e) => await LoadAsync();

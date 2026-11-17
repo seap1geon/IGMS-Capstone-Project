@@ -3,7 +3,7 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
 
-public sealed class AdminOverviewPage : ContentPage
+public sealed class AdminOverviewPage : WorkspaceTabView
 {
     private readonly ManagementService _management;
     private readonly Label _gardenCount = MetricValue();
@@ -16,7 +16,6 @@ public sealed class AdminOverviewPage : ContentPage
     public AdminOverviewPage(ManagementService management)
     {
         _management = management;
-        Title = "Tổng quan";
         BackgroundColor = Color.FromArgb("#F6F9F6");
 
         var header = new VerticalStackLayout
@@ -102,11 +101,7 @@ public sealed class AdminOverviewPage : ContentPage
         Content = _refreshView;
     }
 
-    protected override async void OnAppearing()
-    {
-        base.OnAppearing();
-        await LoadAsync();
-    }
+    public override Task OnTabSelectedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {

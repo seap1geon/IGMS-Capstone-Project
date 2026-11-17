@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="IGMS.MobileApp.JournalsPage" Title="Nhật ký" BackgroundColor="{StaticResource FarmSurface}">
+<shared:WorkspaceTabView xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:shared="clr-namespace:IGMS.MobileApp"
+             x:Class="IGMS.MobileApp.JournalsPage" BackgroundColor="{StaticResource FarmSurface}">
     <RefreshView x:Name="PageRefresh" RefreshColor="{StaticResource FarmGreen}" Refreshing="OnRefreshing">
         <CollectionView x:Name="JournalsList" SelectionMode="None" Margin="20,18,20,20">
             <CollectionView.Header>
@@ -13,4 +13,4 @@
             <CollectionView.ItemTemplate><DataTemplate><Border Style="{StaticResource FarmCardStyle}" Margin="0,0,0,10" Padding="16"><VerticalStackLayout Spacing="7"><Grid ColumnDefinitions="*,Auto"><Label Text="{Binding ActivityType}" FontSize="18" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label Grid.Column="1" Text="{Binding EntryDate, StringFormat='{0:dd/MM}'}" FontSize="13" FontAttributes="Bold" TextColor="{StaticResource FarmGreen}"/></Grid><Label Text="{Binding Notes}" FontSize="14" TextColor="{StaticResource FarmText}" LineBreakMode="WordWrap"/><Label Text="{Binding EntryDate, StringFormat='Thực hiện lúc {0:dd/MM/yyyy HH:mm}'}" FontSize="12" TextColor="{StaticResource FarmMuted}"/><Grid ColumnDefinitions="*,*" ColumnSpacing="10"><Button Grid.Column="0" Text="Chỉnh sửa" BackgroundColor="{StaticResource FarmGreenSoft}" TextColor="{StaticResource FarmGreenDark}" CornerRadius="10" Clicked="OnEditClicked" CommandParameter="{Binding Id}"/><Button Grid.Column="1" Text="Xóa" BackgroundColor="#FCE9E7" TextColor="#B3261E" CornerRadius="10" Clicked="OnDeleteClicked" CommandParameter="{Binding Id}"/></Grid></VerticalStackLayout></Border></DataTemplate></CollectionView.ItemTemplate>
         </CollectionView>
     </RefreshView>
-</ContentPage>
+</shared:WorkspaceTabView>

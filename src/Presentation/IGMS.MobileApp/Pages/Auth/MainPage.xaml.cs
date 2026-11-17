@@ -32,7 +32,7 @@ public partial class MainPage : ContentPage
             Page workspace = role switch
             {
                 "SystemAdmin" => new AdminTabbedPage(_authService, _farmerService),
-                "FarmManager" => new FarmManagerWorkspacePage(_authService, _farmerService),
+                "FarmManager" => new FarmManagerWorkspacePage(_farmerService),
                 _ => new FarmerTabbedPage(_authService, _farmerService)
             };
 

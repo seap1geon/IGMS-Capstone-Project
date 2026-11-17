@@ -13,3 +13,4 @@ jobs:
       - run: dotnet build src/Presentation/IGMS.WebApi/IGMS.WebApi.csproj -m:1
       - run: dotnet build src/Presentation/IGMS.WebAdmin/IGMS.WebAdmin.csproj -m:1
       - run: dotnet run --project tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfigurationChecks.csproj
+      - run: dotnet run --project tests/IGMS.IrrigationChecks/IGMS.IrrigationChecks.csproj
