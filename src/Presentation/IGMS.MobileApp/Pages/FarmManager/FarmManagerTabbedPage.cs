@@ -11,9 +11,14 @@ public class FarmManagerTabbedPage : RoleTabbedPage
     private readonly FarmIrrigationPage _irrigation;
 
     public FarmManagerTabbedPage(AuthService authService, FarmerService farmerService)
-        : base(authService, farmerService)
+        : base(authService, farmerService, "Quản lý vườn")
     {
         var management = new ManagementService(farmerService);
+        Title = "IGMS Quản Lý Vườn Sâm";
+        BarBackgroundColor = Color.FromArgb("#1B5E20");
+        BarTextColor = Colors.White;
+        SelectedTabColor = Color.FromArgb("#C8E6C9");
+        UnselectedTabColor = Color.FromArgb("#81C784");
 
         _gardens = new FarmGardensPage(management);
         _parcels = new FarmParcelsPage(management);
@@ -21,19 +26,38 @@ public class FarmManagerTabbedPage : RoleTabbedPage
         _telemetry = new FarmTelemetryPage(management);
         _irrigation = new FarmIrrigationPage(management);
 
-        Children.Add(new ContentPage { Title = "Vườn", Content = _gardens });
-        Children.Add(new ContentPage { Title = "Lô", Content = _parcels });
-        Children.Add(new ContentPage { Title = "Thiết bị", Content = _devices });
-        Children.Add(new ContentPage { Title = "Vi khí hậu", Content = _telemetry });
-        Children.Add(new ContentPage { Title = "Tưới", Content = _irrigation });
+        Children.Add(new ContentPage { Title = "Vườn Sâm", IconImageSource = CreateTabIcon("🌿"), Content = _gardens });
+        Children.Add(new ContentPage { Title = "Lô Sâm", IconImageSource = CreateTabIcon("🌱"), Content = _parcels });
+        Children.Add(new ContentPage { Title = "Thiết bị", IconImageSource = CreateTabIcon("📡"), Content = _devices });
+        Children.Add(new ContentPage { Title = "Vi khí hậu", IconImageSource = CreateTabIcon("🌤️"), Content = _telemetry });
+        Children.Add(new ContentPage { Title = "Tưới Sâm", IconImageSource = CreateTabIcon("💧"), Content = _irrigation });
 
-        CurrentPageChanged += async (_, _) => await RefreshSelectedPageAsync();
+        CurrentPageChanged += async (_, _) =>
+        {
+            SyncTelemetryAutoRefresh();
+            await RefreshSelectedPageAsync();
+        };
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        SyncTelemetryAutoRefresh();
         await RefreshSelectedPageAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _telemetry.StopAutoRefresh();
+        base.OnDisappearing();
+    }
+
+    private void SyncTelemetryAutoRefresh()
+    {
+        if (CurrentPage is ContentPage { Content: FarmTelemetryPage })
+            _telemetry.StartAutoRefresh();
+        else
+            _telemetry.StopAutoRefresh();
     }
 
     private Task RefreshSelectedPageAsync() => CurrentPage switch

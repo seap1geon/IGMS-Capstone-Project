@@ -49,9 +49,7 @@ html, body {
 /* ======================================================== */
 @media (min-width: 992px) {
   /* Dynamic width update on hover/focus using :has() and sync class */
-  :root:has(.sidebar-desktop:hover),
   :root:has(.sidebar-desktop:focus-within),
-  body:has(.sidebar-desktop:hover),
   body:has(.sidebar-desktop:focus-within),
   body.sidebar-hovered {
     --igms-sidebar-current-w: var(--igms-sidebar-expanded-w);
@@ -85,7 +83,7 @@ html, body {
   }
 
   /* Hover & Focus Expand */
-  .sidebar-desktop:hover,
+  .sidebar-desktop.sidebar-expanded,
   .sidebar-desktop:focus-within,
   body.sidebar-hovered .sidebar-desktop {
     width: var(--igms-sidebar-expanded-w) !important;
@@ -141,7 +139,7 @@ html, body {
     transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     pointer-events: none;
   }
-  .sidebar-desktop:hover .sidebar-brand-text,
+  .sidebar-desktop.sidebar-expanded .sidebar-brand-text,
   .sidebar-desktop:focus-within .sidebar-brand-text {
     opacity: 1;
     transform: translateX(0);
@@ -164,7 +162,7 @@ html, body {
     transition: opacity 0.2s ease, max-height 0.25s ease, margin 0.25s ease;
     pointer-events: none;
   }
-  .sidebar-desktop:hover .sidebar-nav .nav-label,
+  .sidebar-desktop.sidebar-expanded .sidebar-nav .nav-label,
   .sidebar-desktop:focus-within .sidebar-nav .nav-label {
     opacity: 0.7;
     max-height: 2.5rem;
@@ -209,7 +207,7 @@ html, body {
     transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     pointer-events: none;
   }
-  .sidebar-desktop:hover .sidebar-link-text,
+  .sidebar-desktop.sidebar-expanded .sidebar-link-text,
   .sidebar-desktop:focus-within .sidebar-link-text {
     opacity: 1;
     transform: translateX(0);
@@ -222,11 +220,11 @@ html, body {
     margin-left: auto;
     transition: opacity 0.2s ease;
   }
-  .sidebar-desktop:hover .sidebar-chevron,
+  .sidebar-desktop.sidebar-expanded .sidebar-chevron,
   .sidebar-desktop:focus-within .sidebar-chevron {
     opacity: 1;
   }
-  .sidebar-desktop:not(:hover) .sidebar-submenu {
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-submenu {
     display: none !important;
   }
 
@@ -234,7 +232,7 @@ html, body {
   .sidebar-desktop .sidebar-alert-count[style*="display: none"] {
     display: none !important;
   }
-  .sidebar-desktop:not(:hover) .sidebar-alert-count {
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-alert-count {
     position: absolute !important;
     top: 8px !important;
     left: 38px !important;
@@ -252,7 +250,7 @@ html, body {
     z-index: 3 !important;
   }
 
-  .sidebar-desktop:hover .sidebar-alert-count,
+  .sidebar-desktop.sidebar-expanded .sidebar-alert-count,
   .sidebar-desktop:focus-within .sidebar-alert-count {
     position: static !important;
     width: auto !important;
@@ -272,34 +270,40 @@ html, body {
   /* Sidebar Footer (User / Shift Details) */
   .sidebar-desktop .sidebar-footer {
     margin-top: auto;
-    padding: 0.75rem 12px;
+    padding: 0.75rem 11px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(0, 0, 0, 0.15);
     transition: padding 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .sidebar-desktop:not(:hover) .sidebar-footer {
-    padding: 0.75rem 0 !important;
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-footer {
+    padding: 0.75rem 11px !important;
   }
   .sidebar-desktop .sidebar-footer > div {
     display: flex;
     align-items: center;
-    padding: 0.5rem 8px !important;
+    padding: 0.5rem 4px !important;
+    border: 1px solid transparent;
     border-radius: 0.5rem;
-    transition: all 0.2s ease;
+    outline: none;
+    transition: background-color 0.2s ease, padding 0.2s ease;
   }
-  .sidebar-desktop:not(:hover) .sidebar-footer > div {
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-footer > div {
     background: transparent !important;
-    border: none !important;
-    padding: 0 !important;
+    border-color: transparent !important;
+    padding: 0 4px !important;
     justify-content: center !important;
-    margin: 0 auto !important;
-    width: 100% !important;
+    margin: 0 !important;
+    width: 54px !important;
+    height: 44px;
     box-shadow: none !important;
   }
-  .sidebar-desktop:not(:hover) .sidebar-footer > div > div {
-    margin: 0 auto !important;
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-footer > div > div {
+    display: flex;
+    flex: 0 0 44px;
+    margin: 0 !important;
     justify-content: center !important;
-    width: 100% !important;
+    width: 44px !important;
+    height: 44px;
   }
   .sidebar-desktop .sidebar-footer > div > div > i {
     width: 44px;
@@ -309,28 +313,60 @@ html, body {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    margin: 0 auto;
+    margin: 0;
     border-radius: 10px;
     color: var(--igms-primary-light, #34d399) !important;
   }
-  .sidebar-desktop:not(:hover) .sidebar-footer > div > div > i {
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-footer > div > div > i {
     background: rgba(16, 185, 129, 0.12);
   }
-  .sidebar-desktop:hover .sidebar-footer > div {
+  .sidebar-desktop.sidebar-expanded .sidebar-footer > div,
+  .sidebar-desktop:focus-within .sidebar-footer > div {
     background: rgba(255, 255, 255, 0.05) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-color: transparent !important;
   }
-  .sidebar-desktop:not(:hover) .sidebar-footer > div > div > div,
-  .sidebar-desktop:not(:hover) .sidebar-footer .badge {
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-footer > div > div > div,
+  .sidebar-desktop:not(.sidebar-expanded):not(:focus-within) .sidebar-footer .badge {
     opacity: 0;
     display: none;
   }
-  .sidebar-desktop:hover .sidebar-footer > div > div > div,
-  .sidebar-desktop:hover .sidebar-footer .badge {
+  .sidebar-desktop.sidebar-expanded .sidebar-footer > div > div > div,
+  .sidebar-desktop.sidebar-expanded .sidebar-footer .badge,
+  .sidebar-desktop:focus-within .sidebar-footer > div > div > div,
+  .sidebar-desktop:focus-within .sidebar-footer .badge {
     opacity: 1;
     display: block;
-    transition: opacity 0.2s ease 0.05s;
+    animation: sidebar-footer-content-in 0.2s ease both;
   }
+  .sidebar-desktop.sidebar-expanded .sidebar-footer > div > div > i,
+  .sidebar-desktop:focus-within .sidebar-footer > div > div > i {
+    margin: 0 !important;
+    flex: 0 0 44px;
+  }
+  .sidebar-desktop.sidebar-expanded .sidebar-footer > div > div:first-child,
+  .sidebar-desktop:focus-within .sidebar-footer > div > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .sidebar-desktop.sidebar-expanded .sidebar-footer > div > div > div,
+  .sidebar-desktop:focus-within .sidebar-footer > div > div > div {
+    min-width: 0;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .sidebar-desktop.sidebar-expanded .sidebar-footer .badge,
+  .sidebar-desktop:focus-within .sidebar-footer .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+@keyframes sidebar-footer-content-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* Switch Primary Green */
@@ -1392,6 +1428,79 @@ html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
 [data-theme="dark"] .igms-portal :is(.bento-card,.bento-header,.bento-body,footer) { background:var(--ui-surface)!important; border-color:var(--ui-line)!important; color:var(--ui-text); }
 [data-theme="dark"] .igms-portal .text-dark { color:var(--ui-text)!important; }
 [data-theme="dark"] .igms-portal .form-control::placeholder { color:var(--ui-muted)!important; }
+
+/* Compact, readable status and notification controls in the portal header. */
+.igms-portal .devices-status-pill {
+  gap: .5rem;
+  padding: .45rem .75rem;
+  border: 1px solid rgba(16, 185, 129, .26);
+  background: rgba(16, 185, 129, .1);
+  color: #047857;
+  font-size: .8rem;
+  font-weight: 650;
+  letter-spacing: .01em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.igms-portal .device-online-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, .14);
+}
+.igms-portal #notification-toggle {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 14px;
+  overflow: visible;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+.igms-portal #notification-toggle > .bi-bell {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  width: 1.2rem;
+  height: 1.2rem;
+  font-size: 1.18rem;
+  line-height: 1;
+  pointer-events: none;
+}
+.igms-portal #notification-toggle:hover {
+  background: var(--ui-surface);
+  transform: translateY(-1px);
+}
+.igms-portal #notification-toggle .notification-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  transform: none;
+  z-index: 2;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 .28rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--ui-surface, #fff);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .22);
+  font-size: .68rem;
+  line-height: 1;
+}
+.igms-portal #notification-toggle .notification-count[hidden] {
+  display: none !important;
+}
+[data-theme="dark"] .igms-portal .devices-status-pill {
+  border-color: rgba(52, 211, 153, .25);
+  background: rgba(16, 185, 129, .12);
+  color: #6ee7b7;
+}
 [data-theme="dark"] .igms-portal .btn-outline-success { color:#8ce5b5; border-color:#58b985; }
 [data-theme="dark"] .igms-portal .btn-outline-success:hover { background:#8ce5b5; color:#082c1e; }
 [data-theme="dark"] .igms-portal .text-warning { color:#fde68a!important; }

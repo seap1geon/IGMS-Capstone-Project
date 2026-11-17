@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="IGMS.MobileApp.ReportsPage" Title="Báo cáo" BackgroundColor="{StaticResource FarmSurface}">
+<shared:WorkspaceTabView xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:shared="clr-namespace:IGMS.MobileApp"
+             x:Class="IGMS.MobileApp.ReportsPage" BackgroundColor="{StaticResource FarmSurface}">
     <RefreshView x:Name="PageRefresh" RefreshColor="{StaticResource FarmGreen}" Refreshing="OnRefreshing">
     <ScrollView><VerticalStackLayout Padding="20,18,20,28" Spacing="16">
         <VerticalStackLayout Spacing="3"><Label Text="BÁO CÁO VƯỜN" FontSize="24" FontAttributes="Bold" TextColor="{StaticResource FarmGreenDark}"/><Label x:Name="PeriodLabel" FontSize="13" TextColor="{StaticResource FarmMuted}"/></VerticalStackLayout>
@@ -17,4 +17,4 @@
         <Label Text="Báo cáo chỉ tổng hợp dữ liệu đã lưu. Mở tab Cảnh báo hoặc Thiết bị để thực hiện hành động." FontSize="12" TextColor="{StaticResource FarmMuted}" HorizontalTextAlignment="Center" />
     </VerticalStackLayout></ScrollView>
     </RefreshView>
-</ContentPage>
+</shared:WorkspaceTabView>

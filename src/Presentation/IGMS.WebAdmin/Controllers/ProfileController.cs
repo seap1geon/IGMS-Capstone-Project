@@ -1,11 +1,13 @@
 using IGMS.Domain.Entities;
 using IGMS.WebAdmin.Models;
 using IGMS.Application.Interfaces;
+using IGMS.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Text.Encodings.Web;
 
 namespace IGMS.WebAdmin.Controllers;
@@ -17,6 +19,7 @@ public class ProfileController : Controller
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly UrlEncoder _urlEncoder;
     private readonly IAuthService _authService;
+    private readonly IGMSDbContext _db;
 
     private const string AuthenticatorUriFormat = "otpauth://totp/{0}:{1}?secret={2}&issuer={0}&digits=6";
 
@@ -24,12 +27,14 @@ public class ProfileController : Controller
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         UrlEncoder urlEncoder,
-        IAuthService authService)
+        IAuthService authService,
+        IGMSDbContext db)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _urlEncoder = urlEncoder;
         _authService = authService;
+        _db = db;
     }
 
     [HttpGet]
@@ -40,6 +45,8 @@ public class ProfileController : Controller
         {
             return NotFound($"Unable to load user with ID '{_userManager.GetUserId(User)}'.");
         }
+
+        await SetFarmerSidebarContextAsync(user);
 
         var model = new ProfileViewModel
         {
@@ -117,6 +124,8 @@ public class ProfileController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return NotFound();
 
+        await SetFarmerSidebarContextAsync(user);
+
         var unformattedKey = await _userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrWhiteSpace(unformattedKey))
         {
@@ -144,6 +153,7 @@ public class ProfileController : Controller
     {
         var user = await _userManager.GetUserAsync(User);
         if (user == null) return NotFound();
+        await SetFarmerSidebarContextAsync(user);
 
         if (!ModelState.IsValid)
         {
@@ -207,6 +217,23 @@ public class ProfileController : Controller
             await _authService.RevokeRefreshTokenAsync(user.Id, previousToken);
         await _signInManager.SignInWithClaimsAsync(user, auth.Properties ?? new AuthenticationProperties(),
             new[] { new Claim("access_token", response.AccessToken), new Claim("refresh_token", response.RefreshToken) });
+    }
+
+    private async Task SetFarmerSidebarContextAsync(ApplicationUser user)
+    {
+        if (!User.IsInRole("Farmer")) return;
+
+        var garden = user.AssignedGardenId is int gardenId
+            ? await _db.Gardens.AsNoTracking()
+                .Where(g => g.Id == gardenId && !g.IsDeleted)
+                .Select(g => new { g.Name, g.Location })
+                .FirstOrDefaultAsync()
+            : null;
+
+        ViewBag.CurrentUserName = string.IsNullOrWhiteSpace(user.FullName) ? user.Email ?? "Người dùng" : user.FullName;
+        ViewBag.CurrentUserRole = "Nông hộ";
+        ViewBag.GardenName = garden?.Name ?? "Chưa được gán vườn";
+        ViewBag.GardenLocation = garden?.Location ?? string.Empty;
     }
 
     private string FormatKey(string unformattedKey)
