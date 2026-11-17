@@ -2,10 +2,13 @@ using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp;
 
-public partial class DashboardPage : ContentPage
+public partial class DashboardPage : WorkspaceTabView
 {
+    private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(5);
     private readonly FarmerService _farmerService;
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
     private bool _hasLoaded;
+    private CancellationTokenSource? _autoRefreshCts;
 
     public DashboardPage(FarmerService farmerService)
     {
@@ -13,21 +16,63 @@ public partial class DashboardPage : ContentPage
         _farmerService = farmerService;
     }
 
-    protected override async void OnAppearing()
+    public override async Task OnTabSelectedAsync()
     {
-        base.OnAppearing();
         if (!_hasLoaded)
         {
             _hasLoaded = true;
             await LoadTelemetryAsync();
         }
+
+        StartAutoRefresh();
     }
+
+    public override void OnTabDeselected() => StopAutoRefresh();
 
     private async void OnRefreshing(object sender, EventArgs e) => await LoadTelemetryAsync();
 
-    private async Task LoadTelemetryAsync()
+    private void StartAutoRefresh()
     {
-        StatusLabel.Text = "Loading telemetry…";
+        if (_autoRefreshCts is not null)
+            return;
+
+        _autoRefreshCts = new CancellationTokenSource();
+        _ = AutoRefreshAsync(_autoRefreshCts.Token);
+    }
+
+    private void StopAutoRefresh()
+    {
+        _autoRefreshCts?.Cancel();
+        _autoRefreshCts?.Dispose();
+        _autoRefreshCts = null;
+    }
+
+    private async Task AutoRefreshAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(AutoRefreshInterval, cancellationToken);
+                await MainThread.InvokeOnMainThreadAsync(() => LoadTelemetryAsync(showRefreshIndicator: false));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The dashboard is no longer visible.
+        }
+    }
+
+    private async Task LoadTelemetryAsync(bool showRefreshIndicator = true)
+    {
+        if (!await _loadLock.WaitAsync(0))
+            return;
+
+        if (showRefreshIndicator)
+        {
+            PageRefresh.IsRefreshing = true;
+            StatusLabel.Text = "Loading telemetry…";
+        }
 
         try
         {
@@ -62,7 +107,9 @@ public partial class DashboardPage : ContentPage
         }
         finally
         {
-            PageRefresh.IsRefreshing = false;
+            if (showRefreshIndicator)
+                PageRefresh.IsRefreshing = false;
+            _loadLock.Release();
         }
     }
 }

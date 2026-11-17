@@ -52,7 +52,7 @@ public class FarmerController : ControllerBase
                 var hasCmd = latestDevCommands.TryGetValue(d.DeviceCode, out var dCmd);
                 bool isIrrigating = hasCmd && dCmd != null && dCmd.Action == "ON" && dCmd.Status != "FAILED" && dCmd.Status != "COMPLETED" && dCmd.Status != "TIMEOUT" && dCmd.CommandSentAt.AddSeconds(dCmd.DurationSec) > nowUtc;
                 int remainingSec = isIrrigating ? Math.Max(0, (int)(dCmd!.CommandSentAt.AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
-                return new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status, reading?.Timestamp != null ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc) : null, reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity, isIrrigating, remainingSec, isIrrigating ? "ON" : "OFF");
+                return new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status, reading?.Timestamp != null ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc) : null, reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity, isIrrigating, remainingSec, isIrrigating ? "ON" : "OFF", reading?.LightLux, reading?.BatteryPct, reading?.RssiDbm);
             }).ToList()));
     }
 
@@ -109,6 +109,7 @@ public class FarmerController : ControllerBase
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == request.DeviceId && d.GardenId == gardenId && !d.IsDeleted && d.Status == "Active", cancellationToken);
         if (device is null) return NotFound(new { message = "Active device not found in your garden." });
+        if (!SupportsIrrigation(device.DeviceType)) return BadRequest(new { message = "Irrigation commands are only available for actuator devices." });
         if (request.Action == "ON")
         {
             var activeCmd = await _db.IrrigationCommandLogs.AsNoTracking()
@@ -200,11 +201,21 @@ public class FarmerController : ControllerBase
         }
         throw new InvalidOperationException("The farmer is not assigned to a garden.");
     }
+
+    private static bool SupportsIrrigation(string? deviceType)
+    {
+        var type = deviceType?.Trim();
+        return !string.IsNullOrEmpty(type) &&
+            (type.Contains("actuator", StringComparison.OrdinalIgnoreCase) ||
+             type.Contains("irrigation", StringComparison.OrdinalIgnoreCase) ||
+             type.Contains("pump", StringComparison.OrdinalIgnoreCase) ||
+             type.Contains("watering", StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF");
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);

@@ -37,9 +37,8 @@
 
             const onlineBadge = document.createElement('span');
             onlineBadge.id = 'devices-online-badge';
-            onlineBadge.className = 'badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill small d-inline-flex align-items-center gap-1.5';
-            onlineBadge.style.fontSize = '0.78rem';
-            onlineBadge.innerHTML = '<span class="alert-pulse-dot" style="width: 7px; height: 7px; background-color: var(--igms-primary, #059669);"></span><span id="devices-count-text">1 thiết bị trực tuyến</span>';
+            onlineBadge.className = 'devices-status-pill badge rounded-pill small d-inline-flex align-items-center';
+            onlineBadge.innerHTML = '<span class="device-online-dot" aria-hidden="true"></span><span id="devices-count-text">1 thiết bị trực tuyến</span>';
             left.appendChild(onlineBadge);
 
             const right = document.createElement('div');
@@ -76,6 +75,11 @@
     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
     let controls = [];
     let busy = false;
+
+    function supportsIrrigation(deviceType) {
+        const type = (deviceType || '').trim().toLowerCase();
+        return ['actuator', 'irrigation', 'pump', 'watering'].some(kind => type.includes(kind));
+    }
 
     function remaining(control) {
         return Math.max(0, Math.ceil((control.deadline - Date.now()) / 1000));
@@ -335,11 +339,15 @@
         const card = document.createElement('article');
         card.className = 'farmer-device-card card rounded-4 border h-100 p-3 p-md-4 shadow-sm transition-all bg-white';
 
-        const isCurrentlyIrrigating = device.isIrrigating && device.remainingDurationSec > 0;
+        const canIrrigate = supportsIrrigation(device.deviceType);
+        const isCurrentlyIrrigating = canIrrigate && device.isIrrigating && device.remainingDurationSec > 0;
         const active = device.status === 'Active';
 
         const soilMoistureFormatted = device.soilMoisture == null ? '—' : Number(device.soilMoisture).toFixed(1);
         const airTempFormatted = device.airTemperature == null ? '—' : Number(device.airTemperature).toFixed(1);
+        const airHumidityFormatted = device.airHumidity == null ? '—' : `${Number(device.airHumidity).toFixed(1)}%`;
+        const lightLuxFormatted = device.lightLux == null ? '—' : `${Number(device.lightLux).toLocaleString()} lx`;
+        const batteryFormatted = device.batteryPct == null ? '—' : `${device.batteryPct}%`;
 
         const soilAssessment = getSoilAssessment(device.soilMoisture);
         const tempAssessment = getTempAssessment(device.airTemperature);
@@ -347,7 +355,7 @@
         card.innerHTML = `
             <div class="row g-4 align-items-center">
                 <!-- CỘT TRÁI: Dữ liệu cảm biến thời gian thực & Thông tin trạm -->
-                <div class="col-12 col-lg-6 border-end-lg pe-lg-4">
+                <div class="col-12 ${canIrrigate ? 'col-lg-6 border-end-lg pe-lg-4' : ''}">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
                         <div class="d-flex align-items-center gap-2.5">
                             <div class="bg-success-subtle text-success rounded-3 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
@@ -403,9 +411,15 @@
                             </div>
                         </div>
                     </div>
+                    ${!canIrrigate ? `
+                    <div class="row g-3 mt-0">
+                        <div class="col-6 col-md-4"><div class="device-metric-box h-100"><span class="small text-muted fw-medium"><i class="bi bi-cloud-meatball text-info me-1" aria-hidden="true"></i>Độ ẩm không khí</span><div class="fs-5 fw-bold text-dark mt-1">${airHumidityFormatted}</div></div></div>
+                        <div class="col-6 col-md-4"><div class="device-metric-box h-100"><span class="small text-muted fw-medium"><i class="bi bi-brightness-high text-warning me-1" aria-hidden="true"></i>Ánh sáng</span><div class="fs-5 fw-bold text-dark mt-1">${lightLuxFormatted}</div></div></div>
+                        <div class="col-6 col-md-4"><div class="device-metric-box h-100"><span class="small text-muted fw-medium"><i class="bi bi-battery-half text-success me-1" aria-hidden="true"></i>Pin</span><div class="fs-5 fw-bold text-dark mt-1">${batteryFormatted}</div></div></div>
+                    </div>` : ''}
                 </div>
 
-                <!-- CỘT PHẢI: Điều khiển van tưới & Tiến trình -->
+                ${canIrrigate ? `<!-- CỘT PHẢI: Điều khiển van tưới & Tiến trình -->
                 <div class="col-12 col-lg-6 ps-lg-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div>
@@ -467,9 +481,14 @@
                             <i class="bi bi-slash-circle" aria-hidden="true"></i><span>Tắt tưới</span>
                         </button>
                     </div>
-                </div>
+                </div>` : ''}
             </div>
         `;
+
+        if (!canIrrigate) {
+            column.append(card);
+            return column;
+        }
 
         const valveBadge = card.querySelector('.valve-status-badge');
         const progressContainer = card.querySelector('.irrigation-progress-container');
@@ -607,6 +626,10 @@
             const response = await fetch(root.dataset.devicesUrl);
             if (response.redirected || !response.ok) throw new Error();
             const data = await response.json();
+
+            const hasIrrigationDevice = (data.devices || []).some(device => supportsIrrigation(device.deviceType));
+            manual?.closest('.form-check')?.classList.toggle('d-none', !hasIrrigationDevice);
+            emergency?.classList.toggle('d-none', !hasIrrigationDevice);
 
             grid.replaceChildren();
             if (!data.devices || data.devices.length === 0) {
