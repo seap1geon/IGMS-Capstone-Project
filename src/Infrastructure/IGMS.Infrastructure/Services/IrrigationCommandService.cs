@@ -61,7 +61,9 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         (deviceType.Contains("actuator", StringComparison.OrdinalIgnoreCase) ||
          deviceType.Contains("irrigation", StringComparison.OrdinalIgnoreCase) ||
          deviceType.Contains("pump", StringComparison.OrdinalIgnoreCase) ||
-         deviceType.Contains("watering", StringComparison.OrdinalIgnoreCase));
+         deviceType.Contains("watering", StringComparison.OrdinalIgnoreCase) ||
+         deviceType.Contains("sensor", StringComparison.OrdinalIgnoreCase) ||
+         deviceType.Contains("esp32", StringComparison.OrdinalIgnoreCase));
 
     public async Task<IrrigationTargets> GetTargetsAsync(ClaimsPrincipal actor, CancellationToken ct = default)
     {
@@ -198,6 +200,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             string.IsNullOrWhiteSpace(ack.CommandId) || ack.CommandId.Length > 100 || ack.RelayId != 1 ||
             ack.Status is not ("SUCCESS" or "FAILED" or "COMPLETED") || ack.ExecutedAt.Kind != DateTimeKind.Utc ||
             ack.ExecutedAt > Now.AddMinutes(5) || ack.ExecutedAt < Now.AddMinutes(-5)) return false;
+
         var deviceId = parts[3];
         var device = await db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.DeviceCode == deviceId &&
             d.GardenId == gardenId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status == "Active", ct);

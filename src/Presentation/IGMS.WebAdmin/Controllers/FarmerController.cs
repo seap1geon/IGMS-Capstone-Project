@@ -90,7 +90,9 @@ internal class LegacyFarmerDataController : Controller
                 readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirHumidity : null,
                 readings.TryGetValue(d.DeviceCode, out reading) ? reading.LightLux : null,
                 readings.TryGetValue(d.DeviceCode, out reading) ? reading.BatteryPct : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.RssiDbm : null)).ToList()));
+                readings.TryGetValue(d.DeviceCode, out reading) ? reading.RssiDbm : null)).ToList(),
+            Parcels: null,
+            LightLux: latest.Count == 0 ? null : latest.Average(t => t.LightLux)));
     }
 
     [HttpGet]
@@ -169,7 +171,7 @@ internal class LegacyFarmerDataController : Controller
         if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Choose a valid range up to 92 days." });
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var points = await _db.TelemetryLogs.AsNoTracking().Where(t => t.GardenId == gardenId && t.Timestamp >= from && t.Timestamp <= to).GroupBy(t => t.Timestamp.Date).OrderBy(g => g.Key)
-            .Select(g => new EnvironmentReportPoint(g.Key, g.Average(t => (double)t.SoilMoisture), g.Average(t => (double)t.AirTemp), g.Average(t => (double)t.AirHumidity), g.Average(t => (double)t.LightLux))).ToListAsync(cancellationToken);
+            .Select(g => new EnvironmentReportPoint(g.Key, g.Average(t => (double)t.SoilMoisture), g.Average(t => (double)t.AirTemp), g.Average(t => (double)t.AirHumidity), g.Average(t => (double)t.LightLux), 0)).ToListAsync(cancellationToken);
         return Json(points);
     }
 
@@ -270,14 +272,17 @@ internal class LegacyFarmerDataController : Controller
     }
 }
 
-public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF");
+public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", int? ParcelId = null, string? ParcelName = null);
+public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);
 public sealed record IrrigationCommandResponse(string CommandId, string Status);
-public sealed record EnvironmentReportPoint(DateTime Date, double SoilMoisture, double AirTemperature, double AirHumidity, double LightLux);
-public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime PeriodEndUtc, int TelemetryCount, double? AverageAirTemperature, double? AverageSoilMoisture, double? AverageAirHumidity, double? SensorDataQuality, int AlertCount, int AcknowledgedAlertCount, int SuccessfulCommandCount);
+public sealed record EnvironmentReportPoint(DateTime Date, double SoilMoisture, double AirTemperature, double AirHumidity, double LightLux, double IrrigationMinutes = 0);
+public sealed record FarmerParcelComparisonDto(int ParcelId, string ParcelName, int DeviceCount, double? AverageSoilMoisture, double? AverageAirTemperature, int IrrigationCount, double IrrigationMinutes, int AlertCount, string Status, bool IsLowestSoil = false);
+public sealed record FarmerRecentIrrigationDto(string CommandId, string DeviceId, string? ParcelName, int DurationSec, string CommandSource, string Status, DateTime CommandSentAt);
+public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime PeriodEndUtc, int TelemetryCount, double? AverageAirTemperature, double? AverageSoilMoisture, double? AverageAirHumidity, double? SensorDataQuality, int AlertCount, int AcknowledgedAlertCount, int SuccessfulCommandCount, double? MinAirTemperature = null, double? MaxAirTemperature = null, double? MinSoilMoisture = null, double? MaxSoilMoisture = null, double? AverageLightLux = null, double? OptimalClimatePercentage = null, int TotalIrrigationCount = 0, double TotalIrrigationMinutes = 0, int AutoIrrigationCount = 0, int ManualIrrigationCount = 0, IReadOnlyList<FarmerParcelComparisonDto>? ParcelComparisons = null, IReadOnlyList<FarmerRecentIrrigationDto>? RecentIrrigations = null, IReadOnlyList<string>? SmartInsights = null);
 public sealed record FarmerJournalDto(long Id, int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, string? UserId);
 public sealed record UpsertFarmerJournalRequest(int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
 
@@ -300,8 +305,26 @@ public class FarmerController : Controller
     [HttpGet] public Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 10, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/alerts?acknowledged={acknowledged?.ToString().ToLowerInvariant()}&page={page}&pageSize={pageSize}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> AcknowledgeAlert(long id, bool? unresolve = false, CancellationToken ct = default) => ForwardAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve?.ToString().ToLowerInvariant()}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateIrrigationCommand([FromBody] FarmerIrrigationRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/irrigation", ct, request);
-    [HttpGet] public Task<IActionResult> EnvironmentReport(DateTime from, DateTime to, CancellationToken ct) => ForwardAsync(HttpMethod.Get, $"api/farmer/reports/environment?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}", ct);
-    [HttpGet] public Task<IActionResult> ReportSummary(CancellationToken ct) => ForwardAsync(HttpMethod.Get, "api/farmer/reports/summary", ct);
+    [HttpGet] 
+    public Task<IActionResult> EnvironmentReport(DateTime from, DateTime to, int? parcelId = null, string? deviceId = null, CancellationToken ct = default)
+    {
+        var url = $"api/farmer/reports/environment?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}";
+        if (parcelId.HasValue) url += $"&parcelId={parcelId.Value}";
+        if (!string.IsNullOrWhiteSpace(deviceId)) url += $"&deviceId={Uri.EscapeDataString(deviceId)}";
+        return ForwardAsync(HttpMethod.Get, url, ct);
+    }
+
+    [HttpGet] 
+    public Task<IActionResult> ReportSummary(DateTime? from = null, DateTime? to = null, int? parcelId = null, string? deviceId = null, CancellationToken ct = default)
+    {
+        var url = "api/farmer/reports/summary?";
+        if (from.HasValue) url += $"from={Uri.EscapeDataString(from.Value.ToString("O"))}&";
+        if (to.HasValue) url += $"to={Uri.EscapeDataString(to.Value.ToString("O"))}&";
+        if (parcelId.HasValue) url += $"parcelId={parcelId.Value}&";
+        if (!string.IsNullOrWhiteSpace(deviceId)) url += $"deviceId={Uri.EscapeDataString(deviceId)}&";
+        url = url.TrimEnd('?', '&');
+        return ForwardAsync(HttpMethod.Get, url, ct);
+    }
     [HttpGet] public Task<IActionResult> JournalsData(DateTime? from, DateTime? to, int? parcelId, CancellationToken ct) => ForwardAsync(HttpMethod.Get, $"api/farmer/journals?from={from:O}&to={to:O}&parcelId={parcelId}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateJournal([FromBody] UpsertFarmerJournalRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/journals", ct, request);
     [HttpPut, ValidateAntiForgeryToken] public Task<IActionResult> UpdateJournal(long id, [FromBody] UpsertFarmerJournalRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Put, $"api/farmer/journals/{id}", ct, request);

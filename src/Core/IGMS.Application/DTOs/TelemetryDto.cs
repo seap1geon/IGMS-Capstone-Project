@@ -51,4 +51,7 @@ public class TelemetryDto
 
     [JsonPropertyName("pump_status")]
     public string? PumpStatus { get; set; }
+
+    [JsonPropertyName("switch_mode")]
+    public string? SwitchMode { get; set; }
 }
