@@ -37,11 +37,19 @@
         confirmEmergencyBtn: document.getElementById("confirm-emergency-irrigation"),
 
         // Filter Toolbar
-        zoneFilterPills: document.getElementById("zone-filter-pills"),
+        zoneFilterBtn: document.getElementById("zone-filter-btn"),
+        zoneFilterLabel: document.getElementById("zone-filter-label"),
+        zoneFilterMenu: document.getElementById("zone-filter-menu-wrapper"),
+        zoneDropdownSearchInput: document.getElementById("zone-dropdown-search-input"),
+        zoneSearchClearBtn: document.getElementById("zone-search-clear-btn"),
+        zoneDynamicItems: document.getElementById("zone-dynamic-items"),
+        zoneAllCountBadge: document.getElementById("zone-all-count-badge"),
         statusFilterBtn: document.getElementById("status-filter-btn"),
         statusFilterLabel: document.getElementById("status-filter-label"),
         statusFilterMenu: document.getElementById("status-filter-menu"),
         deviceSearchInput: document.getElementById("device-search-input"),
+        deviceSearchClearBtn: document.getElementById("device-search-clear-btn"),
+        resetFilterBtn: document.getElementById("reset-filter-btn"),
 
         // Modal
         modalEl: document.getElementById("manualControlModal"),
@@ -215,6 +223,7 @@
                  id="card-device-${device.deviceCode}"
                  data-device-code="${device.deviceCode}"
                  data-zone="${device.parcelId || ""}"
+                 data-zone-name="${parcelName}"
                  data-status="${statusAttr}"
                  data-irrigating="${isCurrentlyIrrigating}">
 
@@ -378,43 +387,81 @@
     }
 
     /**
-     * Populate Filter Pills by Zone
+     * Populate Searchable Zone Dropdown with Device Counts
      */
-    function populateZonePills() {
-        if (!DOM.zoneFilterPills) return;
+    function populateZoneDropdown() {
+        if (!DOM.zoneDynamicItems) return;
 
+        // Count devices per parcel
+        const deviceCounts = {};
+        state.devices.forEach(d => {
+            const pid = d.parcelId ? String(d.parcelId) : "unassigned";
+            deviceCounts[pid] = (deviceCounts[pid] || 0) + 1;
+        });
+
+        // Collect unique parcels
         const uniqueZones = [];
         state.devices.forEach(d => {
-            if (d.parcelId && !uniqueZones.some(z => z.id === d.parcelId)) {
-                uniqueZones.push({ id: d.parcelId, name: d.parcelName || `Lô ${d.parcelId}` });
+            if (d.parcelId && !uniqueZones.some(z => String(z.id) === String(d.parcelId))) {
+                uniqueZones.push({ id: String(d.parcelId), name: d.parcelName || `Lô ${d.parcelId}` });
             }
         });
-
-        // Also merge with parcels if available
         state.parcels.forEach(p => {
-            if (!uniqueZones.some(z => z.id === p.id)) {
-                uniqueZones.push({ id: p.id, name: p.name });
+            if (!uniqueZones.some(z => String(z.id) === String(p.id))) {
+                uniqueZones.push({ id: String(p.id), name: p.name });
             }
         });
 
-        let pillsHtml = `<button type="button" class="btn filter-pill-btn ${state.selectedZone === "all" ? "active" : ""}" data-zone="all">Tất cả</button>`;
+        // Update Total Devices Badge on "Tất cả lô"
+        if (DOM.zoneAllCountBadge) {
+            DOM.zoneAllCountBadge.textContent = `${state.devices.length} thiết bị`;
+        }
+
+        // Generate zone items
+        let itemsHtml = "";
         uniqueZones.forEach(z => {
-            pillsHtml += `<button type="button" class="btn filter-pill-btn ${String(state.selectedZone) === String(z.id) ? "active" : ""}" data-zone="${z.id}">${z.name}</button>`;
+            const count = deviceCounts[z.id] || 0;
+            const isSelected = String(state.selectedZone) === String(z.id);
+            itemsHtml += `
+                <button type="button" class="dropdown-item rounded-2 py-1.5 px-2.5 small fw-semibold d-flex align-items-center justify-content-between btn-zone-item ${isSelected ? "active" : ""}" data-zone="${z.id}" data-zone-name="${z.name}">
+                    <span class="d-flex align-items-center text-truncate pe-2">
+                        <i class="bi bi-geo-alt text-success me-2 flex-shrink-0"></i>
+                        <span class="zone-item-name text-truncate">${z.name}</span>
+                    </span>
+                    <div class="d-flex align-items-center gap-1.5 flex-shrink-0 ms-2">
+                        <span class="badge bg-light text-muted border">${count} thiết bị</span>
+                        <i class="bi bi-check2 text-success zone-check-icon ${isSelected ? "" : "d-none"}"></i>
+                    </div>
+                </button>
+            `;
         });
 
-        DOM.zoneFilterPills.innerHTML = pillsHtml;
+        DOM.zoneDynamicItems.innerHTML = itemsHtml;
+
+        // Update button label
+        if (DOM.zoneFilterLabel) {
+            if (state.selectedZone === "all") {
+                DOM.zoneFilterLabel.innerHTML = `<i class="bi bi-layers text-success me-2"></i><span class="text-truncate">Tất cả lô (${state.devices.length})</span>`;
+            } else {
+                const found = uniqueZones.find(z => String(z.id) === String(state.selectedZone));
+                const name = found ? found.name : `Lô ${state.selectedZone}`;
+                DOM.zoneFilterLabel.innerHTML = `<i class="bi bi-geo-alt text-success me-2"></i><span class="text-truncate">${name}</span>`;
+            }
+        }
     }
 
     /**
-     * Apply Multi-condition Filter on DOM Cards
+     * Apply Multi-condition Filter on DOM Cards (Zone + Status + Search Text)
      */
     function applyFilters() {
         if (!DOM.grid) return;
         const cards = DOM.grid.querySelectorAll(".farmer-device-bento-card");
         let visibleCount = 0;
+        const query = (state.searchQuery || "").trim().toLowerCase();
 
         cards.forEach(card => {
             const cardZone = card.getAttribute("data-zone");
+            const cardZoneName = (card.getAttribute("data-zone-name") || "").toLowerCase();
             const cardStatus = card.getAttribute("data-status");
             const cardCode = (card.getAttribute("data-device-code") || "").toLowerCase();
 
@@ -423,7 +470,7 @@
                 (state.selectedStatus === "online" && cardStatus === "online") ||
                 (state.selectedStatus === "offline" && cardStatus === "offline") ||
                 (state.selectedStatus === "irrigating" && (cardStatus === "irrigating" || card.getAttribute("data-irrigating") === "true"));
-            const matchSearch = !state.searchQuery || cardCode.includes(state.searchQuery);
+            const matchSearch = !query || cardCode.includes(query) || cardZoneName.includes(query);
 
             const colWrapper = card.closest(".col");
             if (colWrapper) {
@@ -641,16 +688,76 @@
             });
         }
 
-        // 2. Filter Pills click
-        if (DOM.zoneFilterPills) {
-            DOM.zoneFilterPills.addEventListener("click", function (e) {
-                const btn = e.target.closest(".filter-pill-btn");
-                if (btn) {
-                    DOM.zoneFilterPills.querySelectorAll(".filter-pill-btn").forEach(b => b.classList.remove("active"));
-                    btn.classList.add("active");
-                    state.selectedZone = btn.dataset.zone;
-                    applyFilters();
+        // 2. Zone Filter Dropdown (Searchable Dropdown Menu)
+        if (DOM.zoneDropdownSearchInput) {
+            DOM.zoneDropdownSearchInput.addEventListener("input", function () {
+                const query = this.value.trim().toLowerCase();
+                if (DOM.zoneSearchClearBtn) {
+                    DOM.zoneSearchClearBtn.classList.toggle("d-none", !query);
                 }
+                if (DOM.zoneFilterMenu) {
+                    const items = DOM.zoneFilterMenu.querySelectorAll(".btn-zone-item");
+                    let matchCount = 0;
+                    items.forEach(item => {
+                        if (item.dataset.zone === "all") {
+                            item.style.display = query ? "none" : "";
+                            return;
+                        }
+                        const name = (item.dataset.zoneName || item.textContent).toLowerCase();
+                        const match = name.includes(query);
+                        item.style.display = match ? "" : "none";
+                        if (match) matchCount++;
+                    });
+                    const emptyMsg = document.getElementById("zone-empty-search-msg");
+                    if (emptyMsg) {
+                        emptyMsg.classList.toggle("d-none", matchCount > 0 || !query);
+                    }
+                }
+            });
+        }
+
+        if (DOM.zoneSearchClearBtn) {
+            DOM.zoneSearchClearBtn.addEventListener("click", function () {
+                if (DOM.zoneDropdownSearchInput) {
+                    DOM.zoneDropdownSearchInput.value = "";
+                    DOM.zoneDropdownSearchInput.dispatchEvent(new Event("input"));
+                    DOM.zoneDropdownSearchInput.focus();
+                }
+            });
+        }
+
+        if (DOM.zoneFilterMenu) {
+            DOM.zoneFilterMenu.addEventListener("click", function (e) {
+                const btn = e.target.closest(".btn-zone-item");
+                if (!btn) return;
+                const zoneId = btn.dataset.zone;
+                state.selectedZone = zoneId;
+
+                // Update active state and checkmarks
+                DOM.zoneFilterMenu.querySelectorAll(".btn-zone-item").forEach(b => {
+                    const isSel = b === btn;
+                    b.classList.toggle("active", isSel);
+                    const chk = b.querySelector(".zone-check-icon");
+                    if (chk) chk.classList.toggle("d-none", !isSel);
+                });
+
+                // Update label
+                if (DOM.zoneFilterLabel) {
+                    if (zoneId === "all") {
+                        DOM.zoneFilterLabel.innerHTML = `<i class="bi bi-layers text-success me-2"></i><span class="text-truncate">Tất cả lô (${state.devices.length})</span>`;
+                    } else {
+                        const zoneName = btn.dataset.zoneName || btn.querySelector(".zone-item-name")?.textContent.trim() || `Lô ${zoneId}`;
+                        DOM.zoneFilterLabel.innerHTML = `<i class="bi bi-geo-alt text-success me-2"></i><span class="text-truncate">${zoneName}</span>`;
+                    }
+                }
+
+                // Close dropdown
+                if (DOM.zoneFilterBtn) {
+                    const bsDropdown = bootstrap.Dropdown.getInstance(DOM.zoneFilterBtn);
+                    if (bsDropdown) bsDropdown.hide();
+                }
+
+                applyFilters();
             });
         }
 
@@ -670,12 +777,12 @@
                     if (chk) chk.classList.toggle("d-none", !isSel);
                 });
 
-                // Update dropdown button label
+                // Update dropdown button label (khoảng cách me-2 chuẩn UI)
                 if (DOM.statusFilterLabel) {
-                    let iconHtml = '<i class="bi bi-funnel text-success"></i>';
-                    if (status === "online") iconHtml = '<span class="pulse-badge-dot bg-success"></span>';
-                    else if (status === "irrigating") iconHtml = '<span class="pulse-badge-dot bg-info"></span>';
-                    else if (status === "offline") iconHtml = '<i class="bi bi-circle-fill text-muted" style="font-size: 6px;"></i>';
+                    let iconHtml = '<i class="bi bi-funnel text-success me-2"></i>';
+                    if (status === "online") iconHtml = '<span class="pulse-badge-dot bg-success me-2"></span>';
+                    else if (status === "irrigating") iconHtml = '<span class="pulse-badge-dot bg-info me-2"></span>';
+                    else if (status === "offline") iconHtml = '<i class="bi bi-circle-fill text-muted me-2" style="font-size: 6px;"></i>';
 
                     const spanText = btn.querySelector("span") ? btn.querySelector("span").textContent.trim() : btn.textContent.trim();
                     DOM.statusFilterLabel.innerHTML = `${iconHtml} <span>${spanText}</span>`;
@@ -685,10 +792,74 @@
             });
         }
 
-        // 4. Device search input
+        // 4. Device search input (Hỗ trợ tìm theo cả mã thiết bị & tên lô)
         if (DOM.deviceSearchInput) {
             DOM.deviceSearchInput.addEventListener("input", function () {
                 state.searchQuery = this.value.trim().toLowerCase();
+                if (DOM.deviceSearchClearBtn) {
+                    DOM.deviceSearchClearBtn.classList.toggle("d-none", !state.searchQuery);
+                }
+                applyFilters();
+            });
+        }
+
+        if (DOM.deviceSearchClearBtn) {
+            DOM.deviceSearchClearBtn.addEventListener("click", function () {
+                if (DOM.deviceSearchInput) {
+                    DOM.deviceSearchInput.value = "";
+                    state.searchQuery = "";
+                    DOM.deviceSearchClearBtn.classList.add("d-none");
+                    DOM.deviceSearchInput.focus();
+                    applyFilters();
+                }
+            });
+        }
+
+        // 5. Nút Đặt lại toàn bộ bộ lọc (Reset Filter Button)
+        if (DOM.resetFilterBtn) {
+            DOM.resetFilterBtn.addEventListener("click", function () {
+                state.selectedZone = "all";
+                state.selectedStatus = "all";
+                state.searchQuery = "";
+
+                // Reset Search Input
+                if (DOM.deviceSearchInput) {
+                    DOM.deviceSearchInput.value = "";
+                }
+                if (DOM.deviceSearchClearBtn) {
+                    DOM.deviceSearchClearBtn.classList.add("d-none");
+                }
+
+                // Reset Zone Dropdown UI
+                if (DOM.zoneFilterLabel) {
+                    DOM.zoneFilterLabel.innerHTML = `<i class="bi bi-layers text-success me-2"></i><span class="text-truncate">Tất cả lô (${state.devices.length})</span>`;
+                }
+                if (DOM.zoneDropdownSearchInput) {
+                    DOM.zoneDropdownSearchInput.value = "";
+                    DOM.zoneDropdownSearchInput.dispatchEvent(new Event("input"));
+                }
+                if (DOM.zoneFilterMenu) {
+                    DOM.zoneFilterMenu.querySelectorAll(".btn-zone-item").forEach(b => {
+                        const isAll = b.dataset.zone === "all";
+                        b.classList.toggle("active", isAll);
+                        const chk = b.querySelector(".zone-check-icon");
+                        if (chk) chk.classList.toggle("d-none", !isAll);
+                    });
+                }
+
+                // Reset Status Dropdown UI
+                if (DOM.statusFilterLabel) {
+                    DOM.statusFilterLabel.innerHTML = `<i class="bi bi-funnel text-success me-2"></i><span>Tất cả trạng thái</span>`;
+                }
+                if (DOM.statusFilterMenu) {
+                    DOM.statusFilterMenu.querySelectorAll(".btn-status-item").forEach(b => {
+                        const isAll = b.dataset.status === "all";
+                        b.classList.toggle("active", isAll);
+                        const chk = b.querySelector(".status-check-icon");
+                        if (chk) chk.classList.toggle("d-none", !isAll);
+                    });
+                }
+
                 applyFilters();
             });
         }
@@ -1113,7 +1284,7 @@
                 }
             });
 
-            populateZonePills();
+            populateZoneDropdown();
             renderDeviceGrid();
             handleDeepLink();
             updateEmergencyBtnState();

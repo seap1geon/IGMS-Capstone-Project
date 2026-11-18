@@ -35,62 +35,109 @@
 
     <!-- 2. Thanh Lọc & Tìm Kiếm Nhanh (Filter Toolbar) -->
     <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
-        <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
-            <!-- Bộ lọc theo Lô (Filter Pills) -->
-            <div class="d-flex align-items-center gap-2 overflow-x-auto pb-1 pb-lg-0" id="zone-filter-container">
-                <span class="small text-muted fw-semibold flex-shrink-0 d-none d-md-inline">
-                    <i class="bi bi-layers me-1 text-success"></i>Lô:
-                </span>
-                <div class="d-flex align-items-center gap-1.5 flex-nowrap" id="zone-filter-pills">
-                    <button type="button" class="btn filter-pill-btn active" data-zone="all">Tất cả</button>
+        <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-3">
+            <!-- Nhóm Bộ Lọc (Lô & Trạng Thái) -->
+            <div class="d-flex flex-wrap align-items-center gap-2.5">
+                <!-- Dropdown Chọn Lô (Searchable Dropdown có ô tìm nhanh và hiển thị số thiết bị) -->
+                <div class="dropdown" id="zone-filter-dropdown-wrapper">
+                    <button class="btn btn-outline-secondary dropdown-toggle rounded-3 px-3 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs igms-filter-btn" type="button" id="zone-filter-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="min-width: 215px; height: 40px;">
+                        <span id="zone-filter-label" class="d-flex align-items-center text-truncate">
+                            <i class="bi bi-layers text-success me-2"></i>
+                            <span class="text-truncate">Tất cả lô</span>
+                        </span>
+                    </button>
+                    <div class="dropdown-menu shadow-lg rounded-3 border-0 p-2" aria-labelledby="zone-filter-btn" id="zone-filter-menu-wrapper" style="min-width: 270px; max-width: 330px;">
+                        <!-- Ô tìm nhanh bên trong menu Lô -->
+                        <div class="px-2 py-1.5 border-bottom mb-1.5">
+                            <div class="input-group input-group-sm border rounded-2 bg-light px-2 align-items-center" style="height: 32px;">
+                                <span class="input-group-text border-0 bg-transparent p-0 text-muted me-1.5">
+                                    <i class="bi bi-search small"></i>
+                                </span>
+                                <input type="text" class="form-control border-0 bg-transparent shadow-none p-0 small" id="zone-dropdown-search-input" placeholder="Tìm nhanh tên lô..." autocomplete="off">
+                                <button class="btn btn-link text-muted p-0 border-0 d-none" type="button" id="zone-search-clear-btn" title="Xóa tìm kiếm lô">
+                                    <i class="bi bi-x-circle-fill small"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <!-- Danh sách các Lô với số lượng thiết bị -->
+                        <div class="overflow-y-auto igms-custom-scroll" style="max-height: 240px;" id="zone-filter-items-list">
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-2.5 small fw-semibold active d-flex align-items-center justify-content-between btn-zone-item" data-zone="all">
+                                <span class="d-flex align-items-center text-truncate">
+                                    <i class="bi bi-grid-fill text-muted me-2"></i>
+                                    <span class="zone-item-name">Tất cả lô</span>
+                                </span>
+                                <div class="d-flex align-items-center gap-1.5 flex-shrink-0 ms-2">
+                                    <span class="badge bg-light text-muted border" id="zone-all-count-badge">--</span>
+                                    <i class="bi bi-check2 text-success zone-check-icon"></i>
+                                </div>
+                            </button>
+                            <div class="dropdown-divider my-1"></div>
+                            <div id="zone-dynamic-items">
+                                <!-- Render động danh sách lô qua JS -->
+                            </div>
+                            <div id="zone-empty-search-msg" class="text-center py-3 text-muted small d-none">
+                                <i class="bi bi-search d-block mb-1 opacity-50"></i>
+                                <span>Không tìm thấy lô phù hợp</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-            </div>
 
-            <!-- Bộ lọc trạng thái & Ô tìm kiếm -->
-            <div class="d-flex align-items-center gap-2.5 flex-wrap flex-sm-nowrap">
-                <!-- Dropdown lọc theo Trạng thái (Bootstrap Custom Dropdown đồng bộ hệ thống) -->
+                <!-- Dropdown Chọn Trạng Thái (Đồng bộ 100% chiều cao 40px, bo góc, font chữ) -->
                 <div class="dropdown" id="status-filter-dropdown-wrapper">
-                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle rounded-pill px-3 py-1.5 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs" type="button" id="status-filter-btn" data-bs-toggle="dropdown" aria-expanded="false" style="min-width: 175px;">
-                        <span id="status-filter-label" class="d-flex align-items-center gap-1.5">
-                            <i class="bi bi-funnel text-success"></i>
+                    <button class="btn btn-outline-secondary dropdown-toggle rounded-3 px-3 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs igms-filter-btn" type="button" id="status-filter-btn" data-bs-toggle="dropdown" aria-expanded="false" style="min-width: 195px; height: 40px;">
+                        <span id="status-filter-label" class="d-flex align-items-center">
+                            <i class="bi bi-funnel text-success me-2"></i>
                             <span>Tất cả trạng thái</span>
                         </span>
                     </button>
-                    <ul class="dropdown-menu shadow-sm rounded-4 border p-1.5" aria-labelledby="status-filter-btn" id="status-filter-menu" style="min-width: 185px;">
+                    <ul class="dropdown-menu shadow-lg rounded-3 border-0 p-1.5" aria-labelledby="status-filter-btn" id="status-filter-menu" style="min-width: 205px;">
                         <li>
-                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold active d-flex align-items-center justify-content-between btn-status-item" data-status="all">
-                                <span class="d-flex align-items-center gap-2"><i class="bi bi-asterisk text-muted"></i>Tất cả trạng thái</span>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold active d-flex align-items-center justify-content-between btn-status-item" data-status="all">
+                                <span class="d-flex align-items-center"><i class="bi bi-asterisk text-muted me-2"></i>Tất cả trạng thái</span>
                                 <i class="bi bi-check2 text-success status-check-icon"></i>
                             </button>
                         </li>
                         <li>
-                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="online">
-                                <span class="d-flex align-items-center gap-2"><span class="pulse-badge-dot bg-success"></span>Trực tuyến</span>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="online">
+                                <span class="d-flex align-items-center"><span class="pulse-badge-dot bg-success me-2"></span>Trực tuyến</span>
                                 <i class="bi bi-check2 text-success status-check-icon d-none"></i>
                             </button>
                         </li>
                         <li>
-                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="irrigating">
-                                <span class="d-flex align-items-center gap-2"><span class="pulse-badge-dot bg-info"></span>Đang tưới</span>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="irrigating">
+                                <span class="d-flex align-items-center"><span class="pulse-badge-dot bg-info me-2"></span>Đang tưới</span>
                                 <i class="bi bi-check2 text-success status-check-icon d-none"></i>
                             </button>
                         </li>
                         <li>
-                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="offline">
-                                <span class="d-flex align-items-center gap-2"><i class="bi bi-circle-fill text-muted" style="font-size: 6px;"></i>Mất kết nối</span>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="offline">
+                                <span class="d-flex align-items-center"><i class="bi bi-circle-fill text-muted me-2" style="font-size: 6px;"></i>Mất kết nối</span>
                                 <i class="bi bi-check2 text-success status-check-icon d-none"></i>
                             </button>
                         </li>
                     </ul>
                 </div>
+            </div>
 
-                <!-- Ô tìm kiếm nhanh mã thiết bị -->
-                <div class="input-group input-group-sm" style="min-width: 190px; max-width: 250px;">
-                    <span class="input-group-text bg-light text-muted border-end-0 rounded-start-pill ps-2.5">
+            <!-- Nhóm Tìm Kiếm Liền Khối & Đặt Lại -->
+            <div class="d-flex align-items-center gap-2 flex-grow-1 flex-md-grow-0 justify-content-md-end">
+                <!-- Ô tìm kiếm liền mạch duy nhất (Không vạch dọc ngăn cách) -->
+                <div class="input-group igms-unified-search border rounded-3 bg-white px-3 shadow-xs align-items-center flex-grow-1" style="height: 40px; min-width: 220px; max-width: 320px;">
+                    <span class="input-group-text border-0 bg-transparent p-0 text-muted me-2">
                         <i class="bi bi-search"></i>
                     </span>
-                    <input type="text" class="form-control border-start-0 rounded-end-pill pe-2.5" id="device-search-input" placeholder="Tìm mã thiết bị...">
+                    <input type="search" class="form-control border-0 bg-transparent shadow-none p-0 small text-dark" id="device-search-input" placeholder="Tìm mã thiết bị, tên lô..." style="font-size: 0.875rem;">
+                    <button class="btn btn-link text-muted p-0 border-0 d-none" type="button" id="device-search-clear-btn" title="Xóa tìm kiếm">
+                        <i class="bi bi-x-circle-fill text-secondary opacity-75"></i>
+                    </button>
                 </div>
+
+                <!-- Nút Đặt Lại Toàn Bộ Bộ Lọc -->
+                <button type="button" class="btn btn-outline-secondary rounded-3 px-3 fw-semibold small d-flex align-items-center gap-1.5 shadow-xs bg-white text-secondary igms-reset-btn flex-shrink-0" id="reset-filter-btn" style="height: 40px;" title="Đặt lại toàn bộ bộ lọc về mặc định">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                    <span>Đặt lại</span>
+                </button>
             </div>
         </div>
     </div>
