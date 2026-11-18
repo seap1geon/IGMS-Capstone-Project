@@ -793,22 +793,32 @@
     padding-block: .75rem;
 }
 
-.notification-critical {
-    position: absolute;
-    top: calc(100% + .5rem);
-    inset-inline-end: 1rem;
-    z-index: 990;
+.notification-popup {
+    --notification-accent: #1d6480;
+    position: fixed;
+    top: calc(5.25rem + env(safe-area-inset-top, 0px));
+    right: max(.75rem, env(safe-area-inset-right));
+    z-index: 1080;
     width: min(23rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 6rem - env(safe-area-inset-top, 0px));
+    overflow-y: auto;
     padding: .85rem 1rem 1rem;
     border: 1px solid var(--ui-line);
-    border-inline-start: .3rem solid var(--bs-danger);
+    border-inline-start: .3rem solid var(--notification-accent);
     border-radius: .85rem;
     background: var(--ui-surface);
     color: var(--ui-text);
     overflow-wrap: anywhere;
 }
 
-.notification-critical-header {
+.notification-popup[data-severity="warning"] { --notification-accent: #825400; }
+.notification-popup[data-severity="critical"] { --notification-accent: #ae2635; }
+[data-theme="dark"] .notification-popup { --notification-accent: #8ddbf5; }
+[data-theme="dark"] .notification-popup[data-severity="warning"] { --notification-accent: #ffd378; }
+[data-theme="dark"] .notification-popup[data-severity="critical"] { --notification-accent: #ff9aa5; }
+[data-theme="dark"] .notification-popup .btn-close { filter: invert(1); }
+
+.notification-popup-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -816,17 +826,34 @@
     margin-bottom: .35rem;
 }
 
-.notification-critical-label {
+.notification-popup-label {
     display: inline-flex;
     align-items: center;
     gap: .35rem;
-    color: var(--bs-danger-text-emphasis);
+    color: var(--notification-accent);
     font-weight: 700;
 }
 
-.notification-critical .btn-close {
-    width: 2rem;
-    height: 2rem;
+.notification-bell-critical {
+    display: none;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    font-size: .85rem;
+    color: #ae2635;
+}
+
+[data-theme="dark"] .notification-bell-critical { color: #ff9aa5; }
+.has-unread-critical .notification-bell-critical { display: block; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .has-unread-critical .notification-bell-icon {
+        animation: notification-bell-pulse 1.8s ease-in-out infinite;
+    }
+}
+
+@keyframes notification-bell-pulse {
+    50% { opacity: .5; }
 }
 
 /* ======================================================== */

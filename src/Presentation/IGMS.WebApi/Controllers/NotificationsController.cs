@@ -16,21 +16,28 @@ public sealed class NotificationsController(IGMSDbContext db) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<NotificationPage>> List(int page = 1, int pageSize = 10, CancellationToken ct = default,
-        bool criticalUnread = false, long? afterId = null)
+        bool criticalUnread = false, long? afterId = null, bool unreadOnly = false, long? throughId = null)
     {
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } userId) return Unauthorized();
 
         pageSize = Math.Clamp(pageSize, 1, 50);
         var query = db.NotificationsVisibleTo(userId).AsNoTracking();
+        if (unreadOnly || criticalUnread)
+            query = query.Where(n => n.ReadAt == null);
         if (criticalUnread)
-            query = query.Where(n => n.ReadAt == null && !n.Alert.IsAcknowledged && n.Alert.Severity == "Critical");
+            query = query.Where(n => n.Alert.Severity == "Critical");
         if (afterId.HasValue)
             query = query.Where(n => n.AlertLogId > afterId.Value);
+        if (throughId.HasValue)
+            query = query.Where(n => n.AlertLogId <= throughId.Value);
 
         var total = await query.CountAsync(ct);
         page = Math.Clamp(page, 1, total == 0 ? 1 : (total - 1) / pageSize + 1);
 
-        var rows = await query.OrderByDescending(n => n.AlertLogId)
+        var ordered = unreadOnly && afterId.HasValue
+            ? query.OrderByDescending(n => n.Alert.Severity == "Critical").ThenByDescending(n => n.AlertLogId)
+            : query.OrderByDescending(n => n.AlertLogId);
+        var rows = await ordered
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(n => new
             {
@@ -56,8 +63,23 @@ public sealed class NotificationsController(IGMSDbContext db) : ControllerBase
     public async Task<IActionResult> UnreadCount(CancellationToken ct)
     {
         if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } userId) return Unauthorized();
-        var count = await db.NotificationsVisibleTo(userId).CountAsync(n => n.ReadAt == null, ct);
-        return Ok(new { count });
+        var summary = await db.NotificationsVisibleTo(userId)
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                Count = group.Count(n => n.ReadAt == null),
+                CriticalCount = group.Count(n => n.ReadAt == null && n.Alert.Severity == "Critical"),
+                TotalCount = group.Count(),
+                LatestId = group.Max(n => n.AlertLogId)
+            })
+            .FirstOrDefaultAsync(ct);
+        return Ok(new
+        {
+            count = summary?.Count ?? 0,
+            criticalCount = summary?.CriticalCount ?? 0,
+            totalCount = summary?.TotalCount ?? 0,
+            latestId = (summary?.LatestId ?? 0).ToString(CultureInfo.InvariantCulture)
+        });
     }
 
     [HttpPost("{id:long}/read")]

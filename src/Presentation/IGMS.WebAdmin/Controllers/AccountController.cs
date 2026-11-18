@@ -19,6 +19,9 @@ namespace IGMS.WebAdmin.Controllers;
 /// </summary>
 public class AccountController : Controller
 {
+    private const string InvalidCredentialsMessage =
+        "Không thể đăng nhập. Hãy kiểm tra email và mật khẩu. Nếu đã thử nhiều lần, vui lòng đợi vài phút rồi thử lại.";
+
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthService _authService;
@@ -74,14 +77,13 @@ public class AccountController : Controller
     {
         if (!ModelState.IsValid)
         {
-            return View(model);
+            return LoginFailure(model, "Vui lòng kiểm tra thông tin đăng nhập.", StatusCodes.Status400BadRequest);
         }
 
         var user = await _userManager.FindByEmailAsync(model.Email);
         if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
-            TempData["LoginError"] = "Invalid email or password.";
-            return View(model);
+            return LoginFailure(model, InvalidCredentialsMessage);
         }
 
         var result = await _signInManager.PasswordSignInAsync(
@@ -92,7 +94,8 @@ public class AccountController : Controller
 
         if (result.RequiresTwoFactor)
         {
-            return RedirectToAction(nameof(LoginWith2fa), new { returnUrl = model.ReturnUrl, rememberMe = model.RememberMe });
+            return LoginRedirect(Url.Action(nameof(LoginWith2fa),
+                new { returnUrl = model.ReturnUrl, rememberMe = model.RememberMe })!);
         }
 
         if (result.Succeeded)
@@ -105,25 +108,36 @@ public class AccountController : Controller
             {
                 await _signInManager.SignOutAsync();
                 _logger.LogError(ex, "Could not generate JWT token for {Email}.", model.Email);
-                TempData["LoginError"] = "Không thể tạo mã xác thực quyền truy cập. Vui lòng thử lại.";
-                return View(model);
+                return LoginFailure(model, "Đăng nhập đang gián đoạn. Vui lòng thử lại.",
+                    StatusCodes.Status503ServiceUnavailable);
             }
 
             await HttpContext.RecordAuditAsync("AUTH", model.Email, "Đăng nhập thành công vào Web Admin", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
             _logger.LogInformation("User {Email} logged in via Web Admin.", model.Email);
-            return LocalRedirect(await GetRoleLandingUrlAsync(user, model.ReturnUrl));
+            return LoginRedirect(await GetRoleLandingUrlAsync(user, model.ReturnUrl));
         }
 
         if (result.IsLockedOut)
         {
             await HttpContext.RecordAuditAsync("WARN", model.Email, "Tài khoản bị khóa do đăng nhập sai nhiều lần", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-            TempData["LoginError"] = "Account is locked. Please try again later.";
-            return View(model);
         }
 
-        TempData["LoginError"] = "Invalid email or password.";
+        return LoginFailure(model, InvalidCredentialsMessage);
+    }
+
+    private bool WantsLoginJson => Request.Headers.Accept.Contains("application/json");
+
+    private IActionResult LoginFailure(LoginViewModel model, string message, int status = StatusCodes.Status401Unauthorized)
+    {
+        if (WantsLoginJson)
+            return StatusCode(status, new { message });
+
+        ModelState.AddModelError(string.Empty, message);
         return View(model);
     }
+
+    private IActionResult LoginRedirect(string url)
+        => WantsLoginJson ? Json(new { redirectUrl = Url.Content(url) }) : LocalRedirect(url);
 
     // ========================
     // GET: /Account/LoginWith2fa

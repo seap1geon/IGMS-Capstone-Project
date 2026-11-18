@@ -46,8 +46,17 @@
                     @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-5">Chưa có tài khoản.</td></tr> }
                     @foreach (var user in Model)
                     {
-                        var statusLabel = (user.IsActive && user.RequiresAccountActivation) ? "Chờ kích hoạt" : (user.IsActive ? "Đang hoạt động" : "Đã khóa");
-                        var statusClass = (user.IsActive && user.RequiresAccountActivation) ? "warning" : (user.IsActive ? "success" : "danger");
+                        var (statusLabel, statusClass) = user switch
+                        {
+                            { IsActive: false } => ("Đã vô hiệu hóa", "danger"),
+                            { RequiresAccountActivation: true } => ("Chờ kích hoạt", "warning"),
+                            { LoginLockedUntil: not null } => ("Đang khóa đăng nhập", "danger"),
+                            _ => ("Đang hoạt động", "success")
+                        };
+                        var lockoutLabel = user is { IsActive: true, RequiresAccountActivation: false }
+                            && user.LoginLockedUntil is DateTimeOffset end
+                            ? $"Đến {end.ToOffset(TimeSpan.FromHours(7)):HH:mm:ss dd/MM/yyyy} (UTC+7)"
+                            : null;
                         <tr data-user-row
                             class="igms-interactive-item"
                             data-user-id="@user.Id"
@@ -59,6 +68,7 @@
                             data-needs-activation="@user.RequiresAccountActivation.ToString().ToLowerInvariant()"
                             data-status-label="@statusLabel"
                             data-status-class="@statusClass"
+                            data-lockout-label="@lockoutLabel"
                             data-edit-url="@Url.Action("Edit", new { id = user.Id })"
                             tabindex="0" role="button" aria-label="Xem chi tiết tài khoản @user.FullName">
                             <td><strong>@user.FullName</strong></td>
@@ -66,17 +76,10 @@
                             <td><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">@user.Role</span></td>
                             <td>@(user.AssignedGardenName ?? "-")</td>
                             <td>
-                                @if (user.IsActive && user.RequiresAccountActivation)
+                                <span class="badge rounded-pill bg-@(statusClass)-subtle text-@(statusClass)-emphasis border border-@(statusClass)-subtle fw-medium px-3 py-2">@statusLabel</span>
+                                @if (lockoutLabel is not null)
                                 {
-                                    <span class="badge bg-warning-subtle text-warning-emphasis">Chờ kích hoạt</span>
-                                }
-                                else if (user.IsActive)
-                                {
-                                    <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-medium px-3 py-2">Đang hoạt động</span>
-                                }
-                                else
-                                {
-                                    <span class="badge rounded-pill bg-danger-subtle text-danger border border-danger-subtle fw-medium px-3 py-2">Đã khóa</span>
+                                    <small class="d-block mt-1 text-muted">@lockoutLabel</small>
                                 }
                             </td>
                             <td class="text-end text-nowrap">
@@ -108,6 +111,7 @@
                     <span id="user-dialog-status" class="badge rounded-pill px-2.5 py-1 small fw-semibold">Status</span>
                 </div>
                 <div class="small text-muted font-monospace" id="user-dialog-email">email@example.com</div>
+                <div class="small text-muted" id="user-dialog-lockout" hidden></div>
             </div>
         </div>
         <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
@@ -156,7 +160,7 @@
                     @Html.AntiForgeryToken()
                     <button type="submit" id="user-dialog-toggle-btn" class="btn btn-outline-danger d-inline-flex align-items-center gap-1.5">
                         <i id="user-dialog-toggle-icon" class="bi bi-lock-fill"></i>
-                        <span id="user-dialog-toggle-text">Khóa tài khoản</span>
+                        <span id="user-dialog-toggle-text">Vô hiệu hóa tài khoản</span>
                     </button>
                 </form>
 
@@ -211,8 +215,11 @@
                 document.getElementById('user-dialog-garden').textContent = d.garden;
 
                 const statusBadge = document.getElementById('user-dialog-status');
-                statusBadge.className = `badge rounded-pill px-2.5 py-1 small fw-semibold bg-${d.statusClass}-subtle text-${d.statusClass} border border-${d.statusClass}-subtle`;
+                statusBadge.className = `badge rounded-pill px-2.5 py-1 small fw-semibold bg-${d.statusClass}-subtle text-${d.statusClass}-emphasis border border-${d.statusClass}-subtle`;
                 statusBadge.textContent = d.statusLabel;
+                const lockout = document.getElementById('user-dialog-lockout');
+                lockout.textContent = d.lockoutLabel || '';
+                lockout.hidden = !d.lockoutLabel;
 
                 const editBtn = document.getElementById('user-dialog-edit-btn');
                 editBtn.href = d.editUrl;
@@ -235,19 +242,19 @@
                 if (isActive) {
                     toggleBtn.className = 'btn btn-outline-danger d-inline-flex align-items-center gap-1.5';
                     toggleIcon.className = 'bi bi-lock-fill';
-                    toggleText.textContent = 'Khóa tài khoản';
-                    toggleForm.dataset.confirmTitle = `Khóa tài khoản ${d.email}`;
-                    toggleForm.dataset.confirmAction = 'Khóa tài khoản';
+                    toggleText.textContent = 'Vô hiệu hóa tài khoản';
+                    toggleForm.dataset.confirmTitle = `Vô hiệu hóa tài khoản ${d.email}`;
+                    toggleForm.dataset.confirmAction = 'Vô hiệu hóa';
                     toggleForm.dataset.confirmDanger = 'true';
-                    toggleForm.dataset.igmsConfirm = 'Tài khoản sẽ không thể đăng nhập sau khi bị khóa.';
+                    toggleForm.dataset.igmsConfirm = 'Tài khoản sẽ không thể đăng nhập sau khi bị vô hiệu hóa.';
                 } else {
                     toggleBtn.className = 'btn btn-outline-success d-inline-flex align-items-center gap-1.5';
                     toggleIcon.className = 'bi bi-unlock-fill';
-                    toggleText.textContent = 'Mở khóa tài khoản';
-                    toggleForm.dataset.confirmTitle = `Mở khóa tài khoản ${d.email}`;
-                    toggleForm.dataset.confirmAction = 'Mở khóa';
+                    toggleText.textContent = 'Bật lại tài khoản';
+                    toggleForm.dataset.confirmTitle = `Bật lại tài khoản ${d.email}`;
+                    toggleForm.dataset.confirmAction = 'Bật lại tài khoản';
                     toggleForm.dataset.confirmDanger = 'false';
-                    toggleForm.dataset.igmsConfirm = 'Tài khoản được phép hoạt động. Nếu chưa kích hoạt, người dùng vẫn cần mở email mời.';
+                    toggleForm.dataset.igmsConfirm = 'Người dùng vẫn cần chờ hết thời hạn khóa đăng nhập hoặc hoàn tất kích hoạt nếu còn các điều kiện đó.';
                 }
 
                 dialog.showModal();

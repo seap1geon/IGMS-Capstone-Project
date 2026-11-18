@@ -25,6 +25,7 @@ public class UserController : Controller
         _invitations = invitations;
     }
 
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Index()
     {
         var users = await _context.Users
@@ -44,6 +45,7 @@ public class UserController : Controller
                 Role = roles.FirstOrDefault() ?? "No Role",
                 IsActive = user.IsActive,
                 RequiresAccountActivation = user.RequiresAccountActivation,
+                LoginLockedUntil = await _userManager.IsLockedOutAsync(user) ? user.LockoutEnd : null,
                 AssignedGardenId = user.AssignedGardenId,
                 AssignedGardenName = user.AssignedGarden?.Name
             });
@@ -204,7 +206,7 @@ public class UserController : Controller
         await _userManager.UpdateSecurityStampAsync(user);
 
         await HttpContext.RecordAuditAsync("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Đổi trạng thái tài khoản {user.Email} thành {(user.IsActive ? "Active" : "Inactive")}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-        TempData["SuccessMessage"] = user.IsActive ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản.";
+        TempData["SuccessMessage"] = user.IsActive ? "Đã bật lại tài khoản." : "Đã vô hiệu hóa tài khoản.";
         return RedirectToAction(nameof(Index));
     }
 

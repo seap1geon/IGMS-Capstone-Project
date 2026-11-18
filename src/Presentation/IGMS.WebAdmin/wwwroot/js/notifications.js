@@ -15,11 +15,12 @@
     const previous = inbox.querySelector('[data-notification-prev]');
     const next = inbox.querySelector('[data-notification-next]');
     const pageLabel = inbox.querySelector('[data-notification-page]');
-    const critical = document.getElementById('critical-notification');
-    const criticalTitle = critical ? critical.querySelector('h2') : null;
-    const criticalContext = critical ? critical.querySelector('[data-critical-context]') : null;
-    const criticalExtra = critical ? critical.querySelector('[data-critical-extra]') : null;
-    const criticalAnnouncement = document.querySelector('[data-critical-announcement]');
+    const popup = document.getElementById('notification-popup');
+    const popupTitle = popup.querySelector('h2');
+    const popupContext = popup.querySelector('[data-popup-context]');
+    const popupExtra = popup.querySelector('[data-popup-extra]');
+    const popupAnnouncement = document.querySelector('[data-popup-announcement]');
+    document.body.append(popup);
     const details = document.getElementById('notification-details');
     const getAntiforgeryToken = () => {
         return inbox.querySelector('input[name="__RequestVerificationToken"]')?.value ||
@@ -180,30 +181,27 @@
         };
     }
 
-    const cursorKey = 'igms:critical-notifications:' + (inbox.dataset.userId || 'guest');
-    let criticalCursor = null;
+    const cursorKey = 'igms:notification-cursor:' + inbox.dataset.userId;
+    let popupCursor = null;
     try {
         const savedCursor = sessionStorage.getItem(cursorKey);
-        if (savedCursor && /^\d+$/.test(savedCursor)) criticalCursor = savedCursor;
+        if (savedCursor && /^\d+$/.test(savedCursor)) popupCursor = savedCursor;
     } catch {
-        // deduplicates in memory when browser storage is unavailable.
+        // Keep the current cursor in memory.
     }
 
     let currentFilter = 'all'; // 'all' | 'unread'
     let rawItems = [];
     let page = 1;
     let totalPages = 1;
-    let totalCount = 0;
     let requestedPage = 1;
-    let pendingCritical = false;
-    let queuedCritical = false;
-    let visibleCritical = null;
-    let criticalTotal = 0;
+    let visiblePopup = null;
     let listRequest = 0;
     let countRequest = 0;
     let writing = false;
     let open = false;
     let unreadCount = 0;
+    let hasUnreadCritical = false;
     let connection = null;
 
     function formatRelativeTime(dateInput) {
@@ -252,43 +250,42 @@
         return response;
     }
 
-    function updateBadges(count) {
+    function updateBadges({ count, criticalCount, totalCount }) {
         unreadCount = count;
-        if (badge) {
-            badge.textContent = count > 99 ? '99+' : String(count);
-            badge.hidden = count === 0;
-        }
-        if (toggle) {
-            toggle.setAttribute('aria-label', count ? `Thông báo, ${count} chưa đọc` : 'Thông báo');
-        }
-        if (readAll) {
-            readAll.disabled = writing || count === 0;
-        }
-        if (unreadBadge) {
-            if (count > 0) {
-                unreadBadge.textContent = `${count} chưa đọc`;
-                unreadBadge.style.display = 'inline-block';
-            } else {
-                unreadBadge.style.display = 'none';
-            }
-        }
-        if (tabUnreadCount) {
-            tabUnreadCount.textContent = String(count);
-        }
+        hasUnreadCritical = criticalCount > 0;
+        badge.textContent = count > 99 ? '99+' : String(count);
+        badge.hidden = count === 0;
+        toggle.classList.toggle('has-unread-critical', hasUnreadCritical);
+        const label = count ? `Thông báo, ${count} chưa đọc` : 'Thông báo';
+        toggle.setAttribute('aria-label', hasUnreadCritical ? `${label}, có cảnh báo Critical` : label);
+        readAll.disabled = writing || count === 0;
+        unreadBadge.textContent = `${count} chưa đọc`;
+        unreadBadge.style.display = count ? 'inline-block' : 'none';
+        tabAllCount.textContent = String(totalCount);
+        tabUnreadCount.textContent = String(count);
+        if (count === 0) dismissPopup();
     }
 
     async function refreshCount(forceList = false) {
         const sequence = ++countRequest;
+        let summary;
         try {
-            const { count } = await (await request(inbox.dataset.countUrl)).json();
+            summary = await (await request(inbox.dataset.countUrl)).json();
             if (sequence !== countRequest) return;
-            const changed = unreadCount !== count;
-            updateBadges(count);
+            const changed = unreadCount !== summary.count || hasUnreadCritical !== (summary.criticalCount > 0);
+            updateBadges(summary);
             if (open && (changed || forceList)) void refreshList();
         } catch {
             if (sequence !== countRequest) return;
-            if (toggle) toggle.setAttribute('aria-label', 'Thông báo, chưa lấy được số chưa đọc');
-            if (readAll) readAll.disabled = true;
+            toggle.setAttribute('aria-label', 'Thông báo, chưa lấy được số chưa đọc');
+            readAll.disabled = true;
+            return;
+        }
+
+        try {
+            await refreshPopup(summary.latestId, sequence);
+        } catch {
+            // Keep the cursor so the next refresh can retry the popup.
         }
     }
 
@@ -322,11 +319,11 @@
         return url;
     }
 
-    function postRead(url, keepalive = false) {
+    function postRead(url) {
         const token = getAntiforgeryToken();
         return request(url, {
             method: 'POST',
-            keepalive,
+            keepalive: true,
             headers: {
                 Accept: 'application/json',
                 RequestVerificationToken: token
@@ -335,75 +332,53 @@
         });
     }
 
-    function dismissCritical() {
-        if (!critical) return;
-        if (critical.contains(document.activeElement) && toggle) toggle.focus();
-        critical.hidden = true;
-        if (criticalAnnouncement) criticalAnnouncement.textContent = '';
-        visibleCritical = null;
-        criticalTotal = 0;
+    function dismissPopup() {
+        if (popup.contains(document.activeElement)) toggle.focus();
+        popup.hidden = true;
+        popupAnnouncement.textContent = '';
+        visiblePopup = null;
     }
 
-    async function refreshCritical() {
-        if (!critical) return;
-        if (pendingCritical) {
-            queuedCritical = true;
+    function savePopupCursor(id) {
+        popupCursor = id;
+        try {
+            sessionStorage.setItem(cursorKey, id);
+        } catch {
+            // Keep the current cursor in memory.
+        }
+    }
+
+    async function refreshPopup(latestId, sequence) {
+        if (popupCursor === null) {
+            savePopupCursor(latestId);
             return;
         }
+        if (BigInt(latestId) <= BigInt(popupCursor)) return;
 
-        pendingCritical = true;
-        const previousCursor = criticalCursor;
-        try {
-            const url = new URL(inbox.dataset.criticalUrl, location.href);
-            if (previousCursor !== null) url.searchParams.set('afterId', previousCursor);
-            const { items, totalCount: total } = await (await request(url)).json();
-            const latest = items[0];
-            if (!latest && previousCursor !== null) return;
+        const url = new URL(inbox.dataset.newUrl, location.href);
+        url.searchParams.set('afterId', popupCursor);
+        url.searchParams.set('throughId', latestId);
+        const { items, totalCount: total } = await (await request(url)).json();
+        if (sequence !== countRequest) return;
+        savePopupCursor(latestId);
 
-            criticalCursor = latest?.id ?? '0';
-            try {
-                sessionStorage.setItem(cursorKey, criticalCursor);
-            } catch {
-                // Keep cursor in memory
-            }
+        const item = items[0];
+        if (!item) return;
 
-            if (previousCursor === null || !latest) return;
-
-            // Kiểm tra nếu sự cố đang bị người dùng Tạm ẩn (Snooze 15m)
-            try {
-                const snoozedMap = JSON.parse(localStorage.getItem('igms_snoozed_alerts') || '{}');
-                const dev = latest.deviceId || 'ESP32';
-                const key = `${dev}__${latest.alertType || 'General'}`;
-                const exp = snoozedMap[key] || snoozedMap[dev];
-                if (exp && exp > Date.now()) {
-                    // Đang trong thời gian tạm ẩn -> Không hiện banner critical làm phiền
-                    return;
-                }
-            } catch {}
-
-            visibleCritical = latest;
-            criticalTotal += total;
-            if (criticalTitle) criticalTitle.textContent = alertTitle(latest);
-            if (criticalContext) criticalContext.textContent = alertContext(latest);
-            if (criticalExtra) {
-                criticalExtra.hidden = criticalTotal <= 1;
-                criticalExtra.textContent = criticalTotal > 1
-                    ? `Còn ${criticalTotal - 1} cảnh báo nghiêm trọng mới trong hộp thông báo.`
-                    : '';
-            }
-            critical.hidden = false;
-            if (criticalAnnouncement && criticalTitle && criticalContext) {
-                criticalAnnouncement.textContent = `Nghiêm trọng. ${criticalTitle.textContent}. ${criticalContext.textContent}`;
-            }
-        } catch {
-            // Keep current alert and retry
-        } finally {
-            pendingCritical = false;
-            if (queuedCritical) {
-                queuedCritical = false;
-                if (!document.hidden && !writing) void refreshCritical();
-            }
-        }
+        visiblePopup = item;
+        const severity = (item.severity || '').toLowerCase();
+        const severityInfo = getSeverityInfo(item.severity);
+        const label = severity === 'critical' ? 'Critical · Nguy cấp'
+            : severity === 'warning' ? 'Cảnh báo' : 'Thông tin';
+        popup.dataset.severity = severity;
+        popup.querySelector('[data-popup-label]').textContent = label;
+        popup.querySelector('[data-popup-icon]').className = `bi ${severityInfo.iconName}`;
+        popupTitle.textContent = alertTitle(item);
+        popupContext.textContent = alertContext(item);
+        popupExtra.hidden = total <= 1;
+        popupExtra.textContent = total > 1 ? `Còn ${total - 1} cảnh báo mới trong hộp thông báo.` : '';
+        popup.hidden = false;
+        popupAnnouncement.textContent = `${label}. ${popupTitle.textContent}. ${popupContext.textContent}`;
     }
 
     function renderItem(item) {
@@ -474,7 +449,7 @@
                 e.stopPropagation();
                 const readUrl = readUrlFor(item);
                 if (await markRead(readUrl)) {
-                    if (visibleCritical?.id === item.id) dismissCritical();
+                    if (visiblePopup?.id === item.id) dismissPopup();
                 }
             });
             metaRow.appendChild(checkBtn);
@@ -499,15 +474,9 @@
                 // 2. Open direct alert details dialog immediately!
                 openDirectAlertDetails(item);
 
-                // 3. Mark read in background if unread
                 if (isUnread) {
-                    item.readAt = new Date().toISOString();
-                    if (unreadCount > 0) {
-                        updateBadges(unreadCount - 1);
-                    }
-                    renderListFromState();
-                    postRead(readUrlFor(item), true).catch(err => {
-                        console.warn('[Notifications] Background postRead failed:', err);
+                    void markRead(readUrlFor(item)).then(read => {
+                        if (read && visiblePopup?.id === item.id) dismissPopup();
                     });
                 }
             } catch (err) {
@@ -530,12 +499,7 @@
 
     function renderListFromState() {
         try {
-            const filtered = currentFilter === 'unread'
-                ? rawItems.filter(item => !item.readAt)
-                : rawItems;
-
-            if (tabAllCount) tabAllCount.textContent = totalCount || rawItems.length;
-            if (tabUnreadCount) tabUnreadCount.textContent = unreadCount;
+            const filtered = rawItems;
 
             if (!filtered.length) {
                 list.innerHTML = '';
@@ -571,14 +535,10 @@
             list.replaceChildren(...cards);
 
             if (pagination) {
-                if (currentFilter === 'all') {
-                    pagination.hidden = totalPages <= 1;
-                    if (previous) previous.disabled = page <= 1;
-                    if (next) next.disabled = page >= totalPages;
-                    if (pageLabel) pageLabel.textContent = `${page} / ${totalPages}`;
-                } else {
-                    pagination.hidden = true;
-                }
+                pagination.hidden = totalPages <= 1;
+                if (previous) previous.disabled = page <= 1;
+                if (next) next.disabled = page >= totalPages;
+                if (pageLabel) pageLabel.textContent = `${page} / ${totalPages}`;
             }
         } catch (err) {
             console.error('[Notifications] renderListFromState error:', err);
@@ -590,6 +550,7 @@
         const sequence = ++listRequest;
         const url = new URL(inbox.dataset.listUrl, location.href);
         url.searchParams.set('page', targetPage);
+        if (currentFilter === 'unread') url.searchParams.set('unreadOnly', 'true');
         list.setAttribute('aria-busy', 'true');
         if (!rawItems.length) {
             status.textContent = 'Đang tải thông báo…';
@@ -602,9 +563,8 @@
             if (sequence !== listRequest) return;
             page = data.page || targetPage;
             requestedPage = page;
-            totalCount = typeof data.totalCount === 'number' ? data.totalCount : (data.items?.length || 0);
             const size = data.pageSize || 10;
-            totalPages = Math.max(1, Math.ceil(totalCount / size));
+            totalPages = Math.max(1, Math.ceil(data.totalCount / size));
             rawItems = Array.isArray(data.items) ? data.items : [];
             renderListFromState();
         } catch (err) {
@@ -621,10 +581,10 @@
     async function markRead(url) {
         if (writing) return false;
         writing = true;
+        ++countRequest;
         if (readAll) readAll.disabled = true;
         try {
             await postRead(url);
-            if (open) void refreshList();
             return true;
         } catch {
             status.innerHTML = '<p class="small text-danger text-center py-2 mb-0">Chưa cập nhật được trạng thái đã đọc.</p>';
@@ -632,14 +592,13 @@
             return false;
         } finally {
             writing = false;
-            refresh();
+            refresh(true);
         }
     }
 
     function refresh(forceList = false) {
         if (document.hidden || writing) return;
         void refreshCount(forceList);
-        void refreshCritical();
     }
 
     async function connectRealtime() {
@@ -679,6 +638,7 @@
     if (toggle) {
         toggle.addEventListener('shown.bs.dropdown', () => {
             open = true;
+            dismissPopup();
             void refreshList();
             refresh();
         });
@@ -687,7 +647,7 @@
 
     if (readAll) {
         readAll.addEventListener('click', async () => {
-            if (await markRead(inbox.dataset.readAllUrl)) dismissCritical();
+            if (await markRead(inbox.dataset.readAllUrl)) dismissPopup();
         });
     }
 
@@ -695,7 +655,10 @@
         radio.addEventListener('change', (e) => {
             if (e.target.checked) {
                 currentFilter = e.target.value;
-                renderListFromState();
+                rawItems = [];
+                list.replaceChildren();
+                pagination.hidden = true;
+                void refreshList(1);
             }
         });
     });
@@ -843,13 +806,8 @@
                     details.close();
                 }
 
-                // Nếu thông báo chưa đọc, đồng thời đánh dấu đã đọc luôn
                 if (!currentDetailItem.readAt) {
-                    currentDetailItem.readAt = new Date().toISOString();
-                    if (unreadCount > 0) {
-                        updateBadges(unreadCount - 1);
-                    }
-                    void postRead(readUrlFor(currentDetailItem), true).catch(() => {});
+                    await markRead(readUrlFor(currentDetailItem));
                 }
 
                 // Cập nhật trạng thái modal
@@ -939,21 +897,14 @@
         });
     }
 
-    if (critical) {
-        const dismissBtn = critical.querySelector('[data-critical-dismiss]');
-        if (dismissBtn) dismissBtn.addEventListener('click', dismissCritical);
-
-        const detailsBtn = critical.querySelector('[data-critical-details]');
-        if (detailsBtn && details) {
-            detailsBtn.addEventListener('click', () => {
-                const item = visibleCritical;
-                if (!item) return;
-                openDirectAlertDetails(item);
-                dismissCritical();
-                void markRead(readUrlFor(item));
-            });
-        }
-    }
+    popup.querySelector('[data-popup-dismiss]').addEventListener('click', dismissPopup);
+    popup.querySelector('[data-popup-details]').addEventListener('click', () => {
+        const item = visiblePopup;
+        if (!item) return;
+        dismissPopup();
+        openDirectAlertDetails(item);
+        void markRead(readUrlFor(item));
+    });
 
     if (details && toggle) {
         details.addEventListener('close', () => toggle.focus());

@@ -11,6 +11,7 @@ public class UserListViewModel
     public string Role { get; set; } = string.Empty;
     public bool RequiresAccountActivation { get; set; }
     public bool IsActive { get; set; }
+    public DateTimeOffset? LoginLockedUntil { get; set; }
     public int? AssignedGardenId { get; set; }
     public string? AssignedGardenName { get; set; }
 }

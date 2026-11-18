@@ -19,8 +19,13 @@ public sealed class NotificationsController(IHttpClientFactory clients, IGMSDbCo
             : Unauthorized();
 
     [HttpGet]
-    public Task<IActionResult> List(int page = 1, CancellationToken ct = default)
-        => ForwardAsync(HttpMethod.Get, $"api/notifications?page={page}&pageSize=15", ct);
+    public Task<IActionResult> List(int page = 1, bool unreadOnly = false, CancellationToken ct = default)
+        => ForwardAsync(HttpMethod.Get, $"api/notifications?page={page}&pageSize=15&unreadOnly={unreadOnly}", ct);
+
+    [HttpGet]
+    public Task<IActionResult> New(long afterId, long throughId, CancellationToken ct)
+        => ForwardAsync(HttpMethod.Get,
+            $"api/notifications?unreadOnly=true&pageSize=1&afterId={afterId}&throughId={throughId}", ct);
 
     [HttpGet]
     public Task<IActionResult> Critical(long? afterId, CancellationToken ct)
