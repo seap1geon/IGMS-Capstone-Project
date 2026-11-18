@@ -24,33 +24,35 @@
 <!-- ======================================================== -->
 <div class="card mb-4 border-0 shadow-sm rounded-4 bg-white p-3 no-print">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <!-- Bên trái: Vị trí vườn, Dropdown Scope, Dropdown Thời gian & Bộ lọc ngày ẩn/hiện -->
+        <!-- Bên trái: Vị trí vườn, Dropdown Scope Choices.js, Dropdown Thời gian Choices.js & Bộ lọc ngày ẩn/hiện -->
         <div class="d-flex flex-wrap align-items-center gap-2.5">
             <!-- Garden Badge (Chỉ hiển thị tên vườn, không chứa Lô) -->
-            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.8rem;">
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.8rem; height: 38px;">
                 <i class="bi bi-tree-fill"></i>
                 <span id="reportGardenName">@cleanGarden</span>
             </span>
 
-            <!-- Scope Dropdown Filter (Bỏ emoji, dùng optgroup sạch) -->
+            <!-- Scope Dropdown Filter (Đồng bộ Choices.js, không emoji, có tìm kiếm) -->
             <div class="d-flex align-items-center gap-1.5 flex-nowrap">
                 <span class="text-muted small fw-semibold text-nowrap d-none d-lg-inline" style="font-size: 0.78rem;">Phạm vi:</span>
-                <select id="reportScopeFilter" class="form-select form-select-sm rounded-pill border-0 shadow-sm bg-body-tertiary fw-semibold text-secondary px-3 py-1.5" style="min-width: 220px; font-size: 0.82rem; height: 38px;">
-                    <option value="all">Toàn bộ vườn (Tổng hợp)</option>
-                    <optgroup id="scopeParcelsGroup" label="Theo Lô Canh Tác"></optgroup>
-                    <optgroup id="scopeDevicesGroup" label="Theo Trạm IoT"></optgroup>
-                </select>
+                <div style="min-width: 230px; max-width: 300px;" id="scope-choices-container">
+                    <select id="reportScopeFilter" class="form-select rounded-pill" data-search-placeholder="Tìm lô hoặc trạm...">
+                        <option value="all">Toàn bộ vườn (Tổng hợp)</option>
+                    </select>
+                </div>
             </div>
 
-            <!-- Time Range Dropdown Filter -->
+            <!-- Time Range Filter (Đồng bộ Choices.js, không tìm kiếm) -->
             <div class="d-flex align-items-center gap-1.5 flex-nowrap">
                 <span class="text-muted small fw-semibold text-nowrap d-none d-lg-inline" style="font-size: 0.78rem;">Thời gian:</span>
-                <select id="reportTimeRangeFilter" class="form-select form-select-sm igms-select rounded-pill border-0 shadow-sm bg-body-tertiary fw-semibold text-secondary px-3 py-1.5" style="width: 150px; font-size: 0.82rem; height: 38px;">
-                    <option value="24h">24 giờ qua</option>
-                    <option value="7d" selected>7 ngày qua</option>
-                    <option value="30d">30 ngày qua</option>
-                    <option value="custom">Tùy chỉnh ngày...</option>
-                </select>
+                <div style="min-width: 155px; max-width: 185px;" id="time-choices-container">
+                    <select id="reportTimeRangeFilter" class="form-select rounded-pill">
+                        <option value="24h">24 giờ qua</option>
+                        <option value="7d" selected>7 ngày qua</option>
+                        <option value="30d">30 ngày qua</option>
+                        <option value="custom">Tùy chỉnh ngày...</option>
+                    </select>
+                </div>
             </div>
 
             <!-- Date Inputs (Chỉ hiện khi chọn 'Tùy chỉnh ngày...') -->
@@ -78,24 +80,25 @@
 
 <!-- ======================================================== -->
 <!-- 2. HÀNG 1: 4 THẺ KPI CHẤT LƯỢNG CANH TÁC                 -->
+<!-- (Căn giữa thẻ, cỡ số vừa vặn, không dính viền)           -->
 <!-- ======================================================== -->
 <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
     <!-- Card 1: Vi Khí Hậu Đạt Chuẩn -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
+            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
+                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #ecfdf5; color: #059669; width: 26px; height: 26px;">
+                    <i class="bi bi-patch-check-fill" style="font-size: 0.85rem;"></i>
+                </div>
+                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
                     Vi Khí Hậu Đạt Chuẩn
                 </span>
-                <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 34px; height: 34px;">
-                    <i class="bi bi-patch-check-fill fs-6"></i>
-                </div>
             </div>
-            <div class="d-flex align-items-baseline gap-2 mb-1">
-                <h3 id="kpiOptimalClimate" class="fw-bold text-dark mb-0 font-tabular">--%</h3>
-                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small px-2 py-0.5" style="font-size: 0.7rem;">Sâm Ngọc Linh</span>
+            <div class="my-1.5 d-flex align-items-center justify-content-center gap-1.5 flex-wrap w-100">
+                <span id="kpiOptimalClimate" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">--%</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small px-2 py-0.5" style="font-size: 0.65rem;">Sâm Ngọc Linh</span>
             </div>
-            <p class="text-muted small mb-0" style="font-size: 0.76rem; line-height: 1.35;">
+            <p class="text-muted small mb-0 px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;" title="Nhiệt độ 15–25°C & Ẩm đất 60–75%">
                 Nhiệt độ 15–25°C & Ẩm đất 60–75%
             </p>
         </div>
@@ -103,19 +106,19 @@
 
     <!-- Card 2: Độ Ẩm Đất & Nhiệt Độ TB -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
+            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
+                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #e0f2fe; color: #0284c7; width: 26px; height: 26px;">
+                    <i class="bi bi-droplet-half" style="font-size: 0.85rem;"></i>
+                </div>
+                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
                     Độ Ẩm Đất & Nhiệt Độ TB
                 </span>
-                <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #e0f2fe; color: #0284c7; width: 34px; height: 34px;">
-                    <i class="bi bi-droplet-half fs-6"></i>
-                </div>
             </div>
-            <div class="d-flex align-items-baseline gap-2 mb-1">
-                <h3 id="kpiAvgSoilTemp" class="fw-bold text-dark mb-0 font-tabular">--% • --°C</h3>
+            <div class="my-1.5 w-100">
+                <span id="kpiAvgSoilTemp" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">--% • --°C</span>
             </div>
-            <p id="kpiMinMaxSoilTemp" class="text-muted small mb-0 font-tabular" style="font-size: 0.76rem; line-height: 1.35;">
+            <p id="kpiMinMaxSoilTemp" class="text-muted small mb-0 font-tabular px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
                 Dải ghi nhận: Min -- / Max --
             </p>
         </div>
@@ -123,40 +126,40 @@
 
     <!-- Card 3: Hoạt Động Tưới Tiêu -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
+            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
+                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #f0fdf4; color: #16a34a; width: 26px; height: 26px;">
+                    <i class="bi bi-water" style="font-size: 0.85rem;"></i>
+                </div>
+                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
                     Hoạt Động Tưới Tiêu
                 </span>
-                <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #f0fdf4; color: #16a34a; width: 34px; height: 34px;">
-                    <i class="bi bi-water fs-6"></i>
-                </div>
             </div>
-            <div class="d-flex align-items-baseline gap-2 mb-1">
-                <h3 id="kpiIrrigationTotal" class="fw-bold text-dark mb-0 font-tabular">-- lần • -- phút</h3>
+            <div class="my-1.5 w-100">
+                <span id="kpiIrrigationTotal" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">-- lần • -- phút</span>
             </div>
-            <p id="kpiIrrigationRatio" class="text-muted small mb-0 font-tabular" style="font-size: 0.76rem; line-height: 1.35;">
-                Tự động: -- lần | Thủ công: -- lần
+            <p id="kpiIrrigationRatio" class="text-muted small mb-0 font-tabular px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
+                Tự động: -- lần • Thủ công: -- lần
             </p>
         </div>
     </div>
 
     <!-- Card 4: Cảnh Báo & Độ Tin Cậy -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <span class="text-muted small fw-semibold text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
+            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
+                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #fef3c7; color: #d97706; width: 26px; height: 26px;">
+                    <i class="bi bi-shield-exclamation" style="font-size: 0.85rem;"></i>
+                </div>
+                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
                     Cảnh Báo & Độ Tin Cậy
                 </span>
-                <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #fef3c7; color: #d97706; width: 34px; height: 34px;">
-                    <i class="bi bi-shield-exclamation fs-6"></i>
-                </div>
             </div>
-            <div class="d-flex align-items-baseline gap-2 mb-1">
-                <h3 id="kpiAlertReliability" class="fw-bold text-dark mb-0 font-tabular">-- cảnh báo • --%</h3>
+            <div class="my-1.5 w-100">
+                <span id="kpiAlertReliability" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">-- cảnh báo • --%</span>
             </div>
-            <p id="kpiAlertDetail" class="text-muted small mb-0 font-tabular" style="font-size: 0.76rem; line-height: 1.35;">
-                Đã xử lý: --/-- | -- bản ghi
+            <p id="kpiAlertDetail" class="text-muted small mb-0 font-tabular px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
+                Đã xử lý: --/-- • -- bản ghi
             </p>
         </div>
     </div>
@@ -228,6 +231,7 @@
 
 <!-- ======================================================== -->
 <!-- 5. HÀNG 4: BỐ CỤC 2 CỘT NGANG NHAU (SO SÁNH LÔ & NHẬT KÝ)  -->
+<!-- (Bỏ cuộn ngang, nằm gọn trong 1 khối)                     -->
 <!-- ======================================================== -->
 <div class="row g-4 mb-4 align-items-stretch">
     <!-- Cột Trái (col-lg-7): Bảng So Sánh Hiệu Suất Các Lô Canh Tác -->
@@ -243,17 +247,27 @@
                 </span>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" id="parcelComparisonTable">
+            <!-- Khối Bảng Gọn Gàng - Không Cuộn Ngang -->
+            <div class="w-100" style="overflow-x: hidden;">
+                <table class="table table-hover align-middle mb-0 w-100" id="parcelComparisonTable" style="table-layout: fixed;">
+                    <colgroup>
+                        <col style="width: 25%;">
+                        <col style="width: 7%;">
+                        <col style="width: 11%;">
+                        <col style="width: 11%;">
+                        <col style="width: 16%;">
+                        <col style="width: 13%;">
+                        <col style="width: 17%;">
+                    </colgroup>
                     <thead>
-                        <tr class="text-muted small border-bottom" style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em;">
-                            <th class="text-nowrap" style="min-width: 140px;">Lô Canh Tác</th>
-                            <th class="text-center text-nowrap">Số Trạm</th>
-                            <th class="text-end text-nowrap">Ẩm Đất TB</th>
-                            <th class="text-end text-nowrap">Nhiệt Độ TB</th>
-                            <th class="text-center text-nowrap">Lần Tưới</th>
-                            <th class="text-center text-nowrap">Cảnh Báo</th>
-                            <th class="text-center text-nowrap">Đánh Giá</th>
+                        <tr class="text-muted border-bottom" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.02em;">
+                            <th class="ps-2 pe-1 text-nowrap">Lô Canh Tác</th>
+                            <th class="text-center px-1 text-nowrap">Trạm</th>
+                            <th class="text-end px-1 text-nowrap">Ẩm Đất</th>
+                            <th class="text-end px-1 text-nowrap">Nhiệt Độ</th>
+                            <th class="text-center px-1 text-nowrap">Tưới Tiêu</th>
+                            <th class="text-center px-1 text-nowrap">Cảnh Báo</th>
+                            <th class="text-center ps-1 pe-2 text-nowrap">Đánh Giá</th>
                         </tr>
                     </thead>
                     <tbody id="parcelComparisonBody" class="small">
@@ -264,7 +278,7 @@
         </div>
     </div>
 
-    <!-- Cột Phải (col-lg-5): 5 Chu Kỳ Tưới Gần Nhất (Gộp cột chống vỡ, không cuộn ngang) -->
+    <!-- Cột Phải (col-lg-5): 5 Chu Kỳ Tưới Gần Nhất (Không cuộn ngang) -->
     <div class="col-lg-5">
         <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100">
             <div class="d-flex align-items-center justify-content-between mb-3">
@@ -277,14 +291,21 @@
                 <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small" style="font-size: 0.72rem;">Thực địa</span>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0 w-100" id="recentIrrigationTable">
+            <!-- Khối Bảng Gọn Gàng - Không Cuộn Ngang -->
+            <div class="w-100" style="overflow-x: hidden;">
+                <table class="table table-sm align-middle mb-0 w-100" id="recentIrrigationTable" style="table-layout: fixed;">
+                    <colgroup>
+                        <col style="width: 34%;">
+                        <col style="width: 20%;">
+                        <col style="width: 20%;">
+                        <col style="width: 26%;">
+                    </colgroup>
                     <thead>
                         <tr class="text-muted border-bottom" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.02em;">
-                            <th class="text-nowrap" style="width: 38%;">Vị Trí & Giờ</th>
-                            <th class="text-center text-nowrap" style="width: 20%;">Thời Lượng</th>
-                            <th class="text-center text-nowrap" style="width: 18%;">Nguồn</th>
-                            <th class="text-end text-nowrap" style="width: 24%;">Trạng Thái</th>
+                            <th class="ps-2 pe-1 text-nowrap">Vị Trí & Giờ</th>
+                            <th class="text-center px-1 text-nowrap">Thời Lượng</th>
+                            <th class="text-center px-1 text-nowrap">Nguồn</th>
+                            <th class="text-end ps-1 pe-2 text-nowrap">Trạng Thái</th>
                         </tr>
                     </thead>
                     <tbody id="recentIrrigationBody" class="small" style="font-size: 0.78rem;">
@@ -300,5 +321,5 @@
     <!-- Chart.js via CDN -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Dedicated Farmer Reports Logic -->
-    <script src="~/js/farmer-reports.js"></script>
+    <script src="~/js/farmer-reports.js" asp-append-version="true"></script>
 }

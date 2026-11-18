@@ -1,6 +1,6 @@
 /**
  * IGMS Farmer Reports & Agronomy Analytics
- * Pure Vanilla JS (ES6+) with Chart.js
+ * Pure Vanilla JS (ES6+) with Chart.js & Choices.js
  */
 (() => {
     'use strict';
@@ -17,14 +17,14 @@
         rawPoints: [],
         summary: null,
         parcels: [],
-        devices: []
+        devices: [],
+        scopeChoicesInstance: null,
+        timeChoicesInstance: null
     };
 
     // DOM Elements
     const elements = {
         scopeFilter: document.getElementById('reportScopeFilter'),
-        scopeParcelsGroup: document.getElementById('scopeParcelsGroup'),
-        scopeDevicesGroup: document.getElementById('scopeDevicesGroup'),
         timeRangeFilter: document.getElementById('reportTimeRangeFilter'),
         customDateRangeContainer: document.getElementById('customDateRangeContainer'),
         fromDateInput: document.getElementById('reportFromDate'),
@@ -129,7 +129,111 @@
         }
     }
 
-    // Chart.js Optimal Zone Plugin for 60% - 75% Soil Moisture (Placed at Top-Left with Soft White Background)
+    // Initialize Professional Choices.js for Time Range Dropdown (No search bar)
+    function initTimeChoices() {
+        const select = elements.timeRangeFilter;
+        if (!select) return;
+
+        if (state.timeChoicesInstance) {
+            try { state.timeChoicesInstance.destroy(); } catch (e) {}
+            state.timeChoicesInstance = null;
+        }
+        if (select.choicesInstance || select._choices) {
+            try { (select.choicesInstance || select._choices).destroy(); } catch (e) {}
+            select.choicesInstance = null;
+            select._choices = null;
+        }
+        select.classList.remove('choices-initialized');
+
+        if (typeof Choices !== 'undefined') {
+            state.timeChoicesInstance = new Choices(select, {
+                searchEnabled: false,
+                itemSelectText: '',
+                shouldSort: false,
+                allowHTML: false
+            });
+            select.choicesInstance = state.timeChoicesInstance;
+            select._choices = state.timeChoicesInstance;
+            select.classList.add('choices-initialized');
+        }
+    }
+
+    // Populate Professional Choices.js for Scope Dropdown (With search bar, grouped by Lô and Trạm)
+    function populateScopeChoices(parcels, devices) {
+        const select = elements.scopeFilter;
+        if (!select) return;
+
+        if (state.scopeChoicesInstance) {
+            try { state.scopeChoicesInstance.destroy(); } catch (e) {}
+            state.scopeChoicesInstance = null;
+        }
+        if (select.choicesInstance || select._choices) {
+            try { (select.choicesInstance || select._choices).destroy(); } catch (e) {}
+            select.choicesInstance = null;
+            select._choices = null;
+        }
+        select.classList.remove('choices-initialized');
+
+        // Re-populate native select options with optgroups
+        select.innerHTML = '';
+
+        // Option 1: Toàn bộ vườn
+        const optAll = document.createElement('option');
+        optAll.value = 'all';
+        optAll.textContent = 'Toàn bộ vườn (Tổng hợp)';
+        if (state.scope === 'all') optAll.selected = true;
+        select.appendChild(optAll);
+
+        // Group 1: Theo Lô Canh Tác
+        if (Array.isArray(parcels) && parcels.length > 0) {
+            const grpParcels = document.createElement('optgroup');
+            grpParcels.label = 'Theo Lô Canh Tác';
+            parcels.forEach(p => {
+                const pId = p.id ?? p.Id;
+                const pName = p.name ?? p.Name;
+                const devCount = p.totalDevices ?? p.deviceCount ?? (devices ? devices.filter(d => String(d.parcelId ?? d.ParcelId ?? '') === String(pId)).length : 0);
+                const opt = document.createElement('option');
+                opt.value = `parcel:${pId}`;
+                opt.textContent = `${pName} (${devCount} trạm)`;
+                if (state.scope === `parcel:${pId}`) opt.selected = true;
+                grpParcels.appendChild(opt);
+            });
+            select.appendChild(grpParcels);
+        }
+
+        // Group 2: Theo Trạm IoT
+        if (Array.isArray(devices) && devices.length > 0) {
+            const grpDevices = document.createElement('optgroup');
+            grpDevices.label = 'Theo Trạm IoT';
+            devices.forEach(d => {
+                const code = d.deviceCode ?? d.DeviceCode;
+                const pName = d.parcelName ?? d.ParcelName;
+                const opt = document.createElement('option');
+                opt.value = `device:${code}`;
+                opt.textContent = pName ? `${code} - ${pName}` : code;
+                if (state.scope === `device:${code}`) opt.selected = true;
+                grpDevices.appendChild(opt);
+            });
+            select.appendChild(grpDevices);
+        }
+
+        // Initialize Choices.js
+        if (typeof Choices !== 'undefined') {
+            state.scopeChoicesInstance = new Choices(select, {
+                searchEnabled: true,
+                searchPlaceholderValue: 'Tìm lô hoặc trạm...',
+                noResultsText: 'Không tìm thấy kết quả phù hợp',
+                itemSelectText: '',
+                shouldSort: false,
+                allowHTML: false
+            });
+            select.choicesInstance = state.scopeChoicesInstance;
+            select._choices = state.scopeChoicesInstance;
+            select.classList.add('choices-initialized');
+        }
+    }
+
+    // Chart.js Optimal Zone Plugin for 60% - 75% Soil Moisture (Top-Left Badge with Soft Background)
     const optimalSoilZonePlugin = {
         id: 'optimalSoilZone',
         beforeDraw(chart) {
@@ -381,7 +485,7 @@
         });
     }
 
-    // Load Scope Dropdown Options (Parcels & Devices) WITHOUT EMOJIS
+    // Load Scope Dropdown Options (Parcels & Devices)
     async function loadScopeOptions() {
         try {
             const res = await fetch('/Farmer/DashboardData', { credentials: 'same-origin' });
@@ -397,28 +501,7 @@
             state.parcels = data.parcels || [];
             state.devices = data.devices || [];
 
-            // Populate Parcels (Plain text, no emoji)
-            if (elements.scopeParcelsGroup) {
-                elements.scopeParcelsGroup.innerHTML = '';
-                state.parcels.forEach(p => {
-                    const opt = document.createElement('option');
-                    opt.value = `parcel:${p.id}`;
-                    opt.textContent = `${p.name} (${p.totalDevices || 0} trạm)`;
-                    elements.scopeParcelsGroup.appendChild(opt);
-                });
-            }
-
-            // Populate Devices (Plain text, no emoji)
-            if (elements.scopeDevicesGroup) {
-                elements.scopeDevicesGroup.innerHTML = '';
-                state.devices.forEach(d => {
-                    const opt = document.createElement('option');
-                    opt.value = `device:${d.deviceCode}`;
-                    const parcelTag = d.parcelName ? ` - ${d.parcelName}` : '';
-                    opt.textContent = `${d.deviceCode}${parcelTag}`;
-                    elements.scopeDevicesGroup.appendChild(opt);
-                });
-            }
+            populateScopeChoices(state.parcels, state.devices);
         } catch (err) {
             console.warn('Unable to load scope list:', err);
         }
@@ -430,9 +513,9 @@
         let parcelId = null;
         let deviceId = null;
 
-        if (val.startsWith('parcel:')) {
+        if (val && val.startsWith('parcel:')) {
             parcelId = parseInt(val.split(':')[1], 10);
-        } else if (val.startsWith('device:')) {
+        } else if (val && val.startsWith('device:')) {
             deviceId = val.split(':')[1];
         }
         return { parcelId, deviceId };
@@ -485,7 +568,7 @@
     function renderChart(points) {
         if (!elements.chartCanvasWrapper || !elements.chartEmptyState) return;
 
-        // Requirement 2: Empty State Handling
+        // Empty State Handling: 0 data points
         if (!points || points.length === 0) {
             elements.chartCanvasWrapper.classList.add('d-none');
             elements.chartEmptyState.classList.remove('d-none');
@@ -522,7 +605,7 @@
         state.chart.update();
     }
 
-    // Render KPIs
+    // Render KPIs (Centered, balanced font size, no border collisions)
     function renderKPIs(summary) {
         if (!summary) return;
 
@@ -540,7 +623,16 @@
             elements.kpiAvgSoilTemp.textContent = `${soilStr} • ${tempStr}`;
         }
         if (elements.kpiMinMaxSoilTemp) {
-            elements.kpiMinMaxSoilTemp.textContent = `Ẩm: ${formatNumber(summary.minSoilMoisture)}% – ${formatNumber(summary.maxSoilMoisture)}% | Nhiệt: ${formatNumber(summary.minAirTemperature)}°C – ${formatNumber(summary.maxAirTemperature)}°C`;
+            const minSoil = formatNumber(summary.minSoilMoisture);
+            const maxSoil = formatNumber(summary.maxSoilMoisture);
+            const minTemp = formatNumber(summary.minAirTemperature);
+            const maxTemp = formatNumber(summary.maxAirTemperature);
+
+            if (minSoil === maxSoil && minTemp === maxTemp) {
+                elements.kpiMinMaxSoilTemp.textContent = `Ẩm TB: ${minSoil}% • Nhiệt TB: ${minTemp}°C`;
+            } else {
+                elements.kpiMinMaxSoilTemp.textContent = `Ẩm: ${minSoil}%–${maxSoil}% • Nhiệt: ${minTemp}°C–${maxTemp}°C`;
+            }
         }
 
         // KPI 3: Irrigation
@@ -552,7 +644,7 @@
         if (elements.kpiIrrigationRatio) {
             const autoC = summary.autoIrrigationCount || 0;
             const manC = summary.manualIrrigationCount || 0;
-            elements.kpiIrrigationRatio.textContent = `Tự động: ${autoC} lần | Thủ công: ${manC} lần`;
+            elements.kpiIrrigationRatio.textContent = `Tự động: ${autoC} lần • Thủ công: ${manC} lần`;
         }
 
         // KPI 4: Alerts & Reliability
@@ -565,16 +657,16 @@
             const ack = summary.acknowledgedAlertCount || 0;
             const total = summary.alertCount || 0;
             const telemetry = summary.telemetryCount ? summary.telemetryCount.toLocaleString('vi-VN') : '0';
-            elements.kpiAlertDetail.textContent = `Đã xử lý: ${ack}/${total} | ${telemetry} bản ghi`;
+            elements.kpiAlertDetail.textContent = `Đã xử lý: ${ack}/${total} • ${telemetry} bản ghi`;
         }
     }
 
-    // Requirement 3: Render Smart Insights into Horizontal 3-Column Banner
+    // Render Smart Insights into Horizontal 3-Column Banner
     function renderSmartInsights(insights) {
         if (!elements.smartInsightsContainer) return;
 
         if (!insights || insights.length === 0) {
-            elements.smartInsightsContainer.innerHTML = '<div class="col-12"><div class="p-3 rounded-3 bg-light text-muted small">Chưa có nhận xét nào trong khoảng thời gian này.</div></div>';
+            elements.smartInsightsContainer.innerHTML = '<div class="col-12"><div class="p-3 rounded-3 bg-light text-muted small text-center">Chưa có nhận xét nào trong khoảng thời gian này.</div></div>';
             return;
         }
 
@@ -599,7 +691,7 @@
         }).join('');
     }
 
-    // Requirement 4: Render Parcel Comparisons Table (No yellow border, clean active indicator)
+    // Render Parcel Comparisons Table (No horizontal scroll, clean active indicator)
     function renderParcelComparisons(comparisons) {
         if (!elements.parcelComparisonBody) return;
 
@@ -610,41 +702,45 @@
             return;
         }
 
-        const currentScope = elements.scopeFilter ? elements.scopeFilter.value : 'all';
+        const currentScope = elements.scopeFilter ? elements.scopeFilter.value : state.scope;
 
         elements.parcelComparisonBody.innerHTML = comparisons.map(p => {
             const isLowest = p.isLowestSoil;
             const isActive = currentScope === `parcel:${p.parcelId}`;
             const rowClass = `parcel-table-row ${isActive ? 'active-parcel' : ''}`;
 
-            let statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Tối ưu</span>';
+            let statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill text-nowrap" style="font-size: 0.68rem; padding: 2px 6px;">Tối ưu</span>';
             if (p.status === 'Độ ẩm thấp') {
-                statusBadge = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill">Độ ẩm thấp</span>';
+                statusBadge = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill text-nowrap" style="font-size: 0.68rem; padding: 2px 6px;">Ẩm thấp</span>';
             } else if (p.status === 'Độ ẩm cao') {
-                statusBadge = '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">Độ ẩm cao</span>';
+                statusBadge = '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill text-nowrap" style="font-size: 0.68rem; padding: 2px 6px;">Ẩm cao</span>';
             } else if (p.status === 'Nhiệt độ cao') {
-                statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill">Nhiệt độ cao</span>';
+                statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill text-nowrap" style="font-size: 0.68rem; padding: 2px 6px;">Nhiệt cao</span>';
             } else if (p.status === 'Chưa có dữ liệu') {
-                statusBadge = '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">Chưa có dữ liệu</span>';
+                statusBadge = '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill text-nowrap" style="font-size: 0.68rem; padding: 2px 6px;">Chưa có DL</span>';
             }
 
-            const lowestBadge = isLowest ? '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill ms-1.5 fw-semibold" style="font-size: 0.68rem;">Ẩm thấp nhất</span>' : '';
+            const lowestBadge = isLowest 
+                ? '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill align-self-start mt-0.5" style="font-size: 0.62rem; padding: 1px 6px;">Ẩm thấp nhất</span>' 
+                : '';
 
             return `
-                <tr class="${rowClass}" data-parcel-id="${p.parcelId}" title="Nhấp để lọc phân tích theo ${p.parcelName}">
-                    <td class="fw-semibold text-dark text-nowrap pe-3">
-                        <div class="d-inline-flex align-items-center flex-wrap gap-1">
-                            <i class="bi bi-geo-alt-fill text-success"></i>
-                            <span>${p.parcelName}</span>
+                <tr class="${rowClass}" data-parcel-id="${p.parcelId}" title="Nhấp để lọc phân tích theo ${p.parcelName}" style="cursor: pointer;">
+                    <td class="ps-2 pe-1">
+                        <div class="d-flex flex-column" style="line-height: 1.25;">
+                            <div class="d-flex align-items-center gap-1 text-truncate">
+                                <i class="bi bi-geo-alt-fill text-success flex-shrink-0" style="font-size: 0.75rem;"></i>
+                                <span class="fw-semibold text-dark text-truncate" title="${p.parcelName}">${p.parcelName}</span>
+                            </div>
                             ${lowestBadge}
                         </div>
                     </td>
-                    <td class="text-center text-muted text-nowrap px-2">${p.deviceCount} trạm</td>
-                    <td class="text-end fw-semibold font-tabular text-dark text-nowrap px-2">${p.averageSoilMoisture != null ? `${formatNumber(p.averageSoilMoisture)}%` : '--'}</td>
-                    <td class="text-end font-tabular text-secondary text-nowrap px-2">${p.averageAirTemperature != null ? `${formatNumber(p.averageAirTemperature)}°C` : '--'}</td>
-                    <td class="text-center font-tabular text-secondary text-nowrap px-2">${p.irrigationCount} lần (${formatNumber(p.irrigationMinutes)}p)</td>
-                    <td class="text-center font-tabular text-nowrap px-2">${p.alertCount > 0 ? `<span class="badge bg-danger-subtle text-danger rounded-pill px-1.5">${p.alertCount}</span>` : '<span class="text-muted">0</span>'}</td>
-                    <td class="text-center text-nowrap ps-2">${statusBadge}</td>
+                    <td class="text-center text-muted px-1 text-nowrap font-tabular" style="font-size: 0.78rem;">${p.deviceCount}</td>
+                    <td class="text-end fw-semibold font-tabular text-dark px-1 text-nowrap" style="font-size: 0.8rem;">${p.averageSoilMoisture != null ? `${formatNumber(p.averageSoilMoisture)}%` : '--'}</td>
+                    <td class="text-end font-tabular text-secondary px-1 text-nowrap" style="font-size: 0.8rem;">${p.averageAirTemperature != null ? `${formatNumber(p.averageAirTemperature)}°C` : '--'}</td>
+                    <td class="text-center font-tabular text-secondary px-1 text-nowrap" style="font-size: 0.78rem;">${p.irrigationCount} lần <span class="text-muted small">(${formatNumber(p.irrigationMinutes)}p)</span></td>
+                    <td class="text-center font-tabular px-1">${p.alertCount > 0 ? `<span class="badge bg-danger-subtle text-danger rounded-pill px-1.5" style="font-size: 0.7rem;">${p.alertCount}</span>` : '<span class="text-muted small">0</span>'}</td>
+                    <td class="text-center ps-1 pe-2">${statusBadge}</td>
                 </tr>
             `;
         }).join('');
@@ -653,14 +749,20 @@
         elements.parcelComparisonBody.querySelectorAll('.parcel-table-row').forEach(row => {
             row.addEventListener('click', () => {
                 const parcelId = row.dataset.parcelId;
-                if (!parcelId || !elements.scopeFilter) return;
-                elements.scopeFilter.value = `parcel:${parcelId}`;
+                if (!parcelId) return;
+                const targetVal = `parcel:${parcelId}`;
+                state.scope = targetVal;
+                if (state.scopeChoicesInstance && typeof state.scopeChoicesInstance.setChoiceByValue === 'function') {
+                    state.scopeChoicesInstance.setChoiceByValue(targetVal);
+                } else if (elements.scopeFilter) {
+                    elements.scopeFilter.value = targetVal;
+                }
                 loadReportData();
             });
         });
     }
 
-    // Requirement 5: Render Recent 5 Irrigations (Compact 4-column table, NO horizontal scroll)
+    // Render Recent 5 Irrigations (Compact 4-column table, NO horizontal scroll)
     function renderRecentIrrigations(recent) {
         if (!elements.recentIrrigationBody) return;
 
@@ -675,25 +777,25 @@
             const duration = cmd.durationSec >= 60 ? `${Math.round(cmd.durationSec / 60)} phút` : `${cmd.durationSec} giây`;
 
             const sourceBadge = cmd.commandSource === 'Automatic'
-                ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;">Tự động</span>'
-                : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;">Thủ công</span>';
+                ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.68rem;">Tự động</span>'
+                : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.68rem;">Thủ công</span>';
 
-            let statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;"><i class="bi bi-check2 me-1"></i>Thành công</span>';
+            let statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.68rem;"><i class="bi bi-check2 me-1"></i>Thành công</span>';
             if (cmd.status === 'TIMEOUT' || cmd.status === 'FAILED') {
-                statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;"><i class="bi bi-exclamation-triangle me-1"></i>Quá hạn</span>';
+                statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.68rem;"><i class="bi bi-exclamation-triangle me-1"></i>Quá hạn</span>';
             } else if (cmd.status === 'Pending') {
-                statusBadge = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;">Đang chạy</span>';
+                statusBadge = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.68rem;">Đang chạy</span>';
             }
 
             return `
                 <tr class="border-bottom">
-                    <td style="overflow: hidden;">
+                    <td class="ps-2 pe-1" style="overflow: hidden;">
                         <div class="fw-semibold text-dark text-truncate" style="max-width: 140px;" title="${location}">${location}</div>
                         <div class="text-muted font-tabular text-nowrap" style="font-size: 0.72rem;">${timeStr}</div>
                     </td>
-                    <td class="text-center font-tabular text-dark text-nowrap fw-medium px-1">${duration}</td>
+                    <td class="text-center font-tabular text-dark text-nowrap fw-medium px-1" style="font-size: 0.78rem;">${duration}</td>
                     <td class="text-center text-nowrap px-1">${sourceBadge}</td>
-                    <td class="text-end text-nowrap ps-1">${statusBadge}</td>
+                    <td class="text-end text-nowrap ps-1 pe-2">${statusBadge}</td>
                 </tr>
             `;
         }).join('');
@@ -732,17 +834,18 @@
 
     // Setup Event Listeners
     function setupEvents() {
-        // Scope Filter Change
+        // Scope Filter Change (Choices.js dispatches 'change')
         if (elements.scopeFilter) {
-            elements.scopeFilter.addEventListener('change', () => {
+            elements.scopeFilter.addEventListener('change', (e) => {
+                state.scope = e.target.value;
                 loadReportData();
             });
         }
 
-        // Time Range Dropdown Filter (Requirement 1)
+        // Time Range Dropdown Filter (Choices.js dispatches 'change')
         if (elements.timeRangeFilter) {
-            elements.timeRangeFilter.addEventListener('change', () => {
-                const val = elements.timeRangeFilter.value;
+            elements.timeRangeFilter.addEventListener('change', (e) => {
+                const val = e.target.value;
                 if (val === 'custom') {
                     // Show custom date range container
                     if (elements.customDateRangeContainer) {
@@ -787,6 +890,7 @@
     document.addEventListener('DOMContentLoaded', async () => {
         initChart();
         setupSeriesToggles();
+        initTimeChoices();
         setupEvents();
         setDateRange('7d');
         await loadScopeOptions();

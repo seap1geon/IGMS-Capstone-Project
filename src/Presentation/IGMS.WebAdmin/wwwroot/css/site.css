@@ -658,7 +658,7 @@ main {
 }
 
 .choices__list--dropdown {
-  min-width: 180px !important;
+  min-width: 220px !important;
   border-radius: 0.85rem !important;
   border: 1px solid var(--igms-border-color, #e2e8f0) !important;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
@@ -666,7 +666,12 @@ main {
   margin-top: 4px !important;
   z-index: 1060 !important;
   background-color: #ffffff !important;
-  overflow: hidden;
+  overflow: hidden !important;
+  overflow-x: hidden !important;
+}
+
+.choices__list--dropdown .choices__list {
+  overflow-x: hidden !important;
 }
 
 .choices__list--dropdown .choices__input {
@@ -688,6 +693,8 @@ main {
   border-radius: 0.5rem !important;
   padding: 0.5rem 0.85rem !important;
   white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
   transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 
@@ -722,6 +729,23 @@ main {
   padding: 0.2rem 0.75rem !important;
   font-size: 0.82rem !important;
   border-radius: 0.65rem !important;
+}
+
+/* Choices Group Headings (optgroup) Modern SaaS Styling */
+.choices__heading {
+  font-size: 0.72rem !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  color: #64748b !important;
+  padding: 0.45rem 0.85rem 0.25rem !important;
+  margin-top: 0.25rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+[data-theme="dark"] .choices__heading {
+  color: #94a3b8 !important;
+  border-bottom-color: var(--igms-night-line, #334155) !important;
 }
 
 /* ======================================================== */
