@@ -46,12 +46,12 @@
                     @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-5">Chưa có tài khoản.</td></tr> }
                     @foreach (var user in Model)
                     {
-                        var (statusLabel, statusClass) = user switch
+                        var (statusLabel, status) = user switch
                         {
-                            { IsActive: false } => ("Đã vô hiệu hóa", "danger"),
-                            { RequiresAccountActivation: true } => ("Chờ kích hoạt", "warning"),
-                            { LoginLockedUntil: not null } => ("Đang khóa đăng nhập", "danger"),
-                            _ => ("Đang hoạt động", "success")
+                            { IsActive: false } => ("Đã vô hiệu hóa", "disabled"),
+                            { RequiresAccountActivation: true } => ("Chờ kích hoạt", "pending"),
+                            { LoginLockedUntil: not null } => ("Đang khóa đăng nhập", "locked"),
+                            _ => ("Đang hoạt động", "active")
                         };
                         var lockoutLabel = user is { IsActive: true, RequiresAccountActivation: false }
                             && user.LoginLockedUntil is DateTimeOffset end
@@ -67,7 +67,7 @@
                             data-is-active="@user.IsActive.ToString().ToLowerInvariant()"
                             data-needs-activation="@user.RequiresAccountActivation.ToString().ToLowerInvariant()"
                             data-status-label="@statusLabel"
-                            data-status-class="@statusClass"
+                            data-account-status="@status"
                             data-lockout-label="@lockoutLabel"
                             data-edit-url="@Url.Action("Edit", new { id = user.Id })"
                             tabindex="0" role="button" aria-label="Xem chi tiết tài khoản @user.FullName">
@@ -76,7 +76,7 @@
                             <td><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">@user.Role</span></td>
                             <td>@(user.AssignedGardenName ?? "-")</td>
                             <td>
-                                <span class="badge rounded-pill bg-@(statusClass)-subtle text-@(statusClass)-emphasis border border-@(statusClass)-subtle fw-medium px-3 py-2">@statusLabel</span>
+                                <span class="user-status-badge" data-account-status="@status">@statusLabel</span>
                                 @if (lockoutLabel is not null)
                                 {
                                     <small class="d-block mt-1 text-muted">@lockoutLabel</small>
@@ -108,7 +108,7 @@
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h2 id="user-dialog-name" class="h5 fw-bold mb-0 text-truncate">Người dùng</h2>
                     <span id="user-dialog-role" class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 small fw-semibold">Role</span>
-                    <span id="user-dialog-status" class="badge rounded-pill px-2.5 py-1 small fw-semibold">Status</span>
+                    <span id="user-dialog-status" class="user-status-badge"></span>
                 </div>
                 <div class="small text-muted font-monospace" id="user-dialog-email">email@example.com</div>
                 <div class="small text-muted" id="user-dialog-lockout" hidden></div>
@@ -215,7 +215,7 @@
                 document.getElementById('user-dialog-garden').textContent = d.garden;
 
                 const statusBadge = document.getElementById('user-dialog-status');
-                statusBadge.className = `badge rounded-pill px-2.5 py-1 small fw-semibold bg-${d.statusClass}-subtle text-${d.statusClass}-emphasis border border-${d.statusClass}-subtle`;
+                statusBadge.dataset.accountStatus = d.accountStatus;
                 statusBadge.textContent = d.statusLabel;
                 const lockout = document.getElementById('user-dialog-lockout');
                 lockout.textContent = d.lockoutLabel || '';

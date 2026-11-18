@@ -47,13 +47,15 @@ public sealed class NotificationsController(IHttpClientFactory clients, IGMSDbCo
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Acknowledge(long id, CancellationToken ct)
     {
-        var alert = await db.AlertLogs.FirstOrDefaultAsync(a => a.Id == id && !a.IsDeleted, ct);
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } userId) return Unauthorized();
+        var alert = await db.NotificationsVisibleTo(userId).Where(n => n.AlertLogId == id)
+            .Select(n => n.Alert).FirstOrDefaultAsync(ct);
         if (alert is null) return NotFound();
         if (!alert.IsAcknowledged)
         {
             alert.IsAcknowledged = true;
             alert.AcknowledgedAt = DateTime.UtcNow;
-            alert.AcknowledgedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            alert.AcknowledgedByUserId = userId;
             await db.SaveChangesAsync(ct);
         }
         return NoContent();

@@ -44,8 +44,8 @@
             <!-- Login Form -->
             <form id="login-form" method="post" asp-action="Login" asp-controller="Account">
                 <input type="hidden" asp-for="ReturnUrl" />
-                <div asp-validation-summary="ModelOnly" class="text-danger small mb-2" role="alert"></div>
-                <p id="login-feedback" class="text-danger small mb-2" role="alert" hidden></p>
+                <div asp-validation-summary="ModelOnly" class="login-error small mb-2" role="alert"></div>
+                <p id="login-feedback" class="login-error small mb-2" role="alert" hidden></p>
 
                 <div class="form-group">
                     <label for="Email">Địa chỉ Email</label>
@@ -53,7 +53,7 @@
                         <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                         <input type="email" class="form-control" asp-for="Email" placeholder="admin@igms.local" autocomplete="email" autofocus />
                     </div>
-                    <span asp-validation-for="Email" class="text-danger small mt-1 d-block"></span>
+                    <span asp-validation-for="Email" class="login-error small mt-1 d-block"></span>
                 </div>
 
                 <div class="form-group">
@@ -66,7 +66,7 @@
                             <svg class="eye-off-icon d-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24M1 1l22 22"></path></svg>
                         </button>
                     </div>
-                    <span asp-validation-for="Password" class="text-danger small mt-1 d-block"></span>
+                    <span asp-validation-for="Password" class="login-error small mt-1 d-block"></span>
                 </div>
 
                 <div class="form-options">

@@ -448,6 +448,66 @@
     border-block: 1px solid var(--ui-line);
 }
 .user-list-search .header-search-field { flex: 0 1 28rem; }
+
+.user-status-badge {
+    display: inline-block;
+    padding: .25rem .625rem;
+    border: 1px solid var(--user-status-border);
+    border-radius: 999px;
+    background-color: var(--user-status-background);
+    color: var(--user-status-text);
+    font-size: .8125rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.user-status-badge[data-account-status="active"] {
+    --user-status-background: #dcfce7;
+    --user-status-text: #14532d;
+    --user-status-border: #86c99c;
+}
+
+.user-status-badge[data-account-status="pending"] {
+    --user-status-background: #fef3c7;
+    --user-status-text: #713f12;
+    --user-status-border: #d5ae56;
+}
+
+.user-status-badge[data-account-status="locked"] {
+    --user-status-background: #ffe4e6;
+    --user-status-text: #881337;
+    --user-status-border: #dc98a6;
+}
+
+.user-status-badge[data-account-status="disabled"] {
+    --user-status-background: #e2e8f0;
+    --user-status-text: #334155;
+    --user-status-border: #a4b1c3;
+}
+
+[data-theme="dark"] .user-status-badge[data-account-status="active"] {
+    --user-status-background: #153d2d;
+    --user-status-text: #b7f7cf;
+    --user-status-border: #468565;
+}
+
+[data-theme="dark"] .user-status-badge[data-account-status="pending"] {
+    --user-status-background: #46351a;
+    --user-status-text: #fde6a5;
+    --user-status-border: #9c793e;
+}
+
+[data-theme="dark"] .user-status-badge[data-account-status="locked"] {
+    --user-status-background: #48262f;
+    --user-status-text: #ffccd4;
+    --user-status-border: #a76575;
+}
+
+[data-theme="dark"] .user-status-badge[data-account-status="disabled"] {
+    --user-status-background: #303b4c;
+    --user-status-text: #e2e8f0;
+    --user-status-border: #75849a;
+}
 .page-search-match {
     outline: 2px solid var(--ui-ring);
     outline-offset: 2px;
@@ -788,6 +848,9 @@
     align-items: center;
     justify-content: space-between;
 }
+
+.notification-ack-error { color: #b42318; }
+[data-theme="dark"] .notification-ack-error { color: #fda4af; }
 
 [data-notification-status]:not(:empty) {
     padding-block: .75rem;

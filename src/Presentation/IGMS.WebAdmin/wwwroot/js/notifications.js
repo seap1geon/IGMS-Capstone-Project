@@ -22,6 +22,7 @@
     const popupAnnouncement = document.querySelector('[data-popup-announcement]');
     document.body.append(popup);
     const details = document.getElementById('notification-details');
+    const detailError = details?.querySelector('#notif-detail-error');
     const getAntiforgeryToken = () => {
         return inbox.querySelector('input[name="__RequestVerificationToken"]')?.value ||
                document.querySelector('input[name="__RequestVerificationToken"]')?.value ||
@@ -309,10 +310,6 @@
         return url;
     }
 
-    function relatedLabel() {
-        return inbox.dataset.role === 'farmer' ? 'Mở trang cảnh báo' : 'Xem thiết bị';
-    }
-
     function readUrlFor(item) {
         const url = new URL(inbox.dataset.readUrl, location.href);
         url.searchParams.set('id', item.id);
@@ -520,6 +517,8 @@
                 }
                 status.style.display = 'block';
                 if (pagination) pagination.hidden = true;
+                if (previous) previous.disabled = true;
+                if (next) next.disabled = true;
                 return;
             }
 
@@ -663,9 +662,15 @@
         });
     });
 
+    function setDetailError(message = '') {
+        detailError.hidden = !message;
+        detailError.textContent = message;
+    }
+
     function openDirectAlertDetails(item) {
         if (!details) return;
         currentDetailItem = item;
+        setDetailError();
 
         const meta = ALERT_META[item.type] || {
             title: alertTitle(item) || 'Cảnh báo hệ thống',
@@ -780,6 +785,7 @@
         detailAckBtn.addEventListener('click', async () => {
             if (!currentDetailItem || detailSaving) return;
             detailSaving = true;
+            setDetailError();
             detailAckBtn.disabled = true;
             detailAckBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> <span>Đang xử lý…</span>';
 
@@ -788,7 +794,7 @@
                 const url = new URL(inbox.dataset.acknowledgeUrl || '/Notifications/Acknowledge', location.href);
                 url.searchParams.set('id', currentDetailItem.id);
 
-                const response = await fetch(url, {
+                const response = await request(url, {
                     method: 'POST',
                     headers: {
                         RequestVerificationToken: token,
@@ -856,10 +862,13 @@
                 refresh(true);
             } catch (err) {
                 console.error('[Notifications] Failed to acknowledge alert:', err);
-                if (window.igmsToast) {
-                    window.igmsToast('Không thể xác nhận cảnh báo. Vui lòng thử lại.', 'danger', 4000);
+                const message = 'Không thể đánh dấu cảnh báo đã xử lý. Vui lòng thử lại.';
+                if (details.open) {
+                    setDetailError(message);
+                } else if (window.igmsToast) {
+                    window.igmsToast(message, 'danger', 4000);
                 } else if (window.igmsNotify) {
-                    window.igmsNotify('Không thể xác nhận cảnh báo. Vui lòng thử lại.', true);
+                    window.igmsNotify(message, true);
                 }
                 detailAckBtn.disabled = false;
                 detailAckBtn.classList.remove('d-none');

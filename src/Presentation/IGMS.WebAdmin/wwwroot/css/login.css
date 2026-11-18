@@ -540,6 +540,9 @@ body {
     color: var(--error);
 }
 
+.login-error { color: #b42318; }
+[data-theme="dark"] .login-error { color: var(--error); }
+
 .d-block {
     display: block;
 }
