@@ -1,6 +1,9 @@
 @{
     Layout = "_LayoutFarmer";
     ViewData["Title"] = "Báo cáo Phân tích";
+
+    var rawGarden = ViewBag.GardenName as string ?? "Vườn Sâm Ngọc Linh";
+    var cleanGarden = System.Text.RegularExpressions.Regex.Replace(rawGarden, @"\s*\([^)]*Lô[^)]*\)", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
 }
 
 <!-- ======================================================== -->
@@ -10,7 +13,7 @@
     <h3 class="fw-bold mb-1 text-dark">HỆ THỐNG QUẢN LÝ SÂM NGỌC LINH - IGMS</h3>
     <h5 class="text-secondary mb-2">BÁO CÁO VI KHÍ HẬU VÀ VẬN HÀNH TƯỚI TIÊU</h5>
     <div class="small text-muted border-top border-bottom py-1.5 d-flex justify-content-center gap-4">
-        <span>Vườn: <strong id="printGardenName">Vườn Sâm Ngọc Linh</strong></span>
+        <span>Vườn: <strong id="printGardenName">@cleanGarden</strong></span>
         <span>Phạm vi: <strong id="printScopeName">Toàn bộ vườn</strong></span>
         <span>Thời gian: <strong id="printPeriod">--</strong></span>
     </div>
@@ -21,33 +24,37 @@
 <!-- ======================================================== -->
 <div class="card mb-4 border-0 shadow-sm rounded-4 bg-white p-3 no-print">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <!-- Bên trái: Vị trí vườn, Dropdown Scope, Nút chọn nhanh & Bộ lọc ngày -->
+        <!-- Bên trái: Vị trí vườn, Dropdown Scope, Dropdown Thời gian & Bộ lọc ngày ẩn/hiện -->
         <div class="d-flex flex-wrap align-items-center gap-2.5">
-            <!-- Garden Badge -->
+            <!-- Garden Badge (Chỉ hiển thị tên vườn, không chứa Lô) -->
             <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.8rem;">
                 <i class="bi bi-tree-fill"></i>
-                <span id="reportGardenName">Vườn Sâm Ngọc Linh</span>
+                <span id="reportGardenName">@cleanGarden</span>
             </span>
 
-            <!-- Scope Dropdown Filter -->
+            <!-- Scope Dropdown Filter (Bỏ emoji, dùng optgroup sạch) -->
             <div class="d-flex align-items-center gap-1.5 flex-nowrap">
                 <span class="text-muted small fw-semibold text-nowrap d-none d-lg-inline" style="font-size: 0.78rem;">Phạm vi:</span>
-                <select id="reportScopeSelect" class="form-select form-select-sm rounded-pill border-0 shadow-sm bg-body-tertiary fw-semibold text-secondary px-3 py-1.5" style="min-width: 210px; font-size: 0.82rem; height: 38px;">
-                    <option value="all">🌐 Toàn bộ vườn (Tổng hợp)</option>
+                <select id="reportScopeFilter" class="form-select form-select-sm rounded-pill border-0 shadow-sm bg-body-tertiary fw-semibold text-secondary px-3 py-1.5" style="min-width: 220px; font-size: 0.82rem; height: 38px;">
+                    <option value="all">Toàn bộ vườn (Tổng hợp)</option>
                     <optgroup id="scopeParcelsGroup" label="Theo Lô Canh Tác"></optgroup>
                     <optgroup id="scopeDevicesGroup" label="Theo Trạm IoT"></optgroup>
                 </select>
             </div>
 
-            <!-- Quick Ranges Group -->
-            <div class="btn-group btn-group-sm p-1 bg-body-tertiary rounded-pill border flex-nowrap" role="group">
-                <button type="button" class="btn btn-sm rounded-pill fw-semibold px-2.5 py-1 time-range-btn" data-range="24h">24 Giờ</button>
-                <button type="button" class="btn btn-sm rounded-pill fw-semibold px-2.5 py-1 time-range-btn active" data-range="7d">7 Ngày</button>
-                <button type="button" class="btn btn-sm rounded-pill fw-semibold px-2.5 py-1 time-range-btn" data-range="30d">30 Ngày</button>
+            <!-- Time Range Dropdown Filter -->
+            <div class="d-flex align-items-center gap-1.5 flex-nowrap">
+                <span class="text-muted small fw-semibold text-nowrap d-none d-lg-inline" style="font-size: 0.78rem;">Thời gian:</span>
+                <select id="reportTimeRangeFilter" class="form-select form-select-sm igms-select rounded-pill border-0 shadow-sm bg-body-tertiary fw-semibold text-secondary px-3 py-1.5" style="width: 150px; font-size: 0.82rem; height: 38px;">
+                    <option value="24h">24 giờ qua</option>
+                    <option value="7d" selected>7 ngày qua</option>
+                    <option value="30d">30 ngày qua</option>
+                    <option value="custom">Tùy chỉnh ngày...</option>
+                </select>
             </div>
 
-            <!-- Date Inputs -->
-            <div class="d-flex align-items-center gap-1 bg-body-tertiary px-2.5 py-1 rounded-pill border flex-nowrap" style="height: 38px;">
+            <!-- Date Inputs (Chỉ hiện khi chọn 'Tùy chỉnh ngày...') -->
+            <div id="customDateRangeContainer" class="d-none align-items-center gap-1 bg-body-tertiary px-2.5 py-1 rounded-pill border flex-nowrap" style="height: 38px;">
                 <i class="bi bi-calendar3 text-muted small me-1"></i>
                 <input type="date" id="reportFromDate" class="form-control form-control-sm border-0 bg-transparent p-0 text-secondary fw-semibold font-tabular" style="font-size: 0.78rem; width: 105px;" title="Từ ngày">
                 <span class="text-muted small px-1">–</span>
@@ -186,16 +193,43 @@
         </div>
     </div>
 
+    <!-- Empty State (Hiển thị khi 0 trạm hoặc 0 bản ghi) -->
+    <div id="chartEmptyState" class="d-none flex-column align-items-center justify-content-center text-center p-5 rounded-4 chart-empty-state">
+        <div class="rounded-circle p-3 d-flex align-items-center justify-content-center mb-3" style="background-color: #f1f5f9; color: #64748b; width: 64px; height: 64px;">
+            <i class="bi bi-broadcast fs-3"></i>
+        </div>
+        <h6 class="fw-bold text-dark mb-1">Chưa có dữ liệu quan trắc</h6>
+        <p class="text-muted small mb-0" style="max-width: 360px;">Khu vực hoặc khoảng thời gian bạn chọn hiện chưa có bản ghi cảm biến nào.</p>
+    </div>
+
     <!-- Chart Canvas Container -->
-    <div style="position: relative; min-height: 360px; height: 360px; width: 100%;">
+    <div id="chartCanvasWrapper" style="position: relative; min-height: 360px; height: 360px; width: 100%;">
         <canvas id="reportClimateChart"></canvas>
     </div>
 </div>
 
 <!-- ======================================================== -->
-<!-- 4. HÀNG 3: BỐ CỤC 2 CỘT (SO SÁNH LÔ & NHẬT KÝ TƯỚI)       -->
+<!-- 4. HÀNG 3: NHẬN XÉT NÔNG HỌC & VẬN HÀNH (BANNER NGANG)    -->
 <!-- ======================================================== -->
-<div class="row g-4 mb-4">
+<div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 mb-4">
+    <div class="d-flex align-items-center gap-2 mb-2.5">
+        <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 30px; height: 30px;">
+            <i class="bi bi-stars fs-6"></i>
+        </div>
+        <div>
+            <h6 class="fw-bold text-dark mb-0" style="font-size: 0.9rem;">Nhận Xét Nông Học & Vận Hành</h6>
+            <span class="text-muted" style="font-size: 0.72rem;">Đánh giá tự động từ dữ liệu vi khí hậu thực địa</span>
+        </div>
+    </div>
+    <div class="row row-cols-1 row-cols-md-3 g-3" id="smartInsightsContainer">
+        <div class="col"><div class="p-3 rounded-3 bg-light border border-light-subtle text-muted small">Đang phân tích dữ liệu vi khí hậu...</div></div>
+    </div>
+</div>
+
+<!-- ======================================================== -->
+<!-- 5. HÀNG 4: BỐ CỤC 2 CỘT NGANG NHAU (SO SÁNH LÔ & NHẬT KÝ)  -->
+<!-- ======================================================== -->
+<div class="row g-4 mb-4 align-items-stretch">
     <!-- Cột Trái (col-lg-7): Bảng So Sánh Hiệu Suất Các Lô Canh Tác -->
     <div class="col-lg-7">
         <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100">
@@ -213,13 +247,13 @@
                 <table class="table table-hover align-middle mb-0" id="parcelComparisonTable">
                     <thead>
                         <tr class="text-muted small border-bottom" style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em;">
-                            <th>Lô Canh Tác</th>
-                            <th class="text-center">Số Trạm</th>
-                            <th class="text-end">Ẩm Đất TB</th>
-                            <th class="text-end">Nhiệt Độ TB</th>
-                            <th class="text-center">Lần Tưới</th>
-                            <th class="text-center">Cảnh Báo</th>
-                            <th class="text-center">Đánh Giá</th>
+                            <th class="text-nowrap" style="min-width: 140px;">Lô Canh Tác</th>
+                            <th class="text-center text-nowrap">Số Trạm</th>
+                            <th class="text-end text-nowrap">Ẩm Đất TB</th>
+                            <th class="text-end text-nowrap">Nhiệt Độ TB</th>
+                            <th class="text-center text-nowrap">Lần Tưới</th>
+                            <th class="text-center text-nowrap">Cảnh Báo</th>
+                            <th class="text-center text-nowrap">Đánh Giá</th>
                         </tr>
                     </thead>
                     <tbody id="parcelComparisonBody" class="small">
@@ -230,53 +264,33 @@
         </div>
     </div>
 
-    <!-- Cột Phải (col-lg-5): Nhận Xét Thông Minh & 5 Lệnh Tưới Gần Nhất -->
+    <!-- Cột Phải (col-lg-5): 5 Chu Kỳ Tưới Gần Nhất (Gộp cột chống vỡ, không cuộn ngang) -->
     <div class="col-lg-5">
-        <div class="d-flex flex-column gap-3 h-100">
-            <!-- Smart Insights Card -->
-            <div class="card rounded-4 border-0 shadow-sm bg-white p-4">
-                <div class="d-flex align-items-center gap-2 mb-3">
-                    <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 32px; height: 32px;">
-                        <i class="bi bi-stars fs-6"></i>
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #eff6ff; color: #2563eb; width: 30px; height: 30px;">
+                        <i class="bi bi-clock-history fs-6"></i>
                     </div>
-                    <div>
-                        <h6 class="fw-bold text-dark mb-0">Nhận Xét Nông Học & Vận Hành</h6>
-                        <span class="text-muted" style="font-size: 0.75rem;">Đánh giá tự động từ dữ liệu vi khí hậu thực địa</span>
-                    </div>
+                    <h6 class="fw-bold text-dark mb-0" style="font-size: 0.9rem;">5 Chu Kỳ Tưới Gần Nhất</h6>
                 </div>
-                <ul id="smartInsightsList" class="list-unstyled mb-0 d-flex flex-column gap-2.5 small">
-                    <li class="text-muted">Đang phân tích dữ liệu vi khí hậu...</li>
-                </ul>
+                <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small" style="font-size: 0.72rem;">Thực địa</span>
             </div>
 
-            <!-- Recent 5 Irrigations Card -->
-            <div class="card rounded-4 border-0 shadow-sm bg-white p-4 flex-grow-1">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center" style="background-color: #eff6ff; color: #2563eb; width: 32px; height: 32px;">
-                            <i class="bi bi-clock-history fs-6"></i>
-                        </div>
-                        <h6 class="fw-bold text-dark mb-0">5 Chu Kỳ Tưới Gần Nhất</h6>
-                    </div>
-                    <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small" style="font-size: 0.72rem;">Thực địa</span>
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-sm table-borderless align-middle mb-0" id="recentIrrigationTable">
-                        <thead>
-                            <tr class="text-muted border-bottom" style="font-size: 0.75rem; text-transform: uppercase;">
-                                <th>Thời Gian</th>
-                                <th>Vị Trí</th>
-                                <th class="text-center">Thời Lượng</th>
-                                <th class="text-center">Nguồn</th>
-                                <th class="text-end">Trạng Thái</th>
-                            </tr>
-                        </thead>
-                        <tbody id="recentIrrigationBody" class="small" style="font-size: 0.8rem;">
-                            <tr><td colspan="5" class="text-center text-muted py-3">Đang tải nhật ký tưới...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 w-100" id="recentIrrigationTable">
+                    <thead>
+                        <tr class="text-muted border-bottom" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.02em;">
+                            <th class="text-nowrap" style="width: 38%;">Vị Trí & Giờ</th>
+                            <th class="text-center text-nowrap" style="width: 20%;">Thời Lượng</th>
+                            <th class="text-center text-nowrap" style="width: 18%;">Nguồn</th>
+                            <th class="text-end text-nowrap" style="width: 24%;">Trạng Thái</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recentIrrigationBody" class="small" style="font-size: 0.78rem;">
+                        <tr><td colspan="4" class="text-center text-muted py-3">Đang tải nhật ký tưới...</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

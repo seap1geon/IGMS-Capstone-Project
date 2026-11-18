@@ -22,15 +22,20 @@
 
     // DOM Elements
     const elements = {
-        scopeSelect: document.getElementById('reportScopeSelect'),
+        scopeFilter: document.getElementById('reportScopeFilter'),
         scopeParcelsGroup: document.getElementById('scopeParcelsGroup'),
         scopeDevicesGroup: document.getElementById('scopeDevicesGroup'),
+        timeRangeFilter: document.getElementById('reportTimeRangeFilter'),
+        customDateRangeContainer: document.getElementById('customDateRangeContainer'),
         fromDateInput: document.getElementById('reportFromDate'),
         toDateInput: document.getElementById('reportToDate'),
-        timeRangeButtons: document.querySelectorAll('.time-range-btn'),
         seriesToggleButtons: document.querySelectorAll('.series-toggle-btn'),
         btnExportCsv: document.getElementById('btnExportCsv'),
+
+        // Chart & Empty State
         chartCanvas: document.getElementById('reportClimateChart'),
+        chartCanvasWrapper: document.getElementById('chartCanvasWrapper'),
+        chartEmptyState: document.getElementById('chartEmptyState'),
 
         // KPIs
         kpiOptimalClimate: document.getElementById('kpiOptimalClimate'),
@@ -41,9 +46,9 @@
         kpiAlertReliability: document.getElementById('kpiAlertReliability'),
         kpiAlertDetail: document.getElementById('kpiAlertDetail'),
 
-        // Tables & Insights
+        // Insights & Tables
+        smartInsightsContainer: document.getElementById('smartInsightsContainer'),
         parcelComparisonBody: document.getElementById('parcelComparisonBody'),
-        smartInsightsList: document.getElementById('smartInsightsList'),
         recentIrrigationBody: document.getElementById('recentIrrigationBody'),
 
         // Print & Titles
@@ -51,6 +56,12 @@
         printGardenName: document.getElementById('printGardenName'),
         printScopeName: document.getElementById('printScopeName'),
         printPeriod: document.getElementById('printPeriod')
+    };
+
+    // Clean Garden Name (Remove static '(Lô ...)' tags)
+    const cleanGardenName = (name) => {
+        if (!name) return 'Vườn Sâm Ngọc Linh';
+        return name.replace(/\s*\([^)]*Lô[^)]*\)/gi, '').trim();
     };
 
     // Format Helpers
@@ -79,7 +90,7 @@
         if (!includeTime) return `${day}/${month}/${year}`;
         const hours = String(d.getHours()).padStart(2, '0');
         const minutes = String(d.getMinutes()).padStart(2, '0');
-        return `${hours}:${minutes} ${day}/${month}`;
+        return `${hours}:${minutes} • ${day}/${month}`;
     };
 
     // Set time range helper
@@ -105,14 +116,6 @@
             elements.toDateInput.value = formatDateForInput(end);
         }
 
-        elements.timeRangeButtons.forEach(btn => {
-            if (btn.dataset.range === range) {
-                btn.classList.add('active');
-            } else {
-                btn.classList.remove('active');
-            }
-        });
-
         updatePrintHeader();
     }
 
@@ -120,13 +123,13 @@
         if (elements.printPeriod && state.fromDate && state.toDate) {
             elements.printPeriod.textContent = `${formatDateTimeVi(state.fromDate, false)} – ${formatDateTimeVi(state.toDate, false)}`;
         }
-        if (elements.printScopeName && elements.scopeSelect) {
-            const selectedText = elements.scopeSelect.options[elements.scopeSelect.selectedIndex]?.text || 'Toàn bộ vườn';
+        if (elements.printScopeName && elements.scopeFilter) {
+            const selectedText = elements.scopeFilter.options[elements.scopeFilter.selectedIndex]?.text || 'Toàn bộ vườn';
             elements.printScopeName.textContent = selectedText.replace(/^[^\w\s]+/, '').trim();
         }
     }
 
-    // Chart.js Optimal Zone Plugin for 60% - 75% Soil Moisture
+    // Chart.js Optimal Zone Plugin for 60% - 75% Soil Moisture (Placed at Top-Left with Soft White Background)
     const optimalSoilZonePlugin = {
         id: 'optimalSoilZone',
         beforeDraw(chart) {
@@ -138,11 +141,11 @@
             const bottom = yScale.getPixelForValue(60);
 
             ctx.save();
-            // Light green highlight background for 60% - 75%
+            // Subtle green band
             ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
             ctx.fillRect(chartArea.left, top, chartArea.right - chartArea.left, bottom - top);
 
-            // Subtle dashed borders
+            // Dashed boundary lines
             ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
             ctx.lineWidth = 1;
             ctx.setLineDash([4, 4]);
@@ -153,11 +156,34 @@
             ctx.lineTo(chartArea.right, bottom);
             ctx.stroke();
 
-            // Watermark text in upper right corner of band
-            ctx.fillStyle = 'rgba(5, 150, 105, 0.65)';
-            ctx.font = '600 11px Inter, system-ui, sans-serif';
-            ctx.textAlign = 'right';
-            ctx.fillText('Ngưỡng tối ưu sâm Ngọc Linh (60% – 75%)', chartArea.right - 8, top + 14);
+            // Text pill at TOP-LEFT of band with translucent white badge background
+            const labelText = 'Ngưỡng tối ưu sâm Ngọc Linh (60% – 75%)';
+            ctx.font = '600 11px Inter, system-ui, -apple-system, sans-serif';
+            const textMetrics = ctx.measureText(labelText);
+            const badgeW = textMetrics.width + 16;
+            const badgeH = 20;
+            const badgeX = chartArea.left + 12;
+            const badgeY = top + 6;
+
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)';
+            ctx.lineWidth = 1;
+
+            if (typeof ctx.roundRect === 'function') {
+                ctx.beginPath();
+                ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 4);
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                ctx.fillRect(badgeX, badgeY, badgeW, badgeH);
+                ctx.strokeRect(badgeX, badgeY, badgeW, badgeH);
+            }
+
+            ctx.fillStyle = '#047857';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(labelText, badgeX + 8, badgeY + badgeH / 2);
             ctx.restore();
         }
     };
@@ -223,13 +249,13 @@
                         type: 'bar',
                         label: 'Tưới tiêu (Phút)',
                         data: [],
-                        backgroundColor: 'rgba(59, 130, 246, 0.55)',
+                        backgroundColor: 'rgba(59, 130, 246, 0.65)',
                         borderColor: '#2563eb',
                         borderWidth: 1,
                         borderRadius: 4,
                         barThickness: 12,
                         maxBarThickness: 24,
-                        yAxisID: 'y2',
+                        yAxisID: 'yIrrigation',
                         order: 4
                     }
                 ]
@@ -321,11 +347,11 @@
                             callback: value => value + '°C'
                         }
                     },
-                    y2: {
+                    yIrrigation: {
                         type: 'linear',
-                        display: false, // Hidden axis scale to keep layout neat; tooltips show minutes
+                        display: false, // Dedicated hidden scale for irrigation bars at the bottom
                         min: 0,
-                        max: 60,
+                        max: 30,
                         grid: {
                             drawOnChartArea: false
                         }
@@ -355,7 +381,7 @@
         });
     }
 
-    // Load Scope Dropdown Options (Parcels & Devices) from DashboardData
+    // Load Scope Dropdown Options (Parcels & Devices) WITHOUT EMOJIS
     async function loadScopeOptions() {
         try {
             const res = await fetch('/Farmer/DashboardData', { credentials: 'same-origin' });
@@ -363,33 +389,33 @@
             const data = await res.json();
 
             if (data.gardenName) {
-                state.gardenName = data.gardenName;
-                if (elements.reportGardenName) elements.reportGardenName.textContent = data.gardenName;
-                if (elements.printGardenName) elements.printGardenName.textContent = data.gardenName;
+                state.gardenName = cleanGardenName(data.gardenName);
+                if (elements.reportGardenName) elements.reportGardenName.textContent = state.gardenName;
+                if (elements.printGardenName) elements.printGardenName.textContent = state.gardenName;
             }
 
             state.parcels = data.parcels || [];
             state.devices = data.devices || [];
 
-            // Populate Parcels
+            // Populate Parcels (Plain text, no emoji)
             if (elements.scopeParcelsGroup) {
                 elements.scopeParcelsGroup.innerHTML = '';
                 state.parcels.forEach(p => {
                     const opt = document.createElement('option');
                     opt.value = `parcel:${p.id}`;
-                    opt.textContent = `🌱 ${p.name} (${p.totalDevices || 0} trạm)`;
+                    opt.textContent = `${p.name} (${p.totalDevices || 0} trạm)`;
                     elements.scopeParcelsGroup.appendChild(opt);
                 });
             }
 
-            // Populate Devices
+            // Populate Devices (Plain text, no emoji)
             if (elements.scopeDevicesGroup) {
                 elements.scopeDevicesGroup.innerHTML = '';
                 state.devices.forEach(d => {
                     const opt = document.createElement('option');
                     opt.value = `device:${d.deviceCode}`;
                     const parcelTag = d.parcelName ? ` - ${d.parcelName}` : '';
-                    opt.textContent = `📟 ${d.deviceCode}${parcelTag}`;
+                    opt.textContent = `${d.deviceCode}${parcelTag}`;
                     elements.scopeDevicesGroup.appendChild(opt);
                 });
             }
@@ -400,7 +426,7 @@
 
     // Parse Scope into query params
     function getScopeParams() {
-        const val = elements.scopeSelect ? elements.scopeSelect.value : state.scope;
+        const val = elements.scopeFilter ? elements.scopeFilter.value : state.scope;
         let parcelId = null;
         let deviceId = null;
 
@@ -433,7 +459,6 @@
         updatePrintHeader();
 
         try {
-            // Concurrent fetch
             const [envRes, sumRes] = await Promise.all([
                 fetch(envUrl, { credentials: 'same-origin' }),
                 fetch(sumUrl, { credentials: 'same-origin' })
@@ -456,9 +481,23 @@
         }
     }
 
-    // Render Chart
+    // Render Chart or Empty State
     function renderChart(points) {
-        if (!state.chart || !points) return;
+        if (!elements.chartCanvasWrapper || !elements.chartEmptyState) return;
+
+        // Requirement 2: Empty State Handling
+        if (!points || points.length === 0) {
+            elements.chartCanvasWrapper.classList.add('d-none');
+            elements.chartEmptyState.classList.remove('d-none');
+            elements.chartEmptyState.classList.add('d-flex');
+            return;
+        }
+
+        elements.chartEmptyState.classList.add('d-none');
+        elements.chartEmptyState.classList.remove('d-flex');
+        elements.chartCanvasWrapper.classList.remove('d-none');
+
+        if (!state.chart) return;
 
         const isShort = state.range === '24h';
         state.chart.data.labels = points.map(p => {
@@ -473,6 +512,12 @@
         state.chart.data.datasets[1].data = points.map(p => p.airTemperature);
         state.chart.data.datasets[2].data = points.map(p => p.airHumidity);
         state.chart.data.datasets[3].data = points.map(p => p.irrigationMinutes || 0);
+
+        // Dynamically configure yIrrigation scale so bars sit nicely at the bottom
+        const maxIrrigation = Math.max(...points.map(p => p.irrigationMinutes || 0), 0);
+        if (state.chart.options.scales.yIrrigation) {
+            state.chart.options.scales.yIrrigation.max = Math.max(10, Math.ceil(maxIrrigation * 3));
+        }
 
         state.chart.update();
     }
@@ -524,7 +569,37 @@
         }
     }
 
-    // Render Parcel Comparisons Table
+    // Requirement 3: Render Smart Insights into Horizontal 3-Column Banner
+    function renderSmartInsights(insights) {
+        if (!elements.smartInsightsContainer) return;
+
+        if (!insights || insights.length === 0) {
+            elements.smartInsightsContainer.innerHTML = '<div class="col-12"><div class="p-3 rounded-3 bg-light text-muted small">Chưa có nhận xét nào trong khoảng thời gian này.</div></div>';
+            return;
+        }
+
+        const icons = [
+            { icon: 'bi-patch-check-fill', bg: '#ecfdf5', color: '#059669' },
+            { icon: 'bi-droplet-half', bg: '#eff6ff', color: '#2563eb' },
+            { icon: 'bi-lightbulb-fill', bg: '#fef3c7', color: '#d97706' }
+        ];
+
+        elements.smartInsightsContainer.innerHTML = insights.map((text, idx) => {
+            const style = icons[idx % icons.length];
+            return `
+                <div class="col">
+                    <div class="p-3 rounded-3 bg-light border border-light-subtle h-100 d-flex align-items-start" style="gap: 10px;">
+                        <div class="rounded-circle p-1.5 flex-shrink-0 d-flex align-items-center justify-content-center" style="background-color: ${style.bg}; color: ${style.color}; width: 28px; height: 28px;">
+                            <i class="bi ${style.icon} fs-6"></i>
+                        </div>
+                        <span class="text-secondary fw-medium" style="font-size: 0.82rem; line-height: 1.45;">${text}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Requirement 4: Render Parcel Comparisons Table (No yellow border, clean active indicator)
     function renderParcelComparisons(comparisons) {
         if (!elements.parcelComparisonBody) return;
 
@@ -535,12 +610,12 @@
             return;
         }
 
-        const currentScope = elements.scopeSelect ? elements.scopeSelect.value : 'all';
+        const currentScope = elements.scopeFilter ? elements.scopeFilter.value : 'all';
 
         elements.parcelComparisonBody.innerHTML = comparisons.map(p => {
             const isLowest = p.isLowestSoil;
             const isActive = currentScope === `parcel:${p.parcelId}`;
-            const rowClass = `parcel-table-row ${isActive ? 'active-parcel' : ''} ${isLowest ? 'border-start border-3 border-warning' : ''}`;
+            const rowClass = `parcel-table-row ${isActive ? 'active-parcel' : ''}`;
 
             let statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Tối ưu</span>';
             if (p.status === 'Độ ẩm thấp') {
@@ -553,21 +628,23 @@
                 statusBadge = '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">Chưa có dữ liệu</span>';
             }
 
-            const lowestBadge = isLowest ? '<span class="badge bg-warning text-dark rounded-pill ms-1.5" style="font-size: 0.68rem;">Ẩm thấp nhất</span>' : '';
+            const lowestBadge = isLowest ? '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill ms-1.5 fw-semibold" style="font-size: 0.68rem;">Ẩm thấp nhất</span>' : '';
 
             return `
                 <tr class="${rowClass}" data-parcel-id="${p.parcelId}" title="Nhấp để lọc phân tích theo ${p.parcelName}">
-                    <td class="fw-semibold text-dark">
-                        <i class="bi bi-geo-alt-fill text-success me-1"></i>
-                        <span>${p.parcelName}</span>
-                        ${lowestBadge}
+                    <td class="fw-semibold text-dark text-nowrap pe-3">
+                        <div class="d-inline-flex align-items-center flex-wrap gap-1">
+                            <i class="bi bi-geo-alt-fill text-success"></i>
+                            <span>${p.parcelName}</span>
+                            ${lowestBadge}
+                        </div>
                     </td>
-                    <td class="text-center text-muted">${p.deviceCount} trạm</td>
-                    <td class="text-end fw-semibold font-tabular text-dark">${p.averageSoilMoisture != null ? `${formatNumber(p.averageSoilMoisture)}%` : '--'}</td>
-                    <td class="text-end font-tabular text-secondary">${p.averageAirTemperature != null ? `${formatNumber(p.averageAirTemperature)}°C` : '--'}</td>
-                    <td class="text-center font-tabular text-secondary">${p.irrigationCount} lần (${formatNumber(p.irrigationMinutes)}p)</td>
-                    <td class="text-center font-tabular">${p.alertCount > 0 ? `<span class="badge bg-danger-subtle text-danger rounded-pill">${p.alertCount}</span>` : '<span class="text-muted">0</span>'}</td>
-                    <td class="text-center">${statusBadge}</td>
+                    <td class="text-center text-muted text-nowrap px-2">${p.deviceCount} trạm</td>
+                    <td class="text-end fw-semibold font-tabular text-dark text-nowrap px-2">${p.averageSoilMoisture != null ? `${formatNumber(p.averageSoilMoisture)}%` : '--'}</td>
+                    <td class="text-end font-tabular text-secondary text-nowrap px-2">${p.averageAirTemperature != null ? `${formatNumber(p.averageAirTemperature)}°C` : '--'}</td>
+                    <td class="text-center font-tabular text-secondary text-nowrap px-2">${p.irrigationCount} lần (${formatNumber(p.irrigationMinutes)}p)</td>
+                    <td class="text-center font-tabular text-nowrap px-2">${p.alertCount > 0 ? `<span class="badge bg-danger-subtle text-danger rounded-pill px-1.5">${p.alertCount}</span>` : '<span class="text-muted">0</span>'}</td>
+                    <td class="text-center text-nowrap ps-2">${statusBadge}</td>
                 </tr>
             `;
         }).join('');
@@ -576,45 +653,19 @@
         elements.parcelComparisonBody.querySelectorAll('.parcel-table-row').forEach(row => {
             row.addEventListener('click', () => {
                 const parcelId = row.dataset.parcelId;
-                if (!parcelId || !elements.scopeSelect) return;
-                elements.scopeSelect.value = `parcel:${parcelId}`;
+                if (!parcelId || !elements.scopeFilter) return;
+                elements.scopeFilter.value = `parcel:${parcelId}`;
                 loadReportData();
             });
         });
     }
 
-    // Render Smart Insights
-    function renderSmartInsights(insights) {
-        if (!elements.smartInsightsList) return;
-
-        if (!insights || insights.length === 0) {
-            elements.smartInsightsList.innerHTML = '<li class="text-muted">Chưa có nhận xét nào trong khoảng thời gian này.</li>';
-            return;
-        }
-
-        const icons = [
-            'bi-patch-check-fill text-success',
-            'bi-droplet-half text-primary',
-            'bi-lightbulb-fill text-warning'
-        ];
-
-        elements.smartInsightsList.innerHTML = insights.map((text, idx) => {
-            const iconClass = icons[idx % icons.length];
-            return `
-                <li class="d-flex align-items-start gap-2.5 p-2 rounded-3 bg-light/60">
-                    <i class="bi ${iconClass} fs-6 mt-0.5 flex-shrink-0"></i>
-                    <span class="text-secondary" style="font-size: 0.82rem;">${text}</span>
-                </li>
-            `;
-        }).join('');
-    }
-
-    // Render Recent 5 Irrigations
+    // Requirement 5: Render Recent 5 Irrigations (Compact 4-column table, NO horizontal scroll)
     function renderRecentIrrigations(recent) {
         if (!elements.recentIrrigationBody) return;
 
         if (!recent || recent.length === 0) {
-            elements.recentIrrigationBody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Không có chu kỳ tưới nào trong kỳ.</td></tr>';
+            elements.recentIrrigationBody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Không có chu kỳ tưới nào trong kỳ.</td></tr>';
             return;
         }
 
@@ -622,21 +673,27 @@
             const timeStr = formatDateTimeVi(cmd.commandSentAt);
             const location = cmd.parcelName || cmd.deviceId || 'Toàn vườn';
             const duration = cmd.durationSec >= 60 ? `${Math.round(cmd.durationSec / 60)} phút` : `${cmd.durationSec} giây`;
-            const sourceBadge = cmd.commandSource === 'Automatic'
-                ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">Tự động</span>'
-                : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill">Thủ công</span>';
 
-            const statusBadge = cmd.status === 'SUCCESS' || cmd.status === 'Acknowledged'
-                ? '<span class="text-success fw-semibold"><i class="bi bi-check2-circle me-1"></i>Thành công</span>'
-                : `<span class="text-muted">${cmd.status}</span>`;
+            const sourceBadge = cmd.commandSource === 'Automatic'
+                ? '<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;">Tự động</span>'
+                : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;">Thủ công</span>';
+
+            let statusBadge = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;"><i class="bi bi-check2 me-1"></i>Thành công</span>';
+            if (cmd.status === 'TIMEOUT' || cmd.status === 'FAILED') {
+                statusBadge = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;"><i class="bi bi-exclamation-triangle me-1"></i>Quá hạn</span>';
+            } else if (cmd.status === 'Pending') {
+                statusBadge = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill text-nowrap px-2 py-0.5" style="font-size: 0.7rem;">Đang chạy</span>';
+            }
 
             return `
                 <tr class="border-bottom">
-                    <td class="text-nowrap font-tabular text-secondary">${timeStr}</td>
-                    <td class="fw-medium text-dark text-truncate" style="max-width: 120px;" title="${location}">${location}</td>
-                    <td class="text-center font-tabular text-dark">${duration}</td>
-                    <td class="text-center">${sourceBadge}</td>
-                    <td class="text-end small">${statusBadge}</td>
+                    <td style="overflow: hidden;">
+                        <div class="fw-semibold text-dark text-truncate" style="max-width: 140px;" title="${location}">${location}</div>
+                        <div class="text-muted font-tabular text-nowrap" style="font-size: 0.72rem;">${timeStr}</div>
+                    </td>
+                    <td class="text-center font-tabular text-dark text-nowrap fw-medium px-1">${duration}</td>
+                    <td class="text-center text-nowrap px-1">${sourceBadge}</td>
+                    <td class="text-end text-nowrap ps-1">${statusBadge}</td>
                 </tr>
             `;
         }).join('');
@@ -664,7 +721,7 @@
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        const scopeClean = (elements.scopeSelect?.value || 'toan_vuon').replace(/[:*?"<>|]/g, '_');
+        const scopeClean = (elements.scopeFilter?.value || 'toan_vuon').replace(/[:*?"<>|]/g, '_');
         a.href = url;
         a.download = `BaoCao_ViKhiHau_${scopeClean}_${formatDateForInput(state.fromDate)}_${formatDateForInput(state.toDate)}.csv`;
         document.body.appendChild(a);
@@ -673,26 +730,38 @@
         URL.revokeObjectURL(url);
     }
 
-    // Event Listeners Initialization
+    // Setup Event Listeners
     function setupEvents() {
-        // Scope Select Change
-        if (elements.scopeSelect) {
-            elements.scopeSelect.addEventListener('change', () => {
+        // Scope Filter Change
+        if (elements.scopeFilter) {
+            elements.scopeFilter.addEventListener('change', () => {
                 loadReportData();
             });
         }
 
-        // Time Range Pills
-        elements.timeRangeButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                const range = btn.dataset.range;
-                if (!range) return;
-                setDateRange(range);
-                loadReportData();
+        // Time Range Dropdown Filter (Requirement 1)
+        if (elements.timeRangeFilter) {
+            elements.timeRangeFilter.addEventListener('change', () => {
+                const val = elements.timeRangeFilter.value;
+                if (val === 'custom') {
+                    // Show custom date range container
+                    if (elements.customDateRangeContainer) {
+                        elements.customDateRangeContainer.classList.remove('d-none');
+                        elements.customDateRangeContainer.classList.add('d-flex');
+                    }
+                } else {
+                    // Hide custom date range container
+                    if (elements.customDateRangeContainer) {
+                        elements.customDateRangeContainer.classList.add('d-none');
+                        elements.customDateRangeContainer.classList.remove('d-flex');
+                    }
+                    setDateRange(val);
+                    loadReportData();
+                }
             });
-        });
+        }
 
-        // Date Inputs Change
+        // Custom Date Inputs Change
         const onCustomDateChange = () => {
             if (!elements.fromDateInput || !elements.toDateInput) return;
             const fromVal = elements.fromDateInput.value;
@@ -701,7 +770,6 @@
                 state.fromDate = new Date(fromVal + 'T00:00:00');
                 state.toDate = new Date(toVal + 'T23:59:59');
                 state.range = 'custom';
-                elements.timeRangeButtons.forEach(b => b.classList.remove('active'));
                 loadReportData();
             }
         };
@@ -720,7 +788,7 @@
         initChart();
         setupSeriesToggles();
         setupEvents();
-        setDateRange('7d'); // Default to 7 days for balanced insights
+        setDateRange('7d');
         await loadScopeOptions();
         await loadReportData();
     });
