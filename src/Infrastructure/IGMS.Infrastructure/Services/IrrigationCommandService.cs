@@ -123,10 +123,35 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             if (input.Action == "ON" && !options.AllowStartCommands)
                 return new IrrigationResult(503, "Bật tưới đang khóa cho đến khi xác nhận firmware tự ngắt van an toàn. Bạn vẫn có thể gửi OFF.");
             var now = Now;
-            if (input.Action == "ON" && await db.IrrigationCommandLogs.AnyAsync(c => c.GardenId == gardenId &&
-                c.DeviceId == input.DeviceId && c.RelayId == 1 && c.Action == "ON" &&
-                c.Status != "FAILED" && c.Status != "COMPLETED" && c.CommandSentAt.AddSeconds(c.DurationSec + options.AckTimeoutSeconds) > now, ct))
-                return new IrrigationResult(409, "Relay đang có lệnh bật chờ phản hồi hoặc còn trong thời lượng dự kiến. Có thể gửi OFF.");
+            if (input.Action == "ON")
+            {
+                var activeOn = await db.IrrigationCommandLogs
+                    .Where(c => c.GardenId == gardenId &&
+                                c.DeviceId == input.DeviceId &&
+                                c.RelayId == 1 &&
+                                c.Action == "ON" &&
+                                c.Status != "FAILED" &&
+                                c.Status != "COMPLETED" &&
+                                c.CommandSentAt.AddSeconds(c.DurationSec + options.AckTimeoutSeconds) > now)
+                    .OrderByDescending(c => c.CommandSentAt)
+                    .FirstOrDefaultAsync(ct);
+
+                if (activeOn != null)
+                {
+                    var hasAcknowledgedOff = await db.IrrigationCommandLogs.AnyAsync(off =>
+                        off.GardenId == gardenId &&
+                        off.DeviceId == input.DeviceId &&
+                        off.RelayId == 1 &&
+                        off.Action == "OFF" &&
+                        (off.Status == "Acknowledged" || off.Status == "SUCCESS") &&
+                        off.Id > activeOn.Id, ct);
+
+                    if (!hasAcknowledgedOff)
+                    {
+                        return new IrrigationResult(409, "Relay đang có lệnh bật chờ phản hồi hoặc còn trong thời lượng dự kiến. Có thể gửi OFF.");
+                    }
+                }
+            }
             var command = new IrrigationCommandLog
             {
                 CommandId = commandId, GardenId = gardenId.Value, ParcelId = device.ParcelId, DeviceId = input.DeviceId,
@@ -215,6 +240,19 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, status).SetProperty(c => c.ExecutedAt, ack.ExecutedAt)
                 .SetProperty(c => c.FailureReason, ack.Status == "FAILED" ? "Thiết bị báo không thực hiện được lệnh." : null), ct);
         if (changed == 0) return false; // Unknown, duplicate or late ACK cannot rewrite a command.
+
+        if (ack.Status == "SUCCESS")
+        {
+            var offLog = await db.IrrigationCommandLogs.FirstOrDefaultAsync(c => c.CommandId == ack.CommandId && c.Action == "OFF", ct);
+            if (offLog != null)
+            {
+                await db.IrrigationCommandLogs.Where(c => c.GardenId == gardenId && c.DeviceId == deviceId &&
+                    c.RelayId == ack.RelayId && c.Action == "ON" && (c.Status == "Pending" || c.Status == "Acknowledged") &&
+                    c.Id < offLog.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "COMPLETED").SetProperty(c => c.ExecutedAt, ack.ExecutedAt), ct);
+            }
+        }
+
         Audit("device:" + deviceId, $"ACK {ack.CommandId}: {status}; vườn {gardenId}, relay {ack.RelayId}.");
         await db.SaveChangesAsync(ct);
         return true;

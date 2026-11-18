@@ -162,11 +162,16 @@
 
         if (response.redirected || !response.ok) {
             let msg = "Không thể gửi lệnh điều khiển.";
+            let serverMsg = "";
             try {
                 const errData = await response.json();
-                if (errData?.message) msg = errData.message;
+                if (errData?.message) serverMsg = errData.message;
             } catch { }
-            if (response.status === 409) msg = "Thiết bị đang có lệnh chờ xử lý.";
+            if (serverMsg) {
+                msg = serverMsg;
+            } else if (response.status === 409) {
+                msg = "Thiết bị đang có lệnh chờ xử lý hoặc chu kỳ tưới trước chưa kết thúc.";
+            }
             throw new Error(msg);
         }
     }
