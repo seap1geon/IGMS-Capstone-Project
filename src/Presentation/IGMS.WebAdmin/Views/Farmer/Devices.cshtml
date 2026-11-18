@@ -38,49 +38,11 @@
         <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-3">
             <!-- Nhóm Bộ Lọc (Lô & Trạng Thái) -->
             <div class="d-flex flex-wrap align-items-center gap-2.5">
-                <!-- Dropdown Chọn Lô (Searchable Dropdown có ô tìm nhanh và hiển thị số thiết bị) -->
-                <div class="dropdown" id="zone-filter-dropdown-wrapper">
-                    <button class="btn btn-outline-secondary dropdown-toggle rounded-3 px-3 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs igms-filter-btn" type="button" id="zone-filter-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" style="min-width: 215px; height: 40px;">
-                        <span id="zone-filter-label" class="d-flex align-items-center text-truncate">
-                            <i class="bi bi-layers text-success me-2"></i>
-                            <span class="text-truncate">Tất cả lô</span>
-                        </span>
-                    </button>
-                    <div class="dropdown-menu shadow-lg rounded-3 border-0 p-2" aria-labelledby="zone-filter-btn" id="zone-filter-menu-wrapper" style="min-width: 270px; max-width: 330px;">
-                        <!-- Ô tìm nhanh bên trong menu Lô -->
-                        <div class="px-2 py-1.5 border-bottom mb-1.5">
-                            <div class="input-group input-group-sm border rounded-2 bg-light px-2 align-items-center" style="height: 32px;">
-                                <span class="input-group-text border-0 bg-transparent p-0 text-muted me-1.5">
-                                    <i class="bi bi-search small"></i>
-                                </span>
-                                <input type="text" class="form-control border-0 bg-transparent shadow-none p-0 small" id="zone-dropdown-search-input" placeholder="Tìm nhanh tên lô..." autocomplete="off">
-                                <button class="btn btn-link text-muted p-0 border-0 d-none" type="button" id="zone-search-clear-btn" title="Xóa tìm kiếm lô">
-                                    <i class="bi bi-x-circle-fill small"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <!-- Danh sách các Lô với số lượng thiết bị -->
-                        <div class="overflow-y-auto igms-custom-scroll" style="max-height: 240px;" id="zone-filter-items-list">
-                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-2.5 small fw-semibold active d-flex align-items-center justify-content-between btn-zone-item" data-zone="all">
-                                <span class="d-flex align-items-center text-truncate">
-                                    <i class="bi bi-grid-fill text-muted me-2"></i>
-                                    <span class="zone-item-name">Tất cả lô</span>
-                                </span>
-                                <div class="d-flex align-items-center gap-1.5 flex-shrink-0 ms-2">
-                                    <span class="badge bg-light text-muted border" id="zone-all-count-badge">--</span>
-                                    <i class="bi bi-check2 text-success zone-check-icon"></i>
-                                </div>
-                            </button>
-                            <div class="dropdown-divider my-1"></div>
-                            <div id="zone-dynamic-items">
-                                <!-- Render động danh sách lô qua JS -->
-                            </div>
-                            <div id="zone-empty-search-msg" class="text-center py-3 text-muted small d-none">
-                                <i class="bi bi-search d-block mb-1 opacity-50"></i>
-                                <span>Không tìm thấy lô phù hợp</span>
-                            </div>
-                        </div>
-                    </div>
+                <!-- Dropdown Chọn Lô (Choices.js Searchable Select Chuyên Nghiệp) -->
+                <div style="min-width: 230px; max-width: 300px;" id="zone-filter-container">
+                    <select id="zone-filter-select" class="form-select igms-choices" data-search-placeholder="Tìm nhanh tên lô...">
+                        <option value="all">Tất cả lô</option>
+                    </select>
                 </div>
 
                 <!-- Dropdown Chọn Trạng Thái (Đồng bộ 100% chiều cao 40px, bo góc, font chữ) -->
