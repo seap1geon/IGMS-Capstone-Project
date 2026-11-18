@@ -2359,6 +2359,44 @@ tr.igms-interactive-item:hover td:first-child {
   color: #ffffff !important;
 }
 
+/* Custom Dropdown Overrides (Toolbar Status & Modal Unit) */
+.btn-status-item,
+.btn-unit-choice {
+  transition: all 0.15s ease;
+  color: #334155 !important;
+}
+
+.btn-status-item:hover,
+.btn-unit-choice:hover {
+  background-color: rgba(5, 150, 105, 0.08) !important;
+  color: var(--igms-primary, #059669) !important;
+}
+
+.btn-status-item.active,
+.btn-unit-choice.active {
+  background-color: rgba(5, 150, 105, 0.12) !important;
+  color: var(--igms-primary, #059669) !important;
+  font-weight: 700 !important;
+}
+
+[data-theme="dark"] .btn-status-item,
+[data-theme="dark"] .btn-unit-choice {
+  color: var(--igms-night-text, #e2e8f0) !important;
+}
+
+[data-theme="dark"] .btn-status-item:hover,
+[data-theme="dark"] .btn-unit-choice:hover {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  color: #6ee7b7 !important;
+}
+
+[data-theme="dark"] .btn-status-item.active,
+[data-theme="dark"] .btn-unit-choice.active {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+  color: #34d399 !important;
+}
+
+
 
 
 

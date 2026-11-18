@@ -38,7 +38,9 @@
 
         // Filter Toolbar
         zoneFilterPills: document.getElementById("zone-filter-pills"),
-        statusFilterSelect: document.getElementById("status-filter-select"),
+        statusFilterBtn: document.getElementById("status-filter-btn"),
+        statusFilterLabel: document.getElementById("status-filter-label"),
+        statusFilterMenu: document.getElementById("status-filter-menu"),
         deviceSearchInput: document.getElementById("device-search-input"),
 
         // Modal
@@ -51,11 +53,12 @@
         modalRefSoilBadge: document.getElementById("modal-ref-soil-badge"),
         modalRefTemp: document.getElementById("modal-ref-temp"),
         modalRefTempBadge: document.getElementById("modal-ref-temp-badge"),
-        modalRelayOptions: document.getElementById("modal-relay-options"),
         modalDurationLabel: document.getElementById("modal-duration-label"),
         modalDurationPresets: document.querySelectorAll("#manualControlModal .duration-preset-btn"),
         modalCustomInput: document.getElementById("modal-custom-duration-input"),
-        modalCustomUnit: document.getElementById("modal-custom-duration-unit"),
+        modalUnitBtn: document.getElementById("modal-unit-dropdown-btn"),
+        modalUnitLabel: document.getElementById("modal-unit-label"),
+        modalUnitMenu: document.getElementById("modal-unit-menu"),
         modalIrrigatingProgress: document.getElementById("modal-irrigating-progress"),
         modalCountdownVal: document.getElementById("modal-countdown-val"),
         modalProgressBar: document.getElementById("modal-progress-bar"),
@@ -456,8 +459,12 @@
         if (!device || !DOM.modalEl) return;
 
         state.activeModalDeviceCode = deviceCode;
-        state.modalSelectedRelay = 1;
+        state.modalSelectedRelay = 1; // Bơm (Relay 2) & Van (Relay 1) liên động đồng thời qua Relay 1
         state.modalSelectedDuration = 600;
+        state.modalSelectedUnit = "min";
+
+        // Always synchronize manualEnabled with switch status
+        state.manualEnabled = DOM.manualSwitch ? DOM.manualSwitch.checked : true;
 
         const parcelName = device.parcelName || (device.parcelId ? `Lô ${device.parcelId}` : "Lô thực địa");
 
@@ -483,25 +490,13 @@
             DOM.modalRefTempBadge.textContent = tempAssessment.text;
         }
 
-        // Safety Switch Warning
+        // Safety Switch Warning (d-none toggle)
         if (DOM.modalSafetyAlert) {
-            DOM.modalSafetyAlert.style.display = state.manualEnabled ? "none" : "flex";
+            DOM.modalSafetyAlert.classList.toggle("d-none", state.manualEnabled);
         }
         if (DOM.modalBtnStart) {
             DOM.modalBtnStart.disabled = !state.manualEnabled || state.isBusy;
             DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (10p)`;
-        }
-
-        // Relay selection reset
-        if (DOM.modalRelayOptions) {
-            DOM.modalRelayOptions.querySelectorAll(".relay-radio-card").forEach(c => {
-                const isR1 = c.dataset.relay === "1";
-                c.classList.toggle("active", isR1);
-                const icon = c.querySelector(".relay-check-icon");
-                if (icon) {
-                    icon.className = isR1 ? "bi bi-check-circle-fill text-success relay-check-icon" : "bi bi-circle text-muted relay-check-icon";
-                }
-            });
         }
 
         // Duration presets reset
@@ -527,6 +522,7 @@
     function syncModalDuration(numVal, unitVal) {
         let num = parseInt(numVal, 10);
         let unit = unitVal === "sec" ? "sec" : "min";
+        state.modalSelectedUnit = unit;
 
         if (unit === "min") {
             if (isNaN(num) || num < 1) num = 1;
@@ -539,7 +535,16 @@
         }
 
         if (DOM.modalCustomInput) DOM.modalCustomInput.value = num;
-        if (DOM.modalCustomUnit) DOM.modalCustomUnit.value = unit;
+        if (DOM.modalUnitLabel) DOM.modalUnitLabel.textContent = unit === "sec" ? "Giây" : "Phút";
+
+        // Update dropdown item active status & checkmark
+        const unitChoices = document.querySelectorAll(".btn-unit-choice");
+        unitChoices.forEach(btn => {
+            const isMatch = btn.dataset.unit === unit;
+            btn.classList.toggle("active", isMatch);
+            const check = btn.querySelector(".unit-check-icon");
+            if (check) check.classList.toggle("d-none", !isMatch);
+        });
 
         if (DOM.modalDurationLabel) {
             DOM.modalDurationLabel.textContent = formatDurationLabel(state.modalSelectedDuration);
@@ -569,7 +574,7 @@
             DOM.manualSwitch.addEventListener("change", function () {
                 state.manualEnabled = this.checked;
                 if (DOM.modalSafetyAlert) {
-                    DOM.modalSafetyAlert.style.display = state.manualEnabled ? "none" : "flex";
+                    DOM.modalSafetyAlert.classList.toggle("d-none", state.manualEnabled);
                 }
                 if (DOM.modalBtnStart) {
                     DOM.modalBtnStart.disabled = !state.manualEnabled || state.isBusy;
@@ -590,10 +595,33 @@
             });
         }
 
-        // 3. Status filter select
-        if (DOM.statusFilterSelect) {
-            DOM.statusFilterSelect.addEventListener("change", function () {
-                state.selectedStatus = this.value;
+        // 3. Status filter dropdown menu click (Bootstrap Custom Dropdown)
+        if (DOM.statusFilterMenu) {
+            DOM.statusFilterMenu.addEventListener("click", function (e) {
+                const btn = e.target.closest(".btn-status-item");
+                if (!btn) return;
+                const status = btn.dataset.status;
+                state.selectedStatus = status;
+
+                // Update active states and checkmarks
+                DOM.statusFilterMenu.querySelectorAll(".btn-status-item").forEach(b => {
+                    const isSel = b === btn;
+                    b.classList.toggle("active", isSel);
+                    const chk = b.querySelector(".status-check-icon");
+                    if (chk) chk.classList.toggle("d-none", !isSel);
+                });
+
+                // Update dropdown button label
+                if (DOM.statusFilterLabel) {
+                    let iconHtml = '<i class="bi bi-funnel text-success"></i>';
+                    if (status === "online") iconHtml = '<span class="pulse-badge-dot bg-success"></span>';
+                    else if (status === "irrigating") iconHtml = '<span class="pulse-badge-dot bg-info"></span>';
+                    else if (status === "offline") iconHtml = '<i class="bi bi-circle-fill text-muted" style="font-size: 6px;"></i>';
+
+                    const spanText = btn.querySelector("span") ? btn.querySelector("span").textContent.trim() : btn.textContent.trim();
+                    DOM.statusFilterLabel.innerHTML = `${iconHtml} <span>${spanText}</span>`;
+                }
+
                 applyFilters();
             });
         }
@@ -636,25 +664,7 @@
             });
         }
 
-        // 6. Modal Relay options click
-        if (DOM.modalRelayOptions) {
-            DOM.modalRelayOptions.addEventListener("click", function (e) {
-                const card = e.target.closest(".relay-radio-card");
-                if (card) {
-                    DOM.modalRelayOptions.querySelectorAll(".relay-radio-card").forEach(c => {
-                        c.classList.remove("active");
-                        const icon = c.querySelector(".relay-check-icon");
-                        if (icon) icon.className = "bi bi-circle text-muted relay-check-icon";
-                    });
-                    card.classList.add("active");
-                    const icon = card.querySelector(".relay-check-icon");
-                    if (icon) icon.className = "bi bi-check-circle-fill text-success relay-check-icon";
-                    state.modalSelectedRelay = parseInt(card.dataset.relay, 10) || 1;
-                }
-            });
-        }
-
-        // 7. Modal Presets click
+        // 6. Modal Presets click
         if (DOM.modalDurationPresets) {
             DOM.modalDurationPresets.forEach(btn => {
                 btn.addEventListener("click", function () {
@@ -663,15 +673,19 @@
             });
         }
 
-        // 8. Modal Custom Input & Unit change
+        // 7. Modal Custom Input
         if (DOM.modalCustomInput) {
             DOM.modalCustomInput.addEventListener("input", function () {
-                syncModalDuration(this.value, DOM.modalCustomUnit?.value || "min");
+                syncModalDuration(this.value, state.modalSelectedUnit || "min");
             });
         }
-        if (DOM.modalCustomUnit) {
-            DOM.modalCustomUnit.addEventListener("change", function () {
-                syncModalDuration(DOM.modalCustomInput?.value || 10, this.value);
+
+        // 8. Modal Unit Dropdown choice click
+        if (DOM.modalUnitMenu) {
+            DOM.modalUnitMenu.addEventListener("click", function (e) {
+                const btn = e.target.closest(".btn-unit-choice");
+                if (!btn) return;
+                syncModalDuration(DOM.modalCustomInput?.value || 10, btn.dataset.unit);
             });
         }
 

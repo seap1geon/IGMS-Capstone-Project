@@ -48,14 +48,40 @@
 
             <!-- Bộ lọc trạng thái & Ô tìm kiếm -->
             <div class="d-flex align-items-center gap-2.5 flex-wrap flex-sm-nowrap">
-                <!-- Dropdown lọc theo Trạng thái -->
-                <div style="min-width: 170px;">
-                    <select id="status-filter-select" class="form-select form-select-sm igms-choices" data-search-placeholder="Tìm trạng thái...">
-                        <option value="all">Tất cả trạng thái</option>
-                        <option value="online">Trực tuyến</option>
-                        <option value="irrigating">Đang tưới</option>
-                        <option value="offline">Mất kết nối</option>
-                    </select>
+                <!-- Dropdown lọc theo Trạng thái (Bootstrap Custom Dropdown đồng bộ hệ thống) -->
+                <div class="dropdown" id="status-filter-dropdown-wrapper">
+                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle rounded-pill px-3 py-1.5 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs" type="button" id="status-filter-btn" data-bs-toggle="dropdown" aria-expanded="false" style="min-width: 175px;">
+                        <span id="status-filter-label" class="d-flex align-items-center gap-1.5">
+                            <i class="bi bi-funnel text-success"></i>
+                            <span>Tất cả trạng thái</span>
+                        </span>
+                    </button>
+                    <ul class="dropdown-menu shadow-sm rounded-4 border p-1.5" aria-labelledby="status-filter-btn" id="status-filter-menu" style="min-width: 185px;">
+                        <li>
+                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold active d-flex align-items-center justify-content-between btn-status-item" data-status="all">
+                                <span class="d-flex align-items-center gap-2"><i class="bi bi-asterisk text-muted"></i>Tất cả trạng thái</span>
+                                <i class="bi bi-check2 text-success status-check-icon"></i>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="online">
+                                <span class="d-flex align-items-center gap-2"><span class="pulse-badge-dot bg-success"></span>Trực tuyến</span>
+                                <i class="bi bi-check2 text-success status-check-icon d-none"></i>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="irrigating">
+                                <span class="d-flex align-items-center gap-2"><span class="pulse-badge-dot bg-info"></span>Đang tưới</span>
+                                <i class="bi bi-check2 text-success status-check-icon d-none"></i>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded-3 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="offline">
+                                <span class="d-flex align-items-center gap-2"><i class="bi bi-circle-fill text-muted" style="font-size: 6px;"></i>Mất kết nối</span>
+                                <i class="bi bi-check2 text-success status-check-icon d-none"></i>
+                            </button>
+                        </li>
+                    </ul>
                 </div>
 
                 <!-- Ô tìm kiếm nhanh mã thiết bị -->
@@ -73,81 +99,94 @@
     <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" id="deviceGrid"></div>
 </section>
 
-<!-- 4. Popup (Modal) Điều Khiển Tưới Thủ Công -->
+<!-- 4. Popup (Modal) Điều Khiển Tưới Thủ Công (Scrollable, không tràn màn hình) -->
 <div class="modal fade" id="manualControlModal" tabindex="-1" aria-labelledby="manualControlModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-md">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-md" style="max-width: 500px;">
         <div class="modal-content bento-modal border-0 shadow-lg">
-            <div class="modal-header bento-modal-header border-bottom">
+            <div class="modal-header bento-modal-header border-bottom py-2.5 px-3.5">
                 <div class="d-flex align-items-center gap-2.5">
-                    <div class="rounded-circle p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                    <div class="rounded-circle p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
                         <i class="bi bi-droplet-half fs-5"></i>
                     </div>
                     <div>
-                        <h5 class="modal-title fw-bold text-dark mb-0" id="manualControlModalLabel">Điều Khiển Tưới Thủ Công</h5>
+                        <h5 class="modal-title fw-bold text-dark mb-0 fs-6" id="manualControlModalLabel">Điều Khiển Tưới Thủ Công</h5>
                         <small class="text-muted" id="modal-device-subtitle">Mã thiết bị: -- • --</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-            <div class="modal-body p-4 bg-light-subtle">
-                <!-- Cảnh báo khóa an toàn khi công tắc tổng đang Tắt -->
-                <div id="modal-safety-alert" class="alert alert-warning border-warning-subtle d-flex align-items-center gap-2.5 rounded-3 mb-3 p-2.5 small" style="display: none;">
+            <div class="modal-body p-3 bg-light-subtle">
+                <!-- Cảnh báo khóa an toàn khi công tắc tổng đang Tắt (mặc định ẩn d-none để không chiếm chỗ) -->
+                <div id="modal-safety-alert" class="alert alert-warning border-warning-subtle align-items-center gap-2 rounded-3 mb-2.5 p-2 small d-none">
                     <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
                     <div>
-                        <strong>Khóa an toàn đang bật:</strong> Bạn cần gạt công tắc <em>"Cho phép bật tưới thủ công"</em> ở thanh điều khiển tổng để có thể gửi lệnh tưới.
+                        <strong>Khóa an toàn:</strong> Gạt công tắc <em>"Cho phép bật tưới thủ công"</em> ở thanh điều khiển tổng để mở khóa gửi lệnh.
                     </div>
                 </div>
 
                 <!-- Context Box: Thông số tham chiếu trạm này -->
-                <div class="card border rounded-3 p-3 bg-white mb-3 shadow-sm">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
+                <div class="card border rounded-3 p-2.5 bg-white mb-2.5 shadow-sm">
+                    <div class="d-flex align-items-center justify-content-between mb-1.5">
                         <span class="small text-muted fw-semibold">
                             <i class="bi bi-activity text-success me-1"></i>Chỉ số tham chiếu hiện tại
                         </span>
-                        <span id="modal-ref-time" class="text-muted small" style="font-size: 0.75rem;">Đo lúc --:--</span>
+                        <span id="modal-ref-time" class="text-muted small" style="font-size: 0.72rem;">Đo lúc --:--</span>
                     </div>
                     <div class="row g-2">
                         <div class="col-6">
                             <div class="p-2 rounded-2 bg-light border text-center">
-                                <span class="small text-muted d-block" style="font-size: 0.75rem;">Độ ẩm đất</span>
+                                <span class="small text-muted d-block" style="font-size: 0.72rem;">Độ ẩm đất</span>
                                 <strong class="fs-5 text-dark tabular-nums" id="modal-ref-soil">--%</strong>
-                                <span class="badge rounded-pill d-block mt-1 small" id="modal-ref-soil-badge" style="font-size: 0.7rem;">--</span>
+                                <span class="badge rounded-pill d-block mt-1 small" id="modal-ref-soil-badge" style="font-size: 0.68rem;">--</span>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="p-2 rounded-2 bg-light border text-center">
-                                <span class="small text-muted d-block" style="font-size: 0.75rem;">Nhiệt độ không khí</span>
+                                <span class="small text-muted d-block" style="font-size: 0.72rem;">Nhiệt độ không khí</span>
                                 <strong class="fs-5 text-dark tabular-nums" id="modal-ref-temp">--°C</strong>
-                                <span class="badge rounded-pill d-block mt-1 small" id="modal-ref-temp-badge" style="font-size: 0.7rem;">--</span>
+                                <span class="badge rounded-pill d-block mt-1 small" id="modal-ref-temp-badge" style="font-size: 0.68rem;">--</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Chọn kênh Relay -->
-                <div class="mb-3">
-                    <label class="form-label text-muted small fw-semibold mb-1.5 d-flex align-items-center gap-1">
-                        <i class="bi bi-diagram-2"></i> Kênh điều khiển Relay:
-                    </label>
-                    <div class="row g-2" id="modal-relay-options">
+                <!-- Hệ thống thiết bị chấp hành tưới liên động Bơm + Van -->
+                <div class="p-2.5 rounded-3 border bg-white mb-2.5 shadow-sm">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="small text-muted fw-semibold d-flex align-items-center gap-1.5">
+                            <i class="bi bi-diagram-3-fill text-success"></i> Hệ thống chấp hành tưới:
+                        </span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 small" style="font-size: 0.72rem;">
+                            <i class="bi bi-link-45deg me-0.5"></i>Bơm & Van liên động
+                        </span>
+                    </div>
+                    <div class="row g-2">
                         <div class="col-6">
-                            <div class="relay-radio-card active" data-relay="1">
-                                <div class="d-flex align-items-center justify-content-between">
-                                    <span class="fw-bold text-dark small">Relay 1</span>
-                                    <i class="bi bi-check-circle-fill text-success relay-check-icon"></i>
+                            <div class="p-2 rounded-2 bg-light border border-success-subtle d-flex align-items-center gap-2">
+                                <div class="rounded-2 d-flex align-items-center justify-content-center bg-success-subtle text-success flex-shrink-0" style="width: 32px; height: 32px;">
+                                    <i class="bi bi-droplet-half fs-6"></i>
                                 </div>
-                                <small class="text-muted d-block mt-0.5" style="font-size: 0.75rem;">Van tưới sương vi hạt</small>
+                                <div class="text-truncate">
+                                    <span class="fw-bold text-dark d-block text-truncate small" style="font-size: 0.8rem;">Van điện từ 12V</span>
+                                    <span class="text-muted" style="font-size: 0.7rem;">Relay 1 • Chân D26</span>
+                                </div>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="relay-radio-card" data-relay="2">
-                                <div class="d-flex align-items-center justify-content-between">
-                                    <span class="fw-bold text-dark small">Relay 2</span>
-                                    <i class="bi bi-circle text-muted relay-check-icon"></i>
+                            <div class="p-2 rounded-2 bg-light border border-primary-subtle d-flex align-items-center gap-2">
+                                <div class="rounded-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary flex-shrink-0" style="width: 32px; height: 32px;">
+                                    <i class="bi bi-water fs-6"></i>
                                 </div>
-                                <small class="text-muted d-block mt-0.5" style="font-size: 0.75rem;">Van tưới gốc nhỏ giọt</small>
+                                <div class="text-truncate">
+                                    <span class="fw-bold text-dark d-block text-truncate small" style="font-size: 0.8rem;">Máy bơm áp lực 12V</span>
+                                    <span class="text-muted" style="font-size: 0.7rem;">Relay 2 • Chân D27</span>
+                                </div>
                             </div>
                         </div>
+                    </div>
+                    <div class="text-muted mt-1.5 small d-flex align-items-center gap-1" style="font-size: 0.71rem;">
+                        <i class="bi bi-info-circle text-success"></i>
+                        <span>Bơm (Relay 2) và Van (Relay 1) tự động kích hoạt đồng thời để cấp nước áp lực đến béc tưới.</span>
                     </div>
                 </div>
 
@@ -161,36 +200,53 @@
                     </div>
 
                     <!-- Mốc chọn nhanh (Presets) -->
-                    <div class="row row-cols-4 g-1.5 mb-2.5">
+                    <div class="row row-cols-4 g-1.5 mb-2">
                         <div class="col">
-                            <button type="button" class="btn duration-preset-btn w-100" data-val="30" data-unit="sec">30 giây</button>
+                            <button type="button" class="btn duration-preset-btn w-100 py-1 small" data-val="30" data-unit="sec">30 giây</button>
                         </div>
                         <div class="col">
-                            <button type="button" class="btn duration-preset-btn w-100" data-val="5" data-unit="min">5 phút</button>
+                            <button type="button" class="btn duration-preset-btn w-100 py-1 small" data-val="5" data-unit="min">5 phút</button>
                         </div>
                         <div class="col">
-                            <button type="button" class="btn duration-preset-btn active w-100" data-val="10" data-unit="min">10 phút</button>
+                            <button type="button" class="btn duration-preset-btn active w-100 py-1 small" data-val="10" data-unit="min">10 phút</button>
                         </div>
                         <div class="col">
-                            <button type="button" class="btn duration-preset-btn w-100" data-val="15" data-unit="min">15 phút</button>
+                            <button type="button" class="btn duration-preset-btn w-100 py-1 small" data-val="15" data-unit="min">15 phút</button>
                         </div>
                     </div>
 
-                    <!-- Ô tùy chỉnh: input + unit select -->
+                    <!-- Ô tùy chỉnh: input + custom styled unit dropdown (Đồng bộ hệ thống, không dùng select OS) -->
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light text-muted border-end-0">
                             <i class="bi bi-sliders2 me-1"></i>Tùy chỉnh:
                         </span>
                         <input type="number" class="form-control text-center fw-bold text-dark" id="modal-custom-duration-input" value="10" min="1" max="45" step="1">
-                        <select class="form-select fw-semibold text-secondary" id="modal-custom-duration-unit" style="max-width: 110px;">
-                            <option value="min" selected>Phút</option>
-                            <option value="sec">Giây</option>
-                        </select>
+                        
+                        <!-- Custom Bootstrap Dropdown đồng bộ hệ thống -->
+                        <div class="dropdown">
+                            <button class="btn btn-outline-secondary dropdown-toggle rounded-end-3 px-3 fw-semibold bg-white text-dark d-flex align-items-center gap-1.5 h-100" type="button" id="modal-unit-dropdown-btn" data-bs-toggle="dropdown" aria-expanded="false">
+                                <span id="modal-unit-label">Phút</span>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm rounded-3 border p-1" aria-labelledby="modal-unit-dropdown-btn" id="modal-unit-menu" style="min-width: 120px;">
+                                <li>
+                                    <button type="button" class="dropdown-item rounded-2 py-1 px-2.5 small fw-semibold active d-flex align-items-center justify-content-between btn-unit-choice" data-unit="min">
+                                        <span><i class="bi bi-clock me-1.5 text-success"></i>Phút</span>
+                                        <i class="bi bi-check2 text-success unit-check-icon"></i>
+                                    </button>
+                                </li>
+                                <li>
+                                    <button type="button" class="dropdown-item rounded-2 py-1 px-2.5 small fw-semibold d-flex align-items-center justify-content-between btn-unit-choice" data-unit="sec">
+                                        <span><i class="bi bi-stopwatch me-1.5 text-secondary"></i>Giây</span>
+                                        <i class="bi bi-check2 text-success unit-check-icon d-none"></i>
+                                    </button>
+                                </li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
 
                 <!-- Tiến trình đếm ngược nếu trạm đang tưới -->
-                <div id="modal-irrigating-progress" class="mt-3 p-2.5 rounded-3 border bg-white" style="display: none;">
+                <div id="modal-irrigating-progress" class="mt-2.5 p-2 rounded-3 border bg-white" style="display: none;">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="small fw-semibold text-success d-inline-flex align-items-center gap-1.5">
                             <span class="pulse-badge-dot bg-success"></span> Đang chạy phiên tưới:
@@ -202,7 +258,7 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bento-modal-footer d-flex justify-content-between">
+            <div class="modal-footer bento-modal-footer d-flex justify-content-between py-2.5 px-3.5">
                 <button type="button" class="btn btn-light border rounded-pill px-3.5 fw-semibold" data-bs-dismiss="modal">Đóng</button>
                 <div class="d-flex align-items-center gap-2">
                     <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-semibold" id="modal-btn-stop-irrigation" style="display: none;">
