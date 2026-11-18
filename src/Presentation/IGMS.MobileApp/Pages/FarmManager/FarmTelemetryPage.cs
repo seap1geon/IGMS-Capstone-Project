@@ -6,10 +6,13 @@ namespace IGMS.MobileApp;
 
 public sealed class FarmTelemetryPage : ContentView
 {
+    private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(5);
     private readonly ManagementService _management;
     private readonly RefreshView _refreshView;
     private readonly VerticalStackLayout _listContainer;
     private readonly Label _lastUpdatedLabel;
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private CancellationTokenSource? _autoRefreshCts;
 
     public FarmTelemetryPage(ManagementService management)
     {
@@ -69,9 +72,45 @@ public sealed class FarmTelemetryPage : ContentView
         await LoadDataAsync();
     }
 
-    private async Task LoadDataAsync()
+    public void StartAutoRefresh()
     {
-        _refreshView.IsRefreshing = true;
+        if (_autoRefreshCts is not null)
+            return;
+
+        _autoRefreshCts = new CancellationTokenSource();
+        _ = AutoRefreshAsync(_autoRefreshCts.Token);
+    }
+
+    public void StopAutoRefresh()
+    {
+        _autoRefreshCts?.Cancel();
+        _autoRefreshCts?.Dispose();
+        _autoRefreshCts = null;
+    }
+
+    private async Task AutoRefreshAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(AutoRefreshInterval, cancellationToken);
+                await MainThread.InvokeOnMainThreadAsync(() => LoadDataAsync(showRefreshIndicator: false));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The telemetry tab is no longer visible.
+        }
+    }
+
+    private async Task LoadDataAsync(bool showRefreshIndicator = true)
+    {
+        if (!await _loadLock.WaitAsync(0))
+            return;
+
+        if (showRefreshIndicator)
+            _refreshView.IsRefreshing = true;
         try
         {
             var readings = await _management.GetLatestTelemetryAsync();
@@ -113,7 +152,9 @@ public sealed class FarmTelemetryPage : ContentView
         }
         finally
         {
-            _refreshView.IsRefreshing = false;
+            if (showRefreshIndicator)
+                _refreshView.IsRefreshing = false;
+            _loadLock.Release();
         }
     }
 

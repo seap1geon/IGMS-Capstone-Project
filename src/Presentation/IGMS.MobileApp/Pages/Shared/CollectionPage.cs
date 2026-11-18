@@ -3,7 +3,7 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
 
-public sealed class CollectionPage<T> : ContentPage
+public sealed class CollectionPage<T> : WorkspaceTabView
 {
     private readonly Func<Task<List<T>>> _load;
     private readonly Func<T, (string Title, string Detail)> _display;
@@ -71,11 +71,7 @@ public sealed class CollectionPage<T> : ContentPage
         Content = _refresh;
     }
 
-    protected override async void OnAppearing()
-    {
-        base.OnAppearing();
-        await LoadAsync();
-    }
+    public override Task OnTabSelectedAsync() => LoadAsync();
 
     public async Task LoadAsync()
     {

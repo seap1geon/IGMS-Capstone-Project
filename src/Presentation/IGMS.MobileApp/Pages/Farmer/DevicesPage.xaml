@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             x:Class="IGMS.MobileApp.DevicesPage" Title="Thiết bị" BackgroundColor="{StaticResource FarmSurface}">
+<shared:WorkspaceTabView xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" xmlns:shared="clr-namespace:IGMS.MobileApp"
+             x:Class="IGMS.MobileApp.DevicesPage" BackgroundColor="{StaticResource FarmSurface}">
     <RefreshView x:Name="PageRefresh" RefreshColor="{StaticResource FarmGreen}" Refreshing="OnRefreshing">
         <CollectionView x:Name="DevicesList" SelectionMode="None" Margin="20,18,20,20">
             <CollectionView.Header>
@@ -23,4 +23,4 @@
             <CollectionView.Footer><Label Text="Chỉ dùng điều khiển thủ công khi bạn đã kiểm tra điều kiện thực địa." FontSize="12" TextColor="{StaticResource FarmMuted}" HorizontalTextAlignment="Center" Margin="0,8,0,0"/></CollectionView.Footer>
         </CollectionView>
     </RefreshView>
-</ContentPage>
+</shared:WorkspaceTabView>

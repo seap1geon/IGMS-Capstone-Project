@@ -14,11 +14,11 @@ public sealed class FarmerWorkspacePage : RoleWorkspacePage
         var journalsPage = new JournalsPage(farmerService);
 
         InitializeTabs([
-            new WorkspaceTab("📊", "Tổng quan", ExtractContent(dashboardPage), () => dashboardPage.LoadTelemetryAsync()),
-            new WorkspaceTab("📡", "Thiết bị", ExtractContent(devicesPage), () => devicesPage.LoadAsync()),
-            new WorkspaceTab("🔔", "Cảnh báo", ExtractContent(alertsPage), () => alertsPage.LoadAsync()),
-            new WorkspaceTab("📈", "Báo cáo", ExtractContent(reportsPage), () => reportsPage.LoadAsync()),
-            new WorkspaceTab("📝", "Nhật ký", ExtractContent(journalsPage), () => journalsPage.LoadAsync())
+            new WorkspaceTab("📊", "Tổng quan", ExtractContent(dashboardPage), () => dashboardPage.OnTabSelectedAsync()),
+            new WorkspaceTab("📡", "Thiết bị", ExtractContent(devicesPage), () => devicesPage.OnTabSelectedAsync()),
+            new WorkspaceTab("🔔", "Cảnh báo", ExtractContent(alertsPage), () => alertsPage.OnTabSelectedAsync()),
+            new WorkspaceTab("📈", "Báo cáo", ExtractContent(reportsPage), () => reportsPage.OnTabSelectedAsync()),
+            new WorkspaceTab("📝", "Nhật ký", ExtractContent(journalsPage), () => journalsPage.OnTabSelectedAsync())
         ]);
     }
 

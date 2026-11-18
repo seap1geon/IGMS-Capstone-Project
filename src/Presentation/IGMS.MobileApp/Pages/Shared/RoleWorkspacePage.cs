@@ -225,9 +225,24 @@ public abstract class RoleWorkspacePage : ContentPage
         return border;
     }
 
+    protected override void OnDisappearing()
+    {
+        if (_currentTabIndex >= 0 && _currentTabIndex < _tabs.Count)
+        {
+            (_tabs[_currentTabIndex].View as WorkspaceTabView)?.OnTabDeselected();
+        }
+        base.OnDisappearing();
+    }
+
     public async Task SwitchTabAsync(int index)
     {
         if (index < 0 || index >= _tabs.Count) return;
+
+        if (_currentTabIndex >= 0 && _currentTabIndex < _tabs.Count && _currentTabIndex != index)
+        {
+            (_tabs[_currentTabIndex].View as WorkspaceTabView)?.OnTabDeselected();
+        }
+
         _currentTabIndex = index;
 
         for (int i = 0; i < _tabBorders.Count; i++)
@@ -239,6 +254,17 @@ public abstract class RoleWorkspacePage : ContentPage
 
         var tab = _tabs[index];
         _bodyContainer.Content = tab.View;
+
+        if (tab.View is WorkspaceTabView tabView)
+        {
+            try
+            {
+                await tabView.OnTabSelectedAsync();
+            }
+            catch
+            {
+            }
+        }
 
         if (tab.RefreshAsync != null)
         {
@@ -253,11 +279,19 @@ public abstract class RoleWorkspacePage : ContentPage
         }
     }
 
-    public static View ExtractContent(ContentPage page)
+    public static View ExtractContent(object pageOrView)
     {
-        var content = page.Content;
-        page.Content = null;
-        return content ?? new VerticalStackLayout();
+        if (pageOrView is ContentPage contentPage)
+        {
+            var content = contentPage.Content;
+            contentPage.Content = null;
+            return content ?? new VerticalStackLayout();
+        }
+        if (pageOrView is View view)
+        {
+            return view;
+        }
+        return new VerticalStackLayout();
     }
 
     private async Task LogoutAsync()
