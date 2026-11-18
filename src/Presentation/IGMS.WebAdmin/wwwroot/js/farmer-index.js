@@ -88,6 +88,18 @@
         DOM.streamText.textContent = text;
     }
 
+    // Helper: Parse Date guaranteeing UTC interpretation if string lacks timezone
+    function parseUtcDate(dateStr) {
+        if (!dateStr) return null;
+        if (dateStr instanceof Date) return dateStr;
+        let s = String(dateStr).trim();
+        if (s.includes('T') && !s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) {
+            s += 'Z';
+        }
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
     /**
      * Check if a device is considered Online (received data within 15 minutes)
      */
@@ -95,8 +107,9 @@
         if (!device) return false;
         if (device.isOnline === true) return true;
         if (!device.lastReadingAt) return false;
-        const readingTime = new Date(device.lastReadingAt).getTime();
-        const diffMinutes = (Date.now() - readingTime) / (1000 * 60);
+        const d = parseUtcDate(device.lastReadingAt);
+        if (!d) return false;
+        const diffMinutes = (Date.now() - d.getTime()) / (1000 * 60);
         return diffMinutes < 15;
     }
 
@@ -759,7 +772,7 @@
             // Devices list
             state.devices = Array.isArray(data.devices) ? data.devices.map(d => ({
                 ...d,
-                isOnline: d.lastReadingAt ? ((Date.now() - new Date(d.lastReadingAt).getTime()) / (1000 * 60) < 15) : false
+                isOnline: d.lastReadingAt ? ((Date.now() - (parseUtcDate(d.lastReadingAt)?.getTime() || 0)) / (1000 * 60) < 15) : false
             })) : [];
 
             // Fallback if parcels is empty but devices has parcelId

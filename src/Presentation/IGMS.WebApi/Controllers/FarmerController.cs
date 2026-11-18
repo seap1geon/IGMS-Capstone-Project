@@ -211,7 +211,15 @@ public class FarmerController : ControllerBase
         if (await GetGardenIdAsync(ct) is not int gardenId) return Forbid();
         var command = await VisibleCommands(gardenId).FirstOrDefaultAsync(c => c.CommandId == commandId, ct);
         if (command is null) return NotFound(new { message = "Không tìm thấy lệnh." });
-        return Ok(new { commandId = command.CommandId, status = command.Status, action = command.Action, durationSec = command.DurationSec, commandSentAt = command.CommandSentAt, executedAt = command.ExecutedAt, failureReason = command.FailureReason });
+        return Ok(new { 
+            commandId = command.CommandId, 
+            status = command.Status, 
+            action = command.Action, 
+            durationSec = command.DurationSec, 
+            commandSentAt = DateTime.SpecifyKind(command.CommandSentAt, DateTimeKind.Utc), 
+            executedAt = command.ExecutedAt.HasValue ? DateTime.SpecifyKind(command.ExecutedAt.Value, DateTimeKind.Utc) : (DateTime?)null, 
+            failureReason = command.FailureReason 
+        });
     }
 
     [HttpGet("reports/environment")]
@@ -264,7 +272,7 @@ public class FarmerController : ControllerBase
         else
         {
             var grouped = rawTelemetry
-                .GroupBy(t => t.Timestamp.Date)
+                .GroupBy(t => DateTime.SpecifyKind(t.Timestamp.Date, DateTimeKind.Utc))
                 .OrderBy(g => g.Key)
                 .Select(g => {
                     var dayStart = g.Key;
@@ -448,7 +456,7 @@ public class FarmerController : ControllerBase
                 c.DurationSec,
                 c.CommandSource ?? "Manual",
                 c.Status,
-                c.CommandSentAt
+                DateTime.SpecifyKind(c.CommandSentAt, DateTimeKind.Utc)
             );
         }).ToList();
 
@@ -487,8 +495,8 @@ public class FarmerController : ControllerBase
         }
 
         return Ok(new FarmerReportSummaryDto(
-            start,
-            end,
+            DateTime.SpecifyKind(start, DateTimeKind.Utc),
+            DateTime.SpecifyKind(end, DateTimeKind.Utc),
             count,
             avgTemp,
             avgSoil,
@@ -519,7 +527,7 @@ public class FarmerController : ControllerBase
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
         var query = VisibleJournals(gardenId).AsNoTracking();
         if (from.HasValue) query = query.Where(j => j.EntryDate >= from); if (to.HasValue) query = query.Where(j => j.EntryDate <= to); if (parcelId.HasValue) query = query.Where(j => j.ParcelId == parcelId);
-        return Ok(await query.OrderByDescending(j => j.EntryDate).Take(200).Select(j => new FarmerJournalDto(j.Id, j.ParcelId, j.EntryDate, j.ActivityType, j.Notes, j.PhotoUrl, j.UserId)).ToListAsync(cancellationToken));
+        return Ok(await query.OrderByDescending(j => j.EntryDate).Take(200).Select(j => new FarmerJournalDto(j.Id, j.ParcelId, DateTime.SpecifyKind(j.EntryDate, DateTimeKind.Utc), j.ActivityType, j.Notes, j.PhotoUrl, j.UserId)).ToListAsync(cancellationToken));
     }
 
     [HttpPost("journals")]

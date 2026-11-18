@@ -81,12 +81,24 @@
         return Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     }
 
+    // Helper: Parse Date guaranteeing UTC interpretation if string lacks timezone
+    function parseUtcDate(dateStr) {
+        if (!dateStr) return null;
+        if (dateStr instanceof Date) return dateStr;
+        let s = String(dateStr).trim();
+        if (s.includes('T') && !s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) {
+            s += 'Z';
+        }
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
     // Helper: Format Time
     function formatTime(iso) {
         if (!iso) return "Chưa có số đo";
         try {
-            const d = new Date(iso);
-            if (isNaN(d.getTime())) return "Chưa có số đo";
+            const d = parseUtcDate(iso);
+            if (!d || isNaN(d.getTime())) return "Chưa có số đo";
             return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
         } catch {
             return "Chưa có số đo";
@@ -193,7 +205,8 @@
      * Render a Single Bento Device Card
      */
     function createDeviceCard(device) {
-        const isOnline = device.status === "Active" || ((Date.now() - new Date(device.lastReadingAt).getTime()) / (1000 * 60) < 15);
+        const lastReadingDate = parseUtcDate(device.lastReadingAt);
+        const isOnline = device.status === "Active" || (lastReadingDate != null && ((Date.now() - lastReadingDate.getTime()) / (1000 * 60) < 15));
         const remSec = remaining(device.deviceCode);
         const isCurrentlyIrrigating = remSec > 0;
 

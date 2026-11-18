@@ -93,6 +93,18 @@
         });
     };
 
+    // Helper: Parse Date guaranteeing UTC interpretation if ISO string lacks timezone offset
+    const parseUtcDate = (dateStr) => {
+        if (!dateStr) return null;
+        if (dateStr instanceof Date) return dateStr;
+        let s = String(dateStr).trim();
+        if (s.includes('T') && !s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) {
+            s += 'Z';
+        }
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    };
+
     const formatDateForInput = (date) => {
         const d = new Date(date);
         const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -102,8 +114,8 @@
 
     const formatDateTimeVi = (dateStr, includeTime = true) => {
         if (!dateStr) return '--';
-        const d = new Date(dateStr);
-        if (isNaN(d.getTime())) return '--';
+        const d = parseUtcDate(dateStr);
+        if (!d || isNaN(d.getTime())) return '--';
         const day = String(d.getDate()).padStart(2, '0');
         const month = String(d.getMonth() + 1).padStart(2, '0');
         const year = d.getFullYear();
@@ -604,7 +616,7 @@
 
         const isShort = state.range === '24h';
         state.chart.data.labels = points.map(p => {
-            const d = new Date(p.date);
+            const d = parseUtcDate(p.date) || new Date(p.date);
             if (isShort) {
                 return `${String(d.getHours()).padStart(2, '0')}:00`;
             }
@@ -914,7 +926,7 @@
         let csv = bom + 'Thời Gian,Độ Ẩm Đất (%),Nhiệt Độ (°C),Độ Ẩm Không Khí (%),Cường Độ Sáng (Lux),Thời Lượng Tưới (Phút)\n';
 
         state.rawPoints.forEach(p => {
-            const d = new Date(p.date);
+            const d = parseUtcDate(p.date) || new Date(p.date);
             const dateStr = state.range === '24h'
                 ? `${String(d.getHours()).padStart(2, '0')}:00 ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
                 : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
