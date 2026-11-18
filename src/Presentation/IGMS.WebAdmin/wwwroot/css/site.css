@@ -633,36 +633,44 @@ main {
 }
 
 .choices__inner {
-  border-radius: 0.5rem !important; /* rounded-3 */
+  border-radius: 0.75rem !important;
   background-color: #ffffff !important;
   border: 1px solid var(--igms-border-color, #e2e8f0) !important;
-  padding: 0.375rem 0.875rem !important;
-  min-height: 42px !important;
+  padding: 0.35rem 0.85rem !important;
+  min-height: 38px !important;
   display: flex !important;
   align-items: center !important;
   transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out, background-color 0.15s ease !important;
   font-family: inherit;
 }
 
+/* Sửa lỗi viền focus kép & vòng xanh dương mặc định của Bootstrap */
+.form-select:focus,
+.form-control:focus,
+.choices.is-focused .choices__inner,
+.choices.is-open .choices__inner,
 .is-focused .choices__inner,
 .is-open .choices__inner {
-  border-color: var(--igms-primary, #1e3d2f) !important;
-  box-shadow: 0 0 0 0.25rem rgba(30, 61, 47, 0.15) !important;
+  border-color: var(--igms-primary, #059669) !important;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15) !important;
+  outline: none !important;
   background-color: #ffffff !important;
 }
 
 .choices__list--dropdown {
-  border-radius: 0.5rem !important; /* rounded-3 */
+  min-width: 180px !important;
+  border-radius: 0.85rem !important;
   border: 1px solid var(--igms-border-color, #e2e8f0) !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05) !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
   padding: 0.5rem !important;
   margin-top: 4px !important;
   z-index: 1060 !important;
   background-color: #ffffff !important;
+  overflow: hidden;
 }
 
 .choices__list--dropdown .choices__input {
-  border-radius: 0.375rem !important;
+  border-radius: 0.5rem !important;
   border: 1px solid #cbd5e1 !important;
   padding: 0.4rem 0.8rem !important;
   background-color: #f8fafc !important;
@@ -671,24 +679,56 @@ main {
 }
 
 .choices__list--dropdown .choices__input:focus {
-  border-color: var(--igms-primary, #1e3d2f) !important;
-  outline: none;
+  border-color: var(--igms-primary, #059669) !important;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15) !important;
+  outline: none !important;
 }
 
 .choices__list--dropdown .choices__item--selectable {
-  border-radius: 0.375rem !important;
+  border-radius: 0.5rem !important;
   padding: 0.5rem 0.85rem !important;
+  white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 
 .choices__list--dropdown .choices__item--selectable.is-highlighted {
-  background-color: rgba(30, 61, 47, 0.08) !important;
-  color: var(--igms-primary, #1e3d2f) !important;
-  font-weight: 500;
+  background-color: rgba(5, 150, 105, 0.1) !important;
+  color: var(--igms-primary, #059669) !important;
+  font-weight: 600 !important;
 }
 
 .choices[data-type*="select-one"] .choices__button {
   margin-right: 0.5rem;
+}
+
+/* Choices mũi tên dropdown tinh tế */
+.choices[data-type*="select-one"]:after {
+  border-color: #64748b transparent transparent transparent;
+  border-width: 5px;
+  right: 14px;
+  margin-top: -2.5px;
+  transition: transform 0.2s ease;
+}
+
+.choices[data-type*="select-one"].is-open:after {
+  border-color: transparent transparent #64748b transparent;
+  margin-top: -7.5px;
+}
+
+/* Small Choices variant for compact toolbars & table rows */
+.form-select-sm + .choices .choices__inner,
+.choices-sm .choices__inner {
+  min-height: 34px !important;
+  padding: 0.2rem 0.75rem !important;
+  font-size: 0.82rem !important;
+  border-radius: 0.65rem !important;
+}
+
+.form-select.rounded-pill + .choices .choices__inner,
+.choices.rounded-pill .choices__inner {
+  border-radius: 50rem !important;
+  padding-left: 1rem !important;
+  padding-right: 1.5rem !important;
 }
 
 /* ======================================================== */
@@ -1027,14 +1067,17 @@ main {
 }
 
 [data-theme="dark"] .is-focused .choices__inner,
-[data-theme="dark"] .is-open .choices__inner {
+[data-theme="dark"] .is-open .choices__inner,
+[data-theme="dark"] .choices.is-focused .choices__inner,
+[data-theme="dark"] .choices.is-open .choices__inner {
   background-color: var(--igms-night-surface) !important;
-  border-color: var(--igms-accent) !important;
+  border-color: var(--igms-accent, #34d399) !important;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.2) !important;
 }
 
 [data-theme="dark"] .choices__list--dropdown .choices__item--selectable.is-highlighted {
-  background-color: var(--igms-night-soft) !important;
-  color: #ffffff !important;
+  background-color: rgba(16, 185, 129, 0.2) !important;
+  color: #6ee7b7 !important;
 }
 
 [data-theme="dark"] .choices__list--dropdown .choices__item {
@@ -2001,5 +2044,168 @@ tr.igms-interactive-item:hover td:first-child {
 [data-theme="dark"] .igms-interactive-item:hover .igms-inspect-indicator .inspect-label {
   color: #6ee7b7;
 }
+
+/* ======================================================== */
+/* IGMS Farmer Dashboard Redesign (Bento Box UI)            */
+/* ======================================================== */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-metric-card {
+  border-radius: 16px !important;
+  background-color: #ffffff;
+  border: 1px solid var(--igms-border-color) !important;
+  box-shadow: 0 2px 8px rgba(9, 44, 33, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.kpi-metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(9, 44, 33, 0.08);
+}
+
+@keyframes metricFlashLive {
+  0% {
+    background-color: rgba(16, 185, 129, 0.15);
+  }
+  100% {
+    background-color: #ffffff;
+  }
+}
+
+.kpi-card-flash {
+  animation: metricFlashLive 1s ease-out;
+}
+
+/* Zones Overview (Khối A) */
+.zone-item {
+  border-radius: 14px !important;
+  border: 1px solid var(--igms-border-color) !important;
+  background-color: #ffffff;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.zone-item:hover {
+  transform: translateY(-2px);
+  border-color: var(--igms-primary) !important;
+  box-shadow: 0 6px 18px rgba(5, 150, 105, 0.12);
+}
+
+.zone-icon-box {
+  width: 44px;
+  height: 44px;
+}
+
+/* Devices Quick Navigation (Khối B) */
+.devices-custom-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+  padding-right: 4px;
+}
+
+.devices-custom-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.devices-custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.devices-custom-scroll::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 10px;
+}
+
+.devices-custom-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+
+.device-mini-card {
+  border-radius: 12px !important;
+  border: 1px solid var(--igms-border-color) !important;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.device-mini-card:hover {
+  transform: translateX(3px);
+  border-color: var(--igms-primary) !important;
+  background-color: #f8fafc;
+  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.08);
+}
+
+.device-mini-card:hover .device-arrow-icon {
+  transform: translateX(4px);
+  color: var(--igms-primary) !important;
+}
+
+.device-arrow-icon {
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.device-status-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.device-status-dot.online {
+  background-color: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+}
+
+.device-status-dot.offline {
+  background-color: #94a3b8;
+  box-shadow: none;
+}
+
+@keyframes igmsPulseDot {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.8;
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.5);
+  }
+  70% {
+    transform: scale(1.15);
+    opacity: 1;
+    box-shadow: 0 0 0 6px rgba(37, 99, 235, 0);
+  }
+  100% {
+    transform: scale(0.9);
+    opacity: 0.8;
+    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+  }
+}
+
+.pulse-badge-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  animation: igmsPulseDot 1.8s infinite;
+}
+
+/* Dark mode overrides for Farmer Bento elements */
+[data-theme="dark"] .kpi-metric-card,
+[data-theme="dark"] .zone-item,
+[data-theme="dark"] .device-mini-card {
+  background-color: #1e293b !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme="dark"] .device-mini-card:hover {
+  background-color: #273548 !important;
+}
+
+[data-theme="dark"] .devices-custom-scroll::-webkit-scrollbar-thumb {
+  background-color: #475569;
+}
+
 
 
