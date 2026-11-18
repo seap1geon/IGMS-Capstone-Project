@@ -153,73 +153,25 @@ public class FarmerController : ControllerBase
     [HttpPost("irrigation")]
     public async Task<IActionResult> CreateIrrigationCommand(FarmerIrrigationRequest request, CancellationToken cancellationToken)
     {
-        if (request.RelayId is < 1 or > 16 || request.DurationSec is < 1 or > 2700 || request.Action is not ("ON" or "OFF"))
-            return BadRequest(new { message = "Relay, hành động hoặc thời lượng không hợp lệ (1-2700 giây)." });
-
-        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
-
-        var device = await VisibleDevices(gardenId).FirstOrDefaultAsync(d => d.DeviceCode == request.DeviceId, cancellationToken);
-        if (device is null) return NotFound(new { message = "Không tìm thấy thiết bị đang hoạt động trong vườn/lô của bạn." });
-        if (!SupportsIrrigation(device.DeviceType)) return BadRequest(new { message = "Thiết bị này không hỗ trợ điều khiển tưới." });
-
-        if (request.Action == "ON")
+        var commands = HttpContext.RequestServices.GetRequiredService<IIrrigationCommandService>();
+        var result = await commands.SubmitAsync(User, new(null, request.DeviceId, request.RelayId, request.Action, request.DurationSec),
+            Request.Headers["Idempotency-Key"].FirstOrDefault(), cancellationToken);
+        if (result.Command is { } command)
+            Response.Headers.Location = $"/api/irrigation/commands/{command.CommandId}";
+        return StatusCode(result.StatusCode, new
         {
-            var activeCmd = await _db.IrrigationCommandLogs.AsNoTracking()
-                .Where(c => c.GardenId == gardenId && c.DeviceId == request.DeviceId && c.RelayId == request.RelayId)
-                .OrderByDescending(c => c.CommandSentAt)
-                .FirstOrDefaultAsync(cancellationToken);
-
-            if (activeCmd != null && activeCmd.Action == "ON" && activeCmd.Status != "FAILED" && activeCmd.Status != "COMPLETED" && activeCmd.Status != "TIMEOUT" && activeCmd.CommandSentAt.AddSeconds(activeCmd.DurationSec) > DateTime.UtcNow)
-            {
-                return Conflict(new { message = "Thiết bị đang trong chu kỳ tưới. Vui lòng tắt tưới trước khi gửi lệnh mới." });
-            }
-        }
-
-        var commandId = $"CMD-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
-        var log = new IrrigationCommandLog
-        {
-            CommandId = commandId,
-            GardenId = gardenId,
-            ParcelId = device.ParcelId,
-            DeviceId = request.DeviceId,
-            RelayId = request.RelayId,
-            Action = request.Action,
-            DurationSec = request.DurationSec,
-            Status = "Pending",
-            CommandSource = "Manual",
-            RequestedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier),
-            CommandSentAt = DateTime.UtcNow
-        };
-
-        _db.IrrigationCommandLogs.Add(log);
-        await _db.SaveChangesAsync(cancellationToken);
-
-        await _mqtt.PublishIrrigationCommandAsync(gardenId, request.DeviceId, new IrrigationCommandDto
-        {
-            CommandId = commandId,
-            RelayId = request.RelayId,
-            Action = request.Action,
-            DurationSec = request.DurationSec
-        }, cancellationToken);
-
-        return Accepted(new { commandId, status = "Pending", message = "Lệnh đã được phát tới thiết bị." });
+            commandId = result.Command?.CommandId,
+            status = result.Command?.Status,
+            message = result.Message,
+            command = result.Command
+        });
     }
 
     [HttpGet("irrigation/{commandId}")]
     public async Task<IActionResult> IrrigationStatus(string commandId, CancellationToken ct)
     {
-        if (await GetGardenIdAsync(ct) is not int gardenId) return Forbid();
-        var command = await VisibleCommands(gardenId).FirstOrDefaultAsync(c => c.CommandId == commandId, ct);
-        if (command is null) return NotFound(new { message = "Không tìm thấy lệnh." });
-        return Ok(new { 
-            commandId = command.CommandId, 
-            status = command.Status, 
-            action = command.Action, 
-            durationSec = command.DurationSec, 
-            commandSentAt = DateTime.SpecifyKind(command.CommandSentAt, DateTimeKind.Utc), 
-            executedAt = command.ExecutedAt.HasValue ? DateTime.SpecifyKind(command.ExecutedAt.Value, DateTimeKind.Utc) : (DateTime?)null, 
-            failureReason = command.FailureReason 
-        });
+        var result = await HttpContext.RequestServices.GetRequiredService<IIrrigationCommandService>().GetAsync(User, commandId, ct);
+        return StatusCode(result.StatusCode, new { message = result.Message, command = result.Command });
     }
 
     [HttpGet("reports/environment")]

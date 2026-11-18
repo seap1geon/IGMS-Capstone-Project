@@ -198,13 +198,9 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         if (parts.Length != 5 || parts[0] != "igms" || parts[1] != "actuator" || parts[4] != "ack" ||
             !int.TryParse(parts[2], out var gardenId) || gardenId <= 0 ||
             string.IsNullOrWhiteSpace(ack.CommandId) || ack.CommandId.Length > 100 || ack.RelayId != 1 ||
-            ack.Status is not ("SUCCESS" or "FAILED" or "COMPLETED")) return false;
+            ack.Status is not ("SUCCESS" or "FAILED" or "COMPLETED") || ack.ExecutedAt.Kind != DateTimeKind.Utc ||
+            ack.ExecutedAt > Now.AddMinutes(5) || ack.ExecutedAt < Now.AddMinutes(-5)) return false;
 
-        var executedAt = (ack.ExecutedAt.Kind == DateTimeKind.Utc &&
-                          ack.ExecutedAt <= Now.AddMinutes(5) &&
-                          ack.ExecutedAt >= Now.AddMinutes(-5))
-            ? ack.ExecutedAt
-            : Now;
         var deviceId = parts[3];
         var device = await db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.DeviceCode == deviceId &&
             d.GardenId == gardenId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status == "Active", ct);
@@ -216,7 +212,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         var changed = await db.IrrigationCommandLogs.Where(c => c.CommandId == ack.CommandId && !c.IsDeleted &&
             c.GardenId == gardenId && c.DeviceId == deviceId && c.RelayId == ack.RelayId && c.CommandSentAt >= Cutoff &&
             (c.Status == "Pending" || c.Status == "DeliveryUnknown"))
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, status).SetProperty(c => c.ExecutedAt, executedAt)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, status).SetProperty(c => c.ExecutedAt, ack.ExecutedAt)
                 .SetProperty(c => c.FailureReason, ack.Status == "FAILED" ? "Thiết bị báo không thực hiện được lệnh." : null), ct);
         if (changed == 0) return false; // Unknown, duplicate or late ACK cannot rewrite a command.
         Audit("device:" + deviceId, $"ACK {ack.CommandId}: {status}; vườn {gardenId}, relay {ack.RelayId}.");
@@ -230,12 +226,6 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         if (!uint.TryParse(ack.CommandId.AsSpan(5), out _) || ack.Status is not ("SUCCESS" or "COMPLETED"))
             return false;
 
-        var executedAt = (ack.ExecutedAt.Kind == DateTimeKind.Utc &&
-                          ack.ExecutedAt <= Now.AddMinutes(5) &&
-                          ack.ExecutedAt >= Now.AddMinutes(-5))
-            ? ack.ExecutedAt
-            : Now;
-
         return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -248,17 +238,17 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
                 {
                     CommandId = ack.CommandId, GardenId = device.GardenId, ParcelId = device.ParcelId,
                     DeviceId = device.DeviceCode, RelayId = ack.RelayId, Action = "ON", DurationSec = 15,
-                    Status = "SUCCESS", CommandSource = "Automatic", CommandSentAt = executedAt,
-                    ExecutedAt = executedAt
+                    Status = "SUCCESS", CommandSource = "Automatic", CommandSentAt = ack.ExecutedAt,
+                    ExecutedAt = ack.ExecutedAt
                 });
             }
             else
             {
                 if (existing.IsDeleted || existing.CommandSource != "Automatic" || existing.GardenId != device.GardenId ||
                     existing.DeviceId != device.DeviceCode || existing.RelayId != ack.RelayId || existing.Status != "SUCCESS" ||
-                    ack.Status != "COMPLETED") return false;
+                    ack.Status != "COMPLETED" || ack.ExecutedAt < existing.CommandSentAt) return false;
                 existing.Status = "COMPLETED";
-                existing.ExecutedAt = executedAt;
+                existing.ExecutedAt = ack.ExecutedAt;
             }
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
