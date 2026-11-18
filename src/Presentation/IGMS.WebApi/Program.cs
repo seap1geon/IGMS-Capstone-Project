@@ -183,7 +183,7 @@ app.UseRateLimiter();
 app.MapControllers();
 // Process liveness only: does not claim that SQL/MQTT or physical devices are ready.
 app.MapGet("/health/live", () => Results.Ok(new { status = "alive" })).AllowAnonymous();
-app.MapHub<TelemetryHub>("/hubs/telemetry");
+app.MapHub<TelemetryHub>("/hubs/telemetry", options => options.CloseOnAuthenticationExpiration = true);
 app.MapHub<NotificationHub>(NotificationHub.Route, options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();

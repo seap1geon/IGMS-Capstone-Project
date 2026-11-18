@@ -17,6 +17,7 @@ public class MqttPublisherService : IMqttService
     private readonly ILogger<MqttPublisherService> _logger;
     private readonly IConfiguration _configuration;
     private IMqttClient? _mqttClient;
+    private readonly SemaphoreSlim _connectionGate = new(1, 1);
 
     public MqttPublisherService(ILogger<MqttPublisherService> logger, IConfiguration configuration)
     {
@@ -26,9 +27,17 @@ public class MqttPublisherService : IMqttService
 
     private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
     {
+        await _connectionGate.WaitAsync(cancellationToken);
+        try { await ConnectAsync(cancellationToken); }
+        finally { _connectionGate.Release(); }
+    }
+
+    private async Task ConnectAsync(CancellationToken cancellationToken)
+    {
         if (_mqttClient?.IsConnected == true) return;
 
         var mqttFactory = new MqttFactory();
+        _mqttClient?.Dispose();
         _mqttClient = mqttFactory.CreateMqttClient();
 
         var brokerHost = _configuration.GetValue<string>("Mqtt:Host") ?? "localhost";

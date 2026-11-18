@@ -142,3 +142,11 @@ firmware/esp32/secrets.h
 /tests/IGMS.CloudConfigurationChecks/*
 !/tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfigurationChecks.csproj
 !/tests/IGMS.CloudConfigurationChecks/Program.cs
+
+# Maintained irrigation behavior checks; outputs stay ignored.
+!/tests/IGMS.IrrigationChecks/
+/tests/IGMS.IrrigationChecks/*
+!/tests/IGMS.IrrigationChecks/IGMS.IrrigationChecks.csproj
+!/tests/IGMS.IrrigationChecks/Program.cs
+!/tests/IGMS.IrrigationChecks/HttpChecks.cs
+!/tests/IGMS.IrrigationChecks/SqlServerChecks.cs

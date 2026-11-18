@@ -93,13 +93,26 @@ document.addEventListener('DOMContentLoaded', () => {
         if (label) link.title = label.textContent.trim();
     });
 
-    sidebar.addEventListener('mouseenter', () => document.body.classList.add('sidebar-hovered'));
-    sidebar.addEventListener('mouseleave', () => document.body.classList.remove('sidebar-hovered'));
-    sidebar.addEventListener('focusin', () => document.body.classList.add('sidebar-hovered'));
-    sidebar.addEventListener('focusout', () => {
-        if (!sidebar.contains(document.activeElement)) {
+    let collapseTimer;
+    const expandSidebar = () => {
+        window.clearTimeout(collapseTimer);
+        sidebar.classList.add('sidebar-expanded');
+        document.body.classList.add('sidebar-hovered');
+    };
+    const scheduleCollapse = () => {
+        window.clearTimeout(collapseTimer);
+        collapseTimer = window.setTimeout(() => {
+            if (sidebar.matches(':hover') || sidebar.contains(document.activeElement)) return;
+            sidebar.classList.remove('sidebar-expanded');
             document.body.classList.remove('sidebar-hovered');
-        }
+        }, 100);
+    };
+
+    sidebar.addEventListener('mouseenter', expandSidebar);
+    sidebar.addEventListener('mouseleave', scheduleCollapse);
+    sidebar.addEventListener('focusin', expandSidebar);
+    sidebar.addEventListener('focusout', () => {
+        if (!sidebar.contains(document.activeElement)) scheduleCollapse();
     });
 });
 
