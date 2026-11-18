@@ -2396,6 +2396,53 @@ tr.igms-interactive-item:hover td:first-child {
   color: #34d399 !important;
 }
 
+/* Seamless Modal Custom Duration Input Group */
+.modal-custom-duration-group {
+  height: 40px;
+}
+
+.modal-custom-duration-group .input-group-text,
+.modal-custom-duration-group .form-control,
+.modal-custom-duration-group .btn {
+  height: 40px;
+  line-height: 1.5;
+}
+
+.modal-custom-duration-group .input-group-text {
+  border-color: #cbd5e1;
+}
+
+.modal-custom-duration-group .form-control {
+  border-color: #cbd5e1;
+}
+
+.modal-custom-duration-group .form-control:focus {
+  border-color: var(--igms-primary, #059669) !important;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15) !important;
+  z-index: 3;
+}
+
+.modal-custom-duration-group .btn-outline-secondary {
+  border-color: #cbd5e1 !important;
+}
+
+.modal-custom-duration-group .btn-outline-secondary:hover,
+.modal-custom-duration-group .btn-outline-secondary:focus,
+.modal-custom-duration-group .btn-outline-secondary:active {
+  background-color: #f1f5f9 !important;
+  color: var(--igms-primary, #059669) !important;
+  border-color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .modal-custom-duration-group .input-group-text,
+[data-theme="dark"] .modal-custom-duration-group .form-control,
+[data-theme="dark"] .modal-custom-duration-group .btn-outline-secondary {
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  background-color: var(--igms-night-surface) !important;
+  color: var(--igms-night-text) !important;
+}
+
+
 
 
 
