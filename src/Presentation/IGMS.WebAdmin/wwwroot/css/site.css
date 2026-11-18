@@ -2398,22 +2398,23 @@ tr.igms-interactive-item:hover td:first-child {
 
 /* Seamless Modal Custom Duration Input Group */
 .modal-custom-duration-group {
-  height: 40px;
+  height: 42px;
 }
 
 .modal-custom-duration-group .input-group-text,
 .modal-custom-duration-group .form-control,
 .modal-custom-duration-group .btn {
-  height: 40px;
+  height: 42px;
   line-height: 1.5;
+  border-color: #cbd5e1 !important;
 }
 
 .modal-custom-duration-group .input-group-text {
-  border-color: #cbd5e1;
+  background-color: #ffffff !important;
 }
 
 .modal-custom-duration-group .form-control {
-  border-color: #cbd5e1;
+  background-color: #ffffff !important;
 }
 
 .modal-custom-duration-group .form-control:focus {
@@ -2424,12 +2425,14 @@ tr.igms-interactive-item:hover td:first-child {
 
 .modal-custom-duration-group .btn-outline-secondary {
   border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+  background-color: #ffffff !important;
 }
 
 .modal-custom-duration-group .btn-outline-secondary:hover,
 .modal-custom-duration-group .btn-outline-secondary:focus,
 .modal-custom-duration-group .btn-outline-secondary:active {
-  background-color: #f1f5f9 !important;
+  background-color: rgba(5, 150, 105, 0.08) !important;
   color: var(--igms-primary, #059669) !important;
   border-color: #cbd5e1 !important;
 }
