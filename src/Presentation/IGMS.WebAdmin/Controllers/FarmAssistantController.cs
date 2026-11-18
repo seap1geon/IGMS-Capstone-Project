@@ -15,13 +15,18 @@ public sealed class FarmAssistantController(IHttpClientFactory clients) : Contro
         ForwardAsync(HttpMethod.Get, "api/farm-assistant/parcels", null, ct);
 
     [HttpGet]
-    public Task<IActionResult> Alerts(int parcelId, CancellationToken ct) =>
-        ForwardAsync(HttpMethod.Get, $"api/farm-assistant/parcels/{parcelId}/alerts", null, ct);
+    public Task<IActionResult> Alerts(int parcelId, long? alertId, CancellationToken ct) =>
+        ForwardAsync(HttpMethod.Get, $"api/farm-assistant/parcels/{parcelId}/alerts?alertId={alertId}", null, ct);
 
     [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(4096)]
     public Task<IActionResult> Ask([FromBody] FarmAssistantQuestion? question, CancellationToken ct) =>
         question is null || !ModelState.IsValid ? Task.FromResult<IActionResult>(BadRequest()) :
             ForwardAsync(HttpMethod.Post, "api/farm-assistant/ask", question, ct);
+
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(4096)]
+    public Task<IActionResult> Chat([FromBody] FarmAssistantQuestion? question, CancellationToken ct) =>
+        question is null || !ModelState.IsValid ? Task.FromResult<IActionResult>(BadRequest()) :
+            ForwardAsync(HttpMethod.Post, "api/farm-assistant/chat", question, ct);
 
     private async Task<IActionResult> ForwardAsync(HttpMethod method, string path, FarmAssistantQuestion? question, CancellationToken ct)
     {

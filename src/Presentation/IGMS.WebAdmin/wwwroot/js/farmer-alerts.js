@@ -41,6 +41,7 @@
     const dialogTimelineCount = document.getElementById('alert-timeline-count');
     const dialogTimelineList = document.getElementById('alert-timeline-list');
     const dialogSnoozeBtn = document.getElementById('alert-dialog-snooze-btn');
+    const dialogAssistantBtn = document.getElementById('alert-dialog-assistant');
     const dialogSnoozeText = document.getElementById('alert-dialog-snooze-text');
     const dialogResolvedNotice = document.getElementById('alert-dialog-resolved-notice');
     const confirmBtn = document.getElementById('alert-dialog-confirm-btn');
@@ -701,6 +702,10 @@
         currentSelectedIncident = incident;
 
         const alert = incident.latestAlert;
+        if (dialogAssistantBtn) {
+            dialogAssistantBtn.hidden = !alert.parcelId || !alert.climateProfileId ||
+                !['AirTemperatureHigh', 'AirHumidityLow'].includes(alert.alertType);
+        }
         const { meta, lastReadingText, cleanSummary } = parseAlertDetails(alert);
         const sev = getSeverityInfo(incident.severity);
 
@@ -794,6 +799,15 @@
             dialogSnoozeBtn.innerHTML = `<i class="bi bi-bell-slash"></i> <span>Tạm ẩn 15 phút</span>`;
         }
     }
+
+    dialogAssistantBtn?.addEventListener('click', () => {
+        const alert = currentSelectedIncident?.latestAlert;
+        if (!alert || dialogAssistantBtn.hidden) return;
+        detailDialog.close();
+        document.dispatchEvent(new CustomEvent('farm-assistant:open-alert', {
+            detail: { parcelId: String(alert.parcelId), alertId: String(alert.id) }
+        }));
+    });
 
     // ==========================================
     // Batch Acknowledge Functions

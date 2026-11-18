@@ -4,7 +4,7 @@
     <details class="card p-3 mb-3" data-farm-assistant data-parcel="@Model"
              data-parcels-url="@Url.Action("Parcels", "FarmAssistant")"
              data-alerts-url="@Url.Action("Alerts", "FarmAssistant")"
-             data-ask-url="@Url.Action("Ask", "FarmAssistant")">
+             data-chat-url="@Url.Action("Chat", "FarmAssistant")">
         <summary class="fw-semibold">Trợ lý theo lô</summary>
         <form class="mt-3">
             @Html.AntiForgeryToken()
@@ -18,10 +18,18 @@
                     <select class="form-select" name="alert" disabled></select>
                 </label>
             </div>
-            <div class="d-flex flex-wrap gap-2">
-                <button class="btn btn-sm btn-outline-primary" type="submit" value="summary" disabled>Tóm tắt 24 giờ</button>
-                <button class="btn btn-sm btn-outline-primary" type="submit" value="explain" disabled>Giải thích cảnh báo</button>
-                <button class="btn btn-sm btn-outline-primary" type="submit" value="recovery" disabled>Đã hồi phục chưa?</button>
+            <div class="small text-muted mb-2" data-context></div>
+            <div class="d-flex flex-column gap-2 overflow-auto mb-3" style="max-height: 24rem;"
+                 role="log" aria-label="Hội thoại trợ lý" data-conversation></div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button class="btn btn-sm btn-outline-primary" type="button" data-question="summary" disabled>Tóm tắt 24 giờ</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-question="explain" disabled>Giải thích cảnh báo</button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-question="recovery" disabled>Đã hồi phục chưa?</button>
+            </div>
+            <div class="input-group">
+                <input aria-label="Câu hỏi về lô" class="form-control" name="question" maxlength="160"
+                       placeholder="Ví dụ: Còn độ ẩm thì sao?" autocomplete="off" disabled>
+                <button class="btn btn-primary" type="submit" disabled>Gửi</button>
             </div>
         </form>
         <div class="mt-2" role="status" aria-live="polite" data-answer></div>

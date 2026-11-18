@@ -37,16 +37,25 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
     [HttpPost("ask")]
     [EnableRateLimiting("FarmAssistant")]
     [RequestSizeLimit(4096)]
-    public async Task<IActionResult> Ask(FarmAssistantQuestion request, CancellationToken ct)
+    public Task<IActionResult> Ask(FarmAssistantQuestion request, CancellationToken ct) =>
+        AnswerAsync(request, false, ct);
+
+    [HttpPost("chat")]
+    [EnableRateLimiting("FarmAssistant")]
+    [RequestSizeLimit(4096)]
+    public Task<IActionResult> Chat(FarmAssistantQuestion request, CancellationToken ct) =>
+        AnswerAsync(request, true, ct);
+
+    private async Task<IActionResult> AnswerAsync(FarmAssistantQuestion request, bool chat, CancellationToken ct)
     {
         var parcel = await VisibleParcels().Where(p => p.Id == request.ParcelId)
             .Select(p => new { p.Id, p.Name, p.GardenId }).SingleOrDefaultAsync(ct);
         if (parcel is null) return NotFound();
 
-        // Only fixed intents reach the provider. User text, alert messages, and source documents stay local.
         var intent = ResolveIntent(request.Question);
-        if (intent is null)
-            return BadRequest(new { message = "Trợ lý hỗ trợ tóm tắt 24 giờ, giải thích cảnh báo và kiểm tra hồi phục. Điều khiển bơm, đổi ngưỡng và chẩn đoán bệnh nằm ngoài phạm vi." });
+        if (chat) intent ??= ResolveFollowUp(request.Question);
+        if (intent is null && (!chat || string.IsNullOrWhiteSpace(request.Question)))
+            return UnsupportedQuestion();
 
         var now = DateTime.UtcNow;
         var readings = db.TelemetryLogs.AsNoTracking().Where(t => !t.IsDeleted && t.GardenId == parcel.GardenId &&
@@ -54,35 +63,79 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
         var alerts = db.AlertLogs.AsNoTracking().Where(a => !a.IsDeleted && a.GardenId == parcel.GardenId &&
             a.ParcelId == parcel.Id && a.TriggeredAt <= now && a.ClimateProfileId != null &&
             (a.AlertType == "AirTemperatureHigh" || a.AlertType == "AirHumidityLow"));
-        string[] evidence;
-        if (intent == "summary")
+
+        AlertLog? alert = null;
+        if (request.AlertId.HasValue && (chat || intent != "summary"))
         {
-            evidence = await SummarizeAsync(readings, alerts, now, ct);
+            alert = await alerts.SingleOrDefaultAsync(a => a.Id == request.AlertId.Value, ct);
+            if (alert is null || (intent == "heat" && alert.AlertType != "AirTemperatureHigh")) return NotFound();
+        }
+
+        string? classificationMode = null;
+        if (intent is null)
+        {
+            if (!await VisibleParcels().AnyAsync(p => p.Id == parcel.Id, ct)) return NotFound();
+            // Classification receives only the current question and whether a scoped alert exists.
+            var classification = await narrator.ClassifyAsync(request.Question!.Trim(), alert is not null, ct);
+            if (!await VisibleParcels().AnyAsync(p => p.Id == parcel.Id, ct)) return NotFound();
+            if (classification.Mode == "fallback")
+                return StatusCode(503, new { message = "Chưa hiểu được câu hỏi. Hãy dùng các nút gợi ý để xem dữ liệu hệ thống." });
+            if (classification.Value is null or "unsupported") return UnsupportedQuestion();
+            intent = classification.Value;
+            classificationMode = classification.Mode;
+        }
+
+        string[] evidence;
+        string? nextCheck = null;
+        string message;
+        if (intent is "summary" or "temperature" or "humidity")
+        {
+            evidence = await SummarizeAsync(readings, alerts, now, ct, intent);
+            message = intent switch
+            {
+                "temperature" => "Đây là số liệu nhiệt độ không khí trong 24 giờ.",
+                "humidity" => "Đây là số liệu độ ẩm không khí trong 24 giờ.",
+                _ => "Đây là tình hình khí hậu của lô trong 24 giờ."
+            };
         }
         else
         {
-            if (request.AlertId is null)
-                return BadRequest(new { message = "Chọn một mã cảnh báo khí hậu để đối chiếu." });
-            var alert = await alerts.SingleOrDefaultAsync(a => a.Id == request.AlertId, ct);
-            if (alert is null || (intent == "heat" && alert.AlertType != "AirTemperatureHigh")) return NotFound();
-            evidence = await ExplainAsync(alert, readings, parcel.Id, intent, ct);
+            if (alert is null)
+                return BadRequest(new { message = "Chọn một cảnh báo khí hậu để mình đối chiếu." });
+            var explanation = await ExplainAsync(alert, readings, parcel.Id, intent, ct);
+            evidence = explanation.Evidence;
+            message = explanation.Message;
+            if (chat)
+            {
+                var (sample, guidance) = await CheckLatestSampleAsync(alert, readings, now, ct);
+                evidence = [.. evidence, sample];
+                nextCheck = guidance;
+            }
         }
         if (!await VisibleParcels().AnyAsync(p => p.Id == parcel.Id, ct)) return NotFound();
-        var result = await narrator.OrderAsync(intent, evidence, ct);
+        // A classified question has already used its model call.
+        var result = classificationMode is null
+            ? await narrator.OrderAsync(intent, evidence, ct)
+            : (Mode: "classified", Evidence: evidence);
         if (!await VisibleParcels().AnyAsync(p => p.Id == parcel.Id, ct)) return NotFound();
 
-        return Ok(new FarmAssistantReply(parcel.Id, parcel.Name, result.Mode, result.Evidence));
+        return chat
+            ? Ok(new FarmAssistantChatReply(parcel.Id, parcel.Name, result.Mode, message, result.Evidence, nextCheck))
+            : Ok(new FarmAssistantReply(parcel.Id, parcel.Name, result.Mode, result.Evidence));
     }
 
+    private BadRequestObjectResult UnsupportedQuestion() =>
+        BadRequest(new { message = "Trợ lý hỗ trợ tóm tắt 24 giờ, giải thích cảnh báo và kiểm tra hồi phục. Điều khiển bơm, đổi ngưỡng và chẩn đoán bệnh nằm ngoài phạm vi." });
+
     [HttpGet("parcels/{parcelId:int}/alerts")]
-    public async Task<IActionResult> AlertOptions(int parcelId, CancellationToken ct)
+    public async Task<IActionResult> AlertOptions(int parcelId, long? alertId, CancellationToken ct)
     {
         var garden = await VisibleParcels().Where(p => p.Id == parcelId)
             .Select(p => (int?)p.GardenId).SingleOrDefaultAsync(ct);
         if (garden is null) return NotFound();
         var options = await db.AlertLogs.AsNoTracking().Where(a => !a.IsDeleted && a.ParcelId == parcelId &&
             a.GardenId == garden && a.ClimateProfileId != null && (a.AlertType == "AirTemperatureHigh" || a.AlertType == "AirHumidityLow"))
-            .OrderByDescending(a => a.TriggeredAt).ThenByDescending(a => a.Id).Take(30)
+            .OrderByDescending(a => a.Id == alertId).ThenByDescending(a => a.TriggeredAt).ThenByDescending(a => a.Id).Take(30)
             .Select(a => new { a.Id, a.AlertType, a.TriggeredAt }).ToListAsync(ct);
         if (!await VisibleParcels().AnyAsync(p => p.Id == parcelId, ct)) return NotFound();
         return Ok(options.Select(a => new { id = a.Id.ToString(CultureInfo.InvariantCulture), a.AlertType, time = Local(a.TriggeredAt) }));
@@ -97,8 +150,18 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
         _ => null
     };
 
+    private static string? ResolveFollowUp(string? question) =>
+        question?.Trim().Normalize().TrimEnd('?').Trim().ToLowerInvariant() switch
+        {
+            "vì sao" or "tại sao" or "vì sao có cảnh báo này" or "nên kiểm tra gì trước" => "explain",
+            "giờ đã ổn chưa" or "đã ổn chưa" or "giờ sao rồi" or "hồi phục chưa" => "recovery",
+            "còn độ ẩm thì sao" or "độ ẩm thì sao" or "độ ẩm" => "humidity",
+            "còn nhiệt độ thì sao" or "nhiệt độ thì sao" or "nhiệt độ" => "temperature",
+            _ => null
+        };
+
     private async Task<string[]> SummarizeAsync(
-        IQueryable<TelemetryLog> readings, IQueryable<AlertLog> alerts, DateTime now, CancellationToken ct)
+        IQueryable<TelemetryLog> readings, IQueryable<AlertLog> alerts, DateTime now, CancellationToken ct, string intent)
     {
         var start = now.AddHours(-24);
         var window = readings.Where(t => t.Timestamp >= start);
@@ -138,22 +201,31 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
                 "Chưa có mẫu trong 24 giờ và chưa có bản ghi thiết bị trước đó.", alertEvidence];
         }
 
+        var temperature = Metric("Nhiệt độ không khí", "°C", data.TemperatureCount, data.Device, data.TemperatureMin, data.TemperatureAvg, data.TemperatureMax, data.LastTemperature, now);
+        var humidity = Metric("Độ ẩm không khí", "%RH", data.HumidityCount, data.Device, data.HumidityMin, data.HumidityAvg, data.HumidityMax, data.LastHumidity, now);
+        if (intent == "temperature") return [period, temperature];
+        if (intent == "humidity") return [period, humidity];
         return [period,
             $"Có {data.Device}/{data.Total} bản ghi gắn nguồn Device. Thống kê theo mẫu hợp lệ, không biểu thị mức độ phủ đủ 24 giờ.",
-            Metric("Nhiệt độ không khí", "°C", data.TemperatureCount, data.Device, data.TemperatureMin, data.TemperatureAvg, data.TemperatureMax, data.LastTemperature, now),
-            Metric("Độ ẩm không khí", "%RH", data.HumidityCount, data.Device, data.HumidityMin, data.HumidityAvg, data.HumidityMax, data.LastHumidity, now),
+            temperature, humidity,
             alertEvidence];
     }
 
-    private async Task<string[]> ExplainAsync(AlertLog alert, IQueryable<TelemetryLog> readings, int parcelId, string intent, CancellationToken ct)
+    private async Task<(string[] Evidence, string Message)> ExplainAsync(
+        AlertLog alert, IQueryable<TelemetryLog> readings, int parcelId, string intent, CancellationToken ct)
     {
         var profile = await db.ParcelClimateProfiles.AsNoTracking()
             .SingleOrDefaultAsync(p => p.Id == alert.ClimateProfileId && p.ParcelId == parcelId, ct);
         var recovery = alert.RecoveredAt is DateTime recovered
-            ? $"B4 ghi nhận hồi phục lúc {Local(recovered)}."
+            ? $"IGMS ghi nhận hồi phục lúc {Local(recovered)}."
+            : "IGMS chưa ghi nhận hồi phục cho cảnh báo này.";
+        var recoveryEvidence = alert.RecoveredAt.HasValue
+            ? $"B4 ghi nhận hồi phục lúc {Local(alert.RecoveredAt.Value)}."
             : "B4 chưa ghi nhận hồi phục; cần đủ mẫu hợp lệ trên cùng phiên bản hồ sơ.";
         var source = $"AlertLogs #{alert.Id} kích hoạt lúc {Local(alert.TriggeredAt)}, hồ sơ #{alert.ClimateProfileId}.";
-        if (profile is null) return [source, recovery, "Thiếu phiên bản hồ sơ gốc để đối chiếu ngưỡng."];
+        const string missingProfile = "Thiếu phiên bản hồ sơ gốc để đối chiếu ngưỡng.";
+        if (profile is null)
+            return ([source, recoveryEvidence, missingProfile], intent == "recovery" ? recovery : missingProfile);
         var heat = alert.AlertType == "AirTemperatureHigh";
         var unit = heat ? "°C" : "%RH";
         var threshold = heat ? profile.HighTemperatureC : profile.LowHumidityRh;
@@ -169,12 +241,40 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
                 t.Id, Value = heat ? t.AirTemp : t.AirHumidity, Valid = heat ? t.AirTemperatureMeasured : t.AirHumidityMeasured
             }).Take(2).ToListAsync(ct);
         var sample = candidates.Count == 1 ? candidates[0] : null;
-        var sampleEvidence = sample is { Valid: true } && float.IsFinite(sample.Value) &&
-            (heat ? sample.Value is >= -80 and <= 80 : sample.Value is >= 0 and <= 100)
-            ? $"Mẫu kích hoạt TelemetryLogs #{sample.Id}: {Number(sample.Value)} {unit}. Đây là số đo lúc cảnh báo."
+        var validSample = sample is { Valid: true } && float.IsFinite(sample.Value) &&
+            (heat ? sample.Value is >= -80 and <= 80 : sample.Value is >= 0 and <= 100) ? sample : null;
+        var sampleEvidence = validSample is not null
+            ? $"Mẫu kích hoạt TelemetryLogs #{validSample.Id}: {Number(validSample.Value)} {unit}. Đây là số đo lúc cảnh báo."
             : "Không xác định được một mẫu kích hoạt hợp lệ duy nhất. Ngưỡng được đối chiếu từ hồ sơ gốc.";
         var condition = $"B4 yêu cầu {profile.RecoveryMinutes} phút đủ mẫu về vùng an toàn trên cùng phiên bản. Xác nhận xử lý là trạng thái riêng.";
-        return intent == "recovery" ? [recovery, condition, source, rule, sampleEvidence] : [source, rule, sampleEvidence, recovery, condition];
+        if (intent == "recovery")
+            return ([recoveryEvidence, condition, source, rule, sampleEvidence], recovery);
+        var explanation = $"Hồ sơ cảnh báo quy định {metric.ToLowerInvariant()} {direction} {Number(threshold)} {unit} " +
+            $"trong ít nhất {profile.SustainMinutes} phút.";
+        if (validSample is not null)
+            explanation += $" Mẫu lúc cảnh báo là {Number(validSample.Value)} {unit}.";
+        return ([source, rule, sampleEvidence, recoveryEvidence, condition], explanation);
+    }
+
+    private async Task<(string Sample, string Guidance)> CheckLatestSampleAsync(
+        AlertLog alert, IQueryable<TelemetryLog> readings, DateTime now, CancellationToken ct)
+    {
+        var heat = alert.AlertType == "AirTemperatureHigh";
+        var matching = readings.Where(t => t.DataSource == "Device" && t.DeviceId == alert.DeviceId &&
+            t.ClimateProfileId == alert.ClimateProfileId && t.Timestamp >= alert.TriggeredAt);
+        var valid = heat
+            ? matching.Where(t => t.AirTemperatureMeasured && t.AirTemp >= -80 && t.AirTemp <= 80)
+            : matching.Where(t => t.AirHumidityMeasured && t.AirHumidity >= 0 && t.AirHumidity <= 100);
+        var last = await valid.MaxAsync(t => (DateTime?)t.Timestamp, ct);
+        const string checkSensor = "Kiểm tra kết nối cảm biến và chờ số đo mới trước khi đánh giá lại.";
+        if (last is null)
+            return ("Chưa có mẫu hợp lệ của thiết bị từ lúc cảnh báo theo cùng phiên bản hồ sơ.", checkSensor);
+        var sample = $"Mẫu hợp lệ gần nhất theo phiên bản hồ sơ cảnh báo lúc {Local(last.Value)}.";
+        if (now - last.Value > TimeSpan.FromSeconds(MaxSampleAgeSeconds()))
+            return (sample + " Dữ liệu này đã cũ.", checkSensor);
+        return (sample, alert.RecoveredAt.HasValue
+            ? "Tiếp tục theo dõi số đo mới và các cảnh báo phát sinh."
+            : "Đối chiếu số đo mới tại lô và theo dõi trạng thái hồi phục trên IGMS.");
     }
 
     private string Metric(string label, string unit, int valid, int deviceCount, double? min, double? average,
@@ -182,11 +282,12 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
     {
         if (valid == 0) return $"{label}: thiếu mẫu hợp lệ. {deviceCount} bản ghi Device không có số đo hợp lệ cho chỉ số này.";
         var age = now - last!.Value;
-        var maxAge = Math.Max(1, configuration.GetValue("AlertRules:MaxSampleAgeSeconds", 120));
+        var maxAge = MaxSampleAgeSeconds();
         return $"{label}: {valid}/{deviceCount} mẫu thiết bị hợp lệ; thấp/TB/cao {Number(min!.Value)}/{Number(average!.Value)}/{Number(max!.Value)} {unit}. " +
             $"Mẫu hợp lệ cuối lúc {Local(last.Value)}." + (age > TimeSpan.FromSeconds(maxAge) ? $" Dữ liệu chỉ số đã cũ (quá {maxAge} giây)." : "");
     }
 
+    private int MaxSampleAgeSeconds() => Math.Max(1, configuration.GetValue("AlertRules:MaxSampleAgeSeconds", 120));
     private static string Number(double value) => value.ToString("0.##", CultureInfo.GetCultureInfo("vi-VN"));
     private static string Local(DateTime value) => value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture) + " UTC+7";
 }
