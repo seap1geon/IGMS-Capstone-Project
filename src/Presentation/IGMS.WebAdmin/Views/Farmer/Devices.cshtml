@@ -184,19 +184,53 @@
                             </div>
                         </div>
                     </div>
-                    <div class="p-2.5 rounded-2 bg-success-subtle text-success-emphasis small d-flex align-items-center gap-2 mt-2.5" style="font-size: 0.76rem;">
-                        <i class="bi bi-info-circle-fill text-success flex-shrink-0"></i>
-                        <span>Bơm (Relay 2) và Van (Relay 1) tự động kích hoạt đồng thời để cấp nước áp lực đến béc tưới.</span>
+                </div>
+
+                <!-- 3. Thông tin công tắc 3 chiều tại tủ điện thực địa (Công tắc xoay 3 vị trí LA38) -->
+                <div class="mb-3.5">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="small text-muted fw-semibold d-flex align-items-center gap-2">
+                            <i class="bi bi-toggle2-on text-success"></i>Công tắc 3 chiều tại tủ điện:
+                        </span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small" id="modal-switch-mode-badge" style="font-size: 0.75rem;">
+                            <i class="bi bi-broadcast me-1"></i>Nấc AUTO (Cho phép từ xa)
+                        </span>
+                    </div>
+                    <div class="row g-2 text-center" style="font-size: 0.78rem;">
+                        <div class="col-4">
+                            <div class="p-2.5 rounded-3 border bg-white shadow-xs h-100 transition-all text-center" id="switch-mode-manual-card">
+                                <span class="switch-dir d-block text-muted mb-1 small"><i class="bi bi-arrow-left-circle me-1"></i>Gạt TRÁI</span>
+                                <strong class="switch-title text-dark d-block" style="font-size: 0.9rem;">MANUAL</strong>
+                                <span class="text-secondary small d-block mt-0.5" style="font-size: 0.72rem;">Tưới tại chỗ</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2.5 rounded-3 border bg-white shadow-xs h-100 transition-all text-center" id="switch-mode-off-card">
+                                <span class="switch-dir d-block text-muted mb-1 small"><i class="bi bi-dash-circle me-1"></i>Gạt GIỮA</span>
+                                <strong class="switch-title text-dark d-block" style="font-size: 0.9rem;">OFF</strong>
+                                <span class="text-secondary small d-block mt-0.5" style="font-size: 0.72rem;">Khóa an toàn</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2.5 rounded-3 border border-success bg-success-subtle shadow-xs h-100 transition-all text-center" id="switch-mode-auto-card">
+                                <span class="switch-dir d-block text-success fw-semibold mb-1 small"><i class="bi bi-arrow-right-circle me-1"></i>Gạt PHẢI</span>
+                                <strong class="switch-title text-success d-block" style="font-size: 0.9rem;">AUTO</strong>
+                                <span class="text-success-emphasis small fw-semibold d-block mt-0.5" style="font-size: 0.72rem;">Lệnh từ xa & Tự động</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-muted mt-2 small d-flex align-items-center gap-2" style="font-size: 0.75rem;">
+                        <i class="bi bi-shield-check text-success flex-shrink-0"></i>
+                        <span>Để điều khiển tưới từ xa qua Web/App, công tắc vật lý tại tủ điện cần gạt sang nấc <strong>AUTO (Gạt phải)</strong>.</span>
                     </div>
                 </div>
 
-                <!-- 3. Chọn thời lượng tưới -->
+                <!-- 4. Chọn thời lượng tưới -->
                 <div class="mb-2">
                     <div class="d-flex align-items-center justify-content-between mb-2">
                         <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-2">
                             <i class="bi bi-stopwatch text-success"></i>Thời lượng tưới:
                         </label>
-                        <span id="modal-duration-label" class="badge bg-success-subtle text-success border border-success-subtle font-monospace small fw-semibold px-2.5 py-1">10 phút (600s)</span>
                     </div>
 
                     <!-- Mốc chọn nhanh (Presets) -->

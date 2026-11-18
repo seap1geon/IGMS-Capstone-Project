@@ -59,6 +59,10 @@
         modalUnitBtn: document.getElementById("modal-unit-dropdown-btn"),
         modalUnitLabel: document.getElementById("modal-unit-label"),
         modalUnitMenu: document.getElementById("modal-unit-menu"),
+        modalSwitchBadge: document.getElementById("modal-switch-mode-badge"),
+        switchCardManual: document.getElementById("switch-mode-manual-card"),
+        switchCardOff: document.getElementById("switch-mode-off-card"),
+        switchCardAuto: document.getElementById("switch-mode-auto-card"),
         modalIrrigatingProgress: document.getElementById("modal-irrigating-progress"),
         modalCountdownVal: document.getElementById("modal-countdown-val"),
         modalProgressBar: document.getElementById("modal-progress-bar"),
@@ -502,6 +506,9 @@
         // Duration presets reset
         syncModalDuration(10, "min");
 
+        // Update 3-Way Hardware Switch status in Modal
+        updateModalSwitchMode(device.switchMode || "AUTO");
+
         // Irrigating countdown check
         const remSec = remaining(deviceCode);
         if (remSec > 0) {
@@ -514,6 +521,58 @@
 
         const modalInstance = bootstrap.Modal.getOrCreateInstance(DOM.modalEl);
         modalInstance.show();
+    }
+
+    /**
+     * Update 3-Way Rotary Hardware Switch Mode in Modal (LA38 Switch)
+     */
+    function updateModalSwitchMode(mode) {
+        mode = (mode || "AUTO").toUpperCase();
+        if (!DOM.modalSwitchBadge) return;
+
+        // Reset all 3 card styles
+        const cards = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
+        cards.forEach(card => {
+            if (!card) return;
+            card.className = "p-2.5 rounded-3 border bg-white shadow-xs h-100 transition-all text-center";
+            const dirEl = card.querySelector(".switch-dir");
+            const titleEl = card.querySelector(".switch-title");
+            if (dirEl) dirEl.className = "switch-dir d-block text-muted mb-1 small";
+            if (titleEl) titleEl.className = "switch-title text-dark d-block";
+        });
+
+        if (mode === "MANUAL") {
+            DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
+            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc MANUAL (Tưới tại chỗ)`;
+            if (DOM.switchCardManual) {
+                DOM.switchCardManual.className = "p-2.5 rounded-3 border border-warning bg-warning-subtle shadow-xs h-100 transition-all text-center";
+                const dirEl = DOM.switchCardManual.querySelector(".switch-dir");
+                const titleEl = DOM.switchCardManual.querySelector(".switch-title");
+                if (dirEl) dirEl.className = "switch-dir d-block text-warning-emphasis fw-semibold mb-1 small";
+                if (titleEl) titleEl.className = "switch-title text-warning-emphasis d-block fw-bold";
+            }
+        } else if (mode === "OFF") {
+            DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
+            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc OFF (Khóa an toàn)`;
+            if (DOM.switchCardOff) {
+                DOM.switchCardOff.className = "p-2.5 rounded-3 border border-danger bg-danger-subtle shadow-xs h-100 transition-all text-center";
+                const dirEl = DOM.switchCardOff.querySelector(".switch-dir");
+                const titleEl = DOM.switchCardOff.querySelector(".switch-title");
+                if (dirEl) dirEl.className = "switch-dir d-block text-danger fw-semibold mb-1 small";
+                if (titleEl) titleEl.className = "switch-title text-danger d-block fw-bold";
+            }
+        } else {
+            // Default AUTO
+            DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc AUTO (Cho phép từ xa)`;
+            if (DOM.switchCardAuto) {
+                DOM.switchCardAuto.className = "p-2.5 rounded-3 border border-success bg-success-subtle shadow-xs h-100 transition-all text-center";
+                const dirEl = DOM.switchCardAuto.querySelector(".switch-dir");
+                const titleEl = DOM.switchCardAuto.querySelector(".switch-title");
+                if (dirEl) dirEl.className = "switch-dir d-block text-success fw-semibold mb-1 small";
+                if (titleEl) titleEl.className = "switch-title text-success d-block fw-bold";
+            }
+        }
     }
 
     /**
@@ -884,6 +943,9 @@
         const lux = payload.light_lux ?? payload.lightLux;
         if (lux != null) dev.lightLux = Number(lux);
 
+        const swMode = payload.switch_mode ?? payload.switchMode;
+        if (swMode) dev.switchMode = swMode;
+
         dev.lastReadingAt = new Date().toISOString();
         dev.status = "Active";
 
@@ -949,6 +1011,7 @@
             }
 
             if (DOM.modalRefTime) DOM.modalRefTime.textContent = `Đo lúc ${formatTime(dev.lastReadingAt)}`;
+            if (dev.switchMode) updateModalSwitchMode(dev.switchMode);
         }
     }
 
