@@ -37,12 +37,32 @@
         chartCanvasWrapper: document.getElementById('chartCanvasWrapper'),
         chartEmptyState: document.getElementById('chartEmptyState'),
 
-        // KPIs
+        // KPIs (Bento IoT Micro-visualizations)
         kpiOptimalClimate: document.getElementById('kpiOptimalClimate'),
+        kpiOptimalProgressBar: document.getElementById('kpiOptimalProgressBar'),
+        kpiCard1Container: document.getElementById('kpiCard1Container'),
+        kpiCard1IconBox: document.getElementById('kpiCard1IconBox'),
+        kpiCard1Icon: document.getElementById('kpiCard1Icon'),
+        kpiOptimalTrack: document.getElementById('kpiOptimalTrack'),
+        kpiOptimalStatusHint: document.getElementById('kpiOptimalStatusHint'),
+
+        kpiAvgSoilVal: document.getElementById('kpiAvgSoilVal'),
+        kpiAvgTempVal: document.getElementById('kpiAvgTempVal'),
         kpiAvgSoilTemp: document.getElementById('kpiAvgSoilTemp'),
+        kpiSoilZoneBadge: document.getElementById('kpiSoilZoneBadge'),
         kpiMinMaxSoilTemp: document.getElementById('kpiMinMaxSoilTemp'),
+
+        kpiIrrigationTotalCount: document.getElementById('kpiIrrigationTotalCount'),
+        kpiIrrigationTotalMinutes: document.getElementById('kpiIrrigationTotalMinutes'),
         kpiIrrigationTotal: document.getElementById('kpiIrrigationTotal'),
+        kpiIrrigAutoBar: document.getElementById('kpiIrrigAutoBar'),
+        kpiIrrigManualBar: document.getElementById('kpiIrrigManualBar'),
+        kpiAutoCountText: document.getElementById('kpiAutoCountText'),
+        kpiManualCountText: document.getElementById('kpiManualCountText'),
         kpiIrrigationRatio: document.getElementById('kpiIrrigationRatio'),
+
+        kpiAlertCountOnly: document.getElementById('kpiAlertCountOnly'),
+        kpiReliabilityQuality: document.getElementById('kpiReliabilityQuality'),
         kpiAlertReliability: document.getElementById('kpiAlertReliability'),
         kpiAlertDetail: document.getElementById('kpiAlertDetail'),
 
@@ -605,23 +625,89 @@
         state.chart.update();
     }
 
-    // Render KPIs (Centered, balanced font size, no border collisions)
+    // Render KPIs (Bento IoT Micro-visualizations)
     function renderKPIs(summary) {
         if (!summary) return;
 
-        // KPI 1: Optimal Climate
+        // KPI 1: Vi Khí Hậu Đạt Chuẩn (Dynamic color & progress bar)
+        const optimalPct = summary.optimalClimatePercentage != null ? Math.round(summary.optimalClimatePercentage) : 0;
         if (elements.kpiOptimalClimate) {
             elements.kpiOptimalClimate.textContent = summary.optimalClimatePercentage != null
                 ? `${formatNumber(summary.optimalClimatePercentage)}%`
                 : '--%';
         }
-
-        // KPI 2: Soil & Temp Avg
-        if (elements.kpiAvgSoilTemp) {
-            const soilStr = summary.averageSoilMoisture != null ? `${formatNumber(summary.averageSoilMoisture)}%` : '--%';
-            const tempStr = summary.averageAirTemperature != null ? `${formatNumber(summary.averageAirTemperature)}°C` : '--°C';
-            elements.kpiAvgSoilTemp.textContent = `${soilStr} • ${tempStr}`;
+        if (elements.kpiOptimalProgressBar) {
+            elements.kpiOptimalProgressBar.style.width = `${Math.min(100, Math.max(0, optimalPct))}%`;
         }
+
+        // Card 1 Dynamic State: Warning if < 50%, Optimal if >= 50%
+        if (optimalPct >= 50) {
+            if (elements.kpiCard1Container) {
+                elements.kpiCard1Container.style.background = 'linear-gradient(145deg, #ecfdf5 0%, #ffffff 65%)';
+                elements.kpiCard1Container.style.borderColor = '#a7f3d0';
+            }
+            if (elements.kpiCard1IconBox) {
+                elements.kpiCard1IconBox.style.backgroundColor = '#ecfdf5';
+                elements.kpiCard1IconBox.style.color = '#059669';
+            }
+            if (elements.kpiCard1Icon) {
+                elements.kpiCard1Icon.className = 'bi bi-patch-check-fill fs-5';
+            }
+            if (elements.kpiOptimalTrack) {
+                elements.kpiOptimalTrack.style.backgroundColor = '#ecfdf5';
+            }
+            if (elements.kpiOptimalStatusHint) {
+                elements.kpiOptimalStatusHint.textContent = 'Rất tốt';
+                elements.kpiOptimalStatusHint.className = 'fw-medium text-success';
+            }
+        } else {
+            if (elements.kpiCard1Container) {
+                elements.kpiCard1Container.style.background = 'linear-gradient(145deg, #fffbeb 0%, #ffffff 65%)';
+                elements.kpiCard1Container.style.borderColor = '#fde68a';
+            }
+            if (elements.kpiCard1IconBox) {
+                elements.kpiCard1IconBox.style.backgroundColor = '#fef3c7';
+                elements.kpiCard1IconBox.style.color = '#d97706';
+            }
+            if (elements.kpiCard1Icon) {
+                elements.kpiCard1Icon.className = 'bi bi-shield-exclamation fs-5';
+            }
+            if (elements.kpiOptimalTrack) {
+                elements.kpiOptimalTrack.style.backgroundColor = '#fef3c7';
+            }
+            if (elements.kpiOptimalStatusHint) {
+                elements.kpiOptimalStatusHint.textContent = 'Cần chú ý';
+                elements.kpiOptimalStatusHint.className = 'fw-medium text-warning-emphasis';
+            }
+        }
+
+        // KPI 2: Độ Ẩm Đất & Nhiệt Độ TB (2 mini symmetrical columns)
+        const soilVal = summary.averageSoilMoisture;
+        const tempVal = summary.averageAirTemperature;
+        const soilStr = soilVal != null ? `${formatNumber(soilVal)}%` : '--%';
+        const tempStr = tempVal != null ? `${formatNumber(tempVal)}°C` : '--°C';
+
+        if (elements.kpiAvgSoilVal) elements.kpiAvgSoilVal.textContent = soilStr;
+        if (elements.kpiAvgTempVal) elements.kpiAvgTempVal.textContent = tempStr;
+        if (elements.kpiAvgSoilTemp) elements.kpiAvgSoilTemp.textContent = `${soilStr} • ${tempStr}`;
+
+        // Threshold indicator badge
+        if (elements.kpiSoilZoneBadge) {
+            if (soilVal == null) {
+                elements.kpiSoilZoneBadge.textContent = 'Chưa có DL';
+                elements.kpiSoilZoneBadge.className = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill py-0.5 px-1.5 ms-1';
+            } else if (soilVal < 60) {
+                elements.kpiSoilZoneBadge.textContent = 'Vùng ẩm thấp';
+                elements.kpiSoilZoneBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill py-0.5 px-1.5 ms-1';
+            } else if (soilVal <= 75) {
+                elements.kpiSoilZoneBadge.textContent = 'Vùng tối ưu';
+                elements.kpiSoilZoneBadge.className = 'badge bg-success-subtle text-success border border-success-subtle rounded-pill py-0.5 px-1.5 ms-1';
+            } else {
+                elements.kpiSoilZoneBadge.textContent = 'Vùng ẩm cao';
+                elements.kpiSoilZoneBadge.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill py-0.5 px-1.5 ms-1';
+            }
+        }
+
         if (elements.kpiMinMaxSoilTemp) {
             const minSoil = formatNumber(summary.minSoilMoisture);
             const maxSoil = formatNumber(summary.maxSoilMoisture);
@@ -629,30 +715,46 @@
             const maxTemp = formatNumber(summary.maxAirTemperature);
 
             if (minSoil === maxSoil && minTemp === maxTemp) {
-                elements.kpiMinMaxSoilTemp.textContent = `Ẩm TB: ${minSoil}% • Nhiệt TB: ${minTemp}°C`;
+                elements.kpiMinMaxSoilTemp.textContent = `Ẩm: ${minSoil}% • Nhiệt: ${minTemp}°C`;
             } else {
                 elements.kpiMinMaxSoilTemp.textContent = `Ẩm: ${minSoil}%–${maxSoil}% • Nhiệt: ${minTemp}°C–${maxTemp}°C`;
             }
         }
 
-        // KPI 3: Irrigation
-        if (elements.kpiIrrigationTotal) {
-            const count = summary.totalIrrigationCount || 0;
-            const mins = summary.totalIrrigationMinutes || 0;
-            elements.kpiIrrigationTotal.textContent = `${count} lần • ${formatNumber(mins)} phút`;
-        }
-        if (elements.kpiIrrigationRatio) {
-            const autoC = summary.autoIrrigationCount || 0;
-            const manC = summary.manualIrrigationCount || 0;
-            elements.kpiIrrigationRatio.textContent = `Tự động: ${autoC} lần • Thủ công: ${manC} lần`;
+        // KPI 3: Hoạt Động Tưới Tiêu (Prominent + Segmented Bar)
+        const count = summary.totalIrrigationCount || 0;
+        const mins = summary.totalIrrigationMinutes || 0;
+        if (elements.kpiIrrigationTotalCount) elements.kpiIrrigationTotalCount.textContent = `${count} lần`;
+        if (elements.kpiIrrigationTotalMinutes) elements.kpiIrrigationTotalMinutes.textContent = `${formatNumber(mins)} phút`;
+        if (elements.kpiIrrigationTotal) elements.kpiIrrigationTotal.textContent = `${count} lần • ${formatNumber(mins)} phút`;
+
+        const autoC = summary.autoIrrigationCount || 0;
+        const manC = summary.manualIrrigationCount || 0;
+        const totalCycles = autoC + manC;
+
+        if (elements.kpiAutoCountText) elements.kpiAutoCountText.textContent = `Tự động: ${autoC} lần`;
+        if (elements.kpiManualCountText) elements.kpiManualCountText.textContent = `Thủ công: ${manC} lần`;
+        if (elements.kpiIrrigationRatio) elements.kpiIrrigationRatio.textContent = `Tự động: ${autoC} lần • Thủ công: ${manC} lần`;
+
+        if (elements.kpiIrrigAutoBar && elements.kpiIrrigManualBar) {
+            if (totalCycles > 0) {
+                const autoPercent = Math.round((autoC / totalCycles) * 100);
+                const manualPercent = 100 - autoPercent;
+                elements.kpiIrrigAutoBar.style.width = `${autoPercent}%`;
+                elements.kpiIrrigManualBar.style.width = `${manualPercent}%`;
+            } else {
+                elements.kpiIrrigAutoBar.style.width = '0%';
+                elements.kpiIrrigManualBar.style.width = '0%';
+            }
         }
 
-        // KPI 4: Alerts & Reliability
-        if (elements.kpiAlertReliability) {
-            const alerts = summary.alertCount || 0;
-            const quality = summary.sensorDataQuality != null ? `${formatNumber(summary.sensorDataQuality)}%` : '--%';
-            elements.kpiAlertReliability.textContent = `${alerts} cảnh báo • ${quality}`;
-        }
+        // KPI 4: Cảnh Báo & Độ Tin Cậy
+        const alerts = summary.alertCount || 0;
+        const quality = summary.sensorDataQuality != null ? `${formatNumber(summary.sensorDataQuality)}%` : '100%';
+        if (elements.kpiAlertCountOnly) elements.kpiAlertCountOnly.textContent = `${alerts} cảnh báo`;
+        if (elements.kpiReliabilityQuality) elements.kpiReliabilityQuality.textContent = `${quality} Đã xử lý`;
+        if (elements.kpiAlertReliability) elements.kpiAlertReliability.textContent = `${alerts} cảnh báo • ${quality}`;
+
         if (elements.kpiAlertDetail) {
             const ack = summary.acknowledgedAlertCount || 0;
             const total = summary.alertCount || 0;

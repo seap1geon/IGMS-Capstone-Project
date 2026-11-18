@@ -79,88 +79,172 @@
 </div>
 
 <!-- ======================================================== -->
-<!-- 2. HÀNG 1: 4 THẺ KPI CHẤT LƯỢNG CANH TÁC                 -->
-<!-- (Căn giữa thẻ, cỡ số vừa vặn, không dính viền)           -->
+<!-- 2. HÀNG 1: 4 THẺ KPI CHẤT LƯỢNG CANH TÁC (BENTO IOT STYLE)  -->
+<!-- (Căn trái, Icon pastel 36x36, Micro-visualizations)      -->
 <!-- ======================================================== -->
 <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3 mb-4">
     <!-- Card 1: Vi Khí Hậu Đạt Chuẩn -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
-            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
-                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #ecfdf5; color: #059669; width: 26px; height: 26px;">
-                    <i class="bi bi-patch-check-fill" style="font-size: 0.85rem;"></i>
+        <div class="card rounded-4 p-3.5 h-100 kpi-bento-card text-start d-flex flex-column justify-content-between" id="kpiCard1Container" style="background: linear-gradient(145deg, #fffbeb 0%, #ffffff 65%); border-color: #fde68a;">
+            <!-- Header: Title trái, Icon vuông bo góc 36x36 phải -->
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="kpi-header-title text-truncate pe-1">Vi Khí Hậu Đạt Chuẩn</span>
+                <div class="kpi-icon-box" id="kpiCard1IconBox" style="background-color: #fef3c7; color: #d97706;">
+                    <i class="bi bi-shield-exclamation fs-5" id="kpiCard1Icon"></i>
                 </div>
-                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
-                    Vi Khí Hậu Đạt Chuẩn
-                </span>
             </div>
-            <div class="my-1.5 d-flex align-items-center justify-content-center gap-1.5 flex-wrap w-100">
-                <span id="kpiOptimalClimate" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">--%</span>
-                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small px-2 py-0.5" style="font-size: 0.65rem;">Sâm Ngọc Linh</span>
+
+            <!-- Body: Số tỷ lệ lớn 28px + Badge Sâm Ngọc Linh + Sub-label -->
+            <div class="my-1">
+                <div class="d-flex align-items-baseline gap-2 mb-1 flex-wrap">
+                    <span id="kpiOptimalClimate" class="fw-bold text-dark font-tabular" style="font-size: 28px; line-height: 1.1;">0%</span>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill small px-2 py-0.5" style="font-size: 0.68rem; font-weight: 600;">Sâm Ngọc Linh</span>
+                </div>
+                <div class="text-muted small" style="font-size: 0.72rem;">Độ ổn định tiểu vùng canh tác</div>
             </div>
-            <p class="text-muted small mb-0 px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;" title="Nhiệt độ 15–25°C & Ẩm đất 60–75%">
-                Nhiệt độ 15–25°C & Ẩm đất 60–75%
-            </p>
+
+            <!-- Footer: Progress Bar mỏng 6px + Chú thích chuẩn -->
+            <div class="mt-2 pt-1 border-top" style="border-color: rgba(226, 232, 240, 0.6) !important;">
+                <div class="d-flex align-items-center justify-content-between mb-1" style="font-size: 0.72rem;">
+                    <span class="text-muted font-tabular text-truncate pe-1" title="Ngưỡng chuẩn tối ưu">Chuẩn: 15–25°C | 60–75%</span>
+                    <span id="kpiOptimalStatusHint" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill py-0.5 px-1.5 flex-shrink-0" style="font-size: 0.65rem;">Cần chú ý</span>
+                </div>
+                <div class="kpi-micro-track" id="kpiOptimalTrack" style="background-color: #fef3c7;">
+                    <div id="kpiOptimalProgressBar" class="h-100 rounded-pill" style="width: 0%; background-color: #10b981; transition: width 0.6s ease;"></div>
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Card 2: Độ Ẩm Đất & Nhiệt Độ TB -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
-            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
-                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #e0f2fe; color: #0284c7; width: 26px; height: 26px;">
-                    <i class="bi bi-droplet-half" style="font-size: 0.85rem;"></i>
+        <div class="card rounded-4 p-3.5 h-100 kpi-bento-card text-start d-flex flex-column justify-content-between" style="background: linear-gradient(145deg, #f0f9ff 0%, #ffffff 65%); border-color: #bae6fd;">
+            <!-- Header: Title trái, Icon vuông bo góc 36x36 phải -->
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="kpi-header-title text-truncate pe-1">Độ Ẩm Đất & Nhiệt Độ TB</span>
+                <div class="kpi-icon-box" style="background-color: #e0f2fe; color: #0284c7;">
+                    <i class="bi bi-droplet-half fs-5"></i>
                 </div>
-                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
-                    Độ Ẩm Đất & Nhiệt Độ TB
-                </span>
             </div>
-            <div class="my-1.5 w-100">
-                <span id="kpiAvgSoilTemp" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">--% • --°C</span>
+
+            <!-- Body: 2 cột mini đối xứng ngăn cách bởi vạch dọc mảnh #e2e8f0 -->
+            <div class="row g-0 align-items-center my-1 py-0.5">
+                <!-- Cột trái: Độ ẩm đất TB -->
+                <div class="col-6 pe-2">
+                    <div class="d-flex align-items-center gap-1 mb-0.5">
+                        <i class="bi bi-droplet-fill text-primary" style="font-size: 0.8rem;"></i>
+                        <span class="text-muted small fw-medium" style="font-size: 0.72rem;">Ẩm đất TB</span>
+                    </div>
+                    <div class="fw-bold text-dark font-tabular" style="font-size: 1.35rem; line-height: 1.15;" id="kpiAvgSoilVal">--%</div>
+                </div>
+                <!-- Cột phải: Nhiệt độ TB -->
+                <div class="col-6 ps-2 border-start" style="border-color: #e2e8f0 !important;">
+                    <div class="d-flex align-items-center gap-1 mb-0.5">
+                        <i class="bi bi-thermometer-half" style="font-size: 0.85rem; color: #ea580c;"></i>
+                        <span class="text-muted small fw-medium" style="font-size: 0.72rem;">Nhiệt độ TB</span>
+                    </div>
+                    <div class="fw-bold text-dark font-tabular" style="font-size: 1.35rem; line-height: 1.15;" id="kpiAvgTempVal">--°C</div>
+                </div>
             </div>
-            <p id="kpiMinMaxSoilTemp" class="text-muted small mb-0 font-tabular px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
-                Dải ghi nhận: Min -- / Max --
-            </p>
+
+            <!-- Hidden span to preserve existing ID -->
+            <span id="kpiAvgSoilTemp" class="d-none">--% • --°C</span>
+
+            <!-- Footer: Dải Min-Max + Thanh chỉ báo ngưỡng độ ẩm 3 vùng -->
+            <div class="mt-2 pt-1 border-top" style="border-color: rgba(226, 232, 240, 0.6) !important;">
+                <div class="d-flex align-items-center gap-1 mb-1" title="Vùng độ ẩm: <60% Thấp | 60-75% Tối ưu | >75% Cao">
+                    <div class="flex-grow-1" style="height: 5px; border-radius: 99px; background-color: #fed7aa;" title="Vùng ẩm thấp (<60%)"></div>
+                    <div class="flex-grow-1" style="height: 5px; border-radius: 99px; background-color: #bbf7d0;" title="Vùng tối ưu (60-75%)"></div>
+                    <div class="flex-grow-1" style="height: 5px; border-radius: 99px; background-color: #bae6fd;" title="Vùng ẩm cao (>75%)"></div>
+                    <span id="kpiSoilZoneBadge" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill py-0.5 px-1.5 ms-1 flex-shrink-0" style="font-size: 0.65rem;">Ẩm thấp</span>
+                </div>
+                <div id="kpiMinMaxSoilTemp" class="text-muted small font-tabular text-truncate" style="font-size: 0.72rem;" title="Dải ghi nhận">
+                    Ẩm: --%–--% • Nhiệt: --°C–--°C
+                </div>
+            </div>
         </div>
     </div>
 
     <!-- Card 3: Hoạt Động Tưới Tiêu -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
-            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
-                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #f0fdf4; color: #16a34a; width: 26px; height: 26px;">
-                    <i class="bi bi-water" style="font-size: 0.85rem;"></i>
+        <div class="card rounded-4 p-3.5 h-100 kpi-bento-card text-start d-flex flex-column justify-content-between" style="background: linear-gradient(145deg, #f0fdf4 0%, #ffffff 65%); border-color: #bbf7d0;">
+            <!-- Header: Title trái, Icon vuông bo góc 36x36 phải -->
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="kpi-header-title text-truncate pe-1">Hoạt Động Tưới Tiêu</span>
+                <div class="kpi-icon-box" style="background-color: #dcfce7; color: #16a34a;">
+                    <i class="bi bi-water fs-5"></i>
                 </div>
-                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
-                    Hoạt Động Tưới Tiêu
-                </span>
             </div>
-            <div class="my-1.5 w-100">
-                <span id="kpiIrrigationTotal" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">-- lần • -- phút</span>
+
+            <!-- Body: Nổi bật số lần và thời lượng tưới + Sub-label -->
+            <div class="my-1">
+                <div class="d-flex align-items-baseline gap-2 mb-1 flex-wrap">
+                    <span id="kpiIrrigationTotalCount" class="fw-bold text-dark font-tabular" style="font-size: 26px; line-height: 1.1;">-- lần</span>
+                    <span class="text-muted">•</span>
+                    <span id="kpiIrrigationTotalMinutes" class="fw-bold text-success font-tabular" style="font-size: 1.1rem; line-height: 1.1;">-- phút</span>
+                </div>
+                <div class="text-muted small" style="font-size: 0.72rem;">Tổng chu kỳ cấp ẩm vi khí hậu</div>
             </div>
-            <p id="kpiIrrigationRatio" class="text-muted small mb-0 font-tabular px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
-                Tự động: -- lần • Thủ công: -- lần
-            </p>
+
+            <!-- Hidden span to preserve existing ID -->
+            <span id="kpiIrrigationTotal" class="d-none">-- lần • -- phút</span>
+
+            <!-- Footer: Segmented Bar (Tự động xanh ngọc vs Thủ công xanh dương) + Legend chấm màu -->
+            <div class="mt-2 pt-1 border-top" style="border-color: rgba(226, 232, 240, 0.6) !important;">
+                <div class="kpi-micro-track d-flex mb-1" style="background-color: #e2e8f0;">
+                    <div id="kpiIrrigAutoBar" style="width: 50%; height: 100%; background-color: #059669; transition: width 0.5s ease;" title="Tự động"></div>
+                    <div id="kpiIrrigManualBar" style="width: 50%; height: 100%; background-color: #3b82f6; transition: width 0.5s ease;" title="Thủ công"></div>
+                </div>
+                <div class="d-flex align-items-center justify-content-between text-muted small" style="font-size: 0.72rem;">
+                    <span class="d-flex align-items-center gap-1 font-tabular">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background-color: #059669; display: inline-block;"></span>
+                        <span id="kpiAutoCountText">Tự động: --</span>
+                    </span>
+                    <span class="d-flex align-items-center gap-1 font-tabular">
+                        <span style="width: 7px; height: 7px; border-radius: 50%; background-color: #3b82f6; display: inline-block;"></span>
+                        <span id="kpiManualCountText">Thủ công: --</span>
+                    </span>
+                </div>
+            </div>
+
+            <!-- Hidden span to preserve existing ID -->
+            <span id="kpiIrrigationRatio" class="d-none">Tự động: -- lần • Thủ công: -- lần</span>
         </div>
     </div>
 
     <!-- Card 4: Cảnh Báo & Độ Tin Cậy -->
     <div class="col">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3.5 h-100 metric-trend-card text-center d-flex flex-column align-items-center justify-content-between">
-            <div class="d-flex align-items-center justify-content-center gap-1.5 mb-2 w-100">
-                <div class="rounded-circle p-1 d-flex align-items-center justify-content-center flex-shrink-0" style="background-color: #fef3c7; color: #d97706; width: 26px; height: 26px;">
-                    <i class="bi bi-shield-exclamation" style="font-size: 0.85rem;"></i>
+        <div class="card rounded-4 p-3.5 h-100 kpi-bento-card text-start d-flex flex-column justify-content-between" style="background: linear-gradient(145deg, #fefce8 0%, #ffffff 65%); border-color: #fef08a;">
+            <!-- Header: Title trái, Icon vuông bo góc 36x36 phải -->
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="kpi-header-title text-truncate pe-1">Cảnh Báo & Độ Tin Cậy</span>
+                <div class="kpi-icon-box" style="background-color: #fef3c7; color: #d97706;">
+                    <i class="bi bi-shield-exclamation fs-5"></i>
                 </div>
-                <span class="text-muted small fw-semibold text-uppercase text-truncate" style="letter-spacing: 0.04em; font-size: 0.72rem;">
-                    Cảnh Báo & Độ Tin Cậy
-                </span>
             </div>
-            <div class="my-1.5 w-100">
-                <span id="kpiAlertReliability" class="fw-bold text-dark font-tabular" style="font-size: 1.25rem; line-height: 1.2;">-- cảnh báo • --%</span>
+
+            <!-- Body: Số cảnh báo + Badge 100% Đã xử lý có chấm xanh + Sub-label -->
+            <div class="my-1">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-1.5 mb-1">
+                    <span id="kpiAlertCountOnly" class="fw-bold text-dark font-tabular" style="font-size: 26px; line-height: 1.1;">-- cảnh báo</span>
+                    <span class="badge border rounded-pill d-inline-flex align-items-center gap-1.5 py-1 px-2 font-tabular" style="background-color: #dcfce7; color: #15803d; border-color: #bbf7d0; font-size: 0.68rem; font-weight: 600;">
+                        <span style="width: 6px; height: 6px; border-radius: 50%; background-color: #16a34a; display: inline-block;"></span>
+                        <span id="kpiReliabilityQuality">100% Đã xử lý</span>
+                    </span>
+                </div>
+                <div class="text-muted small" style="font-size: 0.72rem;">Giám sát cảm biến & trạm IoT</div>
             </div>
-            <p id="kpiAlertDetail" class="text-muted small mb-0 font-tabular px-1 w-100 text-truncate" style="font-size: 0.72rem; line-height: 1.35;">
-                Đã xử lý: --/-- • -- bản ghi
-            </p>
+
+            <!-- Hidden span to preserve existing ID -->
+            <span id="kpiAlertReliability" class="d-none">-- cảnh báo • --%</span>
+
+            <!-- Footer: Icon khiên bảo vệ xanh lá + Thông tin độ tin cậy -->
+            <div class="mt-2 pt-1 border-top" style="border-color: rgba(226, 232, 240, 0.6) !important;">
+                <div class="d-flex align-items-center gap-1.5 text-muted small" style="font-size: 0.72rem;">
+                    <i class="bi bi-shield-check text-success fs-6 flex-shrink-0"></i>
+                    <span id="kpiAlertDetail" class="font-tabular text-truncate">Đã xử lý: --/-- • -- bản ghi</span>
+                </div>
+            </div>
         </div>
     </div>
 </div>
