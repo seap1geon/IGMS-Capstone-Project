@@ -2191,21 +2191,174 @@ tr.igms-interactive-item:hover td:first-child {
   animation: igmsPulseDot 1.8s infinite;
 }
 
-/* Dark mode overrides for Farmer Bento elements */
-[data-theme="dark"] .kpi-metric-card,
-[data-theme="dark"] .zone-item,
-[data-theme="dark"] .device-mini-card {
+/* ======================================================== */
+/* IGMS Farmer Devices Redesign (Bento Card Grid & Modal)   */
+/* ======================================================== */
+.farmer-device-bento-card {
+  border-radius: 18px !important;
+  border: 1px solid var(--igms-border-color, #e2e8f0) !important;
+  background-color: #ffffff;
+  box-shadow: 0 2px 8px rgba(9, 44, 33, 0.04);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+  overflow: hidden;
+}
+
+.farmer-device-bento-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(9, 44, 33, 0.09);
+  border-color: rgba(5, 150, 105, 0.35) !important;
+}
+
+/* Deep-link Highlight Animation */
+@keyframes cardHighlightPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.6);
+    border-color: #059669 !important;
+    transform: translateY(-4px);
+  }
+  35% {
+    box-shadow: 0 0 0 12px rgba(5, 150, 105, 0.2);
+    border-color: #059669 !important;
+    transform: translateY(-4px);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(5, 150, 105, 0.1);
+    border-color: #059669 !important;
+  }
+  100% {
+    box-shadow: 0 2px 8px rgba(9, 44, 33, 0.04);
+    border-color: var(--igms-border-color, #e2e8f0) !important;
+    transform: translateY(0);
+  }
+}
+
+.igms-card-highlight {
+  animation: cardHighlightPulse 3.5s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+/* Filter Pill Buttons */
+.filter-pill-btn {
+  border-radius: 50rem !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  padding: 0.38rem 0.95rem !important;
+  border: 1px solid #e2e8f0 !important;
+  background-color: #ffffff !important;
+  color: #475569 !important;
+  transition: all 0.18s ease !important;
+  white-space: nowrap;
+}
+
+.filter-pill-btn:hover {
+  background-color: #f8fafc !important;
+  color: #1e293b !important;
+  border-color: #cbd5e1 !important;
+}
+
+.filter-pill-btn.active {
+  background-color: var(--igms-primary, #059669) !important;
+  color: #ffffff !important;
+  border-color: var(--igms-primary, #059669) !important;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.28) !important;
+}
+
+/* Duration Preset Buttons (Modal) */
+.duration-preset-btn {
+  border-radius: 0.75rem !important;
+  font-weight: 600 !important;
+  font-size: 0.86rem !important;
+  padding: 0.55rem 0.85rem !important;
+  border: 1px solid #e2e8f0 !important;
+  background-color: #ffffff !important;
+  color: #475569 !important;
+  transition: all 0.15s ease !important;
+}
+
+.duration-preset-btn:hover {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.duration-preset-btn.active {
+  background-color: var(--igms-primary, #059669) !important;
+  color: #ffffff !important;
+  border-color: var(--igms-primary, #059669) !important;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25) !important;
+}
+
+/* Relay Radio Cards (Modal) */
+.relay-radio-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.85rem;
+  padding: 0.75rem 1rem;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  background-color: #ffffff;
+}
+
+.relay-radio-card:hover {
+  border-color: #cbd5e1;
+  background-color: #f8fafc;
+}
+
+.relay-radio-card.active {
+  border-color: var(--igms-primary, #059669) !important;
+  background-color: rgba(5, 150, 105, 0.04) !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.2);
+}
+
+/* Metric Sub-box Inside Device Card */
+.metric-primary-box {
+  background-color: #f8fafc;
+  border: 1px solid #edf2f7;
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+}
+
+.metric-sub-box {
+  background-color: #f8fafc;
+  border: 1px solid #edf2f7;
+  border-radius: 12px;
+  padding: 0.55rem 0.65rem;
+  text-align: center;
+}
+
+/* Dark mode overrides for Farmer Devices */
+[data-theme="dark"] .farmer-device-bento-card,
+[data-theme="dark"] .relay-radio-card {
   background-color: #1e293b !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
-[data-theme="dark"] .device-mini-card:hover {
-  background-color: #273548 !important;
+[data-theme="dark"] .filter-pill-btn {
+  background-color: #1e293b !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #94a3b8 !important;
 }
 
-[data-theme="dark"] .devices-custom-scroll::-webkit-scrollbar-thumb {
-  background-color: #475569;
+[data-theme="dark"] .filter-pill-btn.active {
+  background-color: var(--igms-primary, #059669) !important;
+  color: #ffffff !important;
 }
+
+[data-theme="dark"] .metric-primary-box,
+[data-theme="dark"] .metric-sub-box {
+  background-color: #24303f !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="dark"] .duration-preset-btn {
+  background-color: #1e293b !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .duration-preset-btn.active {
+  background-color: var(--igms-primary, #059669) !important;
+  color: #ffffff !important;
+}
+
 
 
 

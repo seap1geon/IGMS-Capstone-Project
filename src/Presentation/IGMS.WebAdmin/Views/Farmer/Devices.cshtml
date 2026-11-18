@@ -1,23 +1,23 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     Layout = "_LayoutFarmer";
     ViewData["Title"] = "Điều khiển thiết bị";
 }
 
 <section id="farmer-devices" data-devices-url="@Url.Action("DashboardData")" data-command-url="@Url.Action("CreateIrrigationCommand")">
-    <div class="mb-3"><a asp-controller="Irrigation" asp-action="Index" class="btn btn-outline-success">Theo dõi lệnh tưới</a></div>
-    <!-- Contextual Action Bar (1 Single Row, No Header Duplication) -->
+    <!-- 1. Contextual Action Bar (Thanh điều khiển tổng) -->
     <div class="card contextual-bar mb-3">
         <div class="contextual-bar-inner">
             <div class="contextual-bar-left">
                 <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
-                    <input type="checkbox" class="form-check-input igms-switch-primary" id="manual-irrigation" role="switch" style="cursor: pointer; width: 2.4rem; height: 1.25rem;">
+                    <input type="checkbox" class="form-check-input igms-switch-primary" id="manual-irrigation" role="switch" checked style="cursor: pointer; width: 2.4rem; height: 1.25rem;">
                     <label class="form-check-label fw-semibold text-dark user-select-none mb-0" for="manual-irrigation" style="cursor: pointer;">
                         Cho phép bật tưới thủ công
                     </label>
                 </div>
                 <span id="devices-online-badge" class="devices-status-pill badge rounded-pill small d-inline-flex align-items-center">
                     <span class="device-online-dot" aria-hidden="true"></span>
-                    <span id="devices-count-text">1 thiết bị trực tuyến</span>
+                    <span id="devices-count-text">Đang tải thiết bị...</span>
                 </span>
             </div>
             <div class="contextual-bar-right">
@@ -33,18 +33,198 @@
         </div>
     </div>
 
-    <!-- Hidden accessible status text to prevent visual clutter -->
-    <p id="devices-status" class="visually-hidden" role="status">Đang tải thiết bị…</p>
-    <div class="row g-4" id="devices-grid"></div>
+    <!-- 2. Thanh Lọc & Tìm Kiếm Nhanh (Filter Toolbar) -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+        <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+            <!-- Bộ lọc theo Lô (Filter Pills) -->
+            <div class="d-flex align-items-center gap-2 overflow-x-auto pb-1 pb-lg-0" id="zone-filter-container">
+                <span class="small text-muted fw-semibold flex-shrink-0 d-none d-md-inline">
+                    <i class="bi bi-layers me-1 text-success"></i>Lô:
+                </span>
+                <div class="d-flex align-items-center gap-1.5 flex-nowrap" id="zone-filter-pills">
+                    <button type="button" class="btn filter-pill-btn active" data-zone="all">Tất cả</button>
+                </div>
+            </div>
+
+            <!-- Bộ lọc trạng thái & Ô tìm kiếm -->
+            <div class="d-flex align-items-center gap-2.5 flex-wrap flex-sm-nowrap">
+                <!-- Dropdown lọc theo Trạng thái -->
+                <div style="min-width: 170px;">
+                    <select id="status-filter-select" class="form-select form-select-sm igms-choices" data-search-placeholder="Tìm trạng thái...">
+                        <option value="all">Tất cả trạng thái</option>
+                        <option value="online">Trực tuyến</option>
+                        <option value="irrigating">Đang tưới</option>
+                        <option value="offline">Mất kết nối</option>
+                    </select>
+                </div>
+
+                <!-- Ô tìm kiếm nhanh mã thiết bị -->
+                <div class="input-group input-group-sm" style="min-width: 190px; max-width: 250px;">
+                    <span class="input-group-text bg-light text-muted border-end-0 rounded-start-pill ps-2.5">
+                        <i class="bi bi-search"></i>
+                    </span>
+                    <input type="text" class="form-control border-start-0 rounded-end-pill pe-2.5" id="device-search-input" placeholder="Tìm mã thiết bị...">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Lưới Thẻ Thiết Bị (Responsive Bento Card Grid) -->
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" id="deviceGrid"></div>
 </section>
 
+<!-- 4. Popup (Modal) Điều Khiển Tưới Thủ Công -->
+<div class="modal fade" id="manualControlModal" tabindex="-1" aria-labelledby="manualControlModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-md">
+        <div class="modal-content bento-modal border-0 shadow-lg">
+            <div class="modal-header bento-modal-header border-bottom">
+                <div class="d-flex align-items-center gap-2.5">
+                    <div class="rounded-circle p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                        <i class="bi bi-droplet-half fs-5"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="manualControlModalLabel">Điều Khiển Tưới Thủ Công</h5>
+                        <small class="text-muted" id="modal-device-subtitle">Mã thiết bị: -- • --</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4 bg-light-subtle">
+                <!-- Cảnh báo khóa an toàn khi công tắc tổng đang Tắt -->
+                <div id="modal-safety-alert" class="alert alert-warning border-warning-subtle d-flex align-items-center gap-2.5 rounded-3 mb-3 p-2.5 small" style="display: none;">
+                    <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
+                    <div>
+                        <strong>Khóa an toàn đang bật:</strong> Bạn cần gạt công tắc <em>"Cho phép bật tưới thủ công"</em> ở thanh điều khiển tổng để có thể gửi lệnh tưới.
+                    </div>
+                </div>
+
+                <!-- Context Box: Thông số tham chiếu trạm này -->
+                <div class="card border rounded-3 p-3 bg-white mb-3 shadow-sm">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="small text-muted fw-semibold">
+                            <i class="bi bi-activity text-success me-1"></i>Chỉ số tham chiếu hiện tại
+                        </span>
+                        <span id="modal-ref-time" class="text-muted small" style="font-size: 0.75rem;">Đo lúc --:--</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <div class="p-2 rounded-2 bg-light border text-center">
+                                <span class="small text-muted d-block" style="font-size: 0.75rem;">Độ ẩm đất</span>
+                                <strong class="fs-5 text-dark tabular-nums" id="modal-ref-soil">--%</strong>
+                                <span class="badge rounded-pill d-block mt-1 small" id="modal-ref-soil-badge" style="font-size: 0.7rem;">--</span>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 rounded-2 bg-light border text-center">
+                                <span class="small text-muted d-block" style="font-size: 0.75rem;">Nhiệt độ không khí</span>
+                                <strong class="fs-5 text-dark tabular-nums" id="modal-ref-temp">--°C</strong>
+                                <span class="badge rounded-pill d-block mt-1 small" id="modal-ref-temp-badge" style="font-size: 0.7rem;">--</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chọn kênh Relay -->
+                <div class="mb-3">
+                    <label class="form-label text-muted small fw-semibold mb-1.5 d-flex align-items-center gap-1">
+                        <i class="bi bi-diagram-2"></i> Kênh điều khiển Relay:
+                    </label>
+                    <div class="row g-2" id="modal-relay-options">
+                        <div class="col-6">
+                            <div class="relay-radio-card active" data-relay="1">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span class="fw-bold text-dark small">Relay 1</span>
+                                    <i class="bi bi-check-circle-fill text-success relay-check-icon"></i>
+                                </div>
+                                <small class="text-muted d-block mt-0.5" style="font-size: 0.75rem;">Van tưới sương vi hạt</small>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="relay-radio-card" data-relay="2">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span class="fw-bold text-dark small">Relay 2</span>
+                                    <i class="bi bi-circle text-muted relay-check-icon"></i>
+                                </div>
+                                <small class="text-muted d-block mt-0.5" style="font-size: 0.75rem;">Van tưới gốc nhỏ giọt</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chọn thời lượng tưới -->
+                <div class="mb-2">
+                    <div class="d-flex align-items-center justify-content-between mb-1.5">
+                        <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-1">
+                            <i class="bi bi-stopwatch"></i> Thời lượng tưới:
+                        </label>
+                        <span id="modal-duration-label" class="badge bg-success-subtle text-success border border-success-subtle font-monospace small fw-semibold px-2 py-0.5">10 phút (600s)</span>
+                    </div>
+
+                    <!-- Mốc chọn nhanh (Presets) -->
+                    <div class="row row-cols-4 g-1.5 mb-2.5">
+                        <div class="col">
+                            <button type="button" class="btn duration-preset-btn w-100" data-val="30" data-unit="sec">30 giây</button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn duration-preset-btn w-100" data-val="5" data-unit="min">5 phút</button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn duration-preset-btn active w-100" data-val="10" data-unit="min">10 phút</button>
+                        </div>
+                        <div class="col">
+                            <button type="button" class="btn duration-preset-btn w-100" data-val="15" data-unit="min">15 phút</button>
+                        </div>
+                    </div>
+
+                    <!-- Ô tùy chỉnh: input + unit select -->
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-light text-muted border-end-0">
+                            <i class="bi bi-sliders2 me-1"></i>Tùy chỉnh:
+                        </span>
+                        <input type="number" class="form-control text-center fw-bold text-dark" id="modal-custom-duration-input" value="10" min="1" max="45" step="1">
+                        <select class="form-select fw-semibold text-secondary" id="modal-custom-duration-unit" style="max-width: 110px;">
+                            <option value="min" selected>Phút</option>
+                            <option value="sec">Giây</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Tiến trình đếm ngược nếu trạm đang tưới -->
+                <div id="modal-irrigating-progress" class="mt-3 p-2.5 rounded-3 border bg-white" style="display: none;">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small fw-semibold text-success d-inline-flex align-items-center gap-1.5">
+                            <span class="pulse-badge-dot bg-success"></span> Đang chạy phiên tưới:
+                        </span>
+                        <span id="modal-countdown-val" class="fs-5 font-monospace fw-bold text-success">--:--</span>
+                    </div>
+                    <div class="progress rounded-pill bg-success-subtle overflow-hidden" style="height: 6px;">
+                        <div id="modal-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bento-modal-footer d-flex justify-content-between">
+                <button type="button" class="btn btn-light border rounded-pill px-3.5 fw-semibold" data-bs-dismiss="modal">Đóng</button>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-semibold" id="modal-btn-stop-irrigation" style="display: none;">
+                        <i class="bi bi-x-octagon-fill me-1"></i>Dừng tưới
+                    </button>
+                    <button type="button" class="btn btn-primary-igms rounded-pill px-4 fw-semibold" id="modal-btn-start-irrigation">
+                        <i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (10p)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 5. Dialog Xác nhận Tắt Khẩn Cấp -->
 <dialog id="emergency-irrigation-dialog" class="igms-dialog" aria-labelledby="emergency-irrigation-title">
     <div class="igms-dialog-heading">
         <h2 id="emergency-irrigation-title">Gửi lệnh tắt khẩn cấp?</h2>
         <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
     </div>
     <div class="igms-dialog-content">
-        <p>Hệ thống sẽ gửi lệnh tắt tới các thiết bị có phiên tưới còn hiệu lực theo dữ liệu hiện tại.</p>
+        <p>Hệ thống sẽ gửi lệnh tắt khẩn cấp tới tất cả các thiết bị đang có phiên tưới trong vườn của bạn.</p>
         <div class="igms-dialog-actions">
             <button type="button" class="btn igms-btn-secondary" data-close-dialog>Hủy</button>
             <button type="button" class="btn btn-danger" id="confirm-emergency-irrigation">Gửi lệnh tắt</button>
@@ -53,5 +233,24 @@
 </dialog>
 
 @section Scripts {
-    <script src="~/js/farmer-devices.js" asp-append-version="true"></script>
+    <!-- SignalR client library (local dist with CDN fallback) -->
+    <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
+    <script>
+        if (typeof signalR === 'undefined') {
+            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"><\/script>');
+        }
+    </script>
+
+    <!-- Pass Configuration to External Script -->
+    <script>
+        window.IGMS_DEVICES_CONFIG = {
+            hubEndpoint: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                (Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033").TrimEnd('/') + "/hubs/telemetry")),
+            tokenEndpoint: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("Token", "Telemetry"))),
+            gardenId: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.FindFirst("garden_id")?.Value))
+        };
+    </script>
+
+    <!-- Dedicated Vanilla JS SignalR Controller for Farmer Devices -->
+    <script src="~/js/farmer-devices.js?v=@DateTime.UtcNow.Ticks"></script>
 }
