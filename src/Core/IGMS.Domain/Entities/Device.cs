@@ -10,6 +10,7 @@ public class Device : BaseEntity
     public int Id { get; set; }
     public int GardenId { get; set; }
     public int? ParcelId { get; set; }
+    public int? IrrigationRuleId { get; set; }
     public string DeviceCode { get; set; } = string.Empty;
     public string? DeviceType { get; set; }
     public string Status { get; set; } = "Pending";
@@ -20,4 +21,5 @@ public class Device : BaseEntity
     // Navigation properties
     public Garden Garden { get; set; } = null!;
     public Parcel? Parcel { get; set; }
+    public IrrigationRule? IrrigationRule { get; set; }
 }

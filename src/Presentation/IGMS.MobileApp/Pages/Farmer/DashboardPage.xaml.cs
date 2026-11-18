@@ -25,7 +25,7 @@ public partial class DashboardPage : ContentPage
 
     private async void OnRefreshing(object sender, EventArgs e) => await LoadTelemetryAsync();
 
-    private async Task LoadTelemetryAsync()
+    public async Task LoadTelemetryAsync()
     {
         StatusLabel.Text = "Loading telemetry…";
 

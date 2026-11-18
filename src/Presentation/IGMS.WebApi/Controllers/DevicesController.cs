@@ -101,7 +101,7 @@ public class DevicesController : ControllerBase
         var error = await ValidateLocationAsync(gardenId, request.ParcelId);
         if (error != null) return error;
         if (await _dbContext.Devices.AnyAsync(d => d.DeviceCode == code))
-            return Conflict(new { message = "Device code is already registered, including deleted devices." });
+            return Conflict(new { message = $"Mã thiết bị '{code}' đã tồn tại trong hệ thống (kể cả thiết bị đã xóa). Vui lòng chọn mã khác." });
         if (!farmManager && request.Status is "Active" or "Inactive" or "Maintenance")
             return BadRequest(new { message = "Choose Pending or Disabled when registering a device." });
 
@@ -116,7 +116,14 @@ public class DevicesController : ControllerBase
         };
         _dbContext.Devices.Add(device);
         ApiAudit.Add(_dbContext, HttpContext, "CREATE", $"Đăng ký thiết bị {device.DeviceCode}; vườn #{device.GardenId} qua API.");
-        await _dbContext.SaveChangesAsync();
+        try
+        {
+            await _dbContext.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = $"Mã thiết bị '{code}' đã tồn tại trong hệ thống. Vui lòng chọn mã khác." });
+        }
         return CreatedAtAction(nameof(GetById), new { id = device.Id }, ToResponse(device));
     }
 

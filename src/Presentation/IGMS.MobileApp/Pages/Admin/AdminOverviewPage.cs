@@ -108,7 +108,7 @@ public sealed class AdminOverviewPage : ContentPage
         await LoadAsync();
     }
 
-    private async Task LoadAsync()
+    public async Task LoadAsync()
     {
         _refreshView.IsRefreshing = true;
         _status.Text = "Đang tải dữ liệu hệ thống…";

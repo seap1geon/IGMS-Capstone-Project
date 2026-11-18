@@ -31,9 +31,9 @@ public partial class MainPage : ContentPage
             var role = auth.User?.Roles.FirstOrDefault();
             Page workspace = role switch
             {
-                "SystemAdmin" => new AdminTabbedPage(_authService, _farmerService),
+                "SystemAdmin" => new AdminWorkspacePage(_authService, _farmerService),
                 "FarmManager" => new FarmManagerWorkspacePage(_authService, _farmerService),
-                _ => new FarmerTabbedPage(_authService, _farmerService)
+                _ => new FarmerWorkspacePage(_authService, _farmerService)
             };
 
             if (Application.Current != null)

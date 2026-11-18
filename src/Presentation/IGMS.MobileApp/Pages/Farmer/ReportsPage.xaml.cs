@@ -5,9 +5,20 @@ namespace IGMS.MobileApp;
 public partial class ReportsPage : ContentPage
 {
     private readonly FarmerService _farmerService;
-    public ReportsPage(FarmerService farmerService) { InitializeComponent(); _farmerService = farmerService; }
-    protected override async void OnAppearing() { base.OnAppearing(); await LoadAsync(); }
-    private async Task LoadAsync()
+
+    public ReportsPage(FarmerService farmerService)
+    {
+        InitializeComponent();
+        _farmerService = farmerService;
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await LoadAsync();
+    }
+
+    public async Task LoadAsync()
     {
         try
         {
@@ -22,8 +33,15 @@ public partial class ReportsPage : ContentPage
             AcknowledgedLabel.Text = $"{report.AcknowledgedAlertCount}/{report.AlertCount} đã xác nhận";
             CommandsLabel.Text = report.SuccessfulCommandCount.ToString();
         }
-        catch (Exception ex) { await DisplayAlertAsync("Báo cáo", ex.Message, "Đóng"); }
-        finally { PageRefresh.IsRefreshing = false; }
+        catch (Exception ex)
+        {
+            await (Application.Current?.MainPage ?? this).DisplayAlert("Báo cáo", ex.Message, "Đóng");
+        }
+        finally
+        {
+            PageRefresh.IsRefreshing = false;
+        }
     }
+
     private async void OnRefreshing(object sender, EventArgs e) => await LoadAsync();
 }

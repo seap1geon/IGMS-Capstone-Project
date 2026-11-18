@@ -115,7 +115,7 @@ public sealed class AdminAccountPage : ContentPage
         await LoadProfileAsync();
     }
 
-    private async Task LoadProfileAsync()
+    public async Task LoadProfileAsync()
     {
         _refreshView.IsRefreshing = true;
         try

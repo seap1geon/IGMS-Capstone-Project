@@ -1,585 +1,264 @@
 @model IEnumerable<IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel>
 @{
     Layout = "_LayoutManager";
-    ViewData["Title"] = "Cấu Hình Luật Tưới Tự Động (Edge Auto-Irrigation)";
-    var rulesList = Model?.ToList() ?? new List<IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel>();
-    var activeRulesCount = rulesList.Count(r => r.IsEnabled);
-    var ownedGardens = (ViewBag.OwnedGardens as IEnumerable<IGMS.Domain.Entities.Garden>)?.ToList() ?? new List<IGMS.Domain.Entities.Garden>();
-    var ownedParcels = (ViewBag.OwnedParcels as IEnumerable<IGMS.Domain.Entities.Parcel>)?.ToList() ?? new List<IGMS.Domain.Entities.Parcel>();
-    var activeDevices = (ViewBag.ActiveDevices as IEnumerable<IGMS.Domain.Entities.Device>)?.ToList() ?? new List<IGMS.Domain.Entities.Device>();
-    var primaryDevice = activeDevices.FirstOrDefault(d => d.DeviceCode == "ESP32_ZONE_A_01") ?? activeDevices.FirstOrDefault();
+    ViewData["Title"] = "Cấu hình luật tưới tự động";
+    var rules = Model?.ToList() ?? new List<IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel>();
+    var devices = (ViewBag.ActiveDevices as IEnumerable<IGMS.Domain.Entities.Device>)?.ToList() ?? new List<IGMS.Domain.Entities.Device>();
+    var allTargets = rules.SelectMany(r => r.AppliedDevices ?? new List<IGMS.WebAdmin.Models.IrrigationRuleDeviceTargetViewModel>()).ToList();
+    var appliedDeviceCount = allTargets.Select(d => d.DeviceId).Distinct().Count();
+    var appliedGardenCount = allTargets.Select(d => d.GardenId).Distinct().Count();
+    var appliedParcelCount = allTargets.Where(d => d.ParcelId.HasValue).Select(d => d.ParcelId!.Value).Distinct().Count();
+    var actuatorTypes = ViewBag.ActuatorTypes as IEnumerable<IGMS.WebAdmin.Models.ActuatorTypeOptionViewModel> ?? Enumerable.Empty<IGMS.WebAdmin.Models.ActuatorTypeOptionViewModel>();
+    var preselectedDeviceId = (int?)ViewBag.PreselectedDeviceId;
+    string RuleKind(IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel rule)
+    {
+        var words = $"{rule.RuleName} {rule.SensorMetric}".ToLowerInvariant();
+        return new[] { "mưa", "ret", "rét", "lạnh", "che mưa", "frost", "rain" }.Any(words.Contains) ? "protection" : "irrigation";
+    }
 }
 
 <div class="container-fluid p-0 manager-rules">
-    <!-- Page Header -->
-    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
-        <div class="d-flex align-items-center gap-3">
-            <div class="rounded-4 p-2 d-flex align-items-center justify-content-center shadow-sm" style="background: var(--ui-soft); color: var(--ui-primary); width: 48px; height: 48px;">
-                <i class="bi bi-cpu fs-3"></i>
-            </div>
-            <div>
-                <h3 class="mb-0 fw-bold text-dark">Trung Tâm Cấu Hình & Tự Động Hóa Tưới</h3>
-                <p class="text-muted small mb-0">Cấu hình kịch bản tự động tưới vi hạt và đồng bộ trực tiếp xuống bộ nhớ Flash NVS của ESP32 qua giao thức MQTT</p>
-            </div>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-success rounded-pill px-4 py-2 fw-semibold shadow-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createRuleModal">
-                <i class="bi bi-plus-lg"></i>
-                <span>Tạo Kịch Bản Tưới Mới</span>
-            </button>
-        </div>
+    <div class="manager-rules-heading d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <p class="mb-0 text-muted small">
+            <i class="bi bi-info-circle me-1 text-success"></i>Quy tắc được gắn với thiết bị; vườn và lô được xác định tự động từ thông tin của từng thiết bị.
+        </p>
+        <button type="button" class="btn btn-success rounded-pill px-4 py-2 fw-semibold shadow-sm" data-bs-toggle="modal" data-bs-target="#createRuleModal">
+            <i class="bi bi-plus-lg me-2"></i>Tạo quy tắc mới
+        </button>
     </div>
 
-
-    <!-- Hardware Context Bento Bar (Chỉ hiển thị thông số phần cứng thực tế) -->
-    <div class="row g-3 g-md-4 mb-4">
-        <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Trạm Thiết Bị Quản Lý</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
-                        <i class="bi bi-cpu-fill fs-6"></i>
-                    </div>
-                </div>
-                <div class="fw-bold fs-5 text-dark font-monospace mb-2">
-                    @(primaryDevice?.DeviceCode ?? "ESP32_ZONE_A_01")
-                </div>
-                <div class="d-flex flex-wrap align-items-center gap-1 pt-1">
-                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">
-                        <i class="bi bi-dot"></i>Phần cứng Online
-                    </span>
-                    <span class="badge bg-light text-muted border rounded-pill px-2 py-1 small" style="font-size: 0.72rem;">
-                        SHT3x + Đất + Van
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Phân Khu Triển Khai</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
-                        <i class="bi bi-geo-alt-fill fs-6"></i>
-                    </div>
-                </div>
-                <div class="fw-bold fs-5 text-dark mb-2">
-                    @(ownedParcels.FirstOrDefault()?.Name ?? "Lô A1")
-                </div>
-                <div class="pt-1">
-                    <small class="text-muted d-block text-truncate" style="font-size: 0.75rem;" title="@(ownedParcels.FirstOrDefault()?.SoilType ?? "Đất mùn hữu cơ thảm mục rừng sương mù")">
-                        @(ownedParcels.FirstOrDefault()?.SoilType ?? "Đất mùn hữu cơ thảm mục")
-                    </small>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Cơ Cấu Chấp Hành</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
-                        <i class="bi bi-water fs-6"></i>
-                    </div>
-                </div>
-                <div class="fw-bold fs-5 text-dark mb-2">Van Điện Từ 12V</div>
-                <div class="d-flex flex-wrap align-items-center gap-1 pt-1">
-                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1 small fw-semibold">
-                        Relay Kênh 1
-                    </span>
-                    <span class="badge bg-light text-muted border rounded-pill px-2 py-1 font-monospace small" style="font-size: 0.72rem;">
-                        GPIO 26
-                    </span>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-sm-6 col-xl-3">
-            <div class="card border-0 rounded-4 shadow-sm bg-white h-100" style="padding: 1.25rem;">
-                <div class="d-flex align-items-center justify-content-between mb-2">
-                    <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em;">Chế Độ Điều Khiển</span>
-                    <div class="rounded-circle p-2 d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; background: var(--ui-soft); color: var(--ui-primary);">
-                        <i class="bi bi-sliders2 fs-6"></i>
-                    </div>
-                </div>
-                <div class="fw-bold fs-5 text-dark mb-2">
-                    @(activeRulesCount > 0 ? "Tự Động (Auto-Edge)" : "Thủ Công (Manual)")
-                </div>
-                <div class="pt-1">
-                    <small class="text-success fw-medium d-block text-truncate" style="font-size: 0.75rem;">
-                        <i class="bi bi-shield-check me-1"></i>Đồng bộ Flash NVS vĩnh viễn
-                    </small>
-                </div>
-            </div>
-        </div>
+    <div class="row g-3 mb-4 manager-rule-kpis">
+        <div class="col-6 col-xl-3"><div class="rule-kpi"><span>Tổng quy tắc</span><strong>@rules.Count</strong><small>Đang quản lý</small></div></div>
+        <div class="col-6 col-xl-3"><div class="rule-kpi rule-kpi--green"><span>Đang hoạt động</span><strong>@rules.Count(r => r.IsEnabled)</strong><small>Được bật</small></div></div>
+        <div class="col-6 col-xl-3"><div class="rule-kpi rule-kpi--blue"><span>Thiết bị được áp dụng</span><strong>@appliedDeviceCount</strong><small>Trong phạm vi quản lý</small></div></div>
+        <div class="col-6 col-xl-3"><div class="rule-kpi rule-kpi--amber"><span>Vườn · lô được áp dụng</span><strong>@appliedGardenCount <small>vườn</small> · @appliedParcelCount <small>lô</small></strong><small>Gộp theo thiết bị đích</small></div></div>
     </div>
 
-    <!-- Active Rules Section -->
-    <div class="row g-4 mb-4">
-        @if (!rulesList.Any())
-        {
-            <div class="col-12">
-                <div class="card rounded-4 border-0 shadow-sm bg-white p-5 text-center">
-                    <i class="bi bi-sliders fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                    <h5 class="fw-bold">Chưa có quy tắc tưới tự động nào</h5>
-                    <p class="text-muted small mb-3">Tạo kịch bản tưới tự động cho thiết bị ESP32 để hệ thống tự động kiểm soát van theo độ ẩm đất thực địa.</p>
-                    <div>
-                        <button type="button" class="btn btn-success rounded-pill px-4 fw-semibold" data-bs-toggle="modal" data-bs-target="#createRuleModal">
-                            <i class="bi bi-plus-lg me-1"></i>Tạo Quy Tắc Ngay
-                        </button>
-                    </div>
-                </div>
-            </div>
-        }
-        else
-        {
-            @foreach (var rule in rulesList)
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h5 class="fw-bold mb-0">Danh sách quy tắc</h5>
+        <span class="badge rounded-pill text-bg-light border">@rules.Count quy tắc</span>
+    </div>
+
+    @if (!rules.Any())
+    {
+        <div class="rule-empty text-center p-5">
+            <i class="bi bi-sliders2 fs-1 d-block mb-2"></i>
+            <h5 class="fw-bold">Chưa có quy tắc tự động</h5>
+            <p class="text-muted mb-3">Có thể tạo quy tắc trước rồi gán thiết bị sau. Quy tắc chưa gán thiết bị sẽ ở trạng thái nháp.</p>
+            <button type="button" class="btn btn-success rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#createRuleModal">Tạo quy tắc</button>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var rule in rules)
             {
-                <div class="col-12">
-                    <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden transition-all">
-                        <!-- Card Header -->
-                        <div class="p-4 border-bottom bg-white">
-                            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm" style="width: 44px; height: 44px; background: var(--ui-soft); color: var(--ui-primary);">
-                                        <i class="bi bi-lightning-charge-fill fs-5"></i>
-                                    </div>
-                                    <div>
-                                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                                            <h5 class="mb-0 fw-bold text-dark">@rule.RuleName</h5>
-                                            <span class="badge bg-light text-dark border font-monospace px-2 py-1 small">
-                                                <i class="bi bi-cpu me-1 text-primary"></i>@(rule.TargetDeviceCode ?? "ESP32_ZONE_A_01")
-                                            </span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small">
-                                                <i class="bi bi-geo-alt me-1"></i>@(rule.AppliedParcelNames?.FirstOrDefault() ?? "Lô A1")
-                                            </span>
-                                        </div>
-                                        <div class="d-flex align-items-center gap-3 text-muted small">
-                                            <span>Khu vườn: <strong>@rule.GardenName</strong></span>
-                                            <span>•</span>
-                                            <span class="font-monospace text-secondary" style="font-size: 0.75rem;">
-                                                MQTT Topic: <code>igms/actuator/@rule.GardenId/@(rule.TargetDeviceCode ?? "ESP32_ZONE_A_01")/config</code>
-                                            </span>
-                                        </div>
-                                    </div>
+                var kind = RuleKind(rule);
+                var targets = rule.AppliedDevices ?? new List<IGMS.WebAdmin.Models.IrrigationRuleDeviceTargetViewModel>();
+                var gardenCount = targets.Select(d => d.GardenId).Distinct().Count();
+                var parcelCount = targets.Where(d => d.ParcelId.HasValue).Select(d => d.ParcelId!.Value).Distinct().Count();
+                <article class="rule-card rule-card--@kind">
+                    <header class="rule-card-header">
+                        <div class="d-flex align-items-start gap-3 min-w-0">
+                            <span class="rule-kind-icon"><i class="bi @(kind == "protection" ? "bi-cloud-rain-heavy" : "bi-droplet-half")"></i></span>
+                            <div class="min-w-0">
+                                <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                                    <h5 class="rule-title mb-0">@rule.RuleName</h5>
+                                    <span class="rule-kind-badge">@(kind == "protection" ? "Bảo vệ thời tiết" : "Tưới tiêu")</span>
+                                    <span class="rule-state @(rule.IsEnabled ? "is-enabled" : "is-disabled")">@(rule.IsEnabled ? "Đang hoạt động" : targets.Count == 0 ? "Chưa gán thiết bị" : "Đã tạm dừng")</span>
                                 </div>
-                                <div class="d-flex align-items-center gap-3">
-                                    <span class="badge @(rule.IsEnabled ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border border-secondary-subtle") rounded-pill px-3 py-1 fw-semibold small">
-                                        <i class="bi bi-circle-fill me-1" style="font-size: 6px;"></i>@(rule.IsEnabled ? "Đang Tự Động Hóa 24/7" : "Tạm Ngừng Tự Động")
-                                    </span>
-                                    <form asp-action="ToggleRule" method="post" class="m-0">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="id" value="@rule.Id" />
-                                        <div class="form-check form-switch m-0 fs-5">
-                                            <input class="form-check-input" type="checkbox" role="switch" @(rule.IsEnabled ? "checked" : "") onchange="this.form.submit();" title="Bật/Tắt chế độ tự động hóa">
-                                        </div>
-                                    </form>
+                                <div class="rule-summary text-muted">
+                                    <span><i class="bi bi-cpu me-1"></i>@targets.Select(d => d.DeviceId).Distinct().Count() thiết bị</span>
+                                    <span>@gardenCount vườn</span><span>@parcelCount lô</span>
+                                    <span class="rule-summary-condition">Đất khô &lt; @rule.DryThreshold.ToString("F1")% · dừng ≥ @rule.WetThreshold.ToString("F1")%</span>
                                 </div>
                             </div>
                         </div>
-
-                        <!-- 4 Hardware Parameter Tiles (Trực quan & Nông học chính xác) -->
-                        <div class="p-4 manager-rule-details">
-                            <div class="row g-3">
-                                <!-- Tile 1: Ngưỡng kích hoạt tưới -->
-                                <div class="col-sm-6 col-lg-3">
-                                    <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Độ Ẩm Đất Bật Tưới</span>
-                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 small fw-bold">Khô hạn</span>
-                                        </div>
-                                        <div class="d-flex align-items-baseline gap-1 my-1">
-                                            <span class="fs-3 fw-bold text-danger">&lt; @rule.DryThreshold.ToString("F1")</span>
-                                            <span class="text-muted fw-semibold">%</span>
-                                        </div>
-                                        <small class="text-secondary" style="font-size: 0.74rem;">
-                                            <i class="bi bi-droplet-half text-danger me-1"></i>Van tự động mở bù ẩm cho thảm mục sâm
-                                        </small>
-                                    </div>
-                                </div>
-
-                                <!-- Tile 2: Ngưỡng tự động ngắt -->
-                                <div class="col-sm-6 col-lg-3">
-                                    <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Độ Ẩm Đất Dừng Tưới</span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-bold">Đủ ẩm</span>
-                                        </div>
-                                        <div class="d-flex align-items-baseline gap-1 my-1">
-                                            <span class="fs-3 fw-bold text-success">&ge; @rule.WetThreshold.ToString("F1")</span>
-                                            <span class="text-muted fw-semibold">%</span>
-                                        </div>
-                                        <small class="text-secondary" style="font-size: 0.74rem;">
-                                            <i class="bi bi-shield-check text-success me-1"></i>Tự động khóa van tránh ngập úng thối củ
-                                        </small>
-                                    </div>
-                                </div>
-
-                                <!-- Tile 3: Thời lượng tưới mỗi chu kỳ -->
-                                <div class="col-sm-6 col-lg-3">
-                                    <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Thời Gian Tưới / Lần</span>
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 small fw-bold">Vi hạt</span>
-                                        </div>
-                                        <div class="d-flex align-items-baseline gap-1 my-1">
-                                            <span class="fs-3 fw-bold text-primary">@rule.PumpDurationSeconds</span>
-                                            <span class="text-muted fw-semibold">giây</span>
-                                        </div>
-                                        <small class="text-secondary" style="font-size: 0.74rem;">
-                                            <i class="bi bi-clock-history text-primary me-1"></i>Phun sương hạt mịn không rửa trôi mùn
-                                        </small>
-                                    </div>
-                                </div>
-
-                                <!-- Tile 4: Chu kỳ nghỉ ngấm đất -->
-                                <div class="col-sm-6 col-lg-3">
-                                    <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
-                                        <div class="d-flex align-items-center justify-content-between mb-2">
-                                            <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Thời Gian Nghỉ Ngấm</span>
-                                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill px-2 py-1 small fw-bold">Nghỉ ngấm</span>
-                                        </div>
-                                        <div class="d-flex align-items-baseline gap-1 my-1">
-                                            <span class="fs-3 fw-bold text-dark">@rule.CooldownSeconds</span>
-                                            <span class="text-muted fw-semibold">giây</span>
-                                        </div>
-                                        <small class="text-secondary" style="font-size: 0.74rem;">
-                                            <i class="bi bi-hourglass-split text-warning me-1"></i>Chờ nước thẩm thấu trước lần tưới tiếp
-                                        </small>
-                                    </div>
-                                </div>
-                            </div>
+                        <div class="rule-header-actions">
+                            <form asp-action="ToggleRule" method="post" class="m-0">
+                                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
+                                <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" @(rule.IsEnabled ? "checked" : "") disabled="@(!rule.IsEnabled && targets.Count == 0)" onchange="this.form.submit();" aria-label="Bật hoặc tắt quy tắc"></div>
+                            </form>
+                            <button class="btn btn-sm btn-outline-secondary rounded-pill" type="button" data-bs-toggle="collapse" data-bs-target="#ruleDetails-@rule.Id" aria-expanded="false" aria-controls="ruleDetails-@rule.Id">Chi tiết</button>
                         </div>
+                    </header>
 
-                        <!-- Card Footer Controls -->
-                        <div class="p-3 px-4 bg-white border-top d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
-                            <div class="d-flex align-items-center gap-2 flex-wrap">
-                                <span class="badge bg-light text-muted border px-2 py-1 small">
-                                    <i class="bi bi-clock me-1"></i>Lịch trình: @rule.ScheduleType
-                                </span>
-                                @if (rule.IsSynced)
-                                {
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 small fw-semibold">
-                                        <i class="bi bi-check2-all me-1"></i>Đã nạp vào Flash NVS ESP32 (@(rule.LastSyncedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "Mới nhất"))
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 small fw-semibold">
-                                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Chưa đồng bộ xuống thiết bị
-                                    </span>
-                                }
-                            </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <form asp-action="SyncRule" method="post" class="m-0">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="id" value="@rule.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold shadow-sm" title="Gửi gói tin cấu hình xuống ESP32 qua MQTT ngay">
-                                        <i class="bi bi-arrow-repeat me-1"></i>Đồng Bộ Lại Xuống ESP32
-                                    </button>
-                                </form>
-                                <button type="button" class="btn btn-sm btn-light text-primary border rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#editRuleModal-@rule.Id">
-                                    <i class="bi bi-pencil-square me-1"></i>Chỉnh Sửa Ngưỡng
-                                </button>
-                                <button type="button" class="btn btn-sm btn-light text-danger border rounded-pill px-2" data-bs-toggle="modal" data-bs-target="#deleteRuleModal-@rule.Id" title="Xóa kịch bản">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </div>
+                    <div class="rule-card-footer">
+                        <span class="rule-sync @(rule.IsSynced ? "is-synced" : "is-pending")">
+                            <i class="bi @(rule.IsSynced ? "bi-check-circle" : "bi-exclamation-circle") me-1"></i>
+                            @(rule.IsSynced ? $"Đồng bộ {(rule.LastSyncedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "hoàn tất")}" : "Chưa đồng bộ đủ thiết bị")
+                        </span>
+                        <span class="text-muted small"><i class="bi bi-clock me-1"></i>@rule.ScheduleType</span>
+                        <div class="rule-actions ms-md-auto">
+                            <form asp-action="SyncRule" method="post" class="m-0">
+                                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
+                                <button class="btn btn-sm btn-outline-success rounded-pill" type="submit" disabled="@(targets.Count == 0)"><i class="bi bi-arrow-repeat me-1"></i>Đồng bộ</button>
+                            </form>
+                            <button class="btn btn-sm btn-outline-primary rounded-pill" type="button" data-bs-toggle="modal" data-bs-target="#editRuleModal-@rule.Id"><i class="bi bi-pencil me-1"></i>Sửa</button>
+                            <button class="btn btn-sm btn-outline-danger rounded-pill" type="button" data-bs-toggle="modal" data-bs-target="#deleteRuleModal-@rule.Id"><i class="bi bi-trash me-1"></i>Xóa</button>
                         </div>
                     </div>
-                </div>
 
-                <!-- MODAL CHỈNH SỬA QUY TẮC -->
-                <div class="modal fade" id="editRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered modal-lg">
-                        <div class="modal-content border-0 rounded-4 shadow">
-                            <form asp-action="SaveRule" method="post">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="Id" value="@rule.Id" />
-
-                                <div class="modal-header border-bottom py-3 px-4 bg-light">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: var(--ui-soft); color: var(--ui-primary); width: 36px; height: 36px;">
-                                            <i class="bi bi-sliders2 fs-5"></i>
-                                        </div>
-                                        <div>
-                                            <h5 class="modal-title fw-bold text-dark mb-0">Chỉnh Sửa Kịch Bản Tưới Tự Động</h5>
-                                            <small class="text-muted" style="font-size: 0.75rem;">Thiết bị thực địa: <strong>@(rule.TargetDeviceCode ?? "ESP32_ZONE_A_01")</strong></small>
-                                        </div>
-                                    </div>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body p-4">
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <label class="form-label small fw-semibold text-secondary">Tên Kịch Bản Tưới <span class="text-danger">*</span></label>
-                                            <input type="text" class="form-control rounded-3" name="RuleName" value="@rule.RuleName" required>
-                                        </div>
-
-                                        <!-- Thiết bị thực địa áp dụng -->
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-semibold text-secondary">Thiết Bị Cảm Biến & Điều Khiển</label>
-                                            <select class="form-select rounded-3 font-monospace igms-choices" name="TargetDeviceCode" data-search-placeholder="Tìm kiếm thiết bị...">
-                                                <option value="ESP32_ZONE_A_01" selected>ESP32_ZONE_A_01 (Trạm đo Lô A1)</option>
-                                            </select>
-                                        </div>
-
-                                        <div class="col-md-6">
-                                            <label class="form-label small fw-semibold text-secondary">Cơ Cấu Chấp Hành (Van/Relay)</label>
-                                            <input type="text" class="form-control rounded-3 bg-light" value="Van Điện Từ 12V (Relay Kênh 1 - GPIO 26)" readonly>
-                                            <input type="hidden" name="ActuatorTypeId" value="1" />
-                                        </div>
-
-                                        <!-- Khung cấu hình thông số tự động hóa -->
-                                        <div class="col-12">
-                                            <div class="p-3 rounded-4 bg-light border-0">
-                                                <div class="d-flex align-items-center gap-2 mb-3">
-                                                    <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">
-                                                        <i class="bi bi-gear-fill" style="font-size: 11px;"></i>
-                                                    </div>
-                                                    <h6 class="fw-bold text-dark mb-0">Cấu Hình Ngưỡng Tự Động Hóa Thực Tế (Lưu Vào Flash NVS)</h6>
-                                                </div>
-
-                                                <div class="row g-3">
-                                                    <div class="col-md-6">
-                                                        <label class="form-label small text-muted fw-semibold">
-                                                            💧 Ngưỡng Bật Tưới (Độ ẩm đất &lt; %)
-                                                        </label>
-                                                        <div class="input-group">
-                                                            <input type="number" step="0.5" min="20" max="80" class="form-control rounded-start-3 fw-bold text-danger" name="DryThreshold" value="@rule.DryThreshold" required>
-                                                            <span class="input-group-text manager-unit">%</span>
-                                                        </div>
-                                                        <small class="text-muted" style="font-size: 0.72rem;">Đất sâm dưới ngưỡng này sẽ kích hoạt van điện từ</small>
-                                                    </div>
-
-                                                    <div class="col-md-6">
-                                                        <label class="form-label small text-muted fw-semibold">
-                                                            🛑 Ngưỡng Ngắt Tưới (Độ ẩm đất &ge; %)
-                                                        </label>
-                                                        <div class="input-group">
-                                                            <input type="number" step="0.5" min="50" max="95" class="form-control rounded-start-3 fw-bold text-success" name="WetThreshold" value="@rule.WetThreshold" required>
-                                                            <span class="input-group-text manager-unit">%</span>
-                                                        </div>
-                                                        <small class="text-muted" style="font-size: 0.72rem;">Đất đạt độ ẩm này sẽ ngắt van bảo vệ rễ sâm</small>
-                                                    </div>
-
-                                                    <div class="col-md-6">
-                                                        <label class="form-label small text-muted fw-semibold">
-                                                            ⏱️ Thời Gian Bơm Mỗi Lần (Giây)
-                                                        </label>
-                                                        <div class="input-group">
-                                                            <input type="number" step="1" min="5" max="300" class="form-control rounded-start-3 fw-bold text-primary" name="PumpDurationSeconds" value="@rule.PumpDurationSeconds" required>
-                                                            <span class="input-group-text manager-unit">giây</span>
-                                                        </div>
-                                                        <small class="text-muted" style="font-size: 0.72rem;">Thời lượng mở van mỗi chu kỳ phun sương vi hạt</small>
-                                                    </div>
-
-                                                    <div class="col-md-6">
-                                                        <label class="form-label small text-muted fw-semibold">
-                                                            ⏳ Thời Gian Nghỉ Ngấm Nước (Giây)
-                                                        </label>
-                                                        <div class="input-group">
-                                                            <input type="number" step="1" min="10" max="600" class="form-control rounded-start-3 fw-bold text-dark" name="CooldownSeconds" value="@rule.CooldownSeconds" required>
-                                                            <span class="input-group-text manager-unit">giây</span>
-                                                        </div>
-                                                        <small class="text-muted" style="font-size: 0.72rem;">Thời gian hồi giữa 2 lần tưới để nước thấm sâu</small>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <!-- Phân khu áp dụng -->
-                                        <div class="col-12">
-                                            <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào Thiết Bị</label>
-                                            <div class="row g-2">
-                                                @foreach (var parcel in ownedParcels)
+                    <div class="collapse" id="ruleDetails-@rule.Id">
+                        <div class="rule-details">
+                            <div class="row g-2 mb-3">
+                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Ngưỡng bật tưới</span><strong class="text-danger">&lt; @rule.DryThreshold.ToString("F1")%</strong></div></div>
+                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Ngưỡng dừng tưới</span><strong class="text-success">≥ @rule.WetThreshold.ToString("F1")%</strong></div></div>
+                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Thời gian tưới / lần</span><strong>@rule.PumpDurationSeconds giây</strong></div></div>
+                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Thời gian nghỉ ngấm</span><strong>@rule.CooldownSeconds giây</strong></div></div>
+                            </div>
+                            <div class="rule-targets-heading"><i class="bi bi-diagram-3 me-2"></i>Vườn, lô và thiết bị áp dụng</div>
+                            @if (!targets.Any())
+                            {
+                                <div class="text-muted small py-2">Quy tắc chưa gán thiết bị. Bạn có thể chọn thiết bị khi chỉnh sửa quy tắc hoặc từ mục Thiết bị IoT.</div>
+                            }
+                            else
+                            {
+                                <div class="row g-2">
+                                    @foreach (var garden in targets.GroupBy(d => new { d.GardenId, d.GardenName }))
+                                    {
+                                        <div class="col-12 col-xl-6">
+                                            <section class="rule-target-garden">
+                                                <div class="rule-target-garden-name"><i class="bi bi-tree me-2"></i>@garden.Key.GardenName</div>
+                                                @foreach (var parcelGroup in garden.GroupBy(d => new { d.ParcelId, d.ParcelName }))
                                                 {
-                                                    var isChecked = rule.AppliedParcelIds != null && rule.AppliedParcelIds.Contains(parcel.Id);
-                                                    <div class="col-md-6">
-                                                        <div class="form-check card p-2 m-0 bg-light border-0 rounded-3">
-                                                            <input class="form-check-input ms-1 me-2" type="checkbox" name="selectedParcelIds" value="@parcel.Id" id="edit-rule-@rule.Id-p-@parcel.Id" @(isChecked ? "checked" : "")>
-                                                            <label class="form-check-label small fw-semibold text-dark" for="edit-rule-@rule.Id-p-@parcel.Id">
-                                                                @parcel.Name <span class="text-muted fw-normal" style="font-size: 0.75rem;">(@parcel.SoilType)</span>
-                                                            </label>
-                                                        </div>
+                                                    <div class="rule-target-parcel">
+                                                        <div class="rule-target-parcel-name">@(parcelGroup.Key.ParcelName ?? "Chưa gắn lô")</div>
+                                                        <ul class="rule-target-devices">
+                                                            @foreach (var target in parcelGroup)
+                                                            {
+                                                                <li><span class="font-monospace">@target.DeviceCode</span><span class="text-muted">@target.DeviceType</span><code>igms/actuator/@target.GardenId/@target.DeviceCode/config</code></li>
+                                                            }
+                                                        </ul>
                                                     </div>
                                                 }
-                                            </div>
+                                            </section>
                                         </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </article>
+
+                <div class="modal fade" id="editRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-rule-dialog">
+                        <div class="modal-content manager-rule-modal">
+                            <form asp-action="SaveRule" method="post" data-rule-save>
+                                @Html.AntiForgeryToken()<input type="hidden" name="Id" value="@rule.Id" />
+                                <input type="hidden" name="confirmReassignment" value="false" />
+                                <div class="modal-header">
+                                    <div><h5 class="modal-title fw-bold">Chỉnh sửa quy tắc</h5><small class="text-muted">Chọn thiết bị; vườn và lô sẽ lấy từ thiết bị.</small></div>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <label class="form-label small fw-semibold">Tên quy tắc</label>
+                                    <input type="text" class="form-control mb-3" name="RuleName" value="@rule.RuleName" required />
+                                    <div class="rule-device-picker mb-3">
+                                        <div class="small fw-semibold mb-1">Thiết bị áp dụng <span class="text-muted">(tùy chọn)</span></div>
+                                        <div class="text-muted small mb-2">Có thể bỏ trống để lưu quy tắc chưa gán thiết bị, hoặc chọn nhiều thiết bị. Mỗi thiết bị chỉ dùng một quy tắc tại một thời điểm.</div>
+                                        @if (!devices.Any()) { <div class="text-muted small">Không có thiết bị đang hoạt động.</div> }
+                                        @foreach (var deviceGarden in devices.GroupBy(d => new { d.GardenId, GardenName = d.Garden?.Name ?? "Vườn chưa xác định" }))
+                                        {
+                                            <div class="rule-device-garden-label">@deviceGarden.Key.GardenName</div>
+                                            @foreach (var device in deviceGarden)
+                                            {
+                                                <label class="rule-device-option">
+                                                    <input type="checkbox" name="selectedDeviceIds" value="@device.Id" checked="@(device.IrrigationRuleId == rule.Id)" data-assigned-rule-id="@(device.IrrigationRuleId ?? 0)" data-assigned-rule-name="@(device.IrrigationRule?.RuleName ?? "")" />
+                                                    <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @(device.DeviceType ?? "SensorNode")@(device.IrrigationRuleId.HasValue && device.IrrigationRuleId != rule.Id ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
+                                                </label>
+                                            }
+                                        }
+                                    </div>
+                                    <input type="hidden" name="ActuatorTypeId" value="@rule.ActuatorTypeId" />
+                                    <div class="row g-2">
+                                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" value="@rule.DryThreshold" required /></div>
+                                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="@rule.WetThreshold" required /></div>
+                                        <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="@rule.PumpDurationSeconds" required /></div>
+                                        <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="@rule.CooldownSeconds" required /></div>
                                     </div>
                                 </div>
-                                <div class="modal-footer border-top py-3 px-4 bg-light d-flex justify-content-between">
-                                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                                    <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold d-inline-flex align-items-center gap-2">
-                                        <i class="bi bi-cloud-arrow-down-fill"></i>
-                                        <span>Lưu & Đồng Bộ Xuống ESP32</span>
-                                    </button>
-                                </div>
+                                <div class="modal-footer"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Đóng</button><button type="submit" class="btn btn-primary rounded-pill"><i class="bi bi-cloud-arrow-down me-1"></i>Lưu thay đổi</button></div>
                             </form>
                         </div>
                     </div>
                 </div>
 
-                <!-- MODAL XÁC NHẬN XÓA QUY TẮC -->
                 <div class="modal fade" id="deleteRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered modal-sm">
-                        <div class="modal-content border-0 rounded-4 shadow">
-                            <form asp-action="DeleteRule" method="post">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="id" value="@rule.Id" />
-                                <div class="modal-header border-bottom py-3 px-3 bg-danger-subtle">
-                                    <div class="d-flex align-items-center gap-2">
-                                        <div class="rounded-3 p-1 d-flex align-items-center justify-content-center bg-danger text-white" style="width: 28px; height: 28px;">
-                                            <i class="bi bi-exclamation-triangle-fill small"></i>
-                                        </div>
-                                        <h6 class="modal-title fw-bold text-danger mb-0">Xóa Kịch Bản</h6>
-                                    </div>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                </div>
-                                <div class="modal-body p-3 text-center">
-                                    <p class="text-secondary small mb-2">Bạn có chắc chắn muốn xóa kịch bản tưới này không?</p>
-                                    <h6 class="fw-bold text-dark mb-1">@rule.RuleName</h6>
-                                </div>
-                                <div class="modal-footer border-top py-2 px-3 bg-light d-flex justify-content-end gap-2">
-                                    <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Hủy</button>
-                                    <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3 fw-semibold">
-                                        <i class="bi bi-trash me-1"></i>Xác nhận Xóa
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
+                    <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content manager-rule-modal">
+                        <form asp-action="DeleteRule" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
+                            <div class="modal-header"><h6 class="modal-title fw-bold">Xóa quy tắc?</h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+                            <div class="modal-body"><p class="small mb-0">Bạn có chắc muốn xóa “@rule.RuleName” không?</p></div>
+                            <div class="modal-footer"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-danger rounded-pill">Xóa</button></div>
+                        </form>
+                    </div></div>
                 </div>
             }
-        }
-    </div>
+        </div>
+    }
 </div>
 
-<!-- Modal: Tạo Kịch Bản Mới -->
 <div class="modal fade" id="createRuleModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 rounded-4 shadow">
-            <form asp-action="SaveRule" method="post">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="Id" value="0" />
-
-                <div class="modal-header border-bottom py-3 px-4 bg-light">
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background: var(--ui-soft); color: var(--ui-primary); width: 36px; height: 36px;">
-                            <i class="bi bi-plus-circle-fill fs-5"></i>
-                        </div>
-                        <div>
-                            <h5 class="modal-title fw-bold text-dark mb-0">Tạo Kịch Bản Tưới Tự Động Mới</h5>
-                            <small class="text-muted" style="font-size: 0.75rem;">Thiết lập ngưỡng và đồng bộ trực tiếp xuống bộ nhớ Flash của thiết bị thực địa</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-rule-dialog">
+        <div class="modal-content manager-rule-modal">
+            <form asp-action="SaveRule" method="post" data-rule-save>
+                @Html.AntiForgeryToken()<input type="hidden" name="Id" value="0" />
+                <input type="hidden" name="confirmReassignment" value="false" />
+                <div class="modal-header">
+                    <div><h5 class="modal-title fw-bold">Tạo quy tắc tưới tự động</h5><small class="text-muted">Có thể gán thiết bị ngay hoặc lưu quy tắc để áp dụng sau.</small></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="row g-3">
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold text-secondary">Tên Kịch Bản Tưới <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control rounded-3" name="RuleName" placeholder="Ví dụ: Tưới Phun Sương Vi Hạt Bù Ẩm Đất Sâm" required>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Thiết Bị Cảm Biến & Điều Khiển</label>
-                            <select class="form-select rounded-3 font-monospace igms-choices" name="TargetDeviceCode" data-search-placeholder="Tìm kiếm thiết bị...">
-                                <option value="ESP32_ZONE_A_01" selected>ESP32_ZONE_A_01 (Trạm đo Lô A1)</option>
-                            </select>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Cơ Cấu Chấp Hành</label>
-                            <input type="text" class="form-control rounded-3 bg-light" value="Van Điện Từ 12V (Relay Kênh 1 - GPIO 26)" readonly>
-                            <input type="hidden" name="ActuatorTypeId" value="1" />
-                        </div>
-
-                        <!-- Khung cấu hình ngưỡng -->
-                        <div class="col-12">
-                            <div class="p-3 rounded-4 bg-light border-0">
-                                <div class="d-flex align-items-center gap-2 mb-3">
-                                    <div class="rounded-circle bg-success text-white d-flex align-items-center justify-content-center" style="width: 24px; height: 24px;">
-                                        <i class="bi bi-sliders" style="font-size: 11px;"></i>
-                                    </div>
-                                    <h6 class="fw-bold text-dark mb-0">Cấu Hình Ngưỡng Tự Động Hóa (Lưu Flash NVS ESP32)</h6>
-                                </div>
-
-                                <div class="row g-3">
-                                    <div class="col-md-6">
-                                        <label class="form-label small text-muted fw-semibold">
-                                            💧 Ngưỡng Bật Tưới (Độ ẩm đất &lt; %)
-                                        </label>
-                                        <div class="input-group">
-                                            <input type="number" step="0.5" min="20" max="80" class="form-control rounded-start-3 fw-bold text-danger" name="DryThreshold" value="50.0" required>
-                                            <span class="input-group-text manager-unit">%</span>
-                                        </div>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Đất dưới ngưỡng này sẽ kích hoạt van điện từ</small>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label small text-muted fw-semibold">
-                                            🛑 Ngưỡng Ngắt Tưới (Độ ẩm đất &ge; %)
-                                        </label>
-                                        <div class="input-group">
-                                            <input type="number" step="0.5" min="50" max="95" class="form-control rounded-start-3 fw-bold text-success" name="WetThreshold" value="75.0" required>
-                                            <span class="input-group-text manager-unit">%</span>
-                                        </div>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Đất đạt độ ẩm này sẽ tự khóa van bảo vệ rễ sâm</small>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label small text-muted fw-semibold">
-                                            ⏱️ Thời Gian Bơm Mỗi Lần (Giây)
-                                        </label>
-                                        <div class="input-group">
-                                            <input type="number" step="1" min="5" max="300" class="form-control rounded-start-3 fw-bold text-primary" name="PumpDurationSeconds" value="15" required>
-                                            <span class="input-group-text manager-unit">giây</span>
-                                        </div>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Thời lượng mở van mỗi chu kỳ phun sương</small>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label small text-muted fw-semibold">
-                                            ⏳ Thời Gian Nghỉ Ngấm Nước (Giây)
-                                        </label>
-                                        <div class="input-group">
-                                            <input type="number" step="1" min="10" max="600" class="form-control rounded-start-3 fw-bold text-dark" name="CooldownSeconds" value="60" required>
-                                            <span class="input-group-text manager-unit">giây</span>
-                                        </div>
-                                        <small class="text-muted" style="font-size: 0.72rem;">Thời gian hồi giữa 2 lần tưới để nước thấm sâu</small>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Lô canh tác áp dụng -->
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào Thiết Bị</label>
-                            <div class="row g-2">
-                                @foreach (var parcel in ownedParcels)
-                                {
-                                    <div class="col-md-6">
-                                        <div class="form-check card p-2 m-0 bg-light border-0 rounded-3">
-                                            <input class="form-check-input ms-1 me-2" type="checkbox" name="selectedParcelIds" value="@parcel.Id" id="create-rule-p-@parcel.Id" @(parcel.Name == "Lô A1" ? "checked" : "")>
-                                            <label class="form-check-label small fw-semibold text-dark" for="create-rule-p-@parcel.Id">
-                                                @parcel.Name <span class="text-muted fw-normal" style="font-size: 0.75rem;">(@parcel.SoilType)</span>
-                                            </label>
-                                        </div>
-                                    </div>
-                                }
-                            </div>
-                        </div>
+                <div class="modal-body">
+                    <label class="form-label small fw-semibold">Tên quy tắc</label>
+                    <input type="text" class="form-control mb-3" name="RuleName" placeholder="Ví dụ: Tưới phun sương bù ẩm đất sâm" required />
+                    <div class="rule-device-picker mb-3">
+                        <div class="small fw-semibold mb-1">Thiết bị áp dụng <span class="text-muted">(tùy chọn)</span></div>
+                        <div class="text-muted small mb-2">Có thể chọn nhiều thiết bị. Nếu chưa chọn, quy tắc được lưu ở trạng thái nháp và chưa điều khiển thiết bị.</div>
+                        @if (!devices.Any()) { <div class="text-muted small">Không có thiết bị đang hoạt động trong vườn được giao.</div> }
+                        @foreach (var deviceGarden in devices.GroupBy(d => new { d.GardenId, GardenName = d.Garden?.Name ?? "Vườn chưa xác định" }))
+                        {
+                            <div class="rule-device-garden-label">@deviceGarden.Key.GardenName</div>
+                            @foreach (var device in deviceGarden)
+                            {
+                                <label class="rule-device-option">
+                                    <input type="checkbox" name="selectedDeviceIds" value="@device.Id" checked="@(preselectedDeviceId == device.Id)" data-assigned-rule-id="@(device.IrrigationRuleId ?? 0)" data-assigned-rule-name="@(device.IrrigationRule?.RuleName ?? "")" />
+                                    <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @(device.DeviceType ?? "SensorNode")@(device.IrrigationRuleId.HasValue ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
+                                </label>
+                            }
+                        }
+                    </div>
+                    <input type="hidden" name="ActuatorTypeId" value="@(actuatorTypes.FirstOrDefault()?.Id ?? 1)" />
+                    <div class="rule-actuator-note"><i class="bi bi-water me-2"></i>Cơ cấu chấp hành: @(actuatorTypes.FirstOrDefault()?.Name ?? "Van/relay đã cấu hình cho thiết bị")</div>
+                    <div class="row g-2 mt-1">
+                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" value="50" required /></div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="75" required /></div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="15" required /></div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="60" required /></div>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-3 px-4 bg-light d-flex justify-content-between">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                    <button type="submit" class="btn btn-success rounded-pill px-4 shadow-sm fw-semibold d-inline-flex align-items-center gap-2">
-                        <i class="bi bi-cloud-arrow-down-fill"></i>
-                        <span>Lưu & Kích Hoạt Đồng Bộ ESP32</span>
-                    </button>
-                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Đóng</button><button type="submit" class="btn btn-success rounded-pill"><i class="bi bi-cloud-arrow-down me-1"></i>Lưu quy tắc</button></div>
             </form>
         </div>
     </div>
 </div>
+
+<script>
+document.querySelectorAll('form[data-rule-save]').forEach(form => {
+    form.addEventListener('submit', event => {
+        const currentRuleId = Number(form.querySelector('input[name="Id"]')?.value || 0);
+        const conflicts = [...form.querySelectorAll('input[name="selectedDeviceIds"]:checked')]
+            .filter(input => Number(input.dataset.assignedRuleId || 0) > 0
+                && Number(input.dataset.assignedRuleId) !== currentRuleId);
+        const confirmation = form.querySelector('input[name="confirmReassignment"]');
+        confirmation.value = 'false';
+        if (conflicts.length === 0) return;
+
+        const codes = conflicts.map(input => input.closest('.rule-device-option')?.querySelector('strong')?.textContent?.trim()).filter(Boolean);
+        if (!window.confirm(`Thiết bị ${codes.join(', ')} đang dùng quy tắc khác. Chuyển các thiết bị này sang quy tắc đang lưu? Quy tắc cũ sẽ không còn áp dụng cho chúng.`)) {
+            event.preventDefault();
+            return;
+        }
+        confirmation.value = 'true';
+    });
+});
+</script>

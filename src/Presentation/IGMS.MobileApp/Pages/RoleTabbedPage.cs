@@ -30,7 +30,7 @@ public abstract class RoleTabbedPage : TabbedPage
 
     private async Task LogoutAsync()
     {
-        if (!await DisplayAlertAsync("Đăng xuất", "Bạn có muốn kết thúc phiên làm việc này không?", "Đăng xuất", "Ở lại"))
+        if (!await DisplayAlert("Đăng xuất", "Bạn có muốn kết thúc phiên làm việc này không?", "Đăng xuất", "Ở lại"))
         {
             return;
         }

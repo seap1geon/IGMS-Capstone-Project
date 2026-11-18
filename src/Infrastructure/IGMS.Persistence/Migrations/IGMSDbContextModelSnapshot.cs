@@ -348,6 +348,9 @@ namespace IGMS.Persistence.Migrations
                     b.Property<DateTime?>("InstallDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("IrrigationRuleId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -371,6 +374,8 @@ namespace IGMS.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("GardenId");
+
+                    b.HasIndex("IrrigationRuleId");
 
                     b.HasIndex("ParcelId");
 
@@ -569,6 +574,104 @@ namespace IGMS.Persistence.Migrations
                     b.HasIndex("GardenId", "DeviceId", "CommandSentAt");
 
                     b.ToTable("IrrigationCommandLogs", (string)null);
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.IrrigationRule", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ActuatorTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CooldownSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<double>("DryThreshold")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsSynced")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastSyncedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastTriggered")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Operator")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("PumpDurationSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RelayId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RuleName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ScheduleType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SensorMetric")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("TargetActuator")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TargetActuatorTypeName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<double>("ThresholdValue")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<double>("WetThreshold")
+                        .HasColumnType("float");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "IsDeleted");
+
+                    b.ToTable("IrrigationRules", (string)null);
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.Parcel", b =>
@@ -914,12 +1017,19 @@ namespace IGMS.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("IGMS.Domain.Entities.IrrigationRule", "IrrigationRule")
+                        .WithMany("Devices")
+                        .HasForeignKey("IrrigationRuleId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("IGMS.Domain.Entities.Parcel", "Parcel")
                         .WithMany("Devices")
                         .HasForeignKey("ParcelId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Garden");
+
+                    b.Navigation("IrrigationRule");
 
                     b.Navigation("Parcel");
                 });
@@ -1064,6 +1174,11 @@ namespace IGMS.Persistence.Migrations
                     b.Navigation("Parcels");
 
                     b.Navigation("TelemetryLogs");
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.IrrigationRule", b =>
+                {
+                    b.Navigation("Devices");
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.Parcel", b =>

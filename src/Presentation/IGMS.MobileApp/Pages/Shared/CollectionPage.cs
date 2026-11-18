@@ -77,7 +77,7 @@ public sealed class CollectionPage<T> : ContentPage
         await LoadAsync();
     }
 
-    private async Task LoadAsync()
+    public async Task LoadAsync()
     {
         _refresh.IsRefreshing = true;
         _message.Text = "Đang tải…";

@@ -20,20 +20,16 @@ public sealed class FarmGardenDetailPage : ContentPage
         BackgroundColor = Color.FromArgb("#F6F9F6");
         NavigationPage.SetHasNavigationBar(this, false);
 
-        // Custom Top Bar with Back Button
+        // Custom Top Bar with Back Button (Clean, no name overlap)
         var topBar = new Border
         {
             Stroke = Colors.Transparent,
             BackgroundColor = Color.FromArgb("#1B5E20"),
-            Padding = new Thickness(12, 10, 16, 10),
-            Content = new Grid
+            Padding = new Thickness(14, 10, 14, 10),
+            Content = new HorizontalStackLayout
             {
-                ColumnDefinitions =
-                {
-                    new ColumnDefinition { Width = GridLength.Auto },
-                    new ColumnDefinition { Width = GridLength.Star }
-                },
-                ColumnSpacing = 8,
+                Spacing = 12,
+                VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
                     new Border
@@ -41,11 +37,11 @@ public sealed class FarmGardenDetailPage : ContentPage
                         Stroke = Color.FromArgb("#81C784"),
                         BackgroundColor = Color.FromArgb("#2E7D32"),
                         StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                        Padding = new Thickness(10, 6),
+                        Padding = new Thickness(12, 6),
                         VerticalOptions = LayoutOptions.Center,
                         Content = new Label
                         {
-                            Text = "⬅️ Quay lại",
+                            Text = "⬅️ Quay lại danh sách",
                             FontSize = 12,
                             FontAttributes = FontAttributes.Bold,
                             TextColor = Colors.White
@@ -58,26 +54,13 @@ public sealed class FarmGardenDetailPage : ContentPage
                             }
                         }
                     },
-                    new VerticalStackLayout
+                    new Label
                     {
-                        VerticalOptions = LayoutOptions.Center,
-                        Spacing = 1,
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = garden.Name,
-                                FontSize = 16,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Colors.White
-                            },
-                            new Label
-                            {
-                                Text = "Chi tiết phân khu & danh sách lô canh tác",
-                                FontSize = 11,
-                                TextColor = Color.FromArgb("#C8E6C9")
-                            }
-                        }
+                        Text = "Chi tiết Vườn Sâm",
+                        FontSize = 14,
+                        FontAttributes = FontAttributes.Bold,
+                        TextColor = Color.FromArgb("#C8E6C9"),
+                        VerticalOptions = LayoutOptions.Center
                     }
                 }
             }
@@ -370,37 +353,34 @@ public sealed class FarmGardenDetailPage : ContentPage
 
     private async Task EditGardenAsync()
     {
-        var newName = await DisplayPromptAsync("Chỉnh sửa vườn", "Tên vườn sâm:", initialValue: _garden.Name);
-        if (string.IsNullOrWhiteSpace(newName)) return;
-
-        var newLoc = await DisplayPromptAsync("Chỉnh sửa vườn", "Vị trí địa lý:", initialValue: _garden.Location);
-        var newElevStr = await DisplayPromptAsync("Chỉnh sửa vườn", "Độ cao (m):", initialValue: _garden.ElevationMeters?.ToString() ?? "1500", keyboard: Keyboard.Numeric);
-        double.TryParse(newElevStr, out var newElev);
-
-        try
+        await Navigation.PushAsync(new FarmGardenFormPage(_management, _garden, onSaved: async () =>
         {
-            await _management.UpdateGardenAsync(_garden.Id, new GardenUpsertDto
+            var refreshed = await _management.GetGardenByIdAsync(_garden.Id);
+            if (refreshed != null)
             {
-                Name = newName.Trim(),
-                Location = newLoc?.Trim(),
-                ElevationMeters = newElev > 0 ? newElev : null,
-                Description = _garden.Description
-            });
-            _garden.Name = newName.Trim();
-            _garden.Location = newLoc?.Trim();
-            _garden.ElevationMeters = newElev;
-            Title = _garden.Name;
-            await DisplayAlert("Thành công", "Đã cập nhật thông tin vườn sâm.", "OK");
-        }
-        catch (Exception ex)
-        {
-            await DisplayAlert("Thông báo", ex.Message, "Đóng");
-        }
+                _garden.Name = refreshed.Name;
+                _garden.Location = refreshed.Location;
+                _garden.ElevationMeters = refreshed.ElevationMeters;
+                _garden.Description = refreshed.Description;
+                _garden.MediaPath = refreshed.MediaPath;
+            }
+            await LoadParcelsAsync();
+        }));
+    }
+
+    private async Task AddParcelAsync()
+    {
+        await Navigation.PushAsync(new FarmParcelFormPage(_management, new List<GardenSummary> { _garden }, null, preselectedGardenId: _garden.Id, onSaved: async () => await LoadParcelsAsync()));
+    }
+
+    private async Task EditParcelAsync(ParcelSummary p)
+    {
+        await Navigation.PushAsync(new FarmParcelFormPage(_management, new List<GardenSummary> { _garden }, p, preselectedGardenId: _garden.Id, onSaved: async () => await LoadParcelsAsync()));
     }
 
     private async Task DeleteGardenAsync()
     {
-        var confirm = await DisplayAlert("Xác nhận xóa", $"Bạn có chắc chắn muốn xóa vườn '{_garden.Name}' cùng các lô trực thuộc không?", "Xóa", "Hủy");
+        var confirm = await DisplayAlert("Xác nhận xóa", $"Bạn có chắc chắn muốn xóa vườn '{_garden.Name}' không?", "Xóa", "Hủy");
         if (!confirm) return;
 
         try
@@ -408,68 +388,6 @@ public sealed class FarmGardenDetailPage : ContentPage
             await _management.DeleteGardenAsync(_garden.Id);
             await DisplayAlert("Đã xóa", "Đã xóa vườn sâm thành công.", "OK");
             await SafeGoBackAsync();
-        }
-        catch (Exception ex)
-        {
-            await DisplayAlert("Thông báo", ex.Message, "Đóng");
-        }
-    }
-
-    private async Task AddParcelAsync()
-    {
-        var name = await DisplayPromptAsync("Thêm lô sâm mới", "Tên lô canh tác:");
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        var areaStr = await DisplayPromptAsync("Thêm lô sâm mới", "Diện tích (m²):", initialValue: "500", keyboard: Keyboard.Numeric);
-        double.TryParse(areaStr, out var area);
-
-        var thresholdStr = await DisplayPromptAsync("Thêm lô sâm mới", "Ngưỡng độ ẩm tưới (%):", initialValue: "65", keyboard: Keyboard.Numeric);
-        double.TryParse(thresholdStr, out var threshold);
-
-        try
-        {
-            await _management.CreateParcelAsync(new ParcelUpsertDto
-            {
-                GardenId = _garden.Id,
-                Name = name.Trim(),
-                AreaSquareMeters = area > 0 ? area : 500,
-                IrrigationThreshold = threshold > 0 ? threshold : 65,
-                CultivationStatus = "Growing",
-                SoilType = "Đất mùn hữu cơ rừng nguyên sinh"
-            });
-            await DisplayAlert("Thành công", "Đã thêm lô canh tác mới vào vườn.", "OK");
-            await LoadParcelsAsync();
-        }
-        catch (Exception ex)
-        {
-            await DisplayAlert("Thông báo", ex.Message, "Đóng");
-        }
-    }
-
-    private async Task EditParcelAsync(ParcelSummary p)
-    {
-        var name = await DisplayPromptAsync("Sửa lô sâm", "Tên lô canh tác:", initialValue: p.Name);
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        var areaStr = await DisplayPromptAsync("Sửa lô sâm", "Diện tích (m²):", initialValue: p.AreaSquareMeters?.ToString() ?? "500", keyboard: Keyboard.Numeric);
-        double.TryParse(areaStr, out var area);
-
-        var thresholdStr = await DisplayPromptAsync("Sửa lô sâm", "Ngưỡng tưới (%):", initialValue: p.IrrigationThreshold.ToString("F0"), keyboard: Keyboard.Numeric);
-        double.TryParse(thresholdStr, out var threshold);
-
-        try
-        {
-            await _management.UpdateParcelAsync(p.Id, new ParcelUpsertDto
-            {
-                GardenId = p.GardenId > 0 ? p.GardenId : _garden.Id,
-                Name = name.Trim(),
-                AreaSquareMeters = area > 0 ? area : p.AreaSquareMeters,
-                IrrigationThreshold = threshold > 0 ? threshold : p.IrrigationThreshold,
-                CultivationStatus = p.CultivationStatus,
-                SoilType = p.SoilType ?? "Đất mùn hữu cơ"
-            });
-            await DisplayAlert("Thành công", "Đã cập nhật thông tin lô sâm.", "OK");
-            await LoadParcelsAsync();
         }
         catch (Exception ex)
         {

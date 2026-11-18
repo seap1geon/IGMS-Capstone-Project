@@ -18,6 +18,7 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
     public DbSet<Garden> Gardens => Set<Garden>();
     public DbSet<Parcel> Parcels => Set<Parcel>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<IrrigationRule> IrrigationRules => Set<IrrigationRule>();
     public DbSet<TelemetryLog> TelemetryLogs => Set<TelemetryLog>();
     public DbSet<AlertLog> AlertLogs => Set<AlertLog>();
     public DbSet<AlertNotification> AlertNotifications => Set<AlertNotification>();

@@ -42,18 +42,26 @@
 </style>
 
 <div class="container-fluid p-0">
-    <!-- Page Header Section -->
+    <!-- Actions Bar -->
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
-        <div class="d-flex align-items-center gap-3">
-            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center shadow-sm bg-warning-subtle text-warning" style="width: 44px; height: 44px;">
-                <i class="bi bi-cpu-fill fs-4"></i>
-            </div>
-            <div>
-                <h3 class="mb-0 fw-bold text-dark">@(selectedDeviceId.HasValue && selectedDevice != null ? $"Thông số thiết bị · {selectedDevice.DeviceCode}" : "Thiết bị IoT theo vườn và lô")</h3>
-                <p class="text-muted small mb-0">Quản lý trạm cảm biến, tủ điều khiển van/bơm và gán kịch bản luật tưới tự động cho từng thiết bị</p>
-            </div>
+        <div>
+            @if (selectedDeviceId.HasValue && selectedDevice != null)
+            {
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-warning-subtle text-dark border border-warning-subtle px-3 py-2 rounded-pill fw-semibold">
+                        <i class="bi bi-cpu-fill text-warning me-1"></i>Đang xem thiết bị: @selectedDevice.DeviceCode
+                    </span>
+                    <a asp-action="Nodes" class="btn btn-sm btn-outline-secondary rounded-pill">Xem tất cả thiết bị</a>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted small mb-0">
+                    <i class="bi bi-info-circle me-1 text-warning"></i>Quản lý trạm cảm biến, tủ điều khiển van/bơm và gán kịch bản luật tưới tự động cho từng thiết bị.
+                </p>
+            }
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
+        <div class="d-flex align-items-center gap-2 flex-wrap ms-md-auto">
             <button type="button" class="btn igms-btn-primary d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#addDeviceModal">
                 <i class="bi bi-plus-lg" aria-hidden="true"></i>
                 <span>Thêm thiết bị</span>
@@ -65,6 +73,28 @@
         </div>
     </div>
 
+    @if (TempData["ErrorMessage"] is string pageError && !string.IsNullOrWhiteSpace(pageError))
+    {
+        <div class="alert alert-danger alert-dismissible fade show rounded-4 shadow-sm mb-4 border-0 d-flex align-items-center" role="alert">
+            <i class="bi bi-exclamation-triangle-fill fs-4 me-3 text-danger flex-shrink-0"></i>
+            <div class="flex-grow-1">
+                <div class="fw-bold">Lỗi thao tác thiết bị:</div>
+                <div>@pageError</div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+    @if (TempData["SuccessMessage"] is string pageSuccess && !string.IsNullOrWhiteSpace(pageSuccess))
+    {
+        <div class="alert alert-success alert-dismissible fade show rounded-4 shadow-sm mb-4 border-0 d-flex align-items-center" role="alert">
+            <i class="bi bi-check-circle-fill fs-4 me-3 text-success flex-shrink-0"></i>
+            <div class="flex-grow-1">
+                <div class="fw-bold">Thao tác thành công:</div>
+                <div>@pageSuccess</div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
 
     <!-- Macro Metrics Bento Grid -->
     <div class="row g-3 g-md-4 mb-4">
@@ -163,31 +193,34 @@
                             <div><a asp-action="Nodes" asp-route-gardenId="@gardenGroup.Key" class="h5 fw-bold text-decoration-none mb-0"><i class="bi bi-tree-fill text-success me-2"></i>@gardenGroup.First().GardenName</a><div class="small text-muted">@gardenGroup.Count() thiết bị · @gardenGroup.Count(n => n.IsOnline) đang online</div></div>
                             <a asp-action="Nodes" asp-route-gardenId="@gardenGroup.Key" class="btn btn-sm btn-outline-warning"><i class="bi bi-activity me-1"></i>Thông số vườn này</a>
                         </div>
-                        @foreach (var parcelGroup in gardenGroup.GroupBy(n => n.ParcelId).OrderBy(g => g.First().ParcelName))
+                        <div class="row g-3">
+                        @foreach (var node in gardenGroup.OrderBy(n => n.Id))
                         {
-                            <div class="mb-3">
-                                <h6 class="fw-semibold text-secondary border-bottom pb-2"><i class="bi bi-bounding-box me-2"></i>@(parcelGroup.First().ParcelName ?? "Thiết bị chưa gắn vào lô") <span class="badge bg-light text-secondary ms-1">@parcelGroup.Count()</span></h6>
-                                <div class="row g-3">
-                                @foreach (var node in parcelGroup)
-                                {
                 <div class="col-md-6 col-xl-4">
                     <div class="card node-card igms-interactive-item border-0 rounded-4 shadow-sm bg-white p-4 h-100 transition-all position-relative"
                          data-node-card="@node.Id"
                          data-device-code="@node.DeviceCode"
                          data-garden-id="@node.GardenId"
                          tabindex="0" role="button" aria-label="Xem chi tiết thiết bị @node.DeviceCode"
-                         style="border-top: 4px solid @(node.DeviceType == "Actuator" ? "#2563eb" : "#059669") !important;">
+                         style="border-top: 4px solid #059669 !important;">
                         <!-- Top Header of Card -->
                         <div class="d-flex align-items-start justify-content-between mb-2">
                             <div class="d-flex align-items-center gap-3">
-                                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center @(node.DeviceType == "Actuator" ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success")" style="width: 44px; height: 44px;">
-                                    <i class="bi @(node.DeviceType == "Actuator" ? "bi-sliders2" : "bi-cpu-fill") fs-5"></i>
+                                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center bg-success-subtle text-success" style="width: 44px; height: 44px;">
+                                    <i class="bi bi-cpu-fill fs-5"></i>
                                 </div>
                                 <div>
                                     <div class="d-flex align-items-center gap-2">
-                                        <h5 class="mb-0 fw-bold font-monospace"><a asp-action="Nodes" asp-route-deviceId="@node.Id" asp-route-gardenId="@node.GardenId" asp-route-parcelId="@node.ParcelId" class="text-dark text-decoration-none">@node.DeviceCode</a></h5>
+                                        <h5 class="mb-0 fw-bold font-monospace">
+                                            <button type="button" class="btn btn-link p-0 border-0 fw-bold font-monospace text-dark text-decoration-none fs-5 lh-1"
+                                                    data-bs-toggle="modal" data-bs-target="#nodeHistoryModal-@node.Id">@node.DeviceCode</button>
+                                        </h5>
                                     </div>
-                                    <small class="text-muted">@(node.ParcelName ?? "Chưa gắn lô")</small>
+                                    <div class="mt-1">
+                                        <span class="badge @(node.ParcelName != null ? "bg-primary-subtle text-primary border border-primary-subtle" : "bg-light text-secondary border") rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">
+                                            <i class="bi bi-bounding-box me-1"></i>@(node.ParcelName ?? "Chưa gắn lô")
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                             <span id="live-status-badge-@node.Id" class="badge @(node.IsOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle") rounded-pill px-2 py-1 small fw-semibold">
@@ -260,12 +293,21 @@
                         </div>
 
                         <!-- Card Controls Footers -->
-                        <div class="d-flex align-items-center justify-content-between pt-2 border-top">
+                        <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top">
                             <span class="badge bg-light text-muted border small font-monospace">@node.FirmwareVersion</span>
-                            <span class="igms-inspect-indicator">
-                                <span class="inspect-label">Chi tiết & Cấu hình</span>
-                                <span class="inspect-icon"><i class="bi bi-gear-wide-connected"></i></span>
-                            </span>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-success rounded-pill px-2 py-1 fw-semibold"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#nodeHistoryModal-@node.Id"
+                                        aria-label="Xem lịch sử thông số @node.DeviceCode">
+                                    <i class="bi bi-clock-history me-1"></i>Lịch sử thông số
+                                </button>
+                                <span class="igms-inspect-indicator">
+                                    <span class="inspect-label">Chi tiết & Cấu hình</span>
+                                    <span class="inspect-icon"><i class="bi bi-gear-wide-connected"></i></span>
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -276,8 +318,8 @@
                         <div class="modal-content border-0 rounded-4 shadow">
                             <div class="modal-header border-bottom py-3 px-4 bg-light">
                                 <div class="d-flex align-items-center gap-3">
-                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center @(node.DeviceType == "Actuator" ? "bg-primary-subtle text-primary" : "bg-success-subtle text-success")" style="width: 44px; height: 44px;">
-                                        <i class="bi @(node.DeviceType == "Actuator" ? "bi-sliders2" : "bi-cpu-fill") fs-4"></i>
+                                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-success-subtle text-success" style="width: 44px; height: 44px;">
+                                        <i class="bi bi-cpu-fill fs-4"></i>
                                     </div>
                                     <div>
                                         <div class="d-flex align-items-center gap-2">
@@ -304,7 +346,7 @@
                                         <div class="p-3 rounded-3 bg-light border-0 h-100">
                                             <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Quy tắc tưới tự động</div>
                                             <div class="fw-bold text-dark">@(string.IsNullOrWhiteSpace(node.AppliedRuleName) ? "Chưa kích hoạt quy tắc" : node.AppliedRuleName)</div>
-                                            <div class="small text-muted">@(node.DeviceType == "Actuator" ? "Tủ điều khiển Actuator" : "Trạm cảm biến vi khí hậu")</div>
+                                            <div class="small text-muted">Mạch IoT ESP32 (Thu & phát tín hiệu)</div>
                                         </div>
                                     </div>
                                     <div class="col-6 col-md-3">
@@ -372,25 +414,38 @@
                     </div>
                 </div>
 
-                @if (selectedDeviceId == node.Id || nodesList.Count == 1)
-                {
-                    <div class="col-12 col-xl-8">
-                        <section class="card border-0 rounded-4 shadow-sm h-100">
-                            <div class="card-header bg-white border-0 pt-4 px-4">
-                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                                    <div>
-                                        <h5 class="fw-bold mb-1 d-flex align-items-center gap-2">
-                                            <span>Lịch sử thông số · @node.DeviceCode</span>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-0.5 small fw-semibold">
-                                                <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 6px; height: 6px;"></span>Live 5s
-                                            </span>
-                                        </h5>
-                                        <small class="text-muted">10 gói tin đo đạc mới nhất từ ESP32 thực địa qua SignalR & MQTT</small>
-                                    </div>
-                                    <span class="badge rounded-pill bg-primary-subtle text-primary border" id="node-telemetry-counter-@node.Id">@node.RecentReadings.Count / 10 lần đo</span>
+                <div class="modal fade" id="nodeHistoryModal-@node.Id" tabindex="-1" aria-hidden="true" data-history-node="@node.Id">
+                    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+                        <div class="modal-content border-0 rounded-4 shadow">
+                            <div class="modal-header border-bottom py-3 px-4 bg-light align-items-start">
+                                <div>
+                                    <h5 class="modal-title fw-bold mb-1 d-flex align-items-center gap-2">
+                                        <span>Lịch sử thông số · @node.DeviceCode</span>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold">
+                                            <span class="spinner-grow spinner-grow-sm me-1" role="status" style="width: 6px; height: 6px;"></span>Live 5s
+                                        </span>
+                                    </h5>
+                                    <small class="text-muted">Ẩm đất và nhiệt độ theo khoảng thời gian đã chọn. Bảng hiện 50 lần đo mới nhất.</small>
                                 </div>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                             </div>
-                            <div class="card-body px-4 pt-2">
+                            <div class="modal-body px-4 py-3">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Khoảng thời gian lịch sử">
+                                        <button type="button" class="btn btn-success" data-history-range="15m" data-node-id="@node.Id">15 phút</button>
+                                        <button type="button" class="btn btn-outline-success" data-history-range="1h" data-node-id="@node.Id">1 giờ</button>
+                                        <button type="button" class="btn btn-outline-success" data-history-range="today" data-node-id="@node.Id">Hôm nay</button>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge rounded-pill bg-primary-subtle text-primary border" id="node-telemetry-counter-@node.Id">Chưa tải</span>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" data-history-export="@node.Id">
+                                            <i class="bi bi-download me-1"></i>Xuất CSV
+                                        </button>
+                                    </div>
+                                </div>
+                                <div style="height: 220px;" class="mb-3">
+                                    <canvas id="node-history-chart-@node.Id" aria-label="Biểu đồ ẩm đất và nhiệt độ của @node.DeviceCode"></canvas>
+                                </div>
                                 <div class="table-responsive">
                                     <table class="table table-sm table-hover align-middle mb-0" id="node-telemetry-table-@node.Id">
                                         <thead class="table-light">
@@ -405,114 +460,97 @@
                                             </tr>
                                         </thead>
                                         <tbody id="node-telemetry-tbody-@node.Id">
-                                            @if (node.RecentReadings.Count == 0)
-                                            {
-                                                <tr class="empty-telemetry-placeholder">
-                                                    <td colspan="7" class="text-center text-muted py-4 small">
-                                                        <span class="spinner-border spinner-border-sm me-2 text-success" role="status"></span>
-                                                        Đang chờ gói tin đo đạc 5 giây từ thiết bị thực địa...
-                                                    </td>
-                                                </tr>
-                                            }
-                                            else
-                                            {
-                                                @foreach (var reading in node.RecentReadings)
-                                                {
-                                                    <tr>
-                                                        <td class="text-nowrap font-monospace small">@DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss")</td>
-                                                        <td class="fw-bold text-success">@reading.SoilMoisture.ToString("F1")%</td>
-                                                        <td>@reading.AirTemp.ToString("F1")°C</td>
-                                                        <td>@reading.AirHumidity.ToString("F1")%</td>
-                                                        <td>@reading.LightLux.ToString("N0") lux</td>
-                                                        <td>@reading.BatteryPct%</td>
-                                                        <td>@reading.RssiDbm dBm</td>
-                                                    </tr>
-                                                }
-                                            }
+                                            <tr class="empty-telemetry-placeholder">
+                                                <td colspan="7" class="text-center text-muted py-4 small">Chọn khoảng thời gian để xem lịch sử đo.</td>
+                                            </tr>
                                         </tbody>
                                     </table>
                                 </div>
                             </div>
-                        </section>
+                        </div>
                     </div>
-                }
+                </div>
 
                 <!-- MODAL CHỈNH SỬA THIẾT BỊ -->
                 <div class="modal fade" id="editDeviceModal-@node.Id" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-dialog modal-dialog-centered" style="max-width: 540px;">
                         <div class="modal-content border-0 rounded-4 shadow">
-                            <form asp-action="SaveDeviceNode" method="post">
+                            <form asp-action="SaveDeviceNode" method="post" id="editDeviceForm-@node.Id">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@node.Id" />
+                                <input type="hidden" name="deviceType" value="@(node.DeviceType ?? "ESP32")" />
 
-                                <div class="modal-header border-bottom py-3 px-4 bg-light">
+                                <div class="modal-header border-bottom py-2.5 px-3 bg-light">
                                     <div class="d-flex align-items-center gap-2">
-                                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 36px; height: 36px;">
-                                            <i class="bi bi-pencil-fill"></i>
+                                        <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 32px; height: 32px;">
+                                            <i class="bi bi-pencil-fill fs-6"></i>
                                         </div>
                                         <div>
-                                            <h5 class="modal-title fw-bold text-dark mb-0">Chỉnh Sửa Thiết Bị: @node.DeviceCode</h5>
-                                            <small class="text-muted" style="font-size: 0.75rem;">Mã ID thiết bị: #@node.Id</small>
+                                            <h6 class="modal-title fw-bold text-dark mb-0">Chỉnh Sửa Thiết Bị: @node.DeviceCode</h6>
+                                            <small class="text-muted" style="font-size: 0.72rem;">Mã định danh #@node.Id · Cập nhật cấu hình</small>
                                         </div>
                                     </div>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
-                                <div class="modal-body p-4">
-                                    <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary">Mã Thiết Bị (Device Code) <span class="text-danger">*</span></label>
-                                        <input type="text" class="form-control rounded-3 font-monospace" name="deviceCode" value="@node.DeviceCode" required>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary">Vườn Quản Lý</label>
-                                        <select class="form-select rounded-3 igms-choices" name="gardenId" data-search-placeholder="Tìm kiếm vườn...">
-                                            @foreach (var garden in ownedGardens)
-                                            {
-                                                <option value="@garden.Id" selected="@(node.GardenId == garden.Id)">@garden.Name</option>
-                                            }
-                                        </select>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào</label>
-                                        <select class="form-select rounded-3 igms-choices" name="parcelId" data-search-placeholder="Tìm kiếm lô canh tác...">
-                                            <option value="">-- Chưa gán lô --</option>
-                                            @foreach (var parcel in ownedParcels)
-                                            {
-                                                <option value="@parcel.Id" selected="@(node.ParcelId == parcel.Id)">@parcel.Name</option>
-                                            }
-                                        </select>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary d-block">Loại Thiết Bị</label>
-                                        <div class="btn-group igms-pill-tabs w-100" role="group" aria-label="Loại thiết bị">
-                                            <input type="radio" class="btn-check" name="deviceType" id="edit-node-type-sensor-@node.Id" value="SensorNode" @(node.DeviceType == "SensorNode" ? "checked" : "") autocomplete="off">
-                                            <label class="btn flex-fill" for="edit-node-type-sensor-@node.Id"><i class="bi bi-broadcast me-1"></i>SensorNode</label>
+                                <div class="modal-body p-3">
+                                    @if (TempData["DeviceModalError"] is string editModalErr && (string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}")
+                                    {
+                                        <div class="alert alert-danger d-flex align-items-center mb-2.5 rounded-3 py-1.5 px-2.5 small border-0 shadow-sm" role="alert">
+                                            <i class="bi bi-exclamation-triangle-fill text-danger me-2 fs-6 flex-shrink-0"></i>
+                                            <div>@editModalErr</div>
+                                        </div>
+                                    }
 
-                                            <input type="radio" class="btn-check" name="deviceType" id="edit-node-type-actuator-@node.Id" value="Actuator" @(node.DeviceType == "Actuator" ? "checked" : "") autocomplete="off">
-                                            <label class="btn flex-fill" for="edit-node-type-actuator-@node.Id"><i class="bi bi-toggles me-1"></i>Actuator</label>
+                                    <div class="row g-2.5">
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Mã Thiết Bị (Device Code) <span class="text-danger">*</span></label>
+                                            <input type="text" class="form-control form-control-sm rounded-3 font-monospace @((string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}" ? "is-invalid border-danger" : "")" name="deviceCode" value="@((string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}" ? (TempData["DeviceForm_Code"] ?? node.DeviceCode) : node.DeviceCode)" required>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Phiên Bản Firmware</label>
+                                            <input type="text" class="form-control form-control-sm rounded-3" name="firmwareVersion" value="@node.FirmwareVersion">
+                                        </div>
+
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Vườn Quản Lý <span class="text-danger">*</span></label>
+                                            <select class="form-select form-select-sm rounded-3" name="gardenId" data-edit-garden-select="@node.Id" required>
+                                                @foreach (var garden in ownedGardens)
+                                                {
+                                                    <option value="@garden.Id" selected="@(node.GardenId == garden.Id)">@garden.Name</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Lô Canh Tác Gán Vào</label>
+                                            <select class="form-select form-select-sm rounded-3" name="parcelId" data-edit-parcel-select="@node.Id" data-selected-parcel="@(node.ParcelId?.ToString() ?? "")">
+                                                <option value="">-- Chưa gán lô --</option>
+                                                @foreach (var parcel in ownedParcels)
+                                                {
+                                                    <option value="@parcel.Id" data-garden-id="@parcel.GardenId">@parcel.Name</option>
+                                                }
+                                            </select>
+                                        </div>
+
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Quy Tắc Tưới (Tùy chọn)</label>
+                                            <select class="form-select form-select-sm rounded-3" name="appliedRuleId">
+                                                <option value="">-- Không áp dụng quy tắc --</option>
+                                                @foreach (var rule in availableRules)
+                                                {
+                                                    <option value="@rule.Id" selected="@(node.AppliedRuleId == rule.Id)">@rule.RuleName (@rule.ConditionDisplay -> @rule.TargetActuatorTypeName)</option>
+                                                }
+                                            </select>
+                                        </div>
+
+                                        <div class="col-12">
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Mô Tả / Vị Trí Triển Khai</label>
+                                            <input type="text" class="form-control form-control-sm rounded-3" name="description" value="@node.Description" placeholder="Ghi chú vị trí cột đo, hướng tán che...">
                                         </div>
                                     </div>
-                                    <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary">Quy Tắc Tưới Tự Động Áp Dụng</label>
-                                        <select class="form-select rounded-3 igms-choices" name="appliedRuleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
-                                            <option value="">-- Không áp dụng quy tắc --</option>
-                                            @foreach (var rule in availableRules)
-                                            {
-                                                <option value="@rule.Id" selected="@(node.AppliedRuleId == rule.Id)">@rule.RuleName (@rule.ConditionDisplay -> @rule.TargetActuatorTypeName)</option>
-                                            }
-                                        </select>
-                                    </div>
-                                    <div class="mb-3">
-                                        <label class="form-label small fw-semibold text-secondary">Phiên Bản Firmware</label>
-                                        <input type="text" class="form-control rounded-3" name="firmwareVersion" value="@node.FirmwareVersion">
-                                    </div>
-                                    <div class="mb-0">
-                                        <label class="form-label small fw-semibold text-secondary">Mô Tả / Vị Trí Triển Khai</label>
-                                        <textarea class="form-control rounded-3" name="description" rows="2">@node.Description</textarea>
-                                    </div>
                                 </div>
-                                <div class="modal-footer border-top py-3 px-4 bg-light">
-                                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                                    <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
+                                <div class="modal-footer border-top py-2 px-3 bg-light">
+                                    <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Đóng</button>
+                                    <button type="submit" class="btn btn-sm btn-primary rounded-pill px-4 shadow-sm fw-semibold">
                                         <i class="bi bi-save me-1"></i>Lưu Thay Đổi
                                     </button>
                                 </div>
@@ -559,7 +597,7 @@
                                         </div>
                                         <p class="text-secondary small mb-2">Bạn có thể tạo nhanh kịch bản quy tắc mới phù hợp với thông số của trạm đo này.</p>
                                         <div>
-                                            <a asp-action="AutoIrrigation" class="btn btn-sm btn-outline-success rounded-pill px-3">
+                                            <a asp-action="AutoIrrigation" asp-route-deviceId="@node.Id" class="btn btn-sm btn-outline-success rounded-pill px-3">
                                                 <i class="bi bi-plus-lg me-1"></i>Tạo quy tắc tùy chỉnh mới
                                             </a>
                                         </div>
@@ -607,9 +645,7 @@
                     </div>
                 </div>
                                 }
-                                </div>
                             </div>
-                        }
                     </section>
                 </div>
             }
@@ -618,11 +654,16 @@
 </div>
 
 @section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
     <script>
         (() => {
             const hubBaseUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(hubBaseUrl));
             const tokenUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(telemetryTokenUrl));
+            const historyUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("DeviceHistory", "FarmManager")));
+            const historyCsvUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("DeviceHistoryCsv", "FarmManager")));
+            const historySessions = new Map();
+            const historyCharts = new Map();
             const gardenIds = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(nodesList.Select(n => n.GardenId).Distinct().ToArray()));
             const status = document.getElementById("telemetry-connection-status");
 
@@ -645,6 +686,126 @@
                     const number = Number(raw);
                     element.textContent = Number.isFinite(number) ? number.toFixed(decimals) : raw;
                 }
+            }
+
+            function historyRangeStart(range) {
+                const now = Date.now();
+                if (range === "1h") return now - 60 * 60 * 1000;
+                if (range === "today") {
+                    const start = new Date();
+                    start.setHours(0, 0, 0, 0);
+                    return start.getTime();
+                }
+                return now - 15 * 60 * 1000;
+            }
+
+            function formatReadingTime(timestamp) {
+                const date = new Date(timestamp);
+                if (Number.isNaN(date.getTime())) return "--";
+                return date.toLocaleString("vi-VN", {
+                    day: "2-digit", month: "2-digit",
+                    hour: "2-digit", minute: "2-digit", second: "2-digit"
+                });
+            }
+
+            function paintHistory(nodeId) {
+                const session = historySessions.get(String(nodeId));
+                const tbody = document.getElementById(`node-telemetry-tbody-${nodeId}`);
+                const counter = document.getElementById(`node-telemetry-counter-${nodeId}`);
+                if (!session || !tbody) return;
+
+                if (counter) {
+                    const shown = Math.min(session.rows.length, 50);
+                    counter.textContent = shown === 0 ? "0 bản ghi" : `${shown} / ${session.total} bản ghi`;
+                }
+
+                if (session.rows.length === 0) {
+                    tbody.innerHTML = `<tr class="empty-telemetry-placeholder"><td colspan="7" class="text-center text-muted py-4 small">Chưa có bản ghi trong khoảng thời gian này.</td></tr>`;
+                } else {
+                    tbody.innerHTML = session.rows.slice(0, 50).map((row, index) => `
+                        <tr class="${index === 0 && session.live ? "table-row-live" : ""}">
+                            <td class="text-nowrap font-monospace small">${formatReadingTime(row.timestamp)}</td>
+                            <td class="fw-bold text-success">${Number(row.soilMoisture).toFixed(1)}%</td>
+                            <td>${Number(row.airTemp).toFixed(1)}°C</td>
+                            <td>${Number(row.airHumidity).toFixed(1)}%</td>
+                            <td>${Math.round(Number(row.lightLux)).toLocaleString("vi-VN")} lux</td>
+                            <td>${Math.round(Number(row.batteryPct))}%</td>
+                            <td>${row.rssiDbm} dBm</td>
+                        </tr>`).join("");
+                    session.live = false;
+                }
+
+                const canvas = document.getElementById(`node-history-chart-${nodeId}`);
+                if (!canvas || !window.Chart) return;
+                const labels = session.series.map(point => formatReadingTime(point.timestamp));
+                const soil = session.series.map(point => Number(point.soilMoisture));
+                const temp = session.series.map(point => Number(point.airTemp));
+                const existing = historyCharts.get(String(nodeId));
+                if (existing) {
+                    existing.data.labels = labels;
+                    existing.data.datasets[0].data = soil;
+                    existing.data.datasets[1].data = temp;
+                    existing.update("none");
+                    return;
+                }
+
+                historyCharts.set(String(nodeId), new Chart(canvas, {
+                    type: "line",
+                    data: {
+                        labels,
+                        datasets: [
+                            { label: "Độ ẩm đất (%)", data: soil, borderColor: "#10b981", backgroundColor: "rgba(16,185,129,0.12)", tension: 0.25, pointRadius: 0, yAxisID: "percent" },
+                            { label: "Nhiệt độ (°C)", data: temp, borderColor: "#f59e0b", tension: 0.25, pointRadius: 0, yAxisID: "temperature" }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        interaction: { mode: "index", intersect: false },
+                        plugins: { legend: { labels: { boxWidth: 12 } } },
+                        scales: {
+                            x: { ticks: { maxTicksLimit: 6 } },
+                            percent: { min: 0, max: 100, title: { display: true, text: "%" } },
+                            temperature: { position: "right", title: { display: true, text: "°C" }, grid: { drawOnChartArea: false } }
+                        }
+                    }
+                }));
+            }
+
+            async function loadHistory(nodeId, range) {
+                const tbody = document.getElementById(`node-telemetry-tbody-${nodeId}`);
+                if (tbody) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4 small"><span class="spinner-border spinner-border-sm me-2 text-success"></span>Đang tải lịch sử...</td></tr>`;
+                }
+                const response = await fetch(`${historyUrl}?id=${nodeId}&range=${encodeURIComponent(range)}`, { credentials: "same-origin" });
+                if (!response.ok) throw new Error(`Không tải được lịch sử (${response.status})`);
+                const payload = await response.json();
+                historySessions.set(String(nodeId), {
+                    range: payload.range || range,
+                    total: payload.total || 0,
+                    rows: payload.rows || [],
+                    series: payload.series || [],
+                    live: false
+                });
+                paintHistory(nodeId);
+            }
+
+            function pushLiveReading(nodeId, reading) {
+                const session = historySessions.get(String(nodeId));
+                if (!session) return;
+                const time = new Date(reading.timestamp).getTime();
+                if (!Number.isFinite(time) || time < historyRangeStart(session.range)) return;
+                session.total += 1;
+                session.live = true;
+                session.rows.unshift(reading);
+                if (session.rows.length > 50) session.rows.length = 50;
+                session.series.push({
+                    timestamp: reading.timestamp,
+                    soilMoisture: reading.soilMoisture,
+                    airTemp: reading.airTemp
+                });
+                paintHistory(nodeId);
             }
 
             async function start() {
@@ -693,46 +854,16 @@
                                 badge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small fw-semibold";
                             }
 
-                            // Cập nhật bảng dữ liệu luồng 5s (tối đa 10 dòng)
-                            const tbody = document.getElementById(`node-telemetry-tbody-${nodeId}`);
-                            if (tbody) {
-                                const placeholder = tbody.querySelector(".empty-telemetry-placeholder");
-                                if (placeholder) placeholder.remove();
-
-                                const rawTimestamp = value(data, "timestamp", "Timestamp");
-                                const timeStr = rawTimestamp ? (new Date(rawTimestamp)).toLocaleTimeString('vi-VN') : (new Date()).toLocaleTimeString('vi-VN');
-                                const soilVal = Number(value(data, "soilMoisture", "soil_moisture") ?? 0).toFixed(1);
-                                const tempVal = Number(value(data, "airTemp", "air_temp") ?? 0).toFixed(1);
-                                const humVal = Number(value(data, "airHumidity", "air_humidity", "humidity") ?? 0).toFixed(1);
-                                const lightVal = Math.round(Number(value(data, "lightLux", "light_lux", "light") ?? 0)).toLocaleString();
-                                const batVal = Math.round(Number(value(data, "batteryPct", "battery_pct", "battery") ?? 100));
-                                const rssiVal = value(data, "rssiDbm", "rssi_dbm", "rssi") ?? -40;
-
-                                const tr = document.createElement("tr");
-                                tr.className = "table-row-live";
-                                tr.innerHTML = `
-                                    <td class="text-nowrap font-monospace small">${timeStr}</td>
-                                    <td class="fw-bold text-success">${soilVal}%</td>
-                                    <td>${tempVal}°C</td>
-                                    <td>${humVal}%</td>
-                                    <td>${lightVal} lux</td>
-                                    <td>${batVal}%</td>
-                                    <td>${rssiVal} dBm</td>
-                                `;
-                                tbody.prepend(tr);
-
-                                const rows = tbody.querySelectorAll("tr:not(.empty-telemetry-placeholder)");
-                                if (rows.length > 10) {
-                                    for (let i = 10; i < rows.length; i++) {
-                                        rows[i].remove();
-                                    }
-                                }
-
-                                const counter = document.getElementById(`node-telemetry-counter-${nodeId}`);
-                                if (counter) {
-                                    counter.textContent = `${Math.min(rows.length, 10)} / 10 lần đo`;
-                                }
-                            }
+                            const rawTimestamp = value(data, "timestamp", "Timestamp");
+                            pushLiveReading(nodeId, {
+                                timestamp: rawTimestamp || new Date().toISOString(),
+                                soilMoisture: Number(value(data, "soilMoisture", "soil_moisture") ?? 0),
+                                airTemp: Number(value(data, "airTemp", "air_temp") ?? 0),
+                                airHumidity: Number(value(data, "airHumidity", "air_humidity", "humidity") ?? 0),
+                                lightLux: Number(value(data, "lightLux", "light_lux", "light") ?? 0),
+                                batteryPct: Number(value(data, "batteryPct", "battery_pct", "battery") ?? 0),
+                                rssiDbm: value(data, "rssiDbm", "rssi_dbm", "rssi") ?? "--"
+                            });
                         });
                     });
 
@@ -759,6 +890,35 @@
 
             start();
 
+            document.querySelectorAll("[data-history-node]").forEach(modal => {
+                modal.addEventListener("show.bs.modal", () => {
+                    const nodeId = modal.dataset.historyNode;
+                    if (!historySessions.has(String(nodeId))) {
+                        loadHistory(nodeId, "15m").catch(error => console.error(error));
+                    }
+                });
+            });
+
+            document.addEventListener("click", event => {
+                const filter = event.target.closest("[data-history-range]");
+                if (filter) {
+                    const nodeId = filter.dataset.nodeId;
+                    filter.parentElement.querySelectorAll("[data-history-range]").forEach(button => {
+                        const active = button === filter;
+                        button.classList.toggle("btn-success", active);
+                        button.classList.toggle("btn-outline-success", !active);
+                    });
+                    loadHistory(nodeId, filter.dataset.historyRange).catch(error => console.error(error));
+                    return;
+                }
+
+                const exportButton = event.target.closest("[data-history-export]");
+                if (!exportButton) return;
+                const nodeId = exportButton.dataset.historyExport;
+                const range = historySessions.get(String(nodeId))?.range || "15m";
+                window.location.href = `${historyCsvUrl}?id=${encodeURIComponent(nodeId)}&range=${encodeURIComponent(range)}`;
+            });
+
             // Mở Node Details Modal khi click vào thẻ node-card
             document.querySelectorAll('[data-node-card]').forEach(card => {
                 const id = card.dataset.nodeCard;
@@ -778,86 +938,173 @@
                     }
                 });
             });
+
+            // Tự động mở lại modal nếu có lỗi nhập liệu từ server
+            const openModalSelector = '@(TempData["DeviceForm_OpenModal"] ?? "")';
+            if (openModalSelector) {
+                const modalEl = document.querySelector(openModalSelector);
+                if (modalEl) {
+                    const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
+                    bsModal.show();
+                }
+            }
+
+            // Bộ lọc Lô canh tác theo Vườn được chọn (Dynamic Garden -> Parcels Cascade)
+            function setupGardenParcelCascade(gardenSelect, parcelSelect) {
+                if (!gardenSelect || !parcelSelect) return;
+
+                if (!parcelSelect._masterOptions) {
+                    parcelSelect._masterOptions = Array.from(parcelSelect.options).map(opt => ({
+                        value: opt.value,
+                        text: opt.text,
+                        gardenId: opt.dataset.gardenId ? parseInt(opt.dataset.gardenId, 10) : null
+                    }));
+                }
+
+                function refreshParcels(targetParcelId) {
+                    const selectedGardenId = parseInt(gardenSelect.value, 10);
+                    const currentVal = targetParcelId !== undefined ? String(targetParcelId) : String(parcelSelect.value || '');
+
+                    parcelSelect.innerHTML = '';
+
+                    const defaultOpt = document.createElement('option');
+                    defaultOpt.value = '';
+                    defaultOpt.textContent = '-- Chưa gán lô --';
+                    parcelSelect.appendChild(defaultOpt);
+
+                    let matched = false;
+                    parcelSelect._masterOptions.forEach(item => {
+                        if (!item.value) return;
+                        if (item.gardenId === selectedGardenId) {
+                            const opt = document.createElement('option');
+                            opt.value = item.value;
+                            opt.textContent = item.text;
+                            opt.dataset.gardenId = item.gardenId;
+                            if (String(item.value) === currentVal) {
+                                opt.selected = true;
+                                matched = true;
+                            }
+                            parcelSelect.appendChild(opt);
+                        }
+                    });
+
+                    if (!matched) {
+                        defaultOpt.selected = true;
+                    }
+                }
+
+                gardenSelect.addEventListener('change', () => refreshParcels());
+                const initialParcel = parcelSelect.dataset.selectedParcel || parcelSelect.value;
+                refreshParcels(initialParcel);
+            }
+
+            // Gán cascade cho Modal Thêm Thiết Bị
+            const addGardenSelect = document.getElementById('addDeviceGardenSelect');
+            const addParcelSelect = document.getElementById('addDeviceParcelSelect');
+            if (addGardenSelect && addParcelSelect) {
+                setupGardenParcelCascade(addGardenSelect, addParcelSelect);
+            }
+
+            // Gán cascade cho các Modal Chỉnh Sửa Thiết Bị
+            document.querySelectorAll('[data-edit-garden-select]').forEach(gSel => {
+                const id = gSel.dataset.editGardenSelect;
+                const pSel = document.querySelector(`[data-edit-parcel-select="${id}"]`);
+                if (pSel) {
+                    setupGardenParcelCascade(gSel, pSel);
+                }
+            });
         })();
     </script>
 }
 
-<!-- Modal: Thêm Thiết Bị Mới -->
+<!-- Modal: Thêm Thiết Bị Mới (Nhỏ gọn, 2 cột, không bị tràn màn hình) -->
 <div class="modal fade" id="addDeviceModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 540px;">
         <div class="modal-content border-0 rounded-4 shadow">
-            <form asp-action="SaveDeviceNode" method="post">
+            <form asp-action="SaveDeviceNode" method="post" id="addDeviceForm">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="0" />
+                <input type="hidden" name="deviceType" value="ESP32" />
 
-                <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="modal-header border-bottom py-2.5 px-3 bg-light">
                     <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-warning-subtle text-warning" style="width: 36px; height: 36px;">
-                            <i class="bi bi-cpu-fill"></i>
+                        <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center bg-warning-subtle text-warning" style="width: 32px; height: 32px;">
+                            <i class="bi bi-cpu-fill fs-5"></i>
                         </div>
                         <div>
-                            <h5 class="modal-title fw-bold text-dark mb-0">Đăng Ký Nút Cảm Biến / Thiết Bị Mới</h5>
-                            <small class="text-muted" style="font-size: 0.75rem;">Liên kết mạch ESP32 với vườn sâm & đặt quy tắc tưới</small>
+                            <h6 class="modal-title fw-bold text-dark mb-0">Đăng Ký Nút Cảm Biến / Thiết Bị Mới</h6>
+                            <small class="text-muted" style="font-size: 0.72rem;">Liên kết mạch ESP32 với vườn sâm & đặt quy tắc tưới</small>
                         </div>
                     </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary">Mã Thiết Bị (Device Code) <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control rounded-3 font-monospace" name="deviceCode" placeholder="Ví dụ: ESP32_ZONE_A_03" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary">Vườn Quản Lý</label>
-                        <select class="form-select rounded-3 igms-choices" name="gardenId" data-search-placeholder="Tìm kiếm vườn...">
-                            @foreach (var garden in ownedGardens)
-                            {
-                                <option value="@garden.Id">@garden.Name</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary">Lô Canh Tác Gán Vào</label>
-                        <select class="form-select rounded-3 igms-choices" name="parcelId" data-search-placeholder="Tìm kiếm lô canh tác...">
-                            <option value="">-- Chưa gán lô --</option>
-                            @foreach (var parcel in ownedParcels)
-                            {
-                                <option value="@parcel.Id">@parcel.Name</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary d-block">Loại Thiết Bị</label>
-                        <div class="btn-group igms-pill-tabs w-100" role="group" aria-label="Loại thiết bị">
-                            <input type="radio" class="btn-check" name="deviceType" id="create-node-type-sensor" value="SensorNode" checked autocomplete="off">
-                            <label class="btn flex-fill" for="create-node-type-sensor"><i class="bi bi-broadcast me-1"></i>SensorNode</label>
+                <div class="modal-body p-3">
+                    @if (TempData["DeviceModalError"] is string addModalErr && (string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal")
+                    {
+                        <div class="alert alert-danger d-flex align-items-center mb-2.5 rounded-3 py-1.5 px-2.5 small border-0 shadow-sm" role="alert">
+                            <i class="bi bi-exclamation-triangle-fill text-danger me-2 fs-6 flex-shrink-0"></i>
+                            <div>@addModalErr</div>
+                        </div>
+                    }
 
-                            <input type="radio" class="btn-check" name="deviceType" id="create-node-type-actuator" value="Actuator" autocomplete="off">
-                            <label class="btn flex-fill" for="create-node-type-actuator"><i class="bi bi-toggles me-1"></i>Actuator</label>
+                    <div class="row g-2.5">
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Mã Thiết Bị (Device Code) <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm rounded-3 font-monospace @((string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal" ? "is-invalid border-danger" : "")" name="deviceCode" value="@(TempData["DeviceForm_Code"] ?? "")" placeholder="Ví dụ: ESP32_ZONE_A_03" required>
+                            @if ((string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal")
+                            {
+                                <div class="invalid-feedback d-block small" style="font-size: 0.75rem;">
+                                    Mã thiết bị bị trùng hoặc không hợp lệ. Vui lòng nhập mã thiết bị khác.
+                                </div>
+                            }
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Phiên Bản Firmware</label>
+                            <input type="text" class="form-control form-control-sm rounded-3" name="firmwareVersion" value="@(TempData["DeviceForm_Firmware"] ?? "v1.2.4-esp32")">
+                        </div>
+
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Vườn Quản Lý <span class="text-danger">*</span></label>
+                            <select class="form-select form-select-sm rounded-3" name="gardenId" id="addDeviceGardenSelect" required>
+                                @foreach (var garden in ownedGardens)
+                                {
+                                    var isSel = (int?)TempData["DeviceForm_GardenId"] == garden.Id || (TempData["DeviceForm_GardenId"] == null && selectedGardenId == garden.Id);
+                                    <option value="@garden.Id" selected="@isSel">@garden.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Lô Canh Tác Gán Vào</label>
+                            <select class="form-select form-select-sm rounded-3" name="parcelId" id="addDeviceParcelSelect" data-selected-parcel="@(TempData["DeviceForm_ParcelId"] ?? "")">
+                                <option value="">-- Chưa gán lô --</option>
+                                @foreach (var parcel in ownedParcels)
+                                {
+                                    <option value="@parcel.Id" data-garden-id="@parcel.GardenId">@parcel.Name</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Quy Tắc Tưới (Tùy chọn)</label>
+                            <select class="form-select form-select-sm rounded-3" name="appliedRuleId">
+                                <option value="">-- Chưa gán quy tắc --</option>
+                                @foreach (var rule in availableRules)
+                                {
+                                    var isSel = (int?)TempData["DeviceForm_RuleId"] == rule.Id;
+                                    <option value="@rule.Id" selected="@isSel">@rule.RuleName (@rule.ConditionDisplay -> @rule.TargetActuatorTypeName)</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold text-secondary mb-1">Vị Trí Triển Khai Thực Địa</label>
+                            <input type="text" class="form-control form-control-sm rounded-3" name="description" placeholder="Ghi chú vị trí cột đo, hướng tán che..." value="@(TempData["DeviceForm_Desc"] ?? "")">
                         </div>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary">Quy Tắc Tưới Tự Động Áp Dụng</label>
-                        <select class="form-select rounded-3 igms-choices" name="appliedRuleId" data-search-placeholder="Tìm kiếm quy tắc tưới...">
-                            <option value="">-- Chọn quy tắc tưới mẫu --</option>
-                            @foreach (var rule in availableRules)
-                            {
-                                <option value="@rule.Id">@rule.RuleName (@rule.ConditionDisplay -> @rule.TargetActuatorTypeName)</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold text-secondary">Phiên Bản Firmware</label>
-                        <input type="text" class="form-control rounded-3" name="firmwareVersion" value="v1.2.4-esp32">
-                    </div>
-                    <div class="mb-0">
-                        <label class="form-label small fw-semibold text-secondary">Vị Trí Triển Khai Thực Địa</label>
-                        <textarea class="form-control rounded-3" name="description" rows="2" placeholder="Ghi chú vị trí cột đo, hướng tán che..."></textarea>
-                    </div>
                 </div>
-                <div class="modal-footer border-top py-3 px-4 bg-light">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                    <button type="submit" class="btn btn-warning rounded-pill px-4 shadow-sm fw-semibold text-dark">
+                <div class="modal-footer border-top py-2 px-3 bg-light">
+                    <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="btn btn-sm btn-warning rounded-pill px-4 shadow-sm fw-semibold text-dark">
                         <i class="bi bi-check-lg me-1"></i>Xác Nhận Đăng Ký
                     </button>
                 </div>
