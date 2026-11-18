@@ -69,6 +69,7 @@ public sealed class ParcelResponseDto
     public string? Description { get; set; }
     public double IrrigationThreshold { get; set; }
     public string CultivationStatus { get; set; } = string.Empty;
+    public ParcelAssignmentDto? FarmerAssignment { get; set; }
     public List<ParcelDeviceDto> Devices { get; set; } = new();
 }
 
@@ -92,3 +93,7 @@ public sealed class GardenSummaryDto
     public string? Location { get; set; }
     public double? ElevationMeters { get; set; }
 }
+
+public sealed record ParcelFarmerDto(string Id, string Name, int GardenId);
+public sealed record ParcelAssignmentDto(long Id, string FarmerId, string FarmerName, DateTime StartedAt, DateTime? EndedAt, string AssignedByUserId, string? EndedByUserId, bool IsEffective);
+public sealed record SetParcelFarmerRequest([StringLength(450)] string? FarmerId, long? ExpectedAssignmentId);

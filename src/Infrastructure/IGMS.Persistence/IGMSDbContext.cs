@@ -1,6 +1,7 @@
 using IGMS.Domain.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace IGMS.Persistence;
 
@@ -10,12 +11,17 @@ namespace IGMS.Persistence;
 /// </summary>
 public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, string>
 {
-    public IGMSDbContext(DbContextOptions<IGMSDbContext> options) : base(options)
+    public IGMSDbContext(DbContextOptions<IGMSDbContext> options, IConfiguration? configuration = null) : base(options)
     {
+        ParcelAccessEnabled = configuration?.GetValue<bool>("ParcelAssignments:EnforceAccess") ?? false;
     }
+
+    public bool ParcelAccessEnabled { get; }
+    public DbSet<ParcelAssignment> ParcelAssignments => Set<ParcelAssignment>();
 
     public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
     public DbSet<Garden> Gardens => Set<Garden>();
+    public DbSet<ParcelClimateProfile> ParcelClimateProfiles => Set<ParcelClimateProfile>();
     public DbSet<Parcel> Parcels => Set<Parcel>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<IrrigationRule> IrrigationRules => Set<IrrigationRule>();
