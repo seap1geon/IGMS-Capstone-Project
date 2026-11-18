@@ -2546,6 +2546,104 @@ tr.igms-interactive-item:hover td:first-child {
   color: var(--igms-night-text) !important;
 }
 
+/* ======================================================== */
+/* Bento Reports & Analytics Styles                         */
+/* ======================================================== */
+.font-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.series-toggle-btn {
+  transition: all 0.2s ease;
+  cursor: pointer;
+  user-select: none;
+}
+
+.series-toggle-btn:not(.active) {
+  opacity: 0.45;
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #64748b !important;
+}
+
+.series-toggle-btn:not(.active) i {
+  color: #94a3b8 !important;
+}
+
+.time-range-btn {
+  color: #64748b;
+  border: none;
+  background: transparent;
+  transition: all 0.2s ease;
+  font-size: 0.8rem;
+}
+
+.time-range-btn:hover {
+  color: var(--igms-primary, #059669);
+  background-color: rgba(5, 150, 105, 0.08);
+}
+
+.time-range-btn.active {
+  background-color: var(--igms-primary, #059669) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(5, 150, 105, 0.28);
+}
+
+.parcel-table-row {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.parcel-table-row:hover {
+  background-color: rgba(5, 150, 105, 0.04) !important;
+}
+
+.parcel-table-row.active-parcel {
+  background-color: rgba(5, 150, 105, 0.08) !important;
+  border-left: 3px solid var(--igms-primary, #059669) !important;
+}
+
+/* Print Overrides */
+@media print {
+  body {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11pt;
+  }
+  .no-print,
+  .igms-sidebar,
+  .igms-topbar,
+  .app-sidebar,
+  .app-header,
+  .contextual-bar,
+  .btn,
+  header,
+  footer,
+  nav {
+    display: none !important;
+  }
+  .main-content,
+  .igms-content-wrapper,
+  .content-area,
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .card {
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 1rem !important;
+  }
+  .print-banner {
+    display: block !important;
+  }
+}
+
+
 
 
 

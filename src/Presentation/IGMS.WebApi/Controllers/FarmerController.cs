@@ -215,27 +215,302 @@ public class FarmerController : ControllerBase
     }
 
     [HttpGet("reports/environment")]
-    public async Task<ActionResult<IReadOnlyList<EnvironmentReportPoint>>> GetEnvironmentReport(DateTime from, DateTime to, CancellationToken cancellationToken)
+    public async Task<ActionResult<IReadOnlyList<EnvironmentReportPoint>>> GetEnvironmentReport(DateTime from, DateTime to, int? parcelId = null, string? deviceId = null, CancellationToken cancellationToken = default)
     {
         if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Choose a valid range up to 92 days." });
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
 
-        var points = await VisibleTelemetry(gardenId).Where(t => t.Timestamp >= from && t.Timestamp <= to).GroupBy(t => t.Timestamp.Date).OrderBy(g => g.Key)
-            .Select(g => new EnvironmentReportPoint(g.Key, g.Average(t => (double)t.SoilMoisture), g.Average(t => (double)t.AirTemp), g.Average(t => (double)t.AirHumidity), g.Average(t => (double)t.LightLux))).ToListAsync(cancellationToken);
-        return Ok(points);
+        var telemetryQuery = VisibleTelemetry(gardenId).Where(t => t.Timestamp >= from && t.Timestamp <= to);
+        if (parcelId.HasValue) telemetryQuery = telemetryQuery.Where(t => t.ParcelId == parcelId.Value);
+        if (!string.IsNullOrWhiteSpace(deviceId)) telemetryQuery = telemetryQuery.Where(t => t.DeviceId == deviceId);
+
+        var commandsQuery = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= from && c.CommandSentAt <= to && (c.Status == "SUCCESS" || c.Status == "Acknowledged"));
+        if (parcelId.HasValue) commandsQuery = commandsQuery.Where(c => c.ParcelId == parcelId.Value);
+        if (!string.IsNullOrWhiteSpace(deviceId)) commandsQuery = commandsQuery.Where(c => c.DeviceId == deviceId);
+
+        var isShortRange = (to - from).TotalDays <= 2.5;
+
+        var rawTelemetry = await telemetryQuery
+            .Select(t => new { t.Timestamp, t.SoilMoisture, t.AirTemp, t.AirHumidity, t.LightLux })
+            .ToListAsync(cancellationToken);
+        var rawCommands = await commandsQuery
+            .Select(c => new { c.CommandSentAt, c.DurationSec })
+            .ToListAsync(cancellationToken);
+
+        if (isShortRange)
+        {
+            var grouped = rawTelemetry
+                .GroupBy(t => new DateTime(t.Timestamp.Year, t.Timestamp.Month, t.Timestamp.Day, t.Timestamp.Hour, 0, 0, DateTimeKind.Utc))
+                .OrderBy(g => g.Key)
+                .Select(g => {
+                    var hourStart = g.Key;
+                    var hourEnd = hourStart.AddHours(1);
+                    var irrMinutes = rawCommands
+                        .Where(c => c.CommandSentAt >= hourStart && c.CommandSentAt < hourEnd)
+                        .Sum(c => c.DurationSec) / 60.0;
+                    return new EnvironmentReportPoint(
+                        g.Key,
+                        Math.Round(g.Average(t => (double)t.SoilMoisture), 1),
+                        Math.Round(g.Average(t => (double)t.AirTemp), 1),
+                        Math.Round(g.Average(t => (double)t.AirHumidity), 1),
+                        Math.Round(g.Average(t => (double)t.LightLux), 1),
+                        Math.Round(irrMinutes, 1)
+                    );
+                })
+                .ToList();
+
+            return Ok(grouped);
+        }
+        else
+        {
+            var grouped = rawTelemetry
+                .GroupBy(t => t.Timestamp.Date)
+                .OrderBy(g => g.Key)
+                .Select(g => {
+                    var dayStart = g.Key;
+                    var dayEnd = dayStart.AddDays(1);
+                    var irrMinutes = rawCommands
+                        .Where(c => c.CommandSentAt >= dayStart && c.CommandSentAt < dayEnd)
+                        .Sum(c => c.DurationSec) / 60.0;
+                    return new EnvironmentReportPoint(
+                        g.Key,
+                        Math.Round(g.Average(t => (double)t.SoilMoisture), 1),
+                        Math.Round(g.Average(t => (double)t.AirTemp), 1),
+                        Math.Round(g.Average(t => (double)t.AirHumidity), 1),
+                        Math.Round(g.Average(t => (double)t.LightLux), 1),
+                        Math.Round(irrMinutes, 1)
+                    );
+                })
+                .ToList();
+
+            return Ok(grouped);
+        }
     }
 
     [HttpGet("reports/summary")]
-    public async Task<ActionResult<FarmerReportSummaryDto>> GetReportSummary(CancellationToken cancellationToken)
+    public async Task<ActionResult<FarmerReportSummaryDto>> GetReportSummary(DateTime? from = null, DateTime? to = null, int? parcelId = null, string? deviceId = null, CancellationToken cancellationToken = default)
     {
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
-        var end = DateTime.UtcNow; var start = end.Date.AddDays(-29);
+        var end = to ?? DateTime.UtcNow;
+        var start = from ?? end.Date.AddDays(-29);
+        if (start > end) (start, end) = (end, start);
+
         var telemetry = VisibleTelemetry(gardenId).Where(t => t.Timestamp >= start && t.Timestamp <= end);
+        if (parcelId.HasValue) telemetry = telemetry.Where(t => t.ParcelId == parcelId.Value);
+        if (!string.IsNullOrWhiteSpace(deviceId)) telemetry = telemetry.Where(t => t.DeviceId == deviceId);
+
         var count = await telemetry.CountAsync(cancellationToken);
         var validCount = await telemetry.CountAsync(t => t.SoilMoisture >= 0 && t.SoilMoisture <= 100 && t.AirHumidity >= 0 && t.AirHumidity <= 100 && t.AirTemp >= -40 && t.AirTemp <= 85, cancellationToken);
         var alerts = VisibleAlerts(gardenId).AsNoTracking().Where(a => a.TriggeredAt >= start && a.TriggeredAt <= end);
+        if (parcelId.HasValue) alerts = alerts.Where(a => a.ParcelId == parcelId.Value);
+        if (!string.IsNullOrWhiteSpace(deviceId)) alerts = alerts.Where(a => a.DeviceId == deviceId);
+
         var commands = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= start && c.CommandSentAt <= end);
-        return Ok(new FarmerReportSummaryDto(start, end, count, count == 0 ? null : Math.Round(await telemetry.AverageAsync(t => (double)t.AirTemp, cancellationToken), 1), count == 0 ? null : Math.Round(await telemetry.AverageAsync(t => (double)t.SoilMoisture, cancellationToken), 1), count == 0 ? null : Math.Round(await telemetry.AverageAsync(t => (double)t.AirHumidity, cancellationToken), 1), count == 0 ? null : Math.Round(validCount * 100d / count, 1), await alerts.CountAsync(cancellationToken), await alerts.CountAsync(a => a.IsAcknowledged, cancellationToken), await commands.CountAsync(c => c.Status == "SUCCESS" || c.Status == "Acknowledged", cancellationToken)));
+        if (parcelId.HasValue) commands = commands.Where(c => c.ParcelId == parcelId.Value);
+        if (!string.IsNullOrWhiteSpace(deviceId)) commands = commands.Where(c => c.DeviceId == deviceId);
+
+        double? avgTemp = null, minTemp = null, maxTemp = null;
+        double? avgSoil = null, minSoil = null, maxSoil = null;
+        double? avgHum = null, avgLight = null;
+        double? optimalPct = null;
+
+        if (count > 0)
+        {
+            avgTemp = Math.Round(await telemetry.AverageAsync(t => (double)t.AirTemp, cancellationToken), 1);
+            minTemp = Math.Round(await telemetry.MinAsync(t => (double)t.AirTemp, cancellationToken), 1);
+            maxTemp = Math.Round(await telemetry.MaxAsync(t => (double)t.AirTemp, cancellationToken), 1);
+
+            avgSoil = Math.Round(await telemetry.AverageAsync(t => (double)t.SoilMoisture, cancellationToken), 1);
+            minSoil = Math.Round(await telemetry.MinAsync(t => (double)t.SoilMoisture, cancellationToken), 1);
+            maxSoil = Math.Round(await telemetry.MaxAsync(t => (double)t.SoilMoisture, cancellationToken), 1);
+
+            avgHum = Math.Round(await telemetry.AverageAsync(t => (double)t.AirHumidity, cancellationToken), 1);
+            avgLight = Math.Round(await telemetry.AverageAsync(t => (double)t.LightLux, cancellationToken), 1);
+
+            var optimalCount = await telemetry.CountAsync(t => t.AirTemp >= 15 && t.AirTemp <= 25 && t.SoilMoisture >= 60 && t.SoilMoisture <= 75, cancellationToken);
+            optimalPct = Math.Round(optimalCount * 100.0 / count, 1);
+        }
+
+        var totalIrrigationCount = await commands.CountAsync(c => c.Status == "SUCCESS" || c.Status == "Acknowledged", cancellationToken);
+        var autoIrrigationCount = await commands.CountAsync(c => c.CommandSource == "Automatic" && (c.Status == "SUCCESS" || c.Status == "Acknowledged"), cancellationToken);
+        var manualIrrigationCount = await commands.CountAsync(c => c.CommandSource == "Manual" && (c.Status == "SUCCESS" || c.Status == "Acknowledged"), cancellationToken);
+        var totalIrrigationSec = await commands.Where(c => c.Status == "SUCCESS" || c.Status == "Acknowledged").SumAsync(c => (int?)c.DurationSec, cancellationToken) ?? 0;
+        var totalIrrigationMinutes = Math.Round(totalIrrigationSec / 60.0, 1);
+
+        var alertCount = await alerts.CountAsync(cancellationToken);
+        var ackAlertCount = await alerts.CountAsync(a => a.IsAcknowledged, cancellationToken);
+        var sensorQuality = count == 0 ? null : (double?)Math.Round(validCount * 100d / count, 1);
+
+        // Parcel Comparisons
+        var parcels = await VisibleParcels(gardenId).OrderBy(p => p.Name).ToListAsync(cancellationToken);
+        var allDevices = await VisibleDevices(gardenId).ToListAsync(cancellationToken);
+        var gardenTelemetry = VisibleTelemetry(gardenId).Where(t => t.Timestamp >= start && t.Timestamp <= end);
+        var gardenCommands = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= start && c.CommandSentAt <= end && (c.Status == "SUCCESS" || c.Status == "Acknowledged"));
+        var gardenAlerts = VisibleAlerts(gardenId).Where(a => a.TriggeredAt >= start && a.TriggeredAt <= end);
+
+        var parcelTelemetryGroup = await gardenTelemetry
+            .Where(t => t.ParcelId.HasValue)
+            .GroupBy(t => t.ParcelId!.Value)
+            .Select(g => new {
+                ParcelId = g.Key,
+                Count = g.Count(),
+                AvgSoil = g.Average(t => (double)t.SoilMoisture),
+                AvgTemp = g.Average(t => (double)t.AirTemp)
+            })
+            .ToListAsync(cancellationToken);
+
+        var parcelCommandsGroup = await gardenCommands
+            .Where(c => c.ParcelId.HasValue)
+            .GroupBy(c => c.ParcelId!.Value)
+            .Select(g => new {
+                ParcelId = g.Key,
+                Count = g.Count(),
+                TotalSec = g.Sum(c => c.DurationSec)
+            })
+            .ToListAsync(cancellationToken);
+
+        var parcelAlertsGroup = await gardenAlerts
+            .Where(a => a.ParcelId.HasValue)
+            .GroupBy(a => a.ParcelId!.Value)
+            .Select(g => new {
+                ParcelId = g.Key,
+                Count = g.Count()
+            })
+            .ToListAsync(cancellationToken);
+
+        var comparisonList = new List<FarmerParcelComparisonDto>();
+        double? lowestSoilVal = null;
+        int? lowestParcelId = null;
+
+        foreach (var p in parcels)
+        {
+            var tInfo = parcelTelemetryGroup.FirstOrDefault(x => x.ParcelId == p.Id);
+            var cInfo = parcelCommandsGroup.FirstOrDefault(x => x.ParcelId == p.Id);
+            var aInfo = parcelAlertsGroup.FirstOrDefault(x => x.ParcelId == p.Id);
+            var devCount = allDevices.Count(d => d.ParcelId == p.Id);
+
+            double? pAvgSoil = tInfo != null && tInfo.Count > 0 ? Math.Round(tInfo.AvgSoil, 1) : null;
+            double? pAvgTemp = tInfo != null && tInfo.Count > 0 ? Math.Round(tInfo.AvgTemp, 1) : null;
+            int pIrrCount = cInfo?.Count ?? 0;
+            double pIrrMin = Math.Round((cInfo?.TotalSec ?? 0) / 60.0, 1);
+            int pAlerts = aInfo?.Count ?? 0;
+
+            string status;
+            if (!pAvgSoil.HasValue) status = "Chưa có dữ liệu";
+            else if (pAvgSoil.Value < 60) status = "Độ ẩm thấp";
+            else if (pAvgSoil.Value > 75) status = "Độ ẩm cao";
+            else if (pAvgTemp.HasValue && pAvgTemp.Value > 25) status = "Nhiệt độ cao";
+            else status = "Tối ưu";
+
+            if (pAvgSoil.HasValue && (!lowestSoilVal.HasValue || pAvgSoil.Value < lowestSoilVal.Value))
+            {
+                lowestSoilVal = pAvgSoil.Value;
+                lowestParcelId = p.Id;
+            }
+
+            comparisonList.Add(new FarmerParcelComparisonDto(
+                p.Id,
+                p.Name,
+                devCount,
+                pAvgSoil,
+                pAvgTemp,
+                pIrrCount,
+                pIrrMin,
+                pAlerts,
+                status
+            ));
+        }
+
+        if (lowestParcelId.HasValue)
+        {
+            for (int i = 0; i < comparisonList.Count; i++)
+            {
+                if (comparisonList[i].ParcelId == lowestParcelId.Value)
+                {
+                    comparisonList[i] = comparisonList[i] with { IsLowestSoil = true };
+                    break;
+                }
+            }
+        }
+
+        // Recent 5 Irrigations
+        var recentCmds = await commands
+            .OrderByDescending(c => c.CommandSentAt)
+            .Take(5)
+            .ToListAsync(cancellationToken);
+
+        var recentList = recentCmds.Select(c => {
+            var pName = parcels.FirstOrDefault(p => p.Id == c.ParcelId)?.Name;
+            return new FarmerRecentIrrigationDto(
+                c.CommandId,
+                c.DeviceId,
+                pName,
+                c.DurationSec,
+                c.CommandSource ?? "Manual",
+                c.Status,
+                c.CommandSentAt
+            );
+        }).ToList();
+
+        // Smart Insights (2-3 concise insights)
+        var insights = new List<string>();
+        if (count > 0)
+        {
+            insights.Add($"Vi khí hậu đạt chuẩn sinh trưởng sâm Ngọc Linh {optimalPct}% thời gian (Độ ẩm đất TB {avgSoil}%, nhiệt độ TB {avgTemp}°C).");
+        }
+        else
+        {
+            insights.Add("Chưa ghi nhận đủ dữ liệu vi khí hậu trong khoảng thời gian đã chọn.");
+        }
+
+        if (totalIrrigationCount > 0)
+        {
+            insights.Add($"Đã kích hoạt {totalIrrigationCount} chu kỳ tưới ({autoIrrigationCount} tự động, {manualIrrigationCount} thủ công) với tổng thời lượng {totalIrrigationMinutes} phút cấp ẩm.");
+        }
+        else
+        {
+            insights.Add("Hệ thống không ghi nhận chu kỳ tưới nào trong khoảng thời gian này.");
+        }
+
+        var lowestP = comparisonList.FirstOrDefault(x => x.IsLowestSoil);
+        if (lowestP != null && lowestP.AverageSoilMoisture.HasValue)
+        {
+            insights.Add($"Lô '{lowestP.ParcelName}' đang có độ ẩm đất thấp nhất ({lowestP.AverageSoilMoisture}%), cần chú ý theo dõi độ ẩm tầng rễ.");
+        }
+        else if (alertCount > 0)
+        {
+            insights.Add($"Ghi nhận {alertCount} cảnh báo ({ackAlertCount} đã xử lý), cảm biến hoạt động với độ tin cậy {sensorQuality ?? 100}%.");
+        }
+        else
+        {
+            insights.Add($"Hệ thống vận hành an toàn và ổn định, độ tin cậy telemetry đạt {sensorQuality ?? 100}%.");
+        }
+
+        return Ok(new FarmerReportSummaryDto(
+            start,
+            end,
+            count,
+            avgTemp,
+            avgSoil,
+            avgHum,
+            sensorQuality,
+            alertCount,
+            ackAlertCount,
+            totalIrrigationCount,
+            minTemp,
+            maxTemp,
+            minSoil,
+            maxSoil,
+            avgLight,
+            optimalPct,
+            totalIrrigationCount,
+            totalIrrigationMinutes,
+            autoIrrigationCount,
+            manualIrrigationCount,
+            comparisonList,
+            recentList,
+            insights
+        ));
     }
 
     [HttpGet("journals")]
@@ -396,8 +671,10 @@ public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSqua
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null, int? ParcelId = null, DateTime? RecoveredAt = null, int? ClimateProfileId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);
-public sealed record EnvironmentReportPoint(DateTime Date, double SoilMoisture, double AirTemperature, double AirHumidity, double LightLux);
-public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime PeriodEndUtc, int TelemetryCount, double? AverageAirTemperature, double? AverageSoilMoisture, double? AverageAirHumidity, double? SensorDataQuality, int AlertCount, int AcknowledgedAlertCount, int SuccessfulCommandCount);
+public sealed record EnvironmentReportPoint(DateTime Date, double SoilMoisture, double AirTemperature, double AirHumidity, double LightLux, double IrrigationMinutes = 0);
+public sealed record FarmerParcelComparisonDto(int ParcelId, string ParcelName, int DeviceCount, double? AverageSoilMoisture, double? AverageAirTemperature, int IrrigationCount, double IrrigationMinutes, int AlertCount, string Status, bool IsLowestSoil = false);
+public sealed record FarmerRecentIrrigationDto(string CommandId, string DeviceId, string? ParcelName, int DurationSec, string CommandSource, string Status, DateTime CommandSentAt);
+public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime PeriodEndUtc, int TelemetryCount, double? AverageAirTemperature, double? AverageSoilMoisture, double? AverageAirHumidity, double? SensorDataQuality, int AlertCount, int AcknowledgedAlertCount, int SuccessfulCommandCount, double? MinAirTemperature = null, double? MaxAirTemperature = null, double? MinSoilMoisture = null, double? MaxSoilMoisture = null, double? AverageLightLux = null, double? OptimalClimatePercentage = null, int TotalIrrigationCount = 0, double TotalIrrigationMinutes = 0, int AutoIrrigationCount = 0, int ManualIrrigationCount = 0, IReadOnlyList<FarmerParcelComparisonDto>? ParcelComparisons = null, IReadOnlyList<FarmerRecentIrrigationDto>? RecentIrrigations = null, IReadOnlyList<string>? SmartInsights = null);
 public sealed record FarmerParcelDto(int Id, string Name);
 public sealed record FarmerJournalDto(long Id, int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, string? UserId);
 public sealed record UpsertFarmerJournalRequest(int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
