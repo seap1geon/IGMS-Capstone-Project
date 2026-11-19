@@ -296,7 +296,9 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     if (currentMode == "OFF") {
       Serial.println("\n-------------------------------------------------------------");
       Serial.println("🛑 [TỪ CHỐI LỆNH TỪ XA] Công tắc thực địa đang ở vị trí KHÓA BẢO TRÌ (OFF)!");
+      Serial.println("👉 Hãy xoay công tắc LA38 sang vị trí AUTO (hoặc nối chân D33 với GND) để cho phép!");
       Serial.println("-------------------------------------------------------------\n");
+      beepBuzzer(50, 3); // 3 tiếng bíp ngắn báo hiệu lệnh bị chặn bởi khóa an toàn
       return;
     }
 
@@ -330,6 +332,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
           Serial.printf(">>> 💡 [TỪ XA ON] ĐÃ BẬT ĐÈN LED (D25) (%d giây | CMD: %s) <<<\n", durationSec, commandId);
           sendCommandAck(commandId, relayId, "SUCCESS");
         } else {
+          beepBuzzer(40, 2); // 2 tiếng bíp rất ngắn xác nhận ngắt đèn
           digitalWrite(PIN_RELAY_LED, RELAY_OFF);
           isLedLightOn = false;
           ledOpenTime = 0;
@@ -361,6 +364,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
           sendCommandAck(commandId, relayId, "SUCCESS");
         } else {
           // Đóng cưỡng bức cả Van và Bơm
+          beepBuzzer(40, 2); // 2 tiếng bíp rất ngắn xác nhận khóa van & bơm
           digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
           digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
           isValveOpen = false;
@@ -422,6 +426,7 @@ void setupWifi() {
   if (WiFi.status() == WL_CONNECTED) {
     Serial.print("[WiFi] ✅ ĐÃ KẾT NỐI WIFI THÀNH CÔNG! IP: ");
     Serial.println(WiFi.localIP());
+    beepBuzzer(80, 1); // 1 tiếng bíp ngắn xác nhận WiFi thành công
     syncNtpTime();
   } else {
     Serial.println("[WiFi] ⚠️ Chưa kết nối được WiFi lúc khởi động. Sẽ tự động kết nối lại trong loop().");
@@ -639,6 +644,7 @@ void loop() {
       if (!isLedLightOn) {
         // Trời tối hoặc thiếu sáng dưới ngưỡng -> Tự động bật đèn bù quang hợp
         if (currentLux < autoLightLowThreshold) {
+          beepBuzzer(60, 1);
           digitalWrite(PIN_RELAY_LED, RELAY_ON);
           isLedLightOn = true;
           Serial.printf(">>> 💡 [TỰ ĐỘNG EDGE] Ánh sáng yếu (%.1f Lux < %.1f Lux). TỰ ĐỘNG BẬT ĐÈN BÙ SÁNG! <<<\n",
@@ -647,6 +653,7 @@ void loop() {
       } else {
         // Trời sáng rõ trên ngưỡng -> Tự động ngắt đèn để tiết kiệm năng lượng
         if (currentLux >= autoLightHighThreshold) {
+          beepBuzzer(40, 1);
           digitalWrite(PIN_RELAY_LED, RELAY_OFF);
           isLedLightOn = false;
           Serial.printf(">>> 💡 [TỰ ĐỘNG TẮT] Ánh sáng đã đủ (%.1f Lux >= %.1f Lux). TẮT ĐÈN TIẾT KIỆM ĐIỆN! <<<\n",
