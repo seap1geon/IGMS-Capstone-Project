@@ -185,7 +185,7 @@
             signal.throwIfAborted();
             const wantedParcel = String(selection?.parcelId || state.parcelId || root.dataset.parcel || '');
             const wantedAlert = String(selection?.alertId || state.alertId || '');
-            parcel.replaceChildren(...options.map(item => new Option(item.name + ' (#' + item.id + ')', item.id)));
+            parcel.replaceChildren(...options.map(item => new Option(parcelLabel(item.name) + ' (#' + item.id + ')', item.id)));
             if (options.some(item => String(item.id) === wantedParcel)) parcel.value = wantedParcel;
             if ((state.parcelId && state.parcelId !== parcel.value) || (selection && wantedParcel !== parcel.value)) {
                 clearContent();
@@ -226,34 +226,72 @@
         return child;
     }
 
+    function parcelLabel(name) {
+        const label = name?.trim().replace(/^(?:lô\s+)+/iu, '');
+        return label ? 'Lô ' + label : 'Lô';
+    }
+
+    function messageRow(fromUser) {
+        const entry = document.createElement('div');
+        entry.className = 'farm-assistant-message' + (fromUser ? ' is-user' : '');
+        const avatar = addText(entry, 'span', fromUser ? root.dataset.userInitials || '' : '');
+        avatar.className = 'farm-assistant-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        if (!avatar.textContent) {
+            const icon = document.createElement('i');
+            icon.className = fromUser ? 'bi bi-person-fill' : 'bi bi-stars';
+            avatar.append(icon);
+        }
+        const bubble = document.createElement('div');
+        bubble.className = 'farm-assistant-turn';
+        entry.append(bubble);
+        addText(bubble, 'span', fromUser ? 'Bạn' : 'Trợ lý IGMS').className = 'visually-hidden';
+        return { entry, bubble };
+    }
+
+    function showTyping() {
+        const { entry, bubble } = messageRow(false);
+        entry.dataset.typing = '';
+        bubble.classList.add('farm-assistant-typing');
+        const dots = document.createElement('span');
+        dots.className = 'farm-assistant-dots';
+        dots.setAttribute('aria-hidden', 'true');
+        dots.append(...Array.from({ length: 3 }, () => document.createElement('span')));
+        bubble.append(dots);
+        addText(bubble, 'span', 'Trợ lý đang trả lời…');
+        thread.append(entry);
+        thread.scrollTop = thread.scrollHeight;
+        return entry;
+    }
+
     function renderThread() {
         thread.replaceChildren();
         for (const turn of state.turns) {
-            const entry = document.createElement('div');
-            entry.className = 'farm-assistant-turn' + (turn.reply || turn.error ? '' : ' is-user');
+            const { entry, bubble } = messageRow(!turn.reply && !turn.error);
             if (turn.error) {
-                addText(entry, 'p', turn.error);
+                bubble.classList.add('farm-assistant-error');
+                addText(bubble, 'p', turn.error);
             } else if (!turn.reply) {
-                addText(entry, 'p', turn.text);
+                addText(bubble, 'p', turn.text);
             } else {
                 const reply = turn.reply;
                 const windowLabel = describeWindow(reply.context);
                 if (reply.source) {
-                    const heading = addText(entry, 'small', reply.parcelName + (windowLabel ? ' · ' + windowLabel : ''));
-                    heading.className = 'mb-1';
+                    addText(bubble, 'small', parcelLabel(reply.parcelName) + (windowLabel ? ' · ' + windowLabel : ''))
+                        .className = 'farm-assistant-message-context';
                 }
-                addText(entry, 'p', reply.message);
+                addText(bubble, 'p', reply.message);
                 if (reply.evidence.length) {
                     const list = document.createElement('ul');
                     for (const evidence of reply.evidence) addText(list, 'li', evidence);
-                    entry.append(list);
+                    bubble.append(list);
                 }
-                if (reply.nextCheck) addText(entry, 'p', 'Nên kiểm tra trước · ' + reply.nextCheck);
-                if (reply.source) addText(entry, 'small', 'Nguồn · ' + reply.source);
-                if (reply.mode === 'gemini') addText(entry, 'small', 'Gemini');
-                if (reply.mode === 'fallback') addText(entry, 'small', 'Phản hồi dự phòng từ dữ liệu IGMS.');
+                if (reply.nextCheck) addText(bubble, 'p', 'Nên kiểm tra trước · ' + reply.nextCheck);
+                if (reply.source) addText(bubble, 'small', 'Nguồn · ' + reply.source);
+                if (reply.mode === 'gemini') addText(bubble, 'small', 'Gemini').className = 'farm-assistant-model';
+                if (reply.mode === 'fallback') addText(bubble, 'small', 'Phản hồi dự phòng từ dữ liệu IGMS.');
                 if (reply.chart) {
-                    const button = addText(entry, 'button', reply.chart.metric === 'humidity' ? 'Mở biểu đồ độ ẩm' : 'Mở biểu đồ nhiệt độ');
+                    const button = addText(bubble, 'button', reply.chart.metric === 'humidity' ? 'Mở biểu đồ độ ẩm' : 'Mở biểu đồ nhiệt độ');
                     button.type = 'button';
                     button.className = 'btn btn-sm btn-outline-secondary mt-2';
                     button.addEventListener('click', () => loadChart(reply.chart, button, reply.nextCheck));
@@ -275,6 +313,7 @@
         state.turns.push({ text });
         state.turns = state.turns.slice(-20);
         renderThread();
+        const typing = showTyping();
         save(true);
         let receivedChart;
         await run(async signal => {
@@ -296,7 +335,7 @@
             renderThread();
             if (reply.openChart) receivedChart = [reply.chart, thread.lastElementChild?.querySelector('button'), reply.nextCheck];
             save();
-        }, 'Đang trả lời…', error => {
+        }, '', error => {
             handleScopeError(error);
             if (error.status !== 503 || typeof error.code !== 'string' || !error.code.startsWith('provider_')) return;
             state.turns = [...state.turns, { error: error.message }].slice(-20);
@@ -304,6 +343,7 @@
             renderThread();
             save();
         });
+        typing.remove();
         if (receivedChart?.[0] && !panel.hidden) await loadChart(...receivedChart);
         else if (verified && !question.disabled && !panel.hidden) question.focus({ preventScroll: true });
     }
@@ -325,7 +365,7 @@
             signal.throwIfAborted();
             chartTrigger = trigger;
             const humidity = chart.metric === 'humidity';
-            const title = (humidity ? 'Độ ẩm không khí' : 'Nhiệt độ không khí') + ' · Lô ' + chart.parcelName;
+            const title = (humidity ? 'Độ ẩm không khí' : 'Nhiệt độ không khí') + ' · ' + parcelLabel(chart.parcelName);
             const unit = humidity ? '%RH' : '°C';
             const hasSamples = chart.points.some(point => point.value !== null);
             find('[data-chart-title]').textContent = title;
@@ -381,9 +421,10 @@
         const x = at => 43 + (Date.parse(at) - start) / span * (width - 51);
         const y = value => 9 + (max - value) / (max - min) * (height - 35);
         ctx.font = '11px sans-serif';
-        ctx.fillStyle = getComputedStyle(root).color;
+        const palette = getComputedStyle(root);
+        ctx.fillStyle = palette.color;
         for (const value of [min, (min + max) / 2, max]) {
-            ctx.strokeStyle = '#9faeaa';
+            ctx.strokeStyle = palette.getPropertyValue('--assistant-chart-grid');
             ctx.beginPath();
             ctx.moveTo(43, y(value));
             ctx.lineTo(width - 8, y(value));
@@ -394,7 +435,7 @@
         ctx.textAlign = 'right';
         ctx.fillText(shortTime.format(new Date(chart.to)), width - 8, height - 3);
         if (chart.alertAt) {
-            ctx.strokeStyle = '#b56122';
+            ctx.strokeStyle = palette.getPropertyValue('--assistant-chart-alert');
             ctx.setLineDash([5, 3]);
             ctx.beginPath();
             ctx.moveTo(x(chart.alertAt), 8);
@@ -402,8 +443,8 @@
             ctx.stroke();
             ctx.setLineDash([]);
         }
-        ctx.strokeStyle = '#176348';
-        ctx.fillStyle = '#176348';
+        ctx.strokeStyle = palette.getPropertyValue('--assistant-accent');
+        ctx.fillStyle = ctx.strokeStyle;
         ctx.lineWidth = 2;
         let previous = null;
         for (const point of chart.points) {
@@ -503,6 +544,7 @@
         if (state.opened) restore();
     });
     window.addEventListener('resize', drawChart);
+    new MutationObserver(drawChart).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     window.visualViewport?.addEventListener('resize', () => {
         const viewport = window.visualViewport;
         const offset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);

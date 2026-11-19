@@ -8,8 +8,11 @@
     (User.IsInRole("Farmer") || User.IsInRole("FarmManager")))
 {
     var session = sessionToken is null ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sessionToken)));
+    var displayName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
+    var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
+        .Select(part => char.ToUpperInvariant(part[0])));
     <link rel="stylesheet" href="~/css/farm-assistant.css" asp-append-version="true" />
-    <div class="farm-assistant" data-farm-assistant data-parcel="@Model" data-session="@session"
+    <div class="farm-assistant" data-farm-assistant data-parcel="@Model" data-session="@session" data-user-initials="@initials"
          data-parcels-url="@Url.Action("Parcels", "FarmAssistant")"
          data-alerts-url="@Url.Action("Alerts", "FarmAssistant")"
          data-chart-url="@Url.Action("Chart", "FarmAssistant")"
@@ -20,6 +23,7 @@
         </button>
         <section id="farm-assistant-panel" class="farm-assistant-panel" aria-labelledby="farm-assistant-title" hidden>
             <header class="farm-assistant-header">
+                <span class="farm-assistant-header-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
                 <h2 id="farm-assistant-title">Trợ lý IGMS</h2>
                 <button type="button" aria-label="Phóng rộng" aria-pressed="false" data-expand>⤢</button>
                 <button type="button" aria-label="Thu gọn" data-collapse>−</button>
@@ -27,7 +31,7 @@
             <form class="farm-assistant-form">
                 @Html.AntiForgeryToken()
                 <div class="farm-assistant-scope">
-                    <label for="farm-assistant-parcel">Lô</label>
+                    <label for="farm-assistant-parcel">Khu canh tác</label>
                     <select id="farm-assistant-parcel" class="form-select form-select-sm" name="parcel" disabled></select>
                     <details class="farm-assistant-alert-picker">
                         <summary>Cảnh báo</summary>
@@ -45,7 +49,7 @@
                     <label class="visually-hidden" for="farm-assistant-question">Câu hỏi về lô</label>
                     <textarea id="farm-assistant-question" class="form-control" name="question" rows="2" maxlength="400"
                               placeholder="Bạn muốn biết gì về lô này?" disabled></textarea>
-                    <button class="btn btn-primary" type="submit" disabled>Gửi</button>
+                    <button class="btn farm-assistant-send" type="submit" disabled><i class="bi bi-send-fill" aria-hidden="true"></i> Gửi</button>
                 </div>
                 <div class="farm-assistant-feedback">
                     <p role="status" data-answer></p>
