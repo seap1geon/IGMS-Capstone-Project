@@ -36,9 +36,13 @@ builder.Services.Configure<Microsoft.AspNetCore.Identity.SecurityStampValidatorO
 builder.Services.AddSingleton<IMqttService, MqttPublisherService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountInvitationService, AccountInvitationService>();
+builder.Services.AddScoped<IGMS.Application.Interfaces.IGardenStaffService, IGMS.Infrastructure.Services.GardenStaffService>();
+builder.Services.AddScoped<IGMS.Application.Interfaces.IManagerReportService, IGMS.Infrastructure.Services.ManagerReportService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<IGMS.WebAdmin.Services.AdminDeviceService>();
+// Chạy ngay chính sách tưới sâm khi quản lý đổi chế độ lô hoặc ghi nhận bệnh (tác vụ định kỳ chạy trong WebApi).
+builder.Services.AddScoped<IGMS.Application.Interfaces.IGinsengIrrigationService, IGMS.Infrastructure.Services.GinsengIrrigationService>();
 
 // Rate Limiting (Brute-force protection for WebAdmin Login)
 builder.Services.AddRateLimiter(options =>
@@ -74,6 +78,14 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033");
+});
+// Address lookup for the garden form (OpenStreetMap Nominatim; the policy requires an identifying User-Agent).
+builder.Services.AddHttpClient<IGMS.WebAdmin.Services.GardenGeocodingService>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Geocoding:BaseUrl"] ?? "https://nominatim.openstreetmap.org/");
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd(builder.Configuration["Geocoding:UserAgent"]
+        ?? "IGMS-Capstone-Project/1.0 (+https://github.com/seap1geon/IGMS-Capstone-Project)");
 });
 
 // MVC with global [Authorize] filter — all pages require login by default

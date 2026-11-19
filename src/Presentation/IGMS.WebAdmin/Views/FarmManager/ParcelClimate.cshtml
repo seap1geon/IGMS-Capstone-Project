@@ -2,129 +2,494 @@
 @{
     Layout = "_LayoutManager";
     ViewData["FarmAssistantParcelId"] = Model.ParcelId;
-    ViewData["Title"] = "Khí hậu lô sâm Ngọc Linh";
+    ViewData["Title"] = "Khí hậu & phân tích lô";
+    var header = Model.Header!;
+    var tab = Model.ActiveTab;
     var latest = Model.Profiles.FirstOrDefault();
-    var fields = new (string Name, string Label, string? Value, string Min, string Max, string Step)[]
+    var invariant = System.Globalization.CultureInfo.InvariantCulture;
+    var fields = new (string Name, string Label, string? Value, string Min, string Max, string Step, string Unit)[]
     {
-        ("HighTemperatureC", "Nhiệt độ cao (°C)", latest?.HighTemperatureC.ToString(System.Globalization.CultureInfo.InvariantCulture), "-40", "80", "0.1"),
-        ("CriticalTemperatureC", "Nhiệt độ nghiêm trọng (°C)", latest?.CriticalTemperatureC.ToString(System.Globalization.CultureInfo.InvariantCulture), "-40", "80", "0.1"),
-        ("LowHumidityRh", "Độ ẩm không khí thấp (%RH)", latest?.LowHumidityRh.ToString(System.Globalization.CultureInfo.InvariantCulture), "0", "100", "0.1"),
-        ("CriticalHumidityRh", "Độ ẩm không khí nghiêm trọng (%RH)", latest?.CriticalHumidityRh.ToString(System.Globalization.CultureInfo.InvariantCulture), "0", "100", "0.1"),
-        ("SustainMinutes", "Thời gian vượt ngưỡng (phút)", latest?.SustainMinutes.ToString(), "1", "120", "1"),
-        ("RecoveryMinutes", "Thời gian hồi phục (phút)", latest?.RecoveryMinutes.ToString(), "1", "120", "1"),
-        ("MaxSampleGapSeconds", "Khoảng mất mẫu tối đa (giây)", latest?.MaxSampleGapSeconds.ToString(), "5", "120", "1")
+        ("HighTemperatureC", "Nhiệt độ cao", latest?.HighTemperatureC.ToString(invariant), "-40", "80", "0.1", "°C"),
+        ("CriticalTemperatureC", "Nhiệt độ nghiêm trọng", latest?.CriticalTemperatureC.ToString(invariant), "-40", "80", "0.1", "°C"),
+        ("LowHumidityRh", "Ẩm không khí thấp", latest?.LowHumidityRh.ToString(invariant), "0", "100", "0.1", "%RH"),
+        ("CriticalHumidityRh", "Ẩm không khí nghiêm trọng", latest?.CriticalHumidityRh.ToString(invariant), "0", "100", "0.1", "%RH"),
+        ("SustainMinutes", "Vượt ngưỡng liên tục", latest?.SustainMinutes.ToString(), "1", "120", "1", "phút"),
+        ("RecoveryMinutes", "An toàn liên tục để hồi phục", latest?.RecoveryMinutes.ToString(), "1", "120", "1", "phút"),
+        ("MaxSampleGapSeconds", "Khoảng mất mẫu tối đa", latest?.MaxSampleGapSeconds.ToString(), "5", "120", "1", "giây")
     };
+    var analyticsPanel = new IGMS.WebAdmin.Models.ManagerAnalyticsPanelModel
+    {
+        ParcelId = header.ParcelId,
+        Title = "Báo cáo vi khí hậu của lô",
+        ScopeName = $"{header.GardenName} · {header.ParcelName}",
+        DefaultRange = "7d"
+    };
+    var deviceCodes = string.Join(", ", header.Devices.Select(d => d.DeviceCode));
+    var diseaseRecords = Model.Diseases ?? Array.Empty<IGMS.Domain.Entities.ParcelDiseaseRecord>();
+    var treatingCount = diseaseRecords.Count(record => record.Status == IGMS.Domain.Ginseng.DiseaseRecordStatuses.Treating);
 }
 
+<link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
 
-<a asp-action="Parcels" class="btn btn-outline-secondary mb-3">Quay về quản lý lô</a>
-<h1 class="h3 mb-3">Khí hậu sâm Ngọc Linh · Lô #@Model.ParcelId</h1>
+<div class="d-flex flex-column gap-3">
 
-<section class="card p-4 mb-4">
-    <h2 class="h5">Dữ liệu trong ngày</h2>
-    <form asp-action="ParcelClimate" method="get" class="d-flex align-items-end gap-2 mb-3">
-        <input type="hidden" name="parcelId" value="@Model.ParcelId" />
-        <div>
-            <label for="date" class="form-label">Ngày đo (UTC+7)</label>
-            <input type="date" name="date" id="date" class="form-control" value="@Model.Date.ToString("yyyy-MM-dd")" required />
-        </div>
-        <button class="btn btn-outline-primary">Xem dữ liệu</button>
-    </form>
-    @if (Model.Daily?.Series.Count > 0)
-    {
-        <div class="table-responsive">
-            <table class="table align-middle">
-                <thead><tr><th>Thiết bị</th><th>Chỉ số</th><th>Mẫu hợp lệ</th><th>Thấp / TB / Cao</th><th>Phút đủ mẫu</th><th>Phút vượt ngưỡng</th></tr></thead>
-                <tbody>
-                @foreach (var row in Model.Daily.Series)
+    @* ---------- Page header: one horizontal row ---------- *@
+    <section class="ig-page-head" aria-label="Thông tin lô">
+        <a asp-action="Parcels" asp-route-gardenId="@header.GardenId" class="ig-back" title="Quay về quản lý lô" aria-label="Quay về quản lý lô">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <span class="ig-head-icon"><i class="bi bi-thermometer-half"></i></span>
+        <div class="ig-head-main">
+            <nav class="ig-crumb" aria-label="Đường dẫn">
+                <a asp-action="Parcels">Lô canh tác</a> / <a asp-action="Parcels" asp-route-gardenId="@header.GardenId">@header.GardenName</a>
+            </nav>
+            <div class="ig-head-title">
+                <h2>@header.ParcelName</h2>
+                <span class="ig-chip ig-chip-green">@StatusLabel(header.CultivationStatus)</span>
+                @foreach (var device in header.Devices)
                 {
-                    @foreach (var metric in new[] { (Label: "Nhiệt độ (°C)", Value: row.Temperature), (Label: "Độ ẩm (%RH)", Value: row.Humidity) })
-                    {
-                        <tr>
-                            <th scope="row">@row.DeviceId <small class="text-muted">· Hồ sơ #@row.ProfileId</small></th>
-                            <td>@metric.Label</td><td>@metric.Value.ValidSamples / @row.Samples</td>
-                            <td>@Value(metric.Value.Min) / @Value(metric.Value.Average) / @Value(metric.Value.Max)</td>
-                            <td>@metric.Value.CoveredMinutes.ToString("0.##")</td><td>@metric.Value.BreachMinutes.ToString("0.##")</td>
-                        </tr>
-                    }
+                    <a class="ig-chip ig-chip-device" asp-action="Nodes" asp-route-deviceId="@device.Id" asp-route-gardenId="@header.GardenId" asp-route-parcelId="@header.ParcelId" title="@(device.DeviceType ?? "Thiết bị")">
+                        <i class="bi bi-cpu"></i>@device.DeviceCode
+                    </a>
                 }
-                </tbody>
-            </table>
-        </div>
-        @foreach (var row in Model.Daily.Series)
-        {
-            var byHour = row.Hourly.ToDictionary(p => p.Hour);
-            <details class="border rounded p-3 mt-2">
-                <summary>Theo giờ · @row.DeviceId · Hồ sơ #@row.ProfileId</summary>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0">
-                        <thead><tr><th>Giờ</th><th>Nhiệt độ trung bình (°C)</th><th>Độ ẩm trung bình (%RH)</th></tr></thead>
-                        <tbody>
-                        @for (var hour = 0; hour < 24; hour++)
-                        {
-                            var point = byHour.GetValueOrDefault(hour);
-                            <tr><th scope="row">@hour.ToString("00"):00</th><td>@Value(point?.Temperature)</td><td>@Value(point?.Humidity)</td></tr>
-                        }
-                        </tbody>
-                    </table>
-                </div>
-            </details>
-        }
-    }
-    else
-    {
-        <p class="text-muted mb-0">Chưa có bản ghi gắn hồ sơ khí hậu trong ngày này.</p>
-    }
-</section>
-
-<section class="card p-4 mb-4">
-    <h2 class="h5">Lưu phiên bản hồ sơ</h2>
-    <form asp-action="SaveParcelClimate" method="post" class="row g-3">
-        <input type="hidden" name="parcelId" value="@Model.ParcelId" />
-        <div class="col-md-4">
-            <label class="form-label" for="GrowthStage">Giai đoạn cây</label>
-            <input class="form-control" id="GrowthStage" name="GrowthStage" value="@latest?.GrowthStage" maxlength="120" required />
-        </div>
-        <div class="col-md-8">
-            <label class="form-label" for="SourceUrl">Liên kết tài liệu làm căn cứ</label>
-            <input class="form-control" id="SourceUrl" name="SourceUrl" type="url" value="@latest?.SourceUrl" maxlength="1000" required />
-        </div>
-        @foreach (var field in fields)
-        {
-            <div class="col-sm-6 col-lg-4">
-                <label class="form-label" for="@field.Name">@field.Label</label>
-                <input class="form-control" id="@field.Name" name="@field.Name" type="number" min="@field.Min" max="@field.Max"
-                       step="@field.Step" value="@field.Value" required />
-            </div>
-        }
-        <div class="col-12">
-            <div class="form-check">
-                <input type="checkbox" class="form-check-input" id="Approved" name="Approved" value="true" />
-                <label for="Approved" class="form-check-label">Xác nhận ngưỡng đã được duyệt cho lô này</label>
             </div>
         </div>
-        <div class="col-12"><button class="btn btn-primary">Lưu hồ sơ</button></div>
-    </form>
-</section>
-
-@if (Model.Profiles.Count > 0)
-{
-    <section class="card p-4">
-        <h2 class="h5">Lịch sử hồ sơ</h2>
-        <ul class="list-group list-group-flush">
-            @foreach (var profile in Model.Profiles)
-            {
-                <li class="list-group-item px-0">
-                    <strong>#@profile.Id · @profile.GrowthStage</strong>
-                    <span class="ms-2">@(profile.Approved ? "Đã duyệt" : "Thử nghiệm")</span>
-                    <span class="text-muted ms-2">@profile.EffectiveAt.AddHours(7).ToString("dd/MM/yyyy HH:mm")</span>
-                    <a class="ms-2" href="@profile.SourceUrl" rel="noopener noreferrer">Xem tài liệu</a>
-                </li>
-            }
-        </ul>
+        <dl class="ig-head-stats">
+            <div>
+                <dt>Diện tích</dt>
+                <dd class="@(header.AreaSquareMeters.HasValue ? "" : "is-empty")">@(header.AreaSquareMeters.HasValue ? $"{header.AreaSquareMeters.Value:N0} m²" : "Chưa cập nhật")</dd>
+            </div>
+            <div>
+                <dt>Số cây</dt>
+                <dd class="@(header.PlantCount.HasValue ? "" : "is-empty")">@(header.PlantCount.HasValue ? $"{header.PlantCount.Value:N0} cây" : "Chưa cập nhật")</dd>
+            </div>
+            <div>
+                <dt>Ngưỡng tưới</dt>
+                <dd>&lt; @header.IrrigationThreshold.ToString("0.#")%</dd>
+            </div>
+            <div>
+                <dt>Thiết bị</dt>
+                <dd class="@(header.Devices.Count > 0 ? "" : "is-empty")">@(header.Devices.Count > 0 ? $"{header.Devices.Count} trạm" : "Chưa gắn")</dd>
+            </div>
+        </dl>
     </section>
+
+    @* ---------- Tabs ---------- *@
+    <ul class="nav ig-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(tab == "analytics" ? "active" : "")" id="tab-analytics" data-bs-toggle="tab" data-bs-target="#pane-analytics" data-tab="analytics" type="button" role="tab" aria-controls="pane-analytics" aria-selected="@(tab == "analytics" ? "true" : "false")">
+                <i class="bi bi-graph-up-arrow"></i>Phân tích
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(tab == "alerts" ? "active" : "")" id="tab-alerts" data-bs-toggle="tab" data-bs-target="#pane-alerts" data-tab="alerts" type="button" role="tab" aria-controls="pane-alerts" aria-selected="@(tab == "alerts" ? "true" : "false")">
+                <i class="bi bi-bell"></i>Cảnh báo <span class="ig-tab-count d-none" data-pa-badge></span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(tab == "disease" ? "active" : "")" id="tab-disease" data-bs-toggle="tab" data-bs-target="#pane-disease" data-tab="disease" type="button" role="tab" aria-controls="pane-disease" aria-selected="@(tab == "disease" ? "true" : "false")">
+                <i class="bi bi-bug"></i>Bệnh hại
+                @if (treatingCount > 0)
+                {
+                    <span class="ig-tab-count">@treatingCount</span>
+                }
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(tab == "profile" ? "active" : "")" id="tab-profile" data-bs-toggle="tab" data-bs-target="#pane-profile" data-tab="profile" type="button" role="tab" aria-controls="pane-profile" aria-selected="@(tab == "profile" ? "true" : "false")">
+                <i class="bi bi-sliders"></i>Hồ sơ ngưỡng
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        @* ---------- 1. Analytics: 4 KPI + chart of this parcel ---------- *@
+        <div class="tab-pane fade @(tab == "analytics" ? "show active" : "")" id="pane-analytics" role="tabpanel" aria-labelledby="tab-analytics">
+            <partial name="_AnalyticsPanel" model="analyticsPanel" />
+        </div>
+
+        @* ---------- 2. Alerts of this parcel and its devices ---------- *@
+        <div class="tab-pane fade @(tab == "alerts" ? "show active" : "")" id="pane-alerts" role="tabpanel" aria-labelledby="tab-alerts">
+            <section class="ig-card overflow-hidden" data-parcel-alerts
+                     data-url="@Url.Action("ParcelAlerts", "FarmManager", new { parcelId = header.ParcelId })"
+                     data-ack-url="@Url.Action("AcknowledgeParcelAlert", "FarmManager")"
+                     data-parcel-id="@header.ParcelId"
+                     aria-label="Cảnh báo của lô">
+                @Html.AntiForgeryToken()
+                <div class="ig-list-toolbar">
+                    <div class="ig-seg" role="group" aria-label="Trạng thái cảnh báo">
+                        <button type="button" class="is-active" data-pa-filter="">Tất cả <span class="ig-seg-count" data-pa="count-all">0</span></button>
+                        <button type="button" data-pa-filter="false">Chưa xử lý <span class="ig-seg-count is-red" data-pa="count-open">0</span></button>
+                        <button type="button" data-pa-filter="true">Đã xử lý <span class="ig-seg-count" data-pa="count-ack">0</span></button>
+                    </div>
+                    <label class="ig-search">
+                        <i class="bi bi-search"></i>
+                        <input type="search" placeholder="Tìm theo thiết bị, nội dung..." data-pa="search" aria-label="Tìm cảnh báo">
+                    </label>
+                    <button type="button" class="ig-btn ms-auto" data-pa="refresh"><i class="bi bi-arrow-clockwise"></i>Làm mới</button>
+                </div>
+                <div role="table" aria-label="Danh sách cảnh báo">
+                    <div class="ig-list-head" role="row">
+                        <span role="columnheader">Sự cố</span>
+                        <span role="columnheader">Thời điểm</span>
+                        <span role="columnheader">Trạng thái</span>
+                        <span role="columnheader" class="ig-cell-end">Thao tác</span>
+                    </div>
+                    <div data-pa="list" aria-live="polite">
+                        <div class="ig-list-empty"><span class="spinner-border spinner-border-sm text-success me-2"></span>Đang tải cảnh báo...</div>
+                    </div>
+                </div>
+                <div class="ig-list-foot">
+                    <span>
+                        <span data-pa="range-text"></span>
+                        @(header.Devices.Count > 0 ? $" · gồm cảnh báo của lô và thiết bị {deviceCodes}" : " · lô chưa gắn thiết bị")
+                    </span>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="ig-btn ig-btn-icon ig-btn-sm" data-pa="prev" aria-label="Trang trước" disabled><i class="bi bi-chevron-left"></i></button>
+                        <button type="button" class="ig-btn ig-btn-icon ig-btn-sm" data-pa="next" aria-label="Trang sau" disabled><i class="bi bi-chevron-right"></i></button>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        @* ---------- Bệnh hại: sổ theo dõi (mục 7.2 Hướng dẫn GACP-WHO) ---------- *@
+        <div class="tab-pane fade @(tab == "disease" ? "show active" : "")" id="pane-disease" role="tabpanel" aria-labelledby="tab-disease">
+            <section class="ig-card overflow-hidden" aria-label="Sổ theo dõi bệnh hại">
+                <div class="gi-section-head">
+                    <span class="min-w-0">
+                        <span class="ig-card-title d-block">Sổ theo dõi bệnh hại</span>
+                        <span class="ig-card-sub">Ghi ngày, bệnh, mức độ, biện pháp và người thực hiện theo mục 7.2 Hướng dẫn GACP-WHO.</span>
+                    </span>
+                    <button type="button" class="ig-btn ig-btn-primary d-print-none" data-bs-toggle="modal" data-bs-target="#diseaseModal">
+                        <i class="bi bi-plus-lg"></i>Ghi nhận bệnh
+                    </button>
+                </div>
+                @if (diseaseRecords.Count == 0)
+                {
+                    <div class="ig-list-empty"><i class="bi bi-clipboard2-check"></i>Chưa ghi nhận bệnh nào cho lô này.</div>
+                }
+                else
+                {
+                    <div class="gi-table" role="table">
+                        <div class="gi-row gi-row-head gi-cols-disease" role="row"><span>Bệnh</span><span>Ngày</span><span>Mức độ · biện pháp</span><span>Tình trạng</span><span></span></div>
+                        @foreach (var record in diseaseRecords)
+                        {
+                            var treating = record.Status == IGMS.Domain.Ginseng.DiseaseRecordStatuses.Treating;
+                            var rootDisease = IGMS.Domain.Ginseng.GinsengDiseases.IsRootDisease(record.DiseaseCode);
+                            <div class="gi-row gi-cols-disease" role="row">
+                                <span>
+                                    <strong>@IGMS.Domain.Ginseng.GinsengDiseases.Label(record.DiseaseCode)</strong>
+                                    <span class="gi-sub d-block">@(rootDisease ? "Bệnh ở rễ, củ" : "Bệnh ở lá") · ghi lúc @record.CreatedAt.AddHours(7).ToString("HH:mm dd/MM")</span>
+                                </span>
+                                <span class="gi-num">@record.DetectedOn.ToString("dd/MM/yyyy")</span>
+                                <span>
+                                    @(IGMS.Domain.Ginseng.DiseaseSeverities.Label(record.Severity) + (record.AffectedPlants.HasValue ? $" · {record.AffectedPlants.Value:N0} cây" : ""))
+                                    <span class="gi-sub d-block">@(string.IsNullOrWhiteSpace(record.Measures) ? "Chưa ghi biện pháp" : record.Measures)</span>
+                                    @if (treating && rootDisease)
+                                    {
+                                        <span class="gi-sub d-block">@(Model.IrrigationMode == IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto ? "Thiết bị tưới tự động của lô đang dùng quy tắc \"Lô có bệnh\"." : "Thiết bị của lô dùng quy tắc tùy chỉnh nên quy tắc không tự đổi; chọn quy tắc phù hợp nếu cần.")</span>
+                                    }
+                                    @if (!treating && !string.IsNullOrWhiteSpace(record.ResolutionNote))
+                                    {
+                                        <span class="gi-sub d-block">Kết quả: @record.ResolutionNote</span>
+                                    }
+                                </span>
+                                <span>
+                                    @if (treating)
+                                    {
+                                        <span class="ig-chip ig-chip-amber">Đang xử lý</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="ig-chip ig-chip-green">Xong @(record.ResolvedAt?.AddHours(7).ToString("dd/MM") ?? "")</span>
+                                    }
+                                </span>
+                                <span class="text-end d-print-none">
+                                    @if (treating)
+                                    {
+                                        <form asp-action="ResolveParcelDisease" method="post" class="m-0">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="parcelId" value="@header.ParcelId" />
+                                            <input type="hidden" name="id" value="@record.Id" />
+                                            <button type="submit" class="ig-btn ig-btn-sm"><i class="bi bi-check2"></i>Đã xử lý</button>
+                                        </form>
+                                    }
+                                </span>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        </div>
+
+        @* ---------- 3. Threshold profiles (B4: per-parcel climate alert rules) ---------- *@
+        <div class="tab-pane fade @(tab == "profile" ? "show active" : "")" id="pane-profile" role="tabpanel" aria-labelledby="tab-profile">
+            <div class="d-flex flex-column gap-3">
+                @if (!string.IsNullOrEmpty(Model.ProfileError))
+                {
+                    <div class="alert alert-warning small py-2 px-3 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>@Model.ProfileError</div>
+                }
+
+                <section class="ig-card p-3 px-md-4">
+                    <div class="ig-card-head mb-2">
+                        <div class="min-w-0">
+                            <h4 class="ig-card-title">Ngưỡng cảnh báo đang áp dụng</h4>
+                            <div class="ig-card-sub">Cảnh báo nhiệt độ cao và độ ẩm không khí thấp của riêng lô này, tự hồi phục khi khí hậu ổn định lại.</div>
+                        </div>
+                        @if (latest != null)
+                        {
+                            <span class="ig-chip @(latest.Approved ? "ig-chip-green" : "ig-chip-amber")">Hồ sơ #@latest.Id · @(latest.Approved ? "Đã duyệt" : "Thử nghiệm")</span>
+                        }
+                    </div>
+                    @if (latest == null)
+                    {
+                        <p class="ig-card-sub mb-0">Lô chưa có hồ sơ ngưỡng. Hệ thống đang dùng ngưỡng cảnh báo chung.</p>
+                    }
+                    else
+                    {
+                        <div class="d-flex flex-wrap gap-2">
+                            <span class="ig-chip ig-chip-amber"><i class="bi bi-thermometer-high"></i>Nóng &gt; @latest.HighTemperatureC.ToString("0.#")°C</span>
+                            <span class="ig-chip ig-chip-red"><i class="bi bi-thermometer-high"></i>Nghiêm trọng &gt; @latest.CriticalTemperatureC.ToString("0.#")°C</span>
+                            <span class="ig-chip ig-chip-amber"><i class="bi bi-moisture"></i>RH thấp &lt; @latest.LowHumidityRh.ToString("0.#")%</span>
+                            <span class="ig-chip ig-chip-red"><i class="bi bi-moisture"></i>Nghiêm trọng &lt; @latest.CriticalHumidityRh.ToString("0.#")%</span>
+                            <span class="ig-chip ig-chip-gray"><i class="bi bi-hourglass-split"></i>Duy trì @latest.SustainMinutes phút</span>
+                            <span class="ig-chip ig-chip-gray"><i class="bi bi-arrow-repeat"></i>Hồi phục @latest.RecoveryMinutes phút</span>
+                            <span class="ig-chip ig-chip-gray"><i class="bi bi-reception-2"></i>Mất mẫu tối đa @latest.MaxSampleGapSeconds giây</span>
+                        </div>
+                    }
+                    <div class="ig-card-sub mt-2"><i class="bi bi-info-circle me-1"></i>Hồ sơ chỉ sinh cảnh báo khi WebApi bật <code>AlertRules:UseParcelClimateProfiles</code>; khi tắt, hệ thống dùng ngưỡng chung.</div>
+                </section>
+
+                <div class="row g-3">
+                    <div class="col-xl-8">
+                        <section class="ig-card p-3 px-md-4 h-100">
+                            <div class="ig-card-head mb-3">
+                                <div>
+                                    <h4 class="ig-card-title">Cập nhật phiên bản ngưỡng</h4>
+                                    <div class="ig-card-sub">Mỗi lần lưu tạo một phiên bản mới, phiên bản cũ được giữ trong lịch sử.</div>
+                                </div>
+                            </div>
+                            <form asp-action="SaveParcelClimate" method="post" class="row g-3">
+                                <input type="hidden" name="parcelId" value="@Model.ParcelId" />
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-semibold text-secondary mb-1" for="GrowthStage">Giai đoạn cây <span class="text-danger">*</span></label>
+                                    <input class="form-control form-control-sm" id="GrowthStage" name="GrowthStage" value="@latest?.GrowthStage" maxlength="120" required placeholder="VD: Sâm 3 năm tuổi" />
+                                </div>
+                                <div class="col-md-7">
+                                    <label class="form-label small fw-semibold text-secondary mb-1" for="SourceUrl">Tài liệu làm căn cứ (HTTPS) <span class="text-danger">*</span></label>
+                                    <input class="form-control form-control-sm" id="SourceUrl" name="SourceUrl" type="url" value="@latest?.SourceUrl" maxlength="1000" required placeholder="https://..." />
+                                </div>
+                                @foreach (var field in fields)
+                                {
+                                    <div class="col-sm-6 col-lg-4">
+                                        <label class="form-label small fw-semibold text-secondary mb-1" for="@field.Name">@field.Label</label>
+                                        <div class="input-group input-group-sm">
+                                            <input class="form-control" id="@field.Name" name="@field.Name" type="number" min="@field.Min" max="@field.Max"
+                                                   step="@field.Step" value="@field.Value" required />
+                                            <span class="input-group-text">@field.Unit</span>
+                                        </div>
+                                    </div>
+                                }
+                                <div class="col-12 d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1">
+                                    <div class="form-check mb-0">
+                                        <input type="checkbox" class="form-check-input" id="Approved" name="Approved" value="true" />
+                                        <label for="Approved" class="form-check-label small">Xác nhận ngưỡng đã được duyệt cho lô này</label>
+                                    </div>
+                                    <button class="ig-btn ig-btn-primary"><i class="bi bi-check2"></i>Lưu phiên bản</button>
+                                </div>
+                            </form>
+                        </section>
+                    </div>
+                    <div class="col-xl-4">
+                        <section class="ig-card p-3 px-md-4 h-100">
+                            <div class="ig-card-head mb-3">
+                                <h4 class="ig-card-title">Lịch sử phiên bản</h4>
+                                <span class="ig-card-sub">@Model.Profiles.Count phiên bản</span>
+                            </div>
+                            @if (Model.Profiles.Count == 0)
+                            {
+                                <p class="ig-card-sub mb-0">Chưa có phiên bản nào.</p>
+                            }
+                            else
+                            {
+                                <ul class="ig-history">
+                                    @foreach (var profile in Model.Profiles)
+                                    {
+                                        <li>
+                                            <div class="min-w-0">
+                                                <div class="fw-semibold text-truncate">#@profile.Id · @profile.GrowthStage</div>
+                                                <div class="ig-card-sub">@profile.EffectiveAt.AddHours(7).ToString("HH:mm dd/MM/yyyy")</div>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                                <span class="ig-chip @(profile.Approved ? "ig-chip-green" : "ig-chip-amber")" style="font-size:11px">@(profile.Approved ? "Đã duyệt" : "Thử nghiệm")</span>
+                                                <a href="@profile.SourceUrl" target="_blank" rel="noopener noreferrer" class="ig-btn ig-btn-icon ig-btn-sm" title="Mở tài liệu căn cứ" aria-label="Mở tài liệu căn cứ"><i class="bi bi-box-arrow-up-right"></i></a>
+                                            </div>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </section>
+                    </div>
+                </div>
+
+                <section class="ig-card p-3 px-md-4">
+                    <div class="ig-card-head mb-3">
+                        <div>
+                            <h4 class="ig-card-title">Dữ liệu theo hồ sơ trong ngày</h4>
+                            <div class="ig-card-sub">Số mẫu hợp lệ và số phút vượt ngưỡng của từng thiết bị (giờ Việt Nam).</div>
+                        </div>
+                        <form asp-action="ParcelClimate" method="get" class="d-flex align-items-center gap-2">
+                            <input type="hidden" name="parcelId" value="@Model.ParcelId" />
+                            <input type="hidden" name="tab" value="profile" />
+                            <input type="date" name="date" class="form-control form-control-sm" style="width: 150px" value="@Model.Date.ToString("yyyy-MM-dd")" aria-label="Ngày đo" required />
+                            <button class="ig-btn ig-btn-sm">Xem</button>
+                        </form>
+                    </div>
+                    @if (Model.Daily?.Series.Count > 0)
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0 ig-table">
+                                <thead>
+                                    <tr><th>Thiết bị</th><th>Chỉ số</th><th>Mẫu hợp lệ</th><th>Thấp / TB / Cao</th><th>Phút đủ mẫu</th><th>Phút vượt ngưỡng</th></tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var row in Model.Daily.Series)
+                                    {
+                                        foreach (var metric in new[] { (Label: "Nhiệt độ (°C)", Value: row.Temperature), (Label: "Độ ẩm (%RH)", Value: row.Humidity) })
+                                        {
+                                            <tr>
+                                                <td><span class="ig-code">@row.DeviceId</span> <span class="ig-card-sub">· #@row.ProfileId</span></td>
+                                                <td>@metric.Label</td>
+                                                <td>@metric.Value.ValidSamples / @row.Samples</td>
+                                                <td>@Value(metric.Value.Min) / @Value(metric.Value.Average) / @Value(metric.Value.Max)</td>
+                                                <td>@metric.Value.CoveredMinutes.ToString("0.##")</td>
+                                                <td class="@(metric.Value.BreachMinutes > 0 ? "text-danger fw-semibold" : "")">@metric.Value.BreachMinutes.ToString("0.##")</td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        foreach (var row in Model.Daily.Series)
+                        {
+                            var byHour = row.Hourly.ToDictionary(p => p.Hour);
+                            <details class="ig-details mt-2">
+                                <summary>Theo giờ · @row.DeviceId · hồ sơ #@row.ProfileId</summary>
+                                <div class="table-responsive mt-2">
+                                    <table class="table table-sm mb-0 ig-table">
+                                        <thead><tr><th>Giờ</th><th>Nhiệt độ TB (°C)</th><th>Độ ẩm TB (%RH)</th></tr></thead>
+                                        <tbody>
+                                            @for (var hour = 0; hour < 24; hour++)
+                                            {
+                                                var point = byHour.GetValueOrDefault(hour);
+                                                <tr><td>@hour.ToString("00"):00</td><td>@Value(point?.Temperature)</td><td>@Value(point?.Humidity)</td></tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </details>
+                        }
+                    }
+                    else
+                    {
+                        <div class="ig-list-empty border-0 py-4"><i class="bi bi-calendar-x text-secondary"></i>Chưa có bản ghi gắn hồ sơ khí hậu trong ngày này.</div>
+                    }
+                </section>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@* ---------- Modal ghi nhận bệnh ---------- *@
+<div class="modal fade" id="diseaseModal" tabindex="-1" aria-labelledby="diseaseModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 520px;">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <form asp-action="AddParcelDisease" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="parcelId" value="@header.ParcelId" />
+                <div class="modal-header border-bottom py-3 px-4">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="diseaseModalTitle" style="font-size: 16px;">Ghi nhận bệnh · @header.ParcelName</h5>
+                        <small class="text-muted">@header.GardenName</small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body px-4 py-3">
+                    <div class="gi-form-grid">
+                        <div>
+                            <label class="form-label small fw-semibold mb-1" for="diseaseCode">Bệnh</label>
+                            <select id="diseaseCode" name="diseaseCode" class="form-select form-select-sm" required>
+                                @foreach (var disease in IGMS.Domain.Ginseng.GinsengDiseases.All)
+                                {
+                                    <option value="@disease.Code">@(disease.Name + (disease.AffectsRoot ? " (rễ, củ)" : ""))</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold mb-1" for="detectedOn">Ngày phát hiện</label>
+                            <input id="detectedOn" type="date" name="detectedOn" class="form-control form-control-sm" value="@DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")" max="@DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")" required />
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold mb-1" for="affectedPlants">Số cây bị bệnh</label>
+                            <input id="affectedPlants" type="number" name="affectedPlants" min="0" class="form-control form-control-sm" />
+                        </div>
+                        <div>
+                            <label class="form-label small fw-semibold mb-1" for="severity">Mức độ</label>
+                            <select id="severity" name="severity" class="form-select form-select-sm">
+                                @foreach (var severity in IGMS.Domain.Ginseng.DiseaseSeverities.All)
+                                {
+                                    <option value="@severity.Code" selected="@(severity.Code == "Medium")">@severity.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="gi-span-2">
+                            <label class="form-label small fw-semibold mb-1" for="measures">Biện pháp đã làm</label>
+                            <textarea id="measures" name="measures" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Nhổ, tiêu hủy cây bệnh; khơi rãnh thoát nước"></textarea>
+                        </div>
+                        <div class="gi-span-2 gi-note">
+                            <i class="bi bi-info-circle me-1"></i>
+                            @(Model.IrrigationMode == IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto
+                                ? "Bệnh ở rễ, củ: thiết bị tưới tự động theo giai đoạn trong lô chuyển sang quy tắc \"Lô có bệnh\" cho đến khi bấm \"Đã xử lý\". Bệnh ở lá: quy tắc tưới giữ nguyên."
+                                : "Thiết bị của lô đang dùng quy tắc tùy chỉnh nên quy tắc tưới không tự đổi. Với bệnh ở rễ, củ, hãy chọn quy tắc phù hợp ở trang Cấu hình luật tưới.")
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2 px-4">
+                    <button type="button" class="ig-btn" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="ig-btn ig-btn-primary"><i class="bi bi-save"></i>Ghi nhận</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="~/js/manager-analytics.js" asp-append-version="true"></script>
+    <script src="~/js/manager-parcel-alerts.js" asp-append-version="true"></script>
+    <script>
+        // Keep the open tab in the address bar so a refresh lands on the same tab.
+        document.querySelectorAll('.ig-tabs [data-bs-toggle="tab"]').forEach(button => {
+            button.addEventListener('shown.bs.tab', () => {
+                const url = new URL(window.location.href);
+                url.searchParams.set('tab', button.dataset.tab);
+                if (button.dataset.tab !== 'profile') url.searchParams.delete('date');
+                history.replaceState(null, '', url);
+            });
+        });
+    </script>
 }
 
 @functions {
     private static string Value(double? value) => value?.ToString("0.##") ?? "—";
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Growing" => "Đang sinh trưởng",
+        "Dormant" => "Nghỉ sinh trưởng",
+        "Harvested" => "Đã thu hoạch",
+        "Inactive" => "Ngưng canh tác",
+        _ => status
+    };
 }

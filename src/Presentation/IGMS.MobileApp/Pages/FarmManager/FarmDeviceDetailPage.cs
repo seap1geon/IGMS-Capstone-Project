@@ -24,20 +24,16 @@ public sealed class FarmDeviceDetailPage : ContentPage
         BackgroundColor = Color.FromArgb("#F6F9F6");
         NavigationPage.SetHasNavigationBar(this, false);
 
-        // Custom Top Bar with explicit Back button
+        // Custom Top Bar with Back Button (Clean, no text overlap)
         var topBar = new Border
         {
             Stroke = Colors.Transparent,
             BackgroundColor = Color.FromArgb("#1B5E20"),
-            Padding = new Thickness(12, 10, 16, 10),
-            Content = new Grid
+            Padding = new Thickness(14, 10, 14, 10),
+            Content = new HorizontalStackLayout
             {
-                ColumnDefinitions =
-                {
-                    new ColumnDefinition { Width = GridLength.Auto },
-                    new ColumnDefinition { Width = GridLength.Star }
-                },
-                ColumnSpacing = 8,
+                Spacing = 12,
+                VerticalOptions = LayoutOptions.Center,
                 Children =
                 {
                     new Border
@@ -45,11 +41,11 @@ public sealed class FarmDeviceDetailPage : ContentPage
                         Stroke = Color.FromArgb("#81C784"),
                         BackgroundColor = Color.FromArgb("#2E7D32"),
                         StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                        Padding = new Thickness(10, 6),
+                        Padding = new Thickness(12, 6),
                         VerticalOptions = LayoutOptions.Center,
                         Content = new Label
                         {
-                            Text = "⬅️ Quay lại",
+                            Text = "⬅️ Quay lại danh sách",
                             FontSize = 12,
                             FontAttributes = FontAttributes.Bold,
                             TextColor = Colors.White
@@ -62,26 +58,13 @@ public sealed class FarmDeviceDetailPage : ContentPage
                             }
                         }
                     },
-                    new VerticalStackLayout
+                    new Label
                     {
-                        VerticalOptions = LayoutOptions.Center,
-                        Spacing = 1,
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = device.DeviceCode,
-                                FontSize = 16,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Colors.White
-                            },
-                            new Label
-                            {
-                                Text = "Thông số kỹ thuật & Lịch sử vi khí hậu",
-                                FontSize = 11,
-                                TextColor = Color.FromArgb("#C8E6C9")
-                            }
-                        }
+                        Text = "Chi tiết Thiết Bị IoT",
+                        FontSize = 14,
+                        FontAttributes = FontAttributes.Bold,
+                        TextColor = Color.FromArgb("#C8E6C9"),
+                        VerticalOptions = LayoutOptions.Center
                     }
                 }
             }
@@ -457,37 +440,27 @@ public sealed class FarmDeviceDetailPage : ContentPage
 
     private async Task EditDeviceAsync()
     {
-        var newCode = await DisplayPromptAsync("Chỉnh sửa thiết bị", "Mã thiết bị:", initialValue: _device.DeviceCode);
-        if (string.IsNullOrWhiteSpace(newCode)) return;
-
-        var statusChoice = await DisplayActionSheet("Chọn trạng thái hoạt động:", "Giữ nguyên", null, "Active (Đang hoạt động)", "Inactive (Tạm ngưng)", "Maintenance (Bảo trì)");
-        var newStatus = _device.Status;
-        if (statusChoice.StartsWith("Active")) newStatus = "Active";
-        else if (statusChoice.StartsWith("Inactive")) newStatus = "Inactive";
-        else if (statusChoice.StartsWith("Maintenance")) newStatus = "Maintenance";
-
-        var newDesc = await DisplayPromptAsync("Chỉnh sửa thiết bị", "Mô tả thiết bị:", initialValue: _device.Description ?? "Node quan trắc sâm");
-
-        try
+        var gardens = await _management.GetGardensAsync();
+        var parcels = await _management.GetParcelsAsync();
+        await Navigation.PushAsync(new FarmDeviceFormPage(_management, gardens, parcels, _device, onSaved: async () =>
         {
-            _device.DeviceCode = newCode.Trim().ToUpperInvariant();
-            _device.Status = newStatus;
-            _device.Description = newDesc?.Trim();
-            await _management.UpdateDeviceAsync(_device.Id, _device);
-
+            var refreshed = await _management.GetDeviceByIdAsync(_device.Id);
+            if (refreshed != null)
+            {
+                _device.DeviceCode = refreshed.DeviceCode;
+                _device.Status = refreshed.Status;
+                _device.Description = refreshed.Description;
+                _device.FirmwareVersion = refreshed.FirmwareVersion;
+                _device.GardenId = refreshed.GardenId;
+                _device.ParcelId = refreshed.ParcelId;
+                _device.DeviceType = refreshed.DeviceType;
+            }
             _deviceCodeLabel.Text = _device.DeviceCode;
             var isActive = string.Equals(_device.Status, "Active", StringComparison.OrdinalIgnoreCase);
             _deviceStatusLabel.Text = isActive ? "● Active (Online)" : "○ Offline";
             _deviceStatusLabel.TextColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
             _deviceStatusBorder.BackgroundColor = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
-            Title = $"Chi Tiết: {_device.DeviceCode}";
-
-            await DisplayAlert("Thành công", "Đã cập nhật thông tin thiết bị IoT.", "OK");
-        }
-        catch (Exception ex)
-        {
-            await DisplayAlert("Thông báo", ex.Message, "Đóng");
-        }
+        }));
     }
 
     private async Task DeleteDeviceAsync()

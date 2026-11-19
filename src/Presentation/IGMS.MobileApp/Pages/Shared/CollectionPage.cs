@@ -73,7 +73,7 @@ public sealed class CollectionPage<T> : WorkspaceTabView
 
     public override Task OnTabSelectedAsync() => LoadAsync();
 
-    private async Task LoadAsync()
+    public async Task LoadAsync()
     {
         _refresh.IsRefreshing = true;
         _message.Text = "Đang tải…";

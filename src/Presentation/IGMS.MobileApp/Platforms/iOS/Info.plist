@@ -28,5 +28,7 @@
 	</array>
 	<key>XSAppIconAssets</key>
 	<string>Assets.xcassets/appicon.appiconset</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>IGMS dùng vị trí hiện tại để ghim tọa độ vườn sâm khi bạn đang đứng tại vườn.</string>
 </dict>
 </plist>

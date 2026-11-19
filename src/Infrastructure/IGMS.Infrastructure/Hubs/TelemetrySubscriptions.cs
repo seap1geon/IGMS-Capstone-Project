@@ -62,7 +62,7 @@ public sealed class TelemetrySubscriptions
                join role in db.Roles on membership.RoleId equals role.Id
                where userIds.Contains(user.Id) && user.IsActive && !user.RequiresAccountActivation
                where role.Name == "SystemAdmin"
-                   || (role.Name == "FarmManager" && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
+                   || (role.Name == "FarmManager" && (db.GardenManagerAssignments.Any(a => a.GardenId == garden.Id && a.ManagerUserId == user.Id && a.EndedAt == null) || user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
                    || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id
                        && (!enforce || assignments.Any(a => a.FarmerId == user.Id && a.ParcelId == parcelId)))
                select new GardenAccess(user.Id, role.Name!, user.SecurityStamp);

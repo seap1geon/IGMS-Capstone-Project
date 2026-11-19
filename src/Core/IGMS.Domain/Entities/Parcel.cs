@@ -16,6 +16,10 @@ public class Parcel : BaseEntity
     public string? Description { get; set; }
     public double IrrigationThreshold { get; set; } = 65;
     public string CultivationStatus { get; set; } = "Growing";
+    /// <summary>Main (trồng chính) hoặc Nursery (vườn ươm). Xem IGMS.Domain.Ginseng.GinsengParcelTypes.</summary>
+    public string ParcelType { get; set; } = "Main";
+    /// <summary>Ngày trồng (giờ Việt Nam) để nhận biết giai đoạn "mới trồng".</summary>
+    public DateTime? PlantedOn { get; set; }
 
     // Navigation properties
     public Garden Garden { get; set; } = null!;

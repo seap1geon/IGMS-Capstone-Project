@@ -86,19 +86,34 @@ public class AutoIrrigationRuleViewModel
     // Multiple Parcels or Devices applied to this rule
     public List<int> AppliedParcelIds { get; set; } = new();
     public List<string> AppliedParcelNames { get; set; } = new();
+    public List<int> TargetDeviceIds { get; set; } = new();
+    public List<string> TargetDeviceCodes { get; set; } = new();
+    public List<IrrigationRuleDeviceTargetViewModel> AppliedDevices { get; set; } = new();
 
-    public bool IsEnabled { get; set; } = true;
+    public bool IsEnabled { get; set; }
     public DateTime? LastTriggered { get; set; }
 
     // Thông số phần cứng thực tế & Đồng bộ từ xa qua MQTT xuống ESP32
-    public int? TargetDeviceId { get; set; } = 1;
-    public string TargetDeviceCode { get; set; } = "ESP32_ZONE_A_01";
+    public int? TargetDeviceId { get; set; }
+    public string TargetDeviceCode { get; set; } = string.Empty;
     public double DryThreshold { get; set; } = 50.0;     // Độ ẩm đất < ngưỡng này -> Tự động bật van
     public double WetThreshold { get; set; } = 75.0;     // Độ ẩm đất >= ngưỡng này -> Tự động ngắt van
     public int PumpDurationSeconds { get; set; } = 15;   // Thời gian tưới mỗi lần (giây)
     public int CooldownSeconds { get; set; } = 60;       // Thời gian hồi ngấm nước (giây)
     public DateTime? LastSyncedAt { get; set; }          // Thời điểm đồng bộ qua MQTT
-    public bool IsSynced { get; set; } = true;           // Đã đồng bộ thành công
+    public bool IsSynced { get; set; }                   // Đã đồng bộ thành công
+}
+
+/// <summary>Device and location labels used to summarize a rule's targets.</summary>
+public class IrrigationRuleDeviceTargetViewModel
+{
+    public int DeviceId { get; set; }
+    public string DeviceCode { get; set; } = string.Empty;
+    public string DeviceType { get; set; } = string.Empty;
+    public int GardenId { get; set; }
+    public string GardenName { get; set; } = string.Empty;
+    public int? ParcelId { get; set; }
+    public string? ParcelName { get; set; }
 }
 
 /// <summary>
