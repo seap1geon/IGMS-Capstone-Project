@@ -108,24 +108,24 @@
     <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" id="deviceGrid"></div>
 </section>
 
-<!-- 4. Popup (Modal) Điều Khiển Tưới Thủ Công (Scrollable, Rộng Rãi 580px, Không Hộp Lồng Hộp) -->
+<!-- 4. Popup (Modal) Điều Khiển Thiết Bị Thủ Công (Tưới Nước & Đèn LED Quang Hợp) -->
 <div class="modal fade" id="manualControlModal" tabindex="-1" aria-labelledby="manualControlModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 580px;">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 600px;">
         <div class="modal-content bento-modal border-0 shadow-lg rounded-4 overflow-hidden">
             <div class="modal-header bento-modal-header border-bottom py-3 px-4 bg-white">
                 <div class="d-flex align-items-center gap-3">
-                    <div class="rounded-circle p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                        <i class="bi bi-droplet-half fs-4"></i>
+                    <div class="rounded-circle p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center" id="modal-header-icon" style="width: 44px; height: 44px;">
+                        <i class="bi bi-sliders fs-4"></i>
                     </div>
                     <div>
-                        <h5 class="modal-title fw-bold text-dark mb-0 fs-5" id="manualControlModalLabel">Điều Khiển Tưới Thủ Công</h5>
+                        <h5 class="modal-title fw-bold text-dark mb-0 fs-5" id="manualControlModalLabel">Điều Khiển Thiết Bị Thủ Công</h5>
                         <small class="text-muted" id="modal-device-subtitle">Mã thiết bị: -- • --</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body p-4 bg-light-subtle">
-                <!-- Cảnh báo khóa an toàn khi công tắc tổng đang Tắt (mặc định ẩn d-none để không chiếm chỗ) -->
+                <!-- Cảnh báo khóa an toàn khi công tắc tổng đang Tắt -->
                 <div id="modal-safety-alert" class="alert alert-warning border-warning-subtle align-items-center gap-2.5 rounded-3 mb-3 p-2.5 small d-none">
                     <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
                     <div>
@@ -133,7 +133,7 @@
                     </div>
                 </div>
 
-                <!-- 1. Chỉ số tham chiếu hiện tại (không viền khung bao ngoài, không đè chữ lên viền) -->
+                <!-- 1. Chỉ số tham chiếu thực địa hiện tại (3 Cột: Độ ẩm đất, Nhiệt độ, Ánh sáng) -->
                 <div class="mb-3.5">
                     <div class="d-flex align-items-center justify-content-between mb-2">
                         <span class="small text-muted fw-semibold d-flex align-items-center gap-2">
@@ -141,62 +141,189 @@
                         </span>
                         <span id="modal-ref-time" class="text-muted small" style="font-size: 0.75rem;">Đo lúc --:--</span>
                     </div>
-                    <div class="row g-3">
-                        <div class="col-6">
-                            <div class="p-3 rounded-3 border bg-white shadow-xs text-center h-100">
-                                <span class="small text-muted d-block mb-1" style="font-size: 0.78rem;">Độ ẩm đất</span>
-                                <strong class="fs-4 text-dark tabular-nums d-block my-1" id="modal-ref-soil">--%</strong>
-                                <span class="badge rounded-pill small px-2.5 py-1" id="modal-ref-soil-badge" style="font-size: 0.72rem;">--</span>
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <div class="p-2.5 rounded-3 border bg-white shadow-xs text-center h-100">
+                                <span class="small text-muted d-block mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-moisture text-primary me-0.5"></i>Độ ẩm đất
+                                </span>
+                                <strong class="fs-5 text-dark tabular-nums d-block my-1" id="modal-ref-soil">--%</strong>
+                                <span class="badge rounded-pill small px-2 py-0.5 text-truncate d-block" id="modal-ref-soil-badge" style="font-size: 0.68rem;">--</span>
                             </div>
                         </div>
-                        <div class="col-6">
-                            <div class="p-3 rounded-3 border bg-white shadow-xs text-center h-100">
-                                <span class="small text-muted d-block mb-1" style="font-size: 0.78rem;">Nhiệt độ không khí</span>
-                                <strong class="fs-4 text-dark tabular-nums d-block my-1" id="modal-ref-temp">--°C</strong>
-                                <span class="badge rounded-pill small px-2.5 py-1" id="modal-ref-temp-badge" style="font-size: 0.72rem;">--</span>
+                        <div class="col-4">
+                            <div class="p-2.5 rounded-3 border bg-white shadow-xs text-center h-100">
+                                <span class="small text-muted d-block mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-thermometer-half text-warning me-0.5"></i>Nhiệt độ
+                                </span>
+                                <strong class="fs-5 text-dark tabular-nums d-block my-1" id="modal-ref-temp">--°C</strong>
+                                <span class="badge rounded-pill small px-2 py-0.5 text-truncate d-block" id="modal-ref-temp-badge" style="font-size: 0.68rem;">--</span>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2.5 rounded-3 border bg-white shadow-xs text-center h-100">
+                                <span class="small text-muted d-block mb-1" style="font-size: 0.74rem;">
+                                    <i class="bi bi-brightness-high text-warning me-0.5"></i>Ánh sáng
+                                </span>
+                                <strong class="fs-5 text-dark tabular-nums d-block my-1" id="modal-ref-light">-- lx</strong>
+                                <span class="badge rounded-pill small px-2 py-0.5 text-truncate d-block" id="modal-ref-light-badge" style="font-size: 0.68rem;">--</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 2. Chọn cơ cấu chấp hành cần điều khiển -->
-                <div class="mb-3.5">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <span class="small text-muted fw-semibold d-flex align-items-center gap-2">
-                            <i class="bi bi-diagram-3-fill text-success"></i>Chọn cơ cấu chấp hành:
-                        </span>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small" id="modal-selected-relay-badge" style="font-size: 0.75rem;">
-                            <i class="bi bi-droplet-fill me-1"></i>Hệ thống Tưới (Bơm & Van)
-                        </span>
-                    </div>
-                    <div class="row g-2" id="modal-actuator-select-group">
-                        <div class="col-6">
-                            <div class="p-2.5 rounded-3 border bg-success-subtle border-success shadow-xs d-flex align-items-center gap-2.5 h-100 actuator-choice" data-relay="1" style="cursor: pointer;">
-                                <div class="rounded-3 d-flex align-items-center justify-content-center bg-success text-white flex-shrink-0" style="width: 38px; height: 38px;">
+                <!-- 2. Tab Chuyển Đổi Cơ Cấu Chấp Hành (Tưới Nước vs Đèn LED) - Bỏ hoàn toàn thẻ cũ ở ảnh 2 -->
+                <ul class="nav nav-pills nav-fill bg-white p-1 rounded-3 border mb-3 shadow-xs" id="actuatorTab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2 tab-actuator-btn" id="tab-irrigation" data-bs-toggle="pill" data-bs-target="#panel-irrigation" type="button" role="tab" aria-controls="panel-irrigation" aria-selected="true" data-relay="1">
+                            <i class="bi bi-droplet-half fs-5 text-primary"></i>
+                            <span>Hệ Thống Tưới Bù Ẩm</span>
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link rounded-pill fw-semibold py-2 d-flex align-items-center justify-content-center gap-2 tab-actuator-btn" id="tab-light" data-bs-toggle="pill" data-bs-target="#panel-light" type="button" role="tab" aria-controls="panel-light" aria-selected="false" data-relay="3">
+                            <i class="bi bi-lightbulb-fill fs-5 text-warning"></i>
+                            <span>Đèn LED Quang Hợp (D25)</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <!-- 3. Nội dung Tab Content -->
+                <div class="tab-content" id="actuatorTabContent">
+                    <!-- Tab Panel 1: Hệ Thống Tưới (Relay 1 & 2) -->
+                    <div class="tab-pane fade show active" id="panel-irrigation" role="tabpanel" aria-labelledby="tab-irrigation">
+                        <div class="p-2.5 rounded-3 border bg-white shadow-xs mb-3 d-flex align-items-center justify-content-between">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="rounded-circle p-2 bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
                                     <i class="bi bi-droplet-half fs-5"></i>
                                 </div>
-                                <div class="text-truncate">
-                                    <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.85rem;">Hệ thống tưới</span>
-                                    <span class="text-secondary small" style="font-size: 0.72rem;">Van D26 & Bơm D27</span>
+                                <div>
+                                    <strong class="text-dark d-block small" style="font-size: 0.84rem;">Cơ cấu: Van điện từ 12V (D26) & Bơm (D27)</strong>
+                                    <span class="text-muted small" style="font-size: 0.72rem;">Tự động bù ẩm cho đất khi độ ẩm xuống dưới ngưỡng cài đặt</span>
                                 </div>
                             </div>
+                            <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 small" id="modal-irrigation-status-badge">Van: Tắt</span>
                         </div>
-                        <div class="col-6">
-                            <div class="p-2.5 rounded-3 border bg-white shadow-xs d-flex align-items-center gap-2.5 h-100 actuator-choice" data-relay="3" style="cursor: pointer;">
-                                <div class="rounded-3 d-flex align-items-center justify-content-center bg-warning-subtle text-warning flex-shrink-0" style="width: 38px; height: 38px;">
+
+                        <!-- Chọn thời lượng tưới -->
+                        <div class="mb-2">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-2">
+                                    <i class="bi bi-stopwatch text-success"></i>Thời lượng tưới:
+                                </label>
+                            </div>
+                            <div class="row row-cols-4 g-2 mb-3">
+                                <div class="col">
+                                    <button type="button" class="btn duration-preset-btn w-100 py-2 small fw-semibold" data-val="30" data-unit="sec">30 giây</button>
+                                </div>
+                                <div class="col">
+                                    <button type="button" class="btn duration-preset-btn w-100 py-2 small fw-semibold" data-val="5" data-unit="min">5 phút</button>
+                                </div>
+                                <div class="col">
+                                    <button type="button" class="btn duration-preset-btn active w-100 py-2 small fw-semibold" data-val="10" data-unit="min">10 phút</button>
+                                </div>
+                                <div class="col">
+                                    <button type="button" class="btn duration-preset-btn w-100 py-2 small fw-semibold" data-val="15" data-unit="min">15 phút</button>
+                                </div>
+                            </div>
+
+                            <!-- Ô tùy chỉnh liền mạch -->
+                            <div class="input-group modal-custom-duration-group shadow-xs">
+                                <span class="input-group-text bg-white text-muted border-end-0 rounded-start-3 px-3 fw-semibold" style="font-size: 0.88rem;">
+                                    <i class="bi bi-sliders me-2 text-success"></i>Tùy chỉnh:
+                                </span>
+                                <input type="number" class="form-control text-center fw-bold text-dark border-start-0 border-end-0 bg-white" id="modal-custom-duration-input" value="10" min="1" max="45" step="1" style="max-width: 95px; font-size: 1rem;">
+                                <button class="btn btn-outline-secondary dropdown-toggle rounded-end-3 px-3.5 fw-semibold bg-white text-dark d-flex align-items-center gap-1.5" type="button" id="modal-unit-dropdown-btn" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.88rem;">
+                                    <span id="modal-unit-label">Phút</span>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-sm rounded-3 border-0 p-1" aria-labelledby="modal-unit-dropdown-btn" id="modal-unit-menu" style="min-width: 130px;">
+                                    <li>
+                                        <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold active d-flex align-items-center justify-content-between btn-unit-choice" data-unit="min">
+                                            <span><i class="bi bi-clock me-2 text-success"></i>Phút</span>
+                                            <i class="bi bi-check2 text-success unit-check-icon"></i>
+                                        </button>
+                                    </li>
+                                    <li>
+                                        <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-unit-choice" data-unit="sec">
+                                            <span><i class="bi bi-stopwatch me-2 text-secondary"></i>Giây</span>
+                                            <i class="bi bi-check2 text-success unit-check-icon d-none"></i>
+                                        </button>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- Tiến trình đếm ngược tưới -->
+                        <div id="modal-irrigating-progress" class="mt-3 p-3 rounded-3 border bg-white shadow-xs" style="display: none;">
+                            <div class="d-flex justify-content-between align-items-center mb-1.5">
+                                <span class="small fw-semibold text-success d-inline-flex align-items-center gap-2">
+                                    <span class="pulse-badge-dot bg-success"></span> Đang chạy phiên tưới:
+                                </span>
+                                <span id="modal-countdown-val" class="fs-5 font-monospace fw-bold text-success">--:--</span>
+                            </div>
+                            <div class="progress rounded-pill bg-success-subtle overflow-hidden" style="height: 6px;">
+                                <div id="modal-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 100%;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tab Panel 2: Hệ Thống Đèn LED Quang Hợp (Relay 3 • GPIO 25) -->
+                    <div class="tab-pane fade" id="panel-light" role="tabpanel" aria-labelledby="tab-light">
+                        <!-- Trạng thái bóng đèn LED lớn -->
+                        <div class="p-3 rounded-3 border bg-white shadow-xs mb-3 text-center" id="modal-light-card">
+                            <div class="d-flex align-items-center justify-content-center gap-2.5 mb-2">
+                                <span class="rounded-circle p-2 bg-warning-subtle text-warning d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                                    <i class="bi bi-lightbulb-fill fs-4" id="modal-light-bulb-icon"></i>
+                                </span>
+                                <span class="fs-5 fw-bold text-dark" id="modal-light-status-text">Đèn LED: Đang Tắt</span>
+                                <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 small" id="modal-light-status-badge">TẮT</span>
+                            </div>
+                            <div class="small text-muted d-flex align-items-center justify-content-center flex-wrap gap-3" style="font-size: 0.78rem;">
+                                <span><i class="bi bi-cpu me-1 text-primary"></i>Relay 3 • Chân GPIO 25</span>
+                                <span><i class="bi bi-brightness-high me-1 text-warning"></i>Cảm biến BH1750: <strong id="modal-light-lux-reading" class="text-dark">--</strong> lx</span>
+                                <span><i class="bi bi-magic me-1 text-success"></i>Tự động: Bật khi &lt; 200 lx, Tắt khi &ge; 500 lx</span>
+                            </div>
+                        </div>
+
+                        <!-- Chọn thời lượng bật đèn -->
+                        <div class="mb-2">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-2">
+                                    <i class="bi bi-clock-history text-warning"></i>Thời lượng bật đèn:
+                                </label>
+                            </div>
+                            <div class="row row-cols-4 g-2 mb-3">
+                                <div class="col">
+                                    <button type="button" class="btn light-preset-btn active w-100 py-2 small fw-semibold" data-val="30" data-unit="sec">30 giây</button>
+                                </div>
+                                <div class="col">
+                                    <button type="button" class="btn light-preset-btn w-100 py-2 small fw-semibold" data-val="15" data-unit="min">15 phút</button>
+                                </div>
+                                <div class="col">
+                                    <button type="button" class="btn light-preset-btn w-100 py-2 small fw-semibold" data-val="30" data-unit="min">30 phút</button>
+                                </div>
+                                <div class="col">
+                                    <button type="button" class="btn light-preset-btn w-100 py-2 small fw-semibold" data-val="60" data-unit="min">1 giờ</button>
+                                </div>
+                            </div>
+
+                            <!-- Nút điều khiển nhanh cho đèn -->
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-warning flex-grow-1 rounded-pill py-2.5 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2 text-dark" id="btn-quick-light-on">
                                     <i class="bi bi-lightbulb-fill fs-5"></i>
-                                </div>
-                                <div class="text-truncate">
-                                    <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.85rem;">Đèn LED quang hợp</span>
-                                    <span class="text-muted small" style="font-size: 0.72rem;">Relay 3 • Chân D25</span>
-                                </div>
+                                    <span id="label-quick-light-on">Bật Đèn LED (30s)</span>
+                                </button>
+                                <button type="button" class="btn btn-outline-danger rounded-pill px-4 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2" id="btn-quick-light-off">
+                                    <i class="bi bi-power fs-5"></i>
+                                    <span>Tắt Đèn</span>
+                                </button>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 3. Thông tin công tắc 3 chiều tại tủ điện thực địa (Công tắc xoay 3 vị trí LA38) -->
-                <div class="mb-3.5">
+                <!-- 4. Thông tin công tắc 3 chiều tại tủ điện thực địa (Công tắc xoay 3 vị trí LA38) -->
+                <div class="mt-3 pt-3 border-top">
                     <div class="d-flex align-items-center justify-content-between mb-2">
                         <span class="small text-muted fw-semibold d-flex align-items-center gap-2">
                             <i class="bi bi-toggle2-on text-success"></i>Công tắc 3 chiều tại tủ điện:
@@ -210,7 +337,7 @@
                             <div class="p-2.5 rounded-3 border bg-white shadow-xs h-100 transition-all text-center" id="switch-mode-manual-card">
                                 <span class="switch-dir d-block text-muted mb-1 small"><i class="bi bi-arrow-left-circle me-1"></i>Gạt TRÁI</span>
                                 <strong class="switch-title text-dark d-block" style="font-size: 0.9rem;">MANUAL</strong>
-                                <span class="text-secondary small d-block mt-0.5" style="font-size: 0.72rem;">Tưới tại chỗ</span>
+                                <span class="text-secondary small d-block mt-0.5" style="font-size: 0.72rem;">Thử nghiệm tại chỗ</span>
                             </div>
                         </div>
                         <div class="col-4">
@@ -230,70 +357,7 @@
                     </div>
                     <div class="text-muted mt-2 small d-flex align-items-center gap-2" style="font-size: 0.75rem;">
                         <i class="bi bi-shield-check text-success flex-shrink-0"></i>
-                        <span>Để điều khiển tưới từ xa qua Web/App, công tắc vật lý tại tủ điện cần gạt sang nấc <strong>AUTO (Gạt phải)</strong>.</span>
-                    </div>
-                </div>
-
-                <!-- 4. Chọn thời lượng tưới -->
-                <div class="mb-2">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-2">
-                            <i class="bi bi-stopwatch text-success"></i>Thời lượng tưới:
-                        </label>
-                    </div>
-
-                    <!-- Mốc chọn nhanh (Presets) -->
-                    <div class="row row-cols-4 g-2 mb-3">
-                        <div class="col">
-                            <button type="button" class="btn duration-preset-btn w-100 py-2 small fw-semibold" data-val="30" data-unit="sec">30 giây</button>
-                        </div>
-                        <div class="col">
-                            <button type="button" class="btn duration-preset-btn w-100 py-2 small fw-semibold" data-val="5" data-unit="min">5 phút</button>
-                        </div>
-                        <div class="col">
-                            <button type="button" class="btn duration-preset-btn active w-100 py-2 small fw-semibold" data-val="10" data-unit="min">10 phút</button>
-                        </div>
-                        <div class="col">
-                            <button type="button" class="btn duration-preset-btn w-100 py-2 small fw-semibold" data-val="15" data-unit="min">15 phút</button>
-                        </div>
-                    </div>
-
-                    <!-- Ô tùy chỉnh liền mạch (Unified Seamless Input Group) -->
-                    <div class="input-group modal-custom-duration-group shadow-xs">
-                        <span class="input-group-text bg-white text-muted border-end-0 rounded-start-3 px-3 fw-semibold" style="font-size: 0.88rem;">
-                            <i class="bi bi-sliders me-2 text-success"></i>Tùy chỉnh:
-                        </span>
-                        <input type="number" class="form-control text-center fw-bold text-dark border-start-0 border-end-0 bg-white" id="modal-custom-duration-input" value="10" min="1" max="45" step="1" style="max-width: 95px; font-size: 1rem;">
-                        <button class="btn btn-outline-secondary dropdown-toggle rounded-end-3 px-3.5 fw-semibold bg-white text-dark d-flex align-items-center gap-1.5" type="button" id="modal-unit-dropdown-btn" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.88rem;">
-                            <span id="modal-unit-label">Phút</span>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow-sm rounded-3 border-0 p-1" aria-labelledby="modal-unit-dropdown-btn" id="modal-unit-menu" style="min-width: 130px;">
-                            <li>
-                                <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold active d-flex align-items-center justify-content-between btn-unit-choice" data-unit="min">
-                                    <span><i class="bi bi-clock me-2 text-success"></i>Phút</span>
-                                    <i class="bi bi-check2 text-success unit-check-icon"></i>
-                                </button>
-                            </li>
-                            <li>
-                                <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-unit-choice" data-unit="sec">
-                                    <span><i class="bi bi-stopwatch me-2 text-secondary"></i>Giây</span>
-                                    <i class="bi bi-check2 text-success unit-check-icon d-none"></i>
-                                </button>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-
-                <!-- Tiến trình đếm ngược nếu trạm đang tưới -->
-                <div id="modal-irrigating-progress" class="mt-3 p-3 rounded-3 border bg-white shadow-xs" style="display: none;">
-                    <div class="d-flex justify-content-between align-items-center mb-1.5">
-                        <span class="small fw-semibold text-success d-inline-flex align-items-center gap-2">
-                            <span class="pulse-badge-dot bg-success"></span> Đang chạy phiên tưới:
-                        </span>
-                        <span id="modal-countdown-val" class="fs-5 font-monospace fw-bold text-success">--:--</span>
-                    </div>
-                    <div class="progress rounded-pill bg-success-subtle overflow-hidden" style="height: 6px;">
-                        <div id="modal-progress-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 100%;"></div>
+                        <span>Để điều khiển thiết bị từ xa qua Web/App, công tắc vật lý tại tủ điện cần gạt sang nấc <strong>AUTO (Gạt phải)</strong>.</span>
                     </div>
                 </div>
             </div>
