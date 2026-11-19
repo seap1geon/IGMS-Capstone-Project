@@ -552,10 +552,11 @@ void loop() {
   // 3. XỬ LÝ TRẠNG THÁI CÔNG TẮC LA38 (ƯU TIÊN TUYỆT ĐỐI TẠI THỰC ĐỊA)
   // =========================================================================
   String currentMode = readStationSwitchMode();
-  static String lastMode = "";
+  static String lastMode = readStationSwitchMode();
   if (currentMode != lastMode) {
-    Serial.printf("\n🎛️ [CÔNG TẮC LA38] Chuyển vị trí: %s -> %s\n", lastMode.c_str(), currentMode.c_str());
-    beepBuzzer(80, 1); // Bíp nhẹ phản hồi xúc giác
+    Serial.printf("\n🎛️ [CÔNG TẮC LA38] Chuyển vị trí: %s -> %s | Logic chân (D32=%d, D33=%d)\n",
+                  lastMode.c_str(), currentMode.c_str(), digitalRead(PIN_SW_MANUAL), digitalRead(PIN_SW_AUTO));
+    beepBuzzer(100, 1); // 1 tiếng bíp rõ (100ms) phản hồi xúc giác khi chuyển nấc công tắc
     lastMode = currentMode;
   }
 
@@ -704,7 +705,7 @@ void loop() {
       client.publish(telemetryTopic.c_str(), buffer, false);
     }
 
-    Serial.printf("[DỮ LIỆU ĐO] Đất: %.1f%% | Nhiệt: %.1f°C | Ẩm: %.1f%% | Cường độ sáng: %.1f Lux | Chế độ: %s | Bơm: %s | Đèn: %s | Sóng WiFi: %d dBm\n",
-                  soilMoisture, temp, humidity, currentLux, currentMode.c_str(), (isValveOpen ? "BẬT" : "TẮT"), (isLedLightOn ? "BẬT" : "TẮT"), rssi);
+    Serial.printf("[DỮ LIỆU ĐO] Đất: %.1f%% | Nhiệt: %.1f°C | Ẩm: %.1f%% | Sáng: %.1f Lux | Chế độ: %s (D32=%d, D33=%d) | Bơm: %s | Đèn: %s | WiFi: %d dBm\n",
+                  soilMoisture, temp, humidity, currentLux, currentMode.c_str(), digitalRead(PIN_SW_MANUAL), digitalRead(PIN_SW_AUTO), (isValveOpen ? "BẬT" : "TẮT"), (isLedLightOn ? "BẬT" : "TẮT"), rssi);
   }
 }
