@@ -1,38 +1,73 @@
+@using System.Security.Cryptography
+@using System.Text
 @model int?
-@if (User.IsInRole("Farmer") || User.IsInRole("FarmManager"))
+@{
+    var sessionToken = User.FindFirst("refresh_token")?.Value;
+}
+@if (ViewData["HideFarmAssistant"] is not true && User.Identity?.IsAuthenticated == true && !User.IsInRole("SystemAdmin") &&
+    (User.IsInRole("Farmer") || User.IsInRole("FarmManager")))
 {
-    <details class="card p-3 mb-3" data-farm-assistant data-parcel="@Model"
-             data-parcels-url="@Url.Action("Parcels", "FarmAssistant")"
-             data-alerts-url="@Url.Action("Alerts", "FarmAssistant")"
-             data-chat-url="@Url.Action("Chat", "FarmAssistant")">
-        <summary class="fw-semibold">Trợ lý theo lô</summary>
-        <form class="mt-3">
-            @Html.AntiForgeryToken()
-            <div class="row g-2 mb-2">
-                <label class="col-md">
-                    Lô
-                    <select class="form-select" name="parcel" required disabled></select>
-                </label>
-                <label class="col-md">
-                    Cảnh báo khí hậu
-                    <select class="form-select" name="alert" disabled></select>
-                </label>
-            </div>
-            <div class="small text-muted mb-2" data-context></div>
-            <div class="d-flex flex-column gap-2 overflow-auto mb-3" style="max-height: 24rem;"
-                 role="log" aria-label="Hội thoại trợ lý" data-conversation></div>
-            <div class="d-flex flex-wrap gap-2 mb-3">
-                <button class="btn btn-sm btn-outline-primary" type="button" data-question="summary" disabled>Tóm tắt 24 giờ</button>
-                <button class="btn btn-sm btn-outline-primary" type="button" data-question="explain" disabled>Giải thích cảnh báo</button>
-                <button class="btn btn-sm btn-outline-primary" type="button" data-question="recovery" disabled>Đã hồi phục chưa?</button>
-            </div>
-            <div class="input-group">
-                <input aria-label="Câu hỏi về lô" class="form-control" name="question" maxlength="160"
-                       placeholder="Ví dụ: Còn độ ẩm thì sao?" autocomplete="off" disabled>
-                <button class="btn btn-primary" type="submit" disabled>Gửi</button>
-            </div>
-        </form>
-        <div class="mt-2" role="status" aria-live="polite" data-answer></div>
-    </details>
+    var session = sessionToken is null ? "" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sessionToken)));
+    <link rel="stylesheet" href="~/css/farm-assistant.css" asp-append-version="true" />
+    <div class="farm-assistant" data-farm-assistant data-parcel="@Model" data-session="@session"
+         data-parcels-url="@Url.Action("Parcels", "FarmAssistant")"
+         data-alerts-url="@Url.Action("Alerts", "FarmAssistant")"
+         data-chart-url="@Url.Action("Chart", "FarmAssistant")"
+         data-chat-url="@Url.Action("Chat", "FarmAssistant")">
+        <button type="button" class="farm-assistant-launcher" aria-label="Mở trợ lý IGMS"
+                aria-controls="farm-assistant-panel" aria-expanded="false" data-launcher>
+            <i class="bi bi-chat-dots-fill" aria-hidden="true"></i>
+        </button>
+        <section id="farm-assistant-panel" class="farm-assistant-panel" aria-labelledby="farm-assistant-title" hidden>
+            <header class="farm-assistant-header">
+                <h2 id="farm-assistant-title">Trợ lý IGMS</h2>
+                <button type="button" aria-label="Phóng rộng" aria-pressed="false" data-expand>⤢</button>
+                <button type="button" aria-label="Thu gọn" data-collapse>−</button>
+            </header>
+            <form class="farm-assistant-form">
+                @Html.AntiForgeryToken()
+                <div class="farm-assistant-scope">
+                    <label for="farm-assistant-parcel">Lô</label>
+                    <select id="farm-assistant-parcel" class="form-select form-select-sm" name="parcel" disabled></select>
+                    <details class="farm-assistant-alert-picker">
+                        <summary>Cảnh báo</summary>
+                        <label class="visually-hidden" for="farm-assistant-alert">Cảnh báo khí hậu</label>
+                        <select id="farm-assistant-alert" class="form-select form-select-sm" name="alert" disabled></select>
+                    </details>
+                    <p data-context></p>
+                </div>
+                <div class="farm-assistant-thread" role="log" aria-label="Hội thoại" data-conversation></div>
+                <div class="farm-assistant-prompts" data-prompts>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-question="Tóm tắt 24 giờ" disabled>Tóm tắt 24 giờ</button>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-question="Vì sao lô này có cảnh báo nóng?" disabled>Vì sao có cảnh báo nóng?</button>
+                </div>
+                <div class="farm-assistant-compose">
+                    <label class="visually-hidden" for="farm-assistant-question">Câu hỏi về lô</label>
+                    <textarea id="farm-assistant-question" class="form-control" name="question" rows="2" maxlength="400"
+                              placeholder="Bạn muốn biết gì về lô này?" disabled></textarea>
+                    <button class="btn btn-primary" type="submit" disabled>Gửi</button>
+                </div>
+                <div class="farm-assistant-feedback">
+                    <p role="status" data-answer></p>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-retry hidden>Thử lại</button>
+                    <button class="btn btn-sm btn-link" type="button" data-clear hidden>Xóa hội thoại</button>
+                </div>
+            </form>
+            <section class="farm-assistant-chart" data-chart hidden>
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-chart-back>Về hội thoại</button>
+                <h3 data-chart-title></h3>
+                <p data-chart-info></p>
+                <p data-chart-guidance hidden></p>
+                <canvas role="img" data-chart-canvas></canvas>
+                <details data-chart-data>
+                    <summary>Xem số liệu theo mốc giờ</summary>
+                    <table class="table table-sm">
+                        <thead><tr><th scope="col">Giờ UTC+7</th><th scope="col">Trung bình</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </details>
+            </section>
+        </section>
+    </div>
     <script defer src="~/js/farm-assistant.js" asp-append-version="true"></script>
 }

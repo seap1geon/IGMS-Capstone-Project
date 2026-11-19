@@ -18,12 +18,19 @@ public sealed class FarmAssistantController(IHttpClientFactory clients) : Contro
     public Task<IActionResult> Alerts(int parcelId, long? alertId, CancellationToken ct) =>
         ForwardAsync(HttpMethod.Get, $"api/farm-assistant/parcels/{parcelId}/alerts?alertId={alertId}", null, ct);
 
+    [HttpGet]
+    public Task<IActionResult> Chart(int parcelId, string metric, DateTimeOffset from, DateTimeOffset to,
+        long? alertId, CancellationToken ct) =>
+        ForwardAsync(HttpMethod.Get, $"api/farm-assistant/parcels/{parcelId}/chart?" +
+            $"metric={Uri.EscapeDataString(metric ?? "")}&from={Uri.EscapeDataString(from.ToString("O"))}" +
+            $"&to={Uri.EscapeDataString(to.ToString("O"))}&alertId={alertId}", null, ct);
+
     [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(4096)]
     public Task<IActionResult> Ask([FromBody] FarmAssistantQuestion? question, CancellationToken ct) =>
         question is null || !ModelState.IsValid ? Task.FromResult<IActionResult>(BadRequest()) :
             ForwardAsync(HttpMethod.Post, "api/farm-assistant/ask", question, ct);
 
-    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(4096)]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(24576)]
     public Task<IActionResult> Chat([FromBody] FarmAssistantQuestion? question, CancellationToken ct) =>
         question is null || !ModelState.IsValid ? Task.FromResult<IActionResult>(BadRequest()) :
             ForwardAsync(HttpMethod.Post, "api/farm-assistant/chat", question, ct);
@@ -33,7 +40,8 @@ public sealed class FarmAssistantController(IHttpClientFactory clients) : Contro
         var token = User.FindFirstValue("access_token");
         if (string.IsNullOrWhiteSpace(token)) return Unauthorized();
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(15));
+        // Give WebAPI time to return its own Gemini timeout response (up to 18 seconds).
+        deadline.CancelAfter(TimeSpan.FromSeconds(question is not null ? 25 : 15));
         try
         {
             using var client = clients.CreateClient("IGMS.WebApi");

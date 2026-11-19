@@ -1,6 +1,7 @@
 @model IGMS.WebAdmin.Models.EnableAuthenticatorViewModel
 @{
     Layout = User.IsInRole("SystemAdmin") ? "_Layout" : User.IsInRole("FarmManager") ? "_LayoutManager" : User.IsInRole("Farmer") ? "_LayoutFarmer" : "_Layout";
+    ViewData["HideFarmAssistant"] = true;
     ViewData["Title"] = "Cài đặt 2FA";
 }
 

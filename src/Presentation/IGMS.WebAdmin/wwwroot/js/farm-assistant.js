@@ -1,196 +1,515 @@
 (() => {
-    document.querySelectorAll('[data-farm-assistant]').forEach(panel => {
-        const form = panel.querySelector('form');
-        const parcel = form.elements.namedItem('parcel');
-        const alert = form.elements.namedItem('alert');
-        const input = form.elements.namedItem('question');
-        const token = form.elements.namedItem('__RequestVerificationToken');
-        const status = panel.querySelector('[data-answer]');
-        const context = panel.querySelector('[data-context]');
-        const conversation = panel.querySelector('[data-conversation]');
-        const suggestions = [...form.querySelectorAll('[data-question]')];
-        const send = form.querySelector('button[type="submit"]');
-        let busy = false;
-        let loaded = false;
-        let pendingAlert = null;
+    const root = document.querySelector('[data-farm-assistant]');
+    if (!root) return;
 
-        async function json(url, options) {
-            const response = await fetch(url, { cache: 'no-store', ...options });
-            const data = await response.json().catch(() => null);
-            if (response.ok && data !== null) return data;
-            const messages = {
-                401: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
-                403: 'Bạn không có quyền sử dụng trợ lý.',
-                404: 'Lô hoặc cảnh báo hiện không còn trong phạm vi của bạn.',
-                429: 'Bạn đã gửi quá nhiều câu hỏi. Hãy thử lại sau.'
-            };
-            throw new Error(messages[response.status] || data?.message || 'Trợ lý tạm thời không truy cập được.');
+    const find = selector => root.querySelector(selector);
+    const launcher = find('[data-launcher]');
+    const panel = find('#farm-assistant-panel');
+    const form = find('form');
+    const parcel = form.elements.namedItem('parcel');
+    const alert = form.elements.namedItem('alert');
+    const question = form.elements.namedItem('question');
+    const token = form.elements.namedItem('__RequestVerificationToken');
+    const submit = find('button[type="submit"]');
+    const thread = find('[data-conversation]');
+    const status = find('[data-answer]');
+    const retry = find('[data-retry]');
+    const chartView = find('[data-chart]');
+    const canvas = find('[data-chart-canvas]');
+    const expand = find('[data-expand]');
+    const prompts = [...root.querySelectorAll('[data-question]')];
+    const storageKey = 'igms.farm-assistant.v2';
+    const idleMs = 30 * 60 * 1000;
+    const time = new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short'
+    });
+    const shortTime = new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit'
+    });
+    const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+    const emptyState = () => ({
+        session: root.dataset.session, touched: Date.now(), opened: false, expanded: false,
+        parcelId: '', alertId: '', context: null, draft: '', turns: []
+    });
+
+    let state = readState();
+    let timer;
+    let active;
+    let verified = false;
+    let chart;
+    let chartTrigger;
+
+    function readState() {
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(storageKey));
+            if (root.dataset.session && saved?.session === root.dataset.session &&
+                Date.now() - saved.touched < idleMs && Array.isArray(saved.turns)) return saved;
+            sessionStorage.removeItem(storageKey);
+        } catch { /* Continue with a conversation in memory. */ }
+        return emptyState();
+    }
+
+    function save(touch = false) {
+        if (touch) state.touched = Date.now();
+        clearTimeout(timer);
+        timer = setTimeout(expire, Math.max(0, idleMs - (Date.now() - state.touched)));
+        try {
+            if (root.dataset.session) sessionStorage.setItem(storageKey, JSON.stringify(state));
+        } catch { /* The conversation is still available on this page. */ }
+    }
+
+    function clearContent() {
+        state.context = null;
+        state.turns = [];
+        state.draft = '';
+        question.value = '';
+        thread.replaceChildren();
+        hideChart();
+    }
+
+    function expire() {
+        active?.abort();
+        active = null;
+        verified = false;
+        clearContent();
+        state = emptyState();
+        setPanel(false);
+        status.textContent = '';
+        try { sessionStorage.removeItem(storageKey); } catch { /* Storage may be disabled. */ }
+        update();
+    }
+
+    function setPanel(open, focus = false) {
+        state.opened = open;
+        panel.hidden = !open;
+        panel.toggleAttribute('data-expanded', state.expanded);
+        launcher.setAttribute('aria-expanded', String(open));
+        launcher.setAttribute('aria-label', open ? 'Thu gọn trợ lý IGMS' : 'Mở trợ lý IGMS');
+        expand.setAttribute('aria-pressed', String(state.expanded));
+        expand.setAttribute('aria-label', state.expanded ? 'Thu nhỏ cửa sổ' : 'Phóng rộng');
+        if (!open && focus) launcher.focus();
+    }
+
+    function describeWindow(context) {
+        return context ? time.format(new Date(context.from)) + ' – ' + time.format(new Date(context.to)) + ' (UTC+7)' : '';
+    }
+
+    function update() {
+        parcel.disabled = Boolean(active) || !verified || !parcel.options.length;
+        const disabled = Boolean(active) || !verified || !parcel.value;
+        alert.disabled = disabled || alert.options.length < 2;
+        question.disabled = disabled;
+        submit.disabled = disabled || !question.value.trim();
+        for (const prompt of prompts) prompt.disabled = disabled;
+        find('[data-prompts]').hidden = !verified || state.turns.some(turn => turn.reply);
+        find('[data-clear]').hidden = !verified || !state.turns.length;
+        find('[data-clear]').disabled = Boolean(active);
+        find('[data-context]').textContent = verified
+            ? [alert.value ? 'Cảnh báo #' + alert.value : '', describeWindow(state.context)].filter(Boolean).join(' · ')
+            : '';
+    }
+
+    function urlFor(endpoint, parameters) {
+        const url = new URL(endpoint, document.baseURI);
+        for (const [key, value] of Object.entries(parameters)) {
+            if (value) url.searchParams.set(key, value);
         }
+        return url;
+    }
 
-        function update() {
-            const unavailable = busy || !parcel.value;
-            parcel.disabled = unavailable;
-            alert.disabled = unavailable || alert.options.length < 2;
-            input.disabled = unavailable;
-            send.disabled = unavailable || !input.value.trim();
-            for (const button of suggestions) {
-                button.disabled = unavailable || (button.dataset.question !== 'summary' && !alert.value);
-            }
-            const selectedParcel = parcel.selectedOptions[0]?.text;
-            context.textContent = selectedParcel
-                ? 'Lô ' + selectedParcel + (alert.value ? ' · Cảnh báo #' + alert.value : '') : '';
-        }
+    async function json(url, signal, options = {}) {
+        const response = await fetch(url, { cache: 'no-store', redirect: 'manual', signal, ...options });
+        const data = await response.json().catch(() => null);
+        if (response.ok && data !== null) return data;
+        const code = response.type === 'opaqueredirect' ? 401 : response.status;
+        const messages = {
+            401: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
+            403: 'Bạn không có quyền sử dụng trợ lý.',
+            404: 'Lô hoặc cảnh báo hiện không còn trong phạm vi của bạn.',
+            429: 'Bạn đã gửi quá nhiều câu hỏi. Hãy thử lại sau.'
+        };
+        const error = new Error(messages[code] || data?.message || 'Trợ lý tạm thời không truy cập được. Hãy thử lại.');
+        error.status = code;
+        error.code = data?.code;
+        throw error;
+    }
 
-        function resetConversation() {
-            conversation.replaceChildren();
-            input.value = '';
-        }
-
-        async function loadAlerts(preferredAlert) {
-            alert.replaceChildren(new Option('Chọn cảnh báo', ''));
-            if (!parcel.value) return;
-            const url = new URL(panel.dataset.alertsUrl, document.baseURI);
-            url.searchParams.set('parcelId', parcel.value);
-            if (preferredAlert) url.searchParams.set('alertId', preferredAlert);
-            const alerts = await json(url);
-            for (const item of alerts) {
-                const type = item.alertType === 'AirTemperatureHigh' ? 'Nhiệt độ cao' : 'Độ ẩm thấp';
-                alert.add(new Option('#' + item.id + ' · ' + type + ' · ' + item.time, item.id));
-            }
-            if (preferredAlert) {
-                alert.value = preferredAlert;
-                if (!alert.value) throw new Error('Cảnh báo hiện không còn trong phạm vi của bạn.');
-            }
-        }
-
-        async function run(action, loading = 'Đang tải dữ liệu…') {
-            busy = true;
-            status.textContent = loading;
-            update();
-            try {
-                await action();
-                status.textContent = '';
-            } catch (error) {
-                status.textContent = error.message;
-            } finally {
-                busy = false;
+    async function run(action, loading, onError) {
+        active?.abort();
+        const operation = new AbortController();
+        active = operation;
+        retry.hidden = true;
+        status.textContent = loading;
+        update();
+        try {
+            await action(operation.signal);
+            if (active === operation) status.textContent = '';
+        } catch (error) {
+            if (operation.signal.aborted) return;
+            status.textContent = error.message;
+            onError?.(error);
+        } finally {
+            if (active === operation) {
+                active = null;
                 update();
-                if (pendingAlert) {
-                    const next = pendingAlert;
-                    pendingAlert = null;
-                    openAlert(next);
-                }
             }
         }
+    }
 
-        async function loadParcels() {
-            if (loaded) return;
-            const parcels = await json(panel.dataset.parcelsUrl);
-            parcel.replaceChildren(...parcels.map(item => new Option('#' + item.id + ' · ' + item.name, item.id)));
-            if (parcels.some(item => String(item.id) === panel.dataset.parcel)) parcel.value = panel.dataset.parcel;
-            loaded = true;
+    async function loadAlerts(parcelId, preferred, signal) {
+        if (!parcelId) return;
+        const items = await json(urlFor(root.dataset.alertsUrl, { parcelId, alertId: preferred }), signal);
+        signal.throwIfAborted();
+        alert.replaceChildren(new Option('Không chọn cảnh báo', ''));
+        for (const item of items) {
+            const label = item.alertType === 'AirTemperatureHigh' ? 'Nhiệt độ cao' : 'Độ ẩm thấp';
+            alert.add(new Option('#' + item.id + ' · ' + label + ' · ' + item.time, item.id));
         }
+        alert.value = [...alert.options].some(option => option.value === preferred) ? preferred : '';
+    }
 
-        function openAlert(selection) {
-            if (busy) {
-                pendingAlert = selection;
-                return;
+    function invalidate() {
+        verified = false;
+        thread.replaceChildren();
+        question.value = '';
+        parcel.replaceChildren();
+        alert.replaceChildren();
+        hideChart();
+        update();
+    }
+
+    function restore(selection) {
+        invalidate();
+        return run(async signal => {
+            const options = await json(root.dataset.parcelsUrl, signal);
+            signal.throwIfAborted();
+            const wantedParcel = String(selection?.parcelId || state.parcelId || root.dataset.parcel || '');
+            const wantedAlert = String(selection?.alertId || state.alertId || '');
+            parcel.replaceChildren(...options.map(item => new Option(item.name + ' (#' + item.id + ')', item.id)));
+            if (options.some(item => String(item.id) === wantedParcel)) parcel.value = wantedParcel;
+            if ((state.parcelId && state.parcelId !== parcel.value) || (selection && wantedParcel !== parcel.value)) {
+                clearContent();
+                state.parcelId = parcel.value;
+                state.alertId = '';
+                save();
+                throw new Error('Lô hiện không còn trong phạm vi của bạn. Hãy thử lại để chọn lô khác.');
             }
-            panel.open = true;
-            panel.scrollIntoView({ block: 'nearest' });
-            run(async () => {
-                await loadParcels();
-                if (![...parcel.options].some(option => option.value === selection.parcelId))
-                    throw new Error('Lô hiện không còn trong phạm vi của bạn.');
-                if (parcel.value !== selection.parcelId || alert.value !== selection.alertId) {
-                    resetConversation();
-                    parcel.value = selection.parcelId;
-                    await loadAlerts(selection.alertId);
-                }
-            }).then(() => {
-                if (!input.disabled) input.focus({ preventScroll: true });
-            });
-        }
-
-        function appendTurn(text, fromUser) {
-            const turn = document.createElement('div');
-            turn.className = fromUser
-                ? 'align-self-end bg-primary text-white rounded-3 px-3 py-2 text-break mw-100'
-                : 'bg-body-tertiary border rounded-3 px-3 py-2 text-break';
-            const line = document.createElement('p');
-            line.className = 'mb-0';
-            line.textContent = text;
-            turn.append(line);
-            conversation.append(turn);
-            conversation.scrollTop = conversation.scrollHeight;
-            return turn;
-        }
-
-        async function ask(question, label) {
-            if (busy || !parcel.value || !question) return;
-            const body = { parcelId: Number(parcel.value), question, alertId: alert.value || null };
-            appendTurn(label, true);
-            await run(async () => {
-                const result = await json(panel.dataset.chatUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', RequestVerificationToken: token.value },
-                    body: JSON.stringify(body)
-                });
-                const turn = appendTurn(result.message, false);
-                const list = document.createElement('ul');
-                list.className = 'mb-2 mt-2';
-                for (const evidence of result.evidence) {
-                    const item = document.createElement('li');
-                    item.textContent = evidence;
-                    list.append(item);
-                }
-                turn.append(list);
-                if (result.nextCheck) {
-                    const next = document.createElement('p');
-                    next.className = 'mb-2 fw-semibold';
-                    next.textContent = 'Nên kiểm tra trước · ' + result.nextCheck;
-                    turn.append(next);
-                }
-                if (result.mode === 'fallback') {
-                    const note = document.createElement('small');
-                    note.className = 'text-muted';
-                    note.textContent = 'AI tạm gián đoạn. Dữ liệu được lấy từ IGMS.';
-                    turn.append(note);
-                }
-                conversation.scrollTop = conversation.scrollHeight;
-            }, 'Đang đọc dữ liệu của lô…');
-        }
-
-        panel.addEventListener('toggle', () => {
-            if (!panel.open || loaded || busy) return;
-            run(async () => {
-                await loadParcels();
-                if (!parcel.value) throw new Error('Bạn hiện không có lô được cấp quyền.');
-                await loadAlerts();
-            });
+            if (!parcel.value) {
+                clearContent();
+                state.parcelId = state.alertId = '';
+                save();
+                throw new Error('Bạn hiện chưa có lô được cấp quyền.');
+            }
+            if (selection && (parcel.value !== state.parcelId || wantedAlert !== state.alertId)) clearContent();
+            await loadAlerts(parcel.value, wantedAlert, signal);
+            state.parcelId = parcel.value;
+            state.alertId = alert.value;
+            if (wantedAlert && !alert.value) clearContent();
+            verified = true;
+            question.value = state.draft;
+            renderThread();
+            save();
+        }, 'Đang kiểm tra quyền truy cập lô…', error => {
+            if ([401, 403, 404].includes(error.status)) {
+                clearContent();
+                state.parcelId = state.alertId = '';
+                save();
+            }
+            retry.hidden = false;
         });
+    }
 
-        document.addEventListener('farm-assistant:open-alert', event => openAlert(event.detail));
-        parcel.addEventListener('change', () => {
-            resetConversation();
-            run(loadAlerts);
-        });
-        alert.addEventListener('change', () => {
-            resetConversation();
+    function addText(parent, tag, value) {
+        const child = document.createElement(tag);
+        child.textContent = value;
+        parent.append(child);
+        return child;
+    }
+
+    function renderThread() {
+        thread.replaceChildren();
+        for (const turn of state.turns) {
+            const entry = document.createElement('div');
+            entry.className = 'farm-assistant-turn' + (turn.reply || turn.error ? '' : ' is-user');
+            if (turn.error) {
+                addText(entry, 'p', turn.error);
+            } else if (!turn.reply) {
+                addText(entry, 'p', turn.text);
+            } else {
+                const reply = turn.reply;
+                const windowLabel = describeWindow(reply.context);
+                if (reply.source) {
+                    const heading = addText(entry, 'small', reply.parcelName + (windowLabel ? ' · ' + windowLabel : ''));
+                    heading.className = 'mb-1';
+                }
+                addText(entry, 'p', reply.message);
+                if (reply.evidence.length) {
+                    const list = document.createElement('ul');
+                    for (const evidence of reply.evidence) addText(list, 'li', evidence);
+                    entry.append(list);
+                }
+                if (reply.nextCheck) addText(entry, 'p', 'Nên kiểm tra trước · ' + reply.nextCheck);
+                if (reply.source) addText(entry, 'small', 'Nguồn · ' + reply.source);
+                if (reply.mode === 'gemini') addText(entry, 'small', 'Gemini');
+                if (reply.mode === 'fallback') addText(entry, 'small', 'Phản hồi dự phòng từ dữ liệu IGMS.');
+                if (reply.chart) {
+                    const button = addText(entry, 'button', reply.chart.metric === 'humidity' ? 'Mở biểu đồ độ ẩm' : 'Mở biểu đồ nhiệt độ');
+                    button.type = 'button';
+                    button.className = 'btn btn-sm btn-outline-secondary mt-2';
+                    button.addEventListener('click', () => loadChart(reply.chart, button, reply.nextCheck));
+                }
+            }
+            thread.append(entry);
+        }
+        thread.scrollTop = thread.scrollHeight;
+    }
+
+    async function ask(text) {
+        if (active || !verified || !parcel.value || !text) return;
+        const history = state.turns.filter(turn => turn.text || turn.reply?.message).slice(-6).map(turn => ({
+            role: turn.reply ? 'assistant' : 'user',
+            text: (turn.reply?.message || turn.text).slice(0, 300)
+        }));
+        const body = { parcelId: Number(parcel.value), alertId: alert.value || null, question: text, context: state.context, history };
+        question.value = state.draft = '';
+        state.turns.push({ text });
+        state.turns = state.turns.slice(-20);
+        renderThread();
+        save(true);
+        let receivedChart;
+        await run(async signal => {
+            const reply = await json(root.dataset.chatUrl, signal, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', RequestVerificationToken: token.value },
+                body: JSON.stringify(body)
+            });
+            signal.throwIfAborted();
+            if (reply.activeAlertId && reply.activeAlertId !== alert.value) {
+                await loadAlerts(parcel.value, reply.activeAlertId, signal);
+                if (!alert.value) throw Object.assign(new Error('Cảnh báo hiện không còn trong phạm vi của bạn.'), { status: 404 });
+                state.alertId = alert.value;
+            }
+            state.context = reply.context;
+            const turn = { reply };
+            state.turns.push(turn);
+            state.turns = state.turns.slice(-20);
+            renderThread();
+            if (reply.openChart) receivedChart = [reply.chart, thread.lastElementChild?.querySelector('button'), reply.nextCheck];
+            save();
+        }, 'Đang trả lời…', error => {
+            handleScopeError(error);
+            if (error.status !== 503 || typeof error.code !== 'string' || !error.code.startsWith('provider_')) return;
+            state.turns = [...state.turns, { error: error.message }].slice(-20);
             status.textContent = '';
-            update();
+            renderThread();
+            save();
         });
-        input.addEventListener('input', update);
-        for (const button of suggestions) {
-            button.addEventListener('click', () => ask(button.dataset.question, button.textContent.trim()));
+        if (receivedChart?.[0] && !panel.hidden) await loadChart(...receivedChart);
+        else if (verified && !question.disabled && !panel.hidden) question.focus({ preventScroll: true });
+    }
+
+    function handleScopeError(error) {
+        if (![401, 403, 404].includes(error.status)) return;
+        invalidate();
+        clearContent();
+        state.parcelId = state.alertId = '';
+        retry.hidden = false;
+        save();
+    }
+
+    async function loadChart(link, trigger, guidance) {
+        if (active || !verified) return;
+        save(true);
+        await run(async signal => {
+            chart = await json(urlFor(root.dataset.chartUrl, { parcelId: parcel.value, ...link }), signal);
+            signal.throwIfAborted();
+            chartTrigger = trigger;
+            const humidity = chart.metric === 'humidity';
+            const title = (humidity ? 'Độ ẩm không khí' : 'Nhiệt độ không khí') + ' · Lô ' + chart.parcelName;
+            const unit = humidity ? '%RH' : '°C';
+            const hasSamples = chart.points.some(point => point.value !== null);
+            find('[data-chart-title]').textContent = title;
+            const chartGuidance = find('[data-chart-guidance]');
+            chartGuidance.textContent = guidance ? 'Nên kiểm tra trước · ' + guidance : '';
+            chartGuidance.hidden = !guidance;
+            find('[data-chart-info]').textContent = describeWindow(chart) + ' · Mẫu Device hợp lệ, trung bình mỗi ' +
+                chart.intervalMinutes + ' phút.' + (chart.alertAt ? ' Cảnh báo #' + link.alertId + ' lúc ' +
+                time.format(new Date(chart.alertAt)) + '.' : '') + (hasSamples ? ' Khoảng trống thể hiện thiếu mẫu.' : ' Không có mẫu hợp lệ.');
+            canvas.setAttribute('aria-label', title + '. Số liệu theo mốc giờ có trong bảng bên dưới.');
+            const table = find('[data-chart-data]');
+            table.open = false;
+            const rows = chart.points.map(point => {
+                const row = document.createElement('tr');
+                addText(row, 'td', time.format(new Date(point.at)));
+                addText(row, 'td', point.value === null ? 'Thiếu mẫu' : number.format(point.value) + ' ' + unit);
+                return row;
+            });
+            table.querySelector('tbody').replaceChildren(...rows);
+            form.hidden = true;
+            chartView.hidden = false;
+            canvas.hidden = !hasSamples;
+            drawChart();
+            find('[data-chart-back]').focus();
+        }, 'Đang lấy số liệu biểu đồ…', handleScopeError);
+    }
+
+    function hideChart(focus = false) {
+        chartView.hidden = true;
+        form.hidden = false;
+        chart = null;
+        find('[data-chart-data] tbody').replaceChildren();
+        canvas.width = 0;
+        if (focus) (chartTrigger?.isConnected ? chartTrigger : question).focus();
+        chartTrigger = null;
+    }
+
+    function drawChart() {
+        if (!chart || canvas.hidden || panel.hidden || chartView.hidden || !canvas.clientWidth) return;
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        const scale = window.devicePixelRatio || 1;
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.scale(scale, scale);
+        const values = chart.points.filter(point => point.value !== null).map(point => point.value);
+        const min = Math.floor(Math.min(...values)) - 1;
+        const max = Math.ceil(Math.max(...values)) + 1;
+        const start = Date.parse(chart.from);
+        const span = Date.parse(chart.to) - start;
+        const x = at => 43 + (Date.parse(at) - start) / span * (width - 51);
+        const y = value => 9 + (max - value) / (max - min) * (height - 35);
+        ctx.font = '11px sans-serif';
+        ctx.fillStyle = getComputedStyle(root).color;
+        for (const value of [min, (min + max) / 2, max]) {
+            ctx.strokeStyle = '#9faeaa';
+            ctx.beginPath();
+            ctx.moveTo(43, y(value));
+            ctx.lineTo(width - 8, y(value));
+            ctx.stroke();
+            ctx.fillText(number.format(value), 1, y(value) + 4);
         }
-        form.addEventListener('submit', async event => {
-            event.preventDefault();
-            if (send.disabled) return;
-            const question = input.value.trim();
-            input.value = '';
-            await ask(question, question);
-            if (!input.disabled) input.focus({ preventScroll: true });
+        ctx.fillText(shortTime.format(new Date(chart.from)), 43, height - 3);
+        ctx.textAlign = 'right';
+        ctx.fillText(shortTime.format(new Date(chart.to)), width - 8, height - 3);
+        if (chart.alertAt) {
+            ctx.strokeStyle = '#b56122';
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath();
+            ctx.moveTo(x(chart.alertAt), 8);
+            ctx.lineTo(x(chart.alertAt), height - 26);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+        ctx.strokeStyle = '#176348';
+        ctx.fillStyle = '#176348';
+        ctx.lineWidth = 2;
+        let previous = null;
+        for (const point of chart.points) {
+            if (point.value !== null) {
+                if (previous) {
+                    ctx.beginPath();
+                    ctx.moveTo(x(previous.at), y(previous.value));
+                    ctx.lineTo(x(point.at), y(point.value));
+                    ctx.stroke();
+                }
+                ctx.beginPath();
+                ctx.arc(x(point.at), y(point.value), 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            previous = point.value === null ? null : point;
+        }
+    }
+
+    function toggleChat(open) {
+        const revalidate = !verified && !active;
+        setPanel(open, true);
+        save(true);
+        if (open && revalidate) restore().then(() => {
+            if (!panel.hidden && verified) question.focus({ preventScroll: true });
+        });
+        else if (open && !question.disabled && !form.hidden) question.focus({ preventScroll: true });
+        if (open) drawChart();
+    }
+
+    launcher.addEventListener('click', () => toggleChat(panel.hidden));
+    find('[data-collapse]').addEventListener('click', () => toggleChat(false));
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.defaultPrevented) toggleChat(false);
+    });
+    expand.addEventListener('click', () => {
+        state.expanded = !state.expanded;
+        setPanel(true);
+        drawChart();
+        save(true);
+    });
+    retry.addEventListener('click', () => restore());
+    find('[data-clear]').addEventListener('click', () => {
+        clearContent();
+        status.textContent = '';
+        update();
+        save(true);
+    });
+    find('[data-chart-back]').addEventListener('click', () => hideChart(true));
+    parcel.addEventListener('change', () => {
+        clearContent();
+        state.parcelId = parcel.value;
+        state.alertId = '';
+        save(true);
+        restore();
+    });
+    alert.addEventListener('change', () => {
+        clearContent();
+        state.alertId = alert.value;
+        status.textContent = '';
+        update();
+        save(true);
+    });
+    question.addEventListener('input', () => {
+        state.draft = question.value;
+        update();
+        save(true);
+    });
+    question.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        if (!submit.disabled) form.requestSubmit();
+    });
+    for (const prompt of prompts) prompt.addEventListener('click', () => ask(prompt.dataset.question));
+    form.addEventListener('submit', event => {
+        event.preventDefault();
+        ask(question.value.trim());
+    });
+    document.addEventListener('farm-assistant:open-alert', event => {
+        setPanel(true);
+        save(true);
+        restore(event.detail).then(() => {
+            if (verified && !panel.hidden) question.focus({ preventScroll: true });
         });
     });
+    document.addEventListener('submit', event => {
+        if (event.target.matches('[data-farm-assistant-logout]')) expire();
+    });
+    window.addEventListener('pagehide', () => {
+        active?.abort();
+        active = null;
+        invalidate();
+    });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        state = readState();
+        setPanel(state.opened);
+        if (state.opened) restore();
+    });
+    window.addEventListener('resize', drawChart);
+    window.visualViewport?.addEventListener('resize', () => {
+        const viewport = window.visualViewport;
+        const offset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+        root.toggleAttribute('data-keyboard', offset > 100);
+        root.style.setProperty('--assistant-keyboard-offset', offset + 'px');
+        root.style.setProperty('--assistant-available', Math.max(220, viewport.height - 18) + 'px');
+    });
+    setPanel(state.opened);
+    if (state.opened) restore();
 })();

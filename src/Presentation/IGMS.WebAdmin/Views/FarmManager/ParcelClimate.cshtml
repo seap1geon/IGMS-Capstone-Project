@@ -1,6 +1,7 @@
 @model IGMS.WebAdmin.Models.ParcelClimateViewModel
 @{
     Layout = "_LayoutManager";
+    ViewData["FarmAssistantParcelId"] = Model.ParcelId;
     ViewData["Title"] = "Khí hậu lô sâm Ngọc Linh";
     var latest = Model.Profiles.FirstOrDefault();
     var fields = new (string Name, string Label, string? Value, string Min, string Max, string Step)[]
@@ -15,7 +16,6 @@
     };
 }
 
-@await Html.PartialAsync("_FarmAssistant", (int?)Model.ParcelId)
 
 <a asp-action="Parcels" class="btn btn-outline-secondary mb-3">Quay về quản lý lô</a>
 <h1 class="h3 mb-3">Khí hậu sâm Ngọc Linh · Lô #@Model.ParcelId</h1>
