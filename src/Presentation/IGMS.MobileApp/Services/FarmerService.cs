@@ -9,18 +9,47 @@ namespace IGMS.MobileApp.Services;
 public sealed class FarmerService(HttpClient httpClient, AuthService authService)
 {
     public Task<FarmerDashboard> GetDashboardAsync() => GetAsync<FarmerDashboard>("api/farmer/dashboard");
-    public async Task<IReadOnlyList<FarmerAlert>> GetAlertsAsync()
-        => (await GetAsync<PagedResult<FarmerAlert>>("api/farmer/alerts?acknowledged=false")).Items;
-    public Task<FarmerReportSummary> GetReportSummaryAsync() => GetAsync<FarmerReportSummary>("api/farmer/reports/summary");
+    public async Task<IReadOnlyList<FarmerAlert>> GetAlertsAsync(bool? acknowledged = null, int pageSize = 50)
+    {
+        var alerts = new List<FarmerAlert>();
+        var page = 1;
+        int total;
+        do
+        {
+            var result = await GetAlertsPageAsync(acknowledged, page++, pageSize);
+            alerts.AddRange(result.Items);
+            total = result.TotalCount;
+        } while (alerts.Count < total);
+        return alerts;
+    }
+    public async Task<PagedResult<FarmerAlert>> GetAlertsPageAsync(bool? acknowledged, int page, int pageSize)
+    {
+        var status = acknowledged.HasValue ? $"&acknowledged={acknowledged.Value.ToString().ToLowerInvariant()}" : string.Empty;
+        return await GetAsync<PagedResult<FarmerAlert>>($"api/farmer/alerts?page={Math.Max(1, page)}&pageSize={Math.Clamp(pageSize, 1, 50)}{status}");
+    }
+    public Task<FarmerReportSummary> GetReportSummaryAsync(DateTime? from = null, DateTime? to = null, int? parcelId = null, string? deviceId = null)
+        => GetAsync<FarmerReportSummary>(BuildReportQuery("api/farmer/reports/summary", from, to, parcelId, deviceId));
+    public Task<List<FarmerEnvironmentPoint>> GetEnvironmentReportAsync(DateTime from, DateTime to, int? parcelId = null, string? deviceId = null)
+        => GetAsync<List<FarmerEnvironmentPoint>>(BuildReportQuery("api/farmer/reports/environment", from, to, parcelId, deviceId));
     public async Task<IReadOnlyList<FarmerJournal>> GetJournalsAsync() => await GetAsync<List<FarmerJournal>>("api/farmer/journals");
 
-    public Task AcknowledgeAlertAsync(long id) => SendAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge");
+    public Task AcknowledgeAlertAsync(long id, bool unresolve = false) => SendAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve.ToString().ToLowerInvariant()}");
     public Task SendIrrigationCommandAsync(IrrigationRequest request) => SendAsync(HttpMethod.Post, "api/farmer/irrigation", request);
     public Task CreateJournalAsync(JournalRequest request) => SendAsync(HttpMethod.Post, "api/farmer/journals", request);
     public Task UpdateJournalAsync(long id, JournalRequest request) => SendAsync(HttpMethod.Put, $"api/farmer/journals/{id}", request);
     public Task DeleteJournalAsync(long id) => SendAsync(HttpMethod.Delete, $"api/farmer/journals/{id}");
     public Task<T> GetForRoleAsync<T>(string path) => GetAsync<T>(path);
     public Task SendForRoleAsync(HttpMethod method, string path, object? body = null) => SendAsync(method, path, body);
+
+    private static string BuildReportQuery(string endpoint, DateTime? from, DateTime? to, int? parcelId, string? deviceId)
+    {
+        var query = new List<string>();
+        if (from.HasValue) query.Add($"from={Uri.EscapeDataString(from.Value.ToUniversalTime().ToString("O"))}");
+        if (to.HasValue) query.Add($"to={Uri.EscapeDataString(to.Value.ToUniversalTime().ToString("O"))}");
+        if (parcelId.HasValue) query.Add($"parcelId={parcelId.Value}");
+        if (!string.IsNullOrWhiteSpace(deviceId)) query.Add($"deviceId={Uri.EscapeDataString(deviceId)}");
+        return query.Count == 0 ? endpoint : $"{endpoint}?{string.Join("&", query)}";
+    }
 
     private async Task<T> GetAsync<T>(string path)
     {

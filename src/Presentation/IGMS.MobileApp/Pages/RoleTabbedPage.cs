@@ -7,11 +7,13 @@ public abstract class RoleTabbedPage : TabbedPage
 {
     private readonly AuthService _authService;
     private readonly FarmerService _farmerService;
+    private readonly TelemetryHubService _telemetryHub;
 
-    protected RoleTabbedPage(AuthService authService, FarmerService farmerService, string roleSubtitle)
+    protected RoleTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle)
     {
         _authService = authService;
         _farmerService = farmerService;
+        _telemetryHub = telemetryHub;
 
         Title = "IGMS SMART FARM";
         BarBackgroundColor = Color.FromArgb("#1B5E20");
@@ -99,7 +101,7 @@ public abstract class RoleTabbedPage : TabbedPage
         Application.Current!.MainPage = CreateLoginNavigation();
     }
 
-    private NavigationPage CreateLoginNavigation() => new(new MainPage(_authService, _farmerService))
+    private NavigationPage CreateLoginNavigation() => new(new MainPage(_authService, _farmerService, _telemetryHub))
     {
         BarBackgroundColor = Color.FromArgb("#1B5E20"),
         BarTextColor = Colors.White
