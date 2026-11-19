@@ -167,6 +167,29 @@ public class FarmerController : ControllerBase
         });
     }
 
+    [HttpPost("config/light-threshold")]
+    public async Task<IActionResult> UpdateLightThreshold([FromBody] UpdateLightThresholdDto input, CancellationToken cancellationToken)
+    {
+        if (input.LowThreshold < 10 || input.HighThreshold > 100000 || input.LowThreshold >= input.HighThreshold)
+            return BadRequest(new { message = "Ngưỡng không hợp lệ (Ngưỡng bật phải nhỏ hơn ngưỡng tắt, từ 10 - 100.000 Lux)." });
+
+        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
+
+        var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == input.DeviceId && d.GardenId == gardenId && !d.IsDeleted, cancellationToken);
+        if (device is null) return NotFound(new { message = "Không tìm thấy thiết bị trong vườn." });
+
+        var payload = new
+        {
+            light_threshold_low = input.LowThreshold,
+            light_threshold_high = input.HighThreshold,
+            is_auto_light = input.IsAutoLightEnabled ?? true,
+            updated_at = DateTime.UtcNow.ToString("o")
+        };
+
+        await _mqtt.PublishDeviceConfigAsync(gardenId, input.DeviceId, payload, cancellationToken);
+        return Ok(new { message = "Đã gửi cấu hình ngưỡng ánh sáng qua MQTT xuống thiết bị thành công.", low = input.LowThreshold, high = input.HighThreshold });
+    }
+
     [HttpGet("irrigation/{commandId}")]
     public async Task<IActionResult> IrrigationStatus(string commandId, CancellationToken ct)
     {
