@@ -14,6 +14,9 @@ public sealed class FarmGardenFormPage : ContentPage
     private readonly Entry _locationEntry;
     private readonly Entry _elevationEntry;
     private readonly Editor _descriptionEditor;
+    private readonly Entry _latitudeEntry;
+    private readonly Entry _longitudeEntry;
+    private readonly Label _locationStatusLabel;
     private readonly Image _imagePreview;
     private readonly Label _imagePathLabel;
     private readonly Border _imagePreviewContainer;
@@ -100,6 +103,64 @@ public sealed class FarmGardenFormPage : ContentPage
             Keyboard = Keyboard.Numeric,
             FontSize = 14
         };
+
+        _latitudeEntry = new Entry
+        {
+            Placeholder = "Vĩ độ, ví dụ 15.062400",
+            Text = existingGarden?.Latitude is double savedLatitude ? GardenLocationHelper.Format(savedLatitude) : string.Empty,
+            Keyboard = Keyboard.Numeric,
+            FontSize = 14
+        };
+
+        _longitudeEntry = new Entry
+        {
+            Placeholder = "Kinh độ, ví dụ 107.978100",
+            Text = existingGarden?.Longitude is double savedLongitude ? GardenLocationHelper.Format(savedLongitude) : string.Empty,
+            Keyboard = Keyboard.Numeric,
+            FontSize = 14
+        };
+
+        var savedCoordinates = GardenLocationHelper.Format(existingGarden?.Latitude, existingGarden?.Longitude);
+        _locationStatusLabel = new Label
+        {
+            Text = savedCoordinates != null
+                ? $"Vị trí đã lưu: {savedCoordinates}."
+                : "Chưa có tọa độ. Khi đứng tại vườn, bấm “Lấy vị trí hiện tại” để ghim chính xác.",
+            FontSize = 11,
+            TextColor = Color.FromArgb("#757575")
+        };
+
+        var gpsButton = CreateLocationButton("📍 Lấy vị trí hiện tại", async () => await UseCurrentLocationAsync());
+        var verifyAddressButton = CreateLocationButton("🔎 Kiểm tra địa chỉ", async () => await VerifyAddressAsync());
+        var openMapButton = CreateLocationButton("🗺️ Xem bản đồ", async () => await OpenMapAsync());
+
+        var latitudeWrapper = CreateInputWrapper(_latitudeEntry);
+        var longitudeWrapper = CreateInputWrapper(_longitudeEntry);
+        var coordinatesGrid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Star }
+            },
+            ColumnSpacing = 8,
+            Children = { latitudeWrapper, longitudeWrapper }
+        };
+        Grid.SetColumn(latitudeWrapper, 0);
+        Grid.SetColumn(longitudeWrapper, 1);
+
+        var locationActionsGrid = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Star }
+            },
+            ColumnSpacing = 8,
+            Children = { verifyAddressButton, openMapButton }
+        };
+        Grid.SetColumn(verifyAddressButton, 0);
+        Grid.SetColumn(openMapButton, 1);
 
         _descriptionEditor = new Editor
         {
@@ -197,6 +258,12 @@ public sealed class FarmGardenFormPage : ContentPage
                     CreateFieldLabel("VỊ TRÍ ĐỊA LÝ / XÃ HUYỆN *"),
                     CreateInputWrapper(_locationEntry),
 
+                    CreateFieldLabel("TỌA ĐỘ VƯỜN (VĨ ĐỘ · KINH ĐỘ)"),
+                    coordinatesGrid,
+                    gpsButton,
+                    locationActionsGrid,
+                    _locationStatusLabel,
+
                     CreateFieldLabel("ĐỘ CAO SO VỚI MỰC NƯỚC BIỂN (MÉT)"),
                     CreateInputWrapper(_elevationEntry),
 
@@ -263,6 +330,138 @@ public sealed class FarmGardenFormPage : ContentPage
         CharacterSpacing = .6
     };
 
+    private static Button CreateLocationButton(string text, Func<Task> action) => new()
+    {
+        Text = text,
+        FontSize = 12,
+        FontAttributes = FontAttributes.Bold,
+        BackgroundColor = Color.FromArgb("#E3F2FD"),
+        TextColor = Color.FromArgb("#0D47A1"),
+        BorderColor = Color.FromArgb("#90CAF9"),
+        BorderWidth = 1,
+        CornerRadius = 10,
+        HeightRequest = 40,
+        Command = new Command(async () => await action())
+    };
+
+    private void SetLocationStatus(string text, bool isError = false, bool isWarning = false)
+    {
+        _locationStatusLabel.Text = text;
+        _locationStatusLabel.TextColor = Color.FromArgb(isError ? "#C62828" : isWarning ? "#E65100" : "#2E7D32");
+    }
+
+    private bool TryReadCoordinates(out double? latitude, out double? longitude, out string? error)
+    {
+        longitude = null;
+        if (!GardenLocationHelper.TryParseCoordinate(_latitudeEntry.Text, out latitude)
+            || !GardenLocationHelper.TryParseCoordinate(_longitudeEntry.Text, out longitude))
+        {
+            error = "Tọa độ phải là số thập phân, ví dụ 15.0624 và 107.9781.";
+            return false;
+        }
+
+        error = GardenLocationHelper.Validate(latitude, longitude);
+        return error == null;
+    }
+
+    private async Task UseCurrentLocationAsync()
+    {
+        SetLocationStatus("Đang lấy vị trí hiện tại…");
+        var (location, error) = await GardenLocationHelper.GetCurrentLocationAsync();
+        if (location == null)
+        {
+            SetLocationStatus(error ?? "Không lấy được vị trí hiện tại.", isError: true);
+            return;
+        }
+
+        var validation = GardenLocationHelper.Validate(location.Latitude, location.Longitude);
+        if (validation != null)
+        {
+            SetLocationStatus($"Vị trí hiện tại {GardenLocationHelper.Format(location.Latitude, location.Longitude)}: {validation}", isError: true);
+            return;
+        }
+
+        _latitudeEntry.Text = GardenLocationHelper.Format(location.Latitude);
+        _longitudeEntry.Text = GardenLocationHelper.Format(location.Longitude);
+
+        var accuracy = location.Accuracy.HasValue ? $" (sai số khoảng ±{Math.Round(location.Accuracy.Value)} m)" : string.Empty;
+        var message = $"Đã ghim vị trí hiện tại{accuracy}.";
+        if (string.IsNullOrWhiteSpace(_locationEntry.Text))
+        {
+            var address = await GardenLocationHelper.ReverseGeocodeAsync(location.Latitude, location.Longitude);
+            if (!string.IsNullOrWhiteSpace(address))
+            {
+                _locationEntry.Text = address;
+                message += " Đã điền địa chỉ gợi ý, bạn có thể sửa lại.";
+            }
+        }
+
+        SetLocationStatus(message, isWarning: location.Accuracy > 100);
+    }
+
+    private async Task VerifyAddressAsync()
+    {
+        var address = _locationEntry.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            SetLocationStatus("Hãy nhập địa chỉ trước khi kiểm tra.", isError: true);
+            return;
+        }
+
+        SetLocationStatus("Đang kiểm tra địa chỉ…");
+        var (location, error) = await GardenLocationHelper.GeocodeAddressAsync(address);
+        if (location == null)
+        {
+            SetLocationStatus(error ?? "Không tìm thấy địa chỉ.", isError: true);
+            return;
+        }
+
+        var found = GardenLocationHelper.Format(location.Latitude, location.Longitude);
+        if (TryReadCoordinates(out var currentLatitude, out var currentLongitude, out _)
+            && currentLatitude.HasValue && currentLongitude.HasValue)
+        {
+            var replace = await DisplayAlert(
+                "Địa chỉ hợp lệ",
+                $"Địa chỉ được tìm thấy tại {found}. Vườn đang có tọa độ {GardenLocationHelper.Format(currentLatitude, currentLongitude)}.\n\n"
+                + "Vị trí theo địa chỉ thường chỉ là tâm xã. Thay tọa độ hiện tại bằng vị trí này?",
+                "Thay tọa độ", "Giữ nguyên");
+            if (!replace)
+            {
+                SetLocationStatus($"Địa chỉ hợp lệ ({found}). Đã giữ nguyên tọa độ hiện tại.");
+                return;
+            }
+        }
+
+        _latitudeEntry.Text = GardenLocationHelper.Format(location.Latitude);
+        _longitudeEntry.Text = GardenLocationHelper.Format(location.Longitude);
+        SetLocationStatus($"Địa chỉ hợp lệ. Tọa độ gần đúng {found} (thường là tâm xã). Khi đứng tại vườn, hãy bấm “Lấy vị trí hiện tại” để chính xác hơn.", isWarning: true);
+    }
+
+    private async Task OpenMapAsync()
+    {
+        if (!TryReadCoordinates(out var latitude, out var longitude, out var error))
+        {
+            SetLocationStatus(error ?? "Tọa độ không hợp lệ.", isError: true);
+            return;
+        }
+
+        var uri = GardenLocationHelper.SearchUri(latitude, longitude, _locationEntry.Text);
+        if (uri == null)
+        {
+            SetLocationStatus("Chưa có tọa độ hoặc địa chỉ để mở bản đồ.", isError: true);
+            return;
+        }
+
+        try
+        {
+            await GardenLocationHelper.OpenAsync(uri);
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Không mở được bản đồ", ex.Message, "Đóng");
+        }
+    }
+
     private static Border CreateInputWrapper(View content) => new()
     {
         Stroke = Color.FromArgb("#D0E7D2"),
@@ -326,6 +525,12 @@ public sealed class FarmGardenFormPage : ContentPage
             return;
         }
 
+        if (!TryReadCoordinates(out var latitude, out var longitude, out var coordinateError))
+        {
+            await DisplayAlert("Lỗi tọa độ", coordinateError ?? "Tọa độ không hợp lệ.", "Đóng");
+            return;
+        }
+
         double.TryParse(_elevationEntry.Text, out var elevation);
         var description = _descriptionEditor.Text?.Trim();
 
@@ -336,6 +541,8 @@ public sealed class FarmGardenFormPage : ContentPage
             {
                 Name = name,
                 Location = location,
+                Latitude = latitude,
+                Longitude = longitude,
                 ElevationMeters = elevation > 0 ? elevation : 1800,
                 Description = description,
                 MediaPath = _selectedMediaPath

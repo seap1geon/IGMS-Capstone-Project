@@ -65,6 +65,11 @@
                             <i class="bi bi-cpu-fill"></i>
                             <span class="sidebar-link-text">Thiết Bị (Devices)</span>
                         </a>
+                        <a class="nav-link @(currentController == "GardenStaff" ? "active" : "")"
+                           asp-controller="GardenStaff" asp-action="Index">
+                            <i class="bi bi-person-lines-fill"></i>
+                            <span class="sidebar-link-text">Nhân sự vườn</span>
+                        </a>
                     </nav>
 
                     <div class="nav-label mt-3">Hệ Thống (System)</div>
@@ -129,6 +134,11 @@
                            asp-controller="Device" asp-action="Index">
                             <i class="bi bi-cpu-fill"></i>
                             <span>Thiết Bị (Devices)</span>
+                        </a>
+                        <a class="nav-link @(currentController == "GardenStaff" ? "active" : "")"
+                           asp-controller="GardenStaff" asp-action="Index">
+                            <i class="bi bi-person-lines-fill"></i>
+                            <span>Nhân sự vườn</span>
                         </a>
                     </nav>
 

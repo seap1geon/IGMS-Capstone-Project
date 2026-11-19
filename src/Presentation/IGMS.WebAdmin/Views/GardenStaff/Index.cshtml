@@ -1,0 +1,471 @@
+@model IGMS.WebAdmin.Models.GardenStaffPageViewModel
+@using IGMS.Application.DTOs
+@{
+    Layout = Model.IsAdmin ? "_LayoutAdmin" : "_LayoutManager";
+    var selected = Model.Selected;
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+}
+@functions {
+    static string Initials(string? name)
+    {
+        var parts = (name ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => (parts[^2][..1] + parts[^1][..1]).ToUpperInvariant()
+        };
+    }
+
+    static string AvatarTone(string? key)
+    {
+        string[] tones = ["#059669", "#0284c7", "#7c3aed", "#d97706", "#db2777", "#0d9488", "#4f46e5"];
+        var hash = 0;
+        foreach (var c in key ?? string.Empty) hash = (hash * 31 + c) & 0x7fffffff;
+        return tones[hash % tones.Length];
+    }
+}
+
+<div class="staff-page">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1 class="h4 fw-bold mb-1"><i class="bi bi-people-fill text-success me-2"></i>Nhân sự vườn</h1>
+            <p class="text-muted small mb-0">
+                @(Model.IsAdmin
+                    ? "Giao quản lý vườn cho FarmManager và duyệt nông hộ vào từng vườn. Mỗi nông hộ chỉ thuộc một vườn."
+                    : "Thêm nông hộ vào vườn bạn quản lý, sau đó giao lô cho họ ở trang Lô canh tác.")
+            </p>
+        </div>
+    </div>
+
+    @if (Model.Gardens.Count == 0)
+    {
+        <div class="staff-empty card border-0 shadow-sm rounded-4">
+            <i class="bi bi-tree"></i>
+            <h2 class="h6 fw-semibold mt-2 mb-1">Chưa có vườn nào</h2>
+            <p class="text-muted small mb-0">@(Model.IsAdmin ? "Tạo vườn ở trang Vùng trồng trước khi phân công." : "Bạn chưa được giao quản lý vườn nào.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            <!-- Garden list -->
+            <div class="col-lg-4 col-xl-3">
+                <div class="card border-0 shadow-sm rounded-4 staff-garden-list">
+                    <div class="card-body p-3">
+                        <div class="input-group input-group-sm mb-3">
+                            <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
+                            <input type="search" class="form-control" id="staffGardenFilter" placeholder="Tìm vườn…" autocomplete="off">
+                        </div>
+                        <div class="list-group list-group-flush" id="staffGardenItems">
+                            @foreach (var garden in Model.Gardens)
+                            {
+                                var active = selected?.GardenId == garden.GardenId;
+                                <a class="list-group-item list-group-item-action staff-garden-item @(active ? "active" : "")"
+                                   href="@Url.Action("Index", new { gardenId = garden.GardenId })"
+                                   data-filter="@($"{garden.GardenName} {garden.Location}".ToLowerInvariant())"
+                                   aria-current="@(active ? "page" : null)">
+                                    <div class="d-flex align-items-start gap-2">
+                                        <span class="staff-garden-icon"><i class="bi bi-tree-fill"></i></span>
+                                        <div class="flex-grow-1 min-w-0">
+                                            <div class="fw-semibold text-truncate">@garden.GardenName</div>
+                                            <div class="small text-muted text-truncate">@(garden.Location ?? "Chưa cập nhật vị trí")</div>
+                                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                                @if (garden.ManagerCount == 0)
+                                                {
+                                                    <span class="badge rounded-pill text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>Chưa có quản lý</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="staff-chip"><i class="bi bi-person-badge"></i>@garden.ManagerCount quản lý</span>
+                                                }
+                                                <span class="staff-chip"><i class="bi bi-people"></i>@garden.FarmerCount nông hộ</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Selected garden -->
+            <div class="col-lg-8 col-xl-9">
+                @if (selected != null)
+                {
+                    <div class="card border-0 shadow-sm rounded-4 mb-4 staff-hero">
+                        <div class="card-body d-flex flex-wrap align-items-center gap-3">
+                            <span class="staff-hero-icon"><i class="bi bi-tree-fill"></i></span>
+                            <div class="flex-grow-1 min-w-0">
+                                <h2 class="h5 fw-bold mb-0 text-truncate">@selected.GardenName</h2>
+                                <div class="small text-muted"><i class="bi bi-geo-alt me-1"></i>@(selected.Location ?? "Chưa cập nhật vị trí")</div>
+                            </div>
+                            <div class="d-flex gap-3 text-center">
+                                <div class="staff-stat"><div class="staff-stat-value">@selected.Managers.Count</div><div class="staff-stat-label">Quản lý</div></div>
+                                <div class="staff-stat"><div class="staff-stat-value">@selected.Farmers.Count</div><div class="staff-stat-label">Nông hộ</div></div>
+                                <div class="staff-stat"><div class="staff-stat-value">@selected.Farmers.Sum(f => f.Parcels.Count)</div><div class="staff-stat-label">Lô đã giao</div></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Managers -->
+                    <div class="card border-0 shadow-sm rounded-4 mb-4">
+                        <div class="card-header bg-transparent border-0 pt-3 px-4 d-flex align-items-center justify-content-between gap-2">
+                            <div>
+                                <h3 class="h6 fw-bold mb-0">Quản lý vườn</h3>
+                                <div class="small text-muted">FarmManager được xem và quản lý vườn, lô, thiết bị của vườn này.</div>
+                            </div>
+                            @if (Model.IsAdmin)
+                            {
+                                <button type="button" class="btn btn-success btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addManagerModal">
+                                    <i class="bi bi-person-plus me-1"></i>Giao quản lý
+                                </button>
+                            }
+                        </div>
+                        <div class="card-body pt-2 px-4">
+                            @if (selected.Managers.Count == 0)
+                            {
+                                <div class="staff-empty-inline"><i class="bi bi-person-x"></i>Vườn chưa có người quản lý.@(Model.IsAdmin ? " Bấm “Giao quản lý” để chọn FarmManager." : "")</div>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled mb-0 staff-people">
+                                    @foreach (var manager in selected.Managers)
+                                    {
+                                        <li class="staff-person">
+                                            <span class="staff-avatar" style="background:@AvatarTone(manager.UserId)">@Initials(manager.FullName)</span>
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="fw-semibold text-truncate">@manager.FullName</div>
+                                                <div class="small text-muted text-truncate">@manager.Email</div>
+                                            </div>
+                                            <div class="d-none d-md-block text-end small text-muted me-2">
+                                                <span class="staff-chip @(manager.Source == "Created" ? "staff-chip-green" : "staff-chip-blue")">
+                                                    @(manager.Source == "Created" ? "Tự tạo vườn" : "Admin giao")
+                                                </span>
+                                                <div class="mt-1">từ @manager.StartedAt.ToLocalTime().ToString("dd/MM/yyyy", culture)@(manager.AssignedByName != null && manager.Source != "Created" ? $" · bởi {manager.AssignedByName}" : "")</div>
+                                            </div>
+                                            @if (Model.IsAdmin)
+                                            {
+                                                <form asp-action="RemoveManager" method="post" class="m-0"
+                                                      data-igms-confirm="@manager.FullName sẽ không còn thấy và quản lý vườn “@selected.GardenName” (kể cả khi họ là người tạo vườn)."
+                                                      data-confirm-title="Thu hồi quyền quản lý"
+                                                      data-confirm-action="Thu hồi"
+                                                      data-confirm-danger="true">
+                                                    <input type="hidden" name="gardenId" value="@selected.GardenId">
+                                                    <input type="hidden" name="userId" value="@manager.UserId">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3"><i class="bi bi-person-dash me-1"></i>Thu hồi</button>
+                                                </form>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Farmers -->
+                    <div class="card border-0 shadow-sm rounded-4">
+                        <div class="card-header bg-transparent border-0 pt-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div>
+                                <h3 class="h6 fw-bold mb-0">Nông hộ thuộc vườn</h3>
+                                <div class="small text-muted">Nông hộ chỉ thấy các lô được giao. Giao lô ở trang Lô canh tác.</div>
+                            </div>
+                            <div class="d-flex gap-2">
+                                @if (!Model.IsAdmin)
+                                {
+                                    <a class="btn btn-outline-secondary btn-sm rounded-pill px-3" href="@Url.Action("Parcels", "FarmManager", new { gardenId = selected.GardenId })">
+                                        <i class="bi bi-bounding-box me-1"></i>Giao lô
+                                    </a>
+                                }
+                                <button type="button" class="btn btn-success btn-sm rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addFarmerModal">
+                                    <i class="bi bi-person-plus me-1"></i>Thêm nông hộ
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body pt-2 px-4">
+                            @if (selected.Farmers.Count == 0)
+                            {
+                                <div class="staff-empty-inline"><i class="bi bi-people"></i>Vườn chưa có nông hộ. Bấm “Thêm nông hộ” để chọn người có sẵn hoặc mời qua email.</div>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled mb-0 staff-people">
+                                    @foreach (var farmer in selected.Farmers)
+                                    {
+                                        <li class="staff-person">
+                                            <span class="staff-avatar" style="background:@AvatarTone(farmer.UserId)">@Initials(farmer.FullName)</span>
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="fw-semibold text-truncate">
+                                                    @farmer.FullName
+                                                    @if (farmer.PendingActivation)
+                                                    {
+                                                        <span class="badge rounded-pill text-bg-light border ms-1 fw-normal">Chờ kích hoạt</span>
+                                                    }
+                                                </div>
+                                                <div class="small text-muted text-truncate">@farmer.Email</div>
+                                            </div>
+                                            <div class="d-none d-md-flex flex-wrap justify-content-end gap-1 me-2 staff-parcels">
+                                                @if (farmer.Parcels.Count == 0)
+                                                {
+                                                    <span class="small text-muted fst-italic">Chưa được giao lô</span>
+                                                }
+                                                else
+                                                {
+                                                    foreach (var parcel in farmer.Parcels)
+                                                    {
+                                                        <span class="staff-chip staff-chip-green"><i class="bi bi-bounding-box"></i>@parcel.Name</span>
+                                                    }
+                                                }
+                                            </div>
+                                            <form asp-action="RemoveFarmer" method="post" class="m-0"
+                                                  data-igms-confirm="@(farmer.Parcels.Count > 0 ? $"{farmer.FullName} đang giữ {farmer.Parcels.Count} lô. Bỏ khỏi vườn sẽ kết thúc phân công các lô này." : $"{farmer.FullName} sẽ không còn thuộc vườn “{selected.GardenName}”.")"
+                                                  data-confirm-title="Bỏ nông hộ khỏi vườn"
+                                                  data-confirm-action="Bỏ khỏi vườn"
+                                                  data-confirm-danger="true">
+                                                <input type="hidden" name="gardenId" value="@selected.GardenId">
+                                                <input type="hidden" name="userId" value="@farmer.UserId">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3"><i class="bi bi-person-dash me-1"></i><span class="d-none d-sm-inline">Bỏ khỏi vườn</span></button>
+                                            </form>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (selected != null)
+{
+    @* Add farmer: existing account or invitation *@
+    <div class="modal fade" id="addFarmerModal" tabindex="-1" aria-labelledby="addFarmerTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered staff-dialog"><div class="modal-content border-0 shadow staff-modal">
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-3">
+                    <span class="staff-modal-icon"><i class="bi bi-person-plus-fill"></i></span>
+                    <div>
+                        <h5 class="modal-title mb-0" id="addFarmerTitle">Thêm nông hộ vào vườn</h5>
+                        <div class="small text-muted">@selected.GardenName</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <ul class="nav nav-pills nav-fill staff-tabs mb-3" role="tablist">
+                    <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#farmerPickPane" type="button" role="tab"><i class="bi bi-list-check me-1"></i>Chọn nông hộ có sẵn</button></li>
+                    <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#farmerInvitePane" type="button" role="tab"><i class="bi bi-envelope me-1"></i>Mời qua email</button></li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="farmerPickPane" role="tabpanel">
+                        <form asp-action="AddFarmer" method="post" data-staff-picker data-candidates-url="@Url.Action("FarmerCandidates", new { gardenId = selected.GardenId })">
+                            <input type="hidden" name="gardenId" value="@selected.GardenId">
+                            <div class="input-group mb-2">
+                                <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
+                                <input type="search" class="form-control" data-picker-search placeholder="Tìm theo tên hoặc email…" autocomplete="off">
+                            </div>
+                            <div class="list-group staff-picker-list" data-picker-list><div class="text-center text-muted small py-4">Đang tải…</div></div>
+                            <div class="form-text">Chỉ nông hộ chưa thuộc vườn nào mới chọn được. Nông hộ đang ở vườn khác cần được bỏ phân công ở vườn đó trước.</div>
+                            <div class="d-flex justify-content-end gap-2 mt-3">
+                                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+                                <button type="submit" class="btn btn-success px-4" data-picker-submit disabled><i class="bi bi-check2 me-1"></i>Thêm vào vườn</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="tab-pane fade" id="farmerInvitePane" role="tabpanel">
+                        <form asp-action="InviteFarmer" method="post">
+                            <input type="hidden" name="gardenId" value="@selected.GardenId">
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold" for="inviteFullName">Họ và tên <span class="text-danger">*</span></label>
+                                <input class="form-control" id="inviteFullName" name="FullName" maxlength="200" required placeholder="Ví dụ: Hồ Văn Lâm">
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold" for="inviteEmail">Email <span class="text-danger">*</span></label>
+                                <input class="form-control" id="inviteEmail" name="Email" type="email" maxlength="256" required placeholder="nongho@example.com">
+                            </div>
+                            <div class="form-text"><i class="bi bi-info-circle me-1"></i>Tài khoản được tạo với vai trò <strong>Nông hộ</strong> và thuộc vườn này. Người nhận đặt mật khẩu qua liên kết trong email.</div>
+                            <div class="d-flex justify-content-end gap-2 mt-3">
+                                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+                                <button type="submit" class="btn btn-success px-4"><i class="bi bi-send me-1"></i>Gửi lời mời</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div></div>
+    </div>
+
+    if (Model.IsAdmin)
+    {
+        @* Assign a FarmManager *@
+        <div class="modal fade" id="addManagerModal" tabindex="-1" aria-labelledby="addManagerTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered staff-dialog"><div class="modal-content border-0 shadow staff-modal">
+                <div class="modal-header">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="staff-modal-icon"><i class="bi bi-person-badge-fill"></i></span>
+                        <div>
+                            <h5 class="modal-title mb-0" id="addManagerTitle">Giao quản lý vườn</h5>
+                            <div class="small text-muted">@selected.GardenName</div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <form asp-action="AddManager" method="post" data-staff-picker data-candidates-url="@Url.Action("ManagerCandidates", new { gardenId = selected.GardenId })">
+                        <input type="hidden" name="gardenId" value="@selected.GardenId">
+                        <div class="input-group mb-2">
+                            <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
+                            <input type="search" class="form-control" data-picker-search placeholder="Tìm FarmManager theo tên hoặc email…" autocomplete="off">
+                        </div>
+                        <div class="list-group staff-picker-list" data-picker-list><div class="text-center text-muted small py-4">Đang tải…</div></div>
+                        <div class="form-text">Một vườn có thể có nhiều người quản lý; một FarmManager có thể quản lý nhiều vườn.</div>
+                        <div class="d-flex justify-content-end gap-2 mt-3">
+                            <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+                            <button type="submit" class="btn btn-success px-4" data-picker-submit disabled><i class="bi bi-check2 me-1"></i>Giao quản lý</button>
+                        </div>
+                    </form>
+                </div>
+            </div></div>
+        </div>
+    }
+}
+
+<style>
+    .staff-page .min-w-0 { min-width: 0; }
+    .staff-garden-list { position: sticky; top: 1rem; }
+    .staff-garden-list .list-group { max-height: calc(100vh - 260px); overflow-y: auto; }
+    .staff-garden-item { border: 0; border-radius: .75rem !important; margin-bottom: .25rem; padding: .7rem .75rem; }
+    .staff-garden-item.active { background: rgba(5, 150, 105, .1); color: inherit; border-left: 3px solid var(--igms-primary, #059669); }
+    .staff-garden-icon, .staff-hero-icon, .staff-modal-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: .75rem; background: rgba(5, 150, 105, .12); color: var(--igms-primary, #059669); }
+    .staff-garden-icon { width: 2.1rem; height: 2.1rem; }
+    .staff-hero-icon { width: 3rem; height: 3rem; font-size: 1.35rem; }
+    .staff-modal-icon { width: 2.5rem; height: 2.5rem; font-size: 1.15rem; }
+    .staff-hero { background: linear-gradient(120deg, rgba(5, 150, 105, .08), rgba(5, 150, 105, 0) 60%); }
+    .staff-stat { min-width: 4.5rem; padding: .35rem .75rem; border-radius: .75rem; background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); }
+    .staff-stat-value { font-size: 1.15rem; font-weight: 700; line-height: 1.2; }
+    .staff-stat-label { font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); }
+    .staff-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 500; background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); border: 1px solid var(--bs-border-color); }
+    .staff-chip-green { background: rgba(5, 150, 105, .1); color: #047857; border-color: rgba(5, 150, 105, .25); }
+    .staff-chip-blue { background: rgba(2, 132, 199, .1); color: #0369a1; border-color: rgba(2, 132, 199, .25); }
+    .staff-people { display: flex; flex-direction: column; }
+    .staff-person { display: flex; align-items: center; gap: .85rem; padding: .75rem 0; border-bottom: 1px solid var(--bs-border-color); }
+    .staff-person:last-child { border-bottom: 0; }
+    .staff-avatar { width: 2.5rem; height: 2.5rem; flex-shrink: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; font-size: .85rem; }
+    .staff-parcels { max-width: 45%; }
+    .staff-empty, .staff-empty-inline { color: var(--bs-secondary-color); }
+    .staff-empty { padding: 3rem 1rem; text-align: center; }
+    .staff-empty > i { font-size: 2rem; color: var(--igms-primary, #059669); }
+    .staff-empty-inline { display: flex; align-items: center; gap: .6rem; padding: 1rem; border: 1px dashed var(--bs-border-color); border-radius: .75rem; font-size: .9rem; }
+    .staff-dialog { --bs-modal-width: 560px; }
+    .staff-modal { border-radius: 1rem; overflow: hidden; }
+    .staff-modal .modal-header { background: linear-gradient(180deg, rgba(5, 150, 105, .07), transparent); }
+    .staff-tabs .nav-link { font-size: .875rem; border-radius: .6rem; color: var(--bs-secondary-color); }
+    .staff-tabs .nav-link.active { background: var(--igms-primary, #059669); color: #fff; }
+    .staff-picker-list { max-height: 300px; overflow-y: auto; border-radius: .75rem; }
+    .staff-picker-list .list-group-item { display: flex; align-items: center; gap: .75rem; cursor: pointer; }
+    .staff-picker-list .list-group-item.disabled { opacity: .6; cursor: not-allowed; }
+    .staff-picker-list .list-group-item:has(input:checked) { background: rgba(5, 150, 105, .08); border-color: rgba(5, 150, 105, .35); }
+    [data-theme="dark"] .staff-stat, [data-theme="dark"] .staff-chip { background: rgba(255, 255, 255, .04); border-color: var(--igms-night-line, #35434a); }
+    [data-theme="dark"] .staff-chip-green { color: var(--igms-accent, #34d399); }
+</style>
+
+@section Scripts {
+<script>
+(() => {
+    'use strict';
+
+    // Garden list filter
+    const filter = document.getElementById('staffGardenFilter');
+    filter?.addEventListener('input', () => {
+        const text = filter.value.trim().toLowerCase();
+        document.querySelectorAll('#staffGardenItems [data-filter]').forEach(item => {
+            item.classList.toggle('d-none', text !== '' && !item.dataset.filter.includes(text));
+        });
+    });
+
+    // Candidate pickers (farmers / managers), loaded when the modal opens
+    const tones = ['#059669', '#0284c7', '#7c3aed', '#d97706', '#db2777', '#0d9488', '#4f46e5'];
+    const toneOf = key => { let h = 0; for (const c of key || '') h = (h * 31 + c.charCodeAt(0)) & 0x7fffffff; return tones[h % tones.length]; };
+    const initialsOf = name => {
+        const parts = (name || '?').trim().split(/\s+/);
+        return (parts.length > 1 ? parts.at(-2)[0] + parts.at(-1)[0] : parts[0][0]).toUpperCase();
+    };
+
+    document.querySelectorAll('form[data-staff-picker]').forEach(form => {
+        const list = form.querySelector('[data-picker-list]');
+        const search = form.querySelector('[data-picker-search]');
+        const submit = form.querySelector('[data-picker-submit]');
+        const modal = form.closest('.modal');
+        let timer = 0;
+        let requestId = 0;
+
+        const render = candidates => {
+            submit.disabled = true;
+            if (candidates.length === 0) {
+                list.innerHTML = '<div class="text-center text-muted small py-4"><i class="bi bi-inbox d-block fs-4 mb-1"></i>Không có người phù hợp.</div>';
+                return;
+            }
+            list.replaceChildren(...candidates.map(candidate => {
+                const item = document.createElement('label');
+                item.className = `list-group-item list-group-item-action${candidate.available ? '' : ' disabled'}`;
+                const radio = document.createElement('input');
+                radio.type = 'radio';
+                radio.name = 'userId';
+                radio.value = candidate.userId;
+                radio.className = 'form-check-input mt-0';
+                radio.disabled = !candidate.available;
+                radio.addEventListener('change', () => { submit.disabled = false; });
+                const avatar = document.createElement('span');
+                avatar.className = 'staff-avatar';
+                avatar.style.background = toneOf(candidate.userId);
+                avatar.textContent = initialsOf(candidate.fullName);
+                const text = document.createElement('div');
+                text.className = 'flex-grow-1 min-w-0';
+                const name = document.createElement('div');
+                name.className = 'fw-semibold text-truncate';
+                name.textContent = candidate.fullName;
+                const email = document.createElement('div');
+                email.className = 'small text-muted text-truncate';
+                email.textContent = candidate.email;
+                text.append(name, email);
+                item.append(radio, avatar, text);
+                if (candidate.currentGardenName) {
+                    const note = document.createElement('span');
+                    note.className = `staff-chip ${candidate.available ? '' : 'text-danger'}`;
+                    note.textContent = candidate.available ? candidate.currentGardenName : `Đang thuộc vườn ${candidate.currentGardenName}`;
+                    item.append(note);
+                }
+                return item;
+            }));
+        };
+
+        const load = async () => {
+            const id = ++requestId;
+            const url = new URL(form.dataset.candidatesUrl, window.location.origin);
+            if (search.value.trim()) url.searchParams.set('search', search.value.trim());
+            try {
+                const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json();
+                if (id === requestId) render(data);
+            } catch (error) {
+                if (id === requestId) list.innerHTML = '<div class="text-center text-danger small py-4">Không tải được danh sách, hãy thử lại.</div>';
+            }
+        };
+
+        search.addEventListener('input', () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(load, 300);
+        });
+        modal?.addEventListener('shown.bs.modal', () => {
+            search.value = '';
+            load();
+            search.focus();
+        });
+    });
+})();
+</script>
+}

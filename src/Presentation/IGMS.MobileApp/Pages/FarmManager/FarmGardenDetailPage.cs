@@ -10,6 +10,7 @@ public sealed class FarmGardenDetailPage : ContentPage
     private readonly GardenSummary _garden;
     private readonly VerticalStackLayout _parcelsContainer;
     private readonly RefreshView _refreshView;
+    private readonly Label _locationLabel;
     private bool _isPopping = false;
 
     public FarmGardenDetailPage(ManagementService management, GardenSummary garden)
@@ -66,6 +67,17 @@ public sealed class FarmGardenDetailPage : ContentPage
             }
         };
 
+        _locationLabel = new Label
+        {
+            Text = BuildLocationText(garden),
+            FontSize = 13,
+            TextColor = Color.FromArgb("#1565C0"),
+            GestureRecognizers =
+            {
+                new TapGestureRecognizer { Command = new Command(async () => await OpenGardenMapAsync(directions: false)) }
+            }
+        };
+
         // Garden Header Card
         var gardenCard = new Border
         {
@@ -81,8 +93,22 @@ public sealed class FarmGardenDetailPage : ContentPage
                 Children =
                 {
                     new Label { Text = garden.Name, FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
-                    new Label { Text = $"📍 {garden.Location ?? "Chưa có vị trí"}", FontSize = 13, TextColor = Color.FromArgb("#424242") },
+                    _locationLabel,
                     new Label { Text = $"⛰️ Độ cao: {garden.ElevationMeters?.ToString("N0") ?? "--"} m · Tổng diện tích: {garden.TotalParcelAreaSquareMeters:N0} m²", FontSize = 12, TextColor = Color.FromArgb("#2E7D32"), FontAttributes = FontAttributes.Bold },
+                    new Grid
+                    {
+                        ColumnDefinitions =
+                        {
+                            new ColumnDefinition { Width = GridLength.Star },
+                            new ColumnDefinition { Width = GridLength.Star }
+                        },
+                        ColumnSpacing = 10,
+                        Children =
+                        {
+                            CreateActionButton("🗺️ Xem bản đồ", Color.FromArgb("#1565C0"), async () => await OpenGardenMapAsync(directions: false), 0),
+                            CreateActionButton("🧭 Chỉ đường", Color.FromArgb("#1565C0"), async () => await OpenGardenMapAsync(directions: true), 1)
+                        }
+                    },
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
                     new Grid
                     {
@@ -360,12 +386,45 @@ public sealed class FarmGardenDetailPage : ContentPage
             {
                 _garden.Name = refreshed.Name;
                 _garden.Location = refreshed.Location;
+                _garden.Latitude = refreshed.Latitude;
+                _garden.Longitude = refreshed.Longitude;
+                _locationLabel.Text = BuildLocationText(_garden);
                 _garden.ElevationMeters = refreshed.ElevationMeters;
                 _garden.Description = refreshed.Description;
                 _garden.MediaPath = refreshed.MediaPath;
             }
             await LoadParcelsAsync();
         }));
+    }
+
+    private static string BuildLocationText(GardenSummary garden)
+    {
+        var coordinates = GardenLocationHelper.Format(garden.Latitude, garden.Longitude);
+        var address = string.IsNullOrWhiteSpace(garden.Location) ? "Chưa có địa chỉ" : garden.Location;
+        return coordinates != null
+            ? $"📍 {address}\n🧭 {coordinates} · chạm để mở Google Maps"
+            : $"📍 {address} (chưa ghim tọa độ, bản đồ sẽ tìm theo địa chỉ)";
+    }
+
+    private async Task OpenGardenMapAsync(bool directions)
+    {
+        var uri = directions
+            ? GardenLocationHelper.DirectionsUri(_garden.Latitude, _garden.Longitude, _garden.Location)
+            : GardenLocationHelper.SearchUri(_garden.Latitude, _garden.Longitude, _garden.Location);
+        if (uri == null)
+        {
+            await DisplayAlert("Chưa có vị trí", "Vườn chưa có tọa độ hoặc địa chỉ. Hãy chỉnh sửa vườn để thêm vị trí.", "Đóng");
+            return;
+        }
+
+        try
+        {
+            await GardenLocationHelper.OpenAsync(uri);
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("Không mở được bản đồ", ex.Message, "Đóng");
+        }
     }
 
     private async Task AddParcelAsync()

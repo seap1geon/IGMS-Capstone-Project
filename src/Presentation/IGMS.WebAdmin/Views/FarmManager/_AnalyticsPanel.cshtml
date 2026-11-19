@@ -1,0 +1,182 @@
+@model IGMS.WebAdmin.Models.ManagerAnalyticsPanelModel
+@*
+    Shared analytics block of the FarmManager portal (rules: CLAUDE.md, "Quy tắc giao diện WebAdmin"):
+    toolbar, 4 KPI cards (microclimate, moisture & temperature, irrigation, alerts) and the trend chart.
+    Logic: wwwroot/js/manager-analytics.js. Styles: wwwroot/css/manager-analytics.css.
+    Overview: garden + parcel filters. Parcel climate page: locked to Model.ParcelId.
+*@
+@{
+    var locked = Model.ParcelId.HasValue;
+}
+
+<section class="ma-panel" data-manager-analytics
+         data-scope-url="@Url.Action("AnalyticsScope", "FarmManager")"
+         data-summary-url="@Url.Action("AnalyticsSummary", "FarmManager")"
+         data-series-url="@Url.Action("AnalyticsSeries", "FarmManager")"
+         data-parcel-id="@Model.ParcelId"
+         data-scope-name="@Model.ScopeName"
+         data-default-range="@Model.DefaultRange">
+
+    <div class="ma-print-head d-none d-print-block">
+        <div class="fw-bold">HỆ THỐNG IGMS · BÁO CÁO VI KHÍ HẬU VÀ VẬN HÀNH TƯỚI</div>
+        <div>Phạm vi: <strong data-ma="print-scope">@Model.ScopeName</strong> · Thời gian: <strong data-ma="print-period">--</strong></div>
+    </div>
+
+    <div class="ma-toolbar">
+        <div class="ma-toolbar-title">
+            <h3 class="ma-title">@Model.Title</h3>
+            <div class="ma-sub">
+                @if (!locked)
+                {
+                    <span data-ma="scope-label">@Model.ScopeName</span><span> · </span>
+                }
+                <span data-ma="period">--</span> · trung bình theo <span data-ma="granularity">ngày</span>
+            </div>
+        </div>
+        <div class="ma-filters d-print-none">
+            @if (!locked)
+            {
+                <label class="ma-field">
+                    <span class="ma-field-label">Vườn</span>
+                    <select class="form-select" data-ma="garden" aria-label="Lọc theo vườn">
+                        <option value="">Tất cả vườn</option>
+                    </select>
+                </label>
+                <label class="ma-field">
+                    <span class="ma-field-label">Lô</span>
+                    <select class="form-select" data-ma="parcel" aria-label="Lọc theo lô" disabled>
+                        <option value="">Tất cả lô</option>
+                    </select>
+                </label>
+            }
+            <div class="ig-seg" role="group" aria-label="Khoảng thời gian">
+                <button type="button" data-ma-range="24h">24 giờ</button>
+                <button type="button" data-ma-range="7d">7 ngày</button>
+                <button type="button" data-ma-range="30d">30 ngày</button>
+                <button type="button" data-ma-range="custom">Tùy chọn</button>
+            </div>
+            <div class="ma-custom d-none" data-ma="custom">
+                <input type="date" class="form-control" data-ma="from" aria-label="Từ ngày">
+                <span class="text-muted">–</span>
+                <input type="date" class="form-control" data-ma="to" aria-label="Đến ngày">
+            </div>
+            <button type="button" class="ig-btn ig-btn-export" data-ma="export"><i class="bi bi-download"></i>Xuất CSV</button>
+            <button type="button" class="ig-btn" data-ma="print"><i class="bi bi-printer"></i>In</button>
+        </div>
+    </div>
+
+    <div class="alert alert-warning small py-2 px-3 mb-0 d-none" data-ma="error" role="alert"></div>
+
+    <div class="ma-kpis">
+        <article class="ma-kpi" data-ma="kpi-climate" data-tone="good">
+            <div class="ma-kpi-head">
+                <span class="ma-kpi-label">Vi khí hậu đạt chuẩn</span>
+                <span class="ma-kpi-icon"><i class="bi bi-shield-check"></i></span>
+            </div>
+            <div class="ma-kpi-value">
+                <span class="ma-num" data-ma="optimal">--</span><span class="ma-unit">%</span>
+                <span class="ma-chip" data-ma="optimal-chip">Chưa có DL</span>
+            </div>
+            <div class="ma-kpi-sub">Thời gian đạt 15–25°C và ẩm đất 60–75%</div>
+            <div class="ma-kpi-foot">
+                <div class="ma-progress"><span data-ma="optimal-bar"></span></div>
+                <div class="ma-kpi-meta">
+                    <span>Chuẩn sâm Ngọc Linh</span>
+                    <span data-ma="samples">0 bản ghi</span>
+                </div>
+            </div>
+        </article>
+
+        <article class="ma-kpi" data-tone="sky">
+            <div class="ma-kpi-head">
+                <span class="ma-kpi-label">Độ ẩm &amp; nhiệt độ TB</span>
+                <span class="ma-kpi-icon"><i class="bi bi-droplet"></i></span>
+            </div>
+            <div class="ma-kpi-split">
+                <div>
+                    <span class="ma-mini-label">Ẩm đất</span>
+                    <span class="ma-mini-value" data-ma="soil">--</span>
+                </div>
+                <div>
+                    <span class="ma-mini-label">Nhiệt độ</span>
+                    <span class="ma-mini-value" data-ma="temp">--</span>
+                </div>
+            </div>
+            <div class="ma-kpi-sub">Ẩm không khí TB <strong data-ma="hum">--</strong></div>
+            <div class="ma-kpi-foot">
+                <div class="ma-zones" title="Ẩm đất: dưới 60% thấp · 60–75% tối ưu · trên 75% cao">
+                    <span class="z-low"></span><span class="z-ok"></span><span class="z-high"></span>
+                    <span class="ma-chip" data-ma="soil-zone">Chưa có DL</span>
+                </div>
+                <div class="ma-kpi-meta">
+                    <span data-ma="range-soil">Ẩm --</span>
+                    <span data-ma="range-temp">Nhiệt --</span>
+                </div>
+            </div>
+        </article>
+
+        <article class="ma-kpi" data-tone="blue">
+            <div class="ma-kpi-head">
+                <span class="ma-kpi-label">Hoạt động tưới tiêu</span>
+                <span class="ma-kpi-icon"><i class="bi bi-water"></i></span>
+            </div>
+            <div class="ma-kpi-value">
+                <span class="ma-num" data-ma="irr-count">--</span><span class="ma-unit">lần</span>
+                <span class="ma-chip" data-state="blue" data-ma="irr-minutes">-- phút</span>
+            </div>
+            <div class="ma-kpi-sub">Chu kỳ tưới thành công trong kỳ</div>
+            <div class="ma-kpi-foot">
+                <div class="ma-split-bar"><span class="s-auto" data-ma="irr-auto-bar"></span><span class="s-manual" data-ma="irr-manual-bar"></span></div>
+                <div class="ma-kpi-meta">
+                    <span><i class="ma-dot" style="--dot:#059669"></i><span data-ma="irr-auto">Tự động: --</span></span>
+                    <span><i class="ma-dot" style="--dot:#3b82f6"></i><span data-ma="irr-manual">Thủ công: --</span></span>
+                </div>
+            </div>
+        </article>
+
+        <article class="ma-kpi" data-ma="kpi-alerts" data-tone="warn">
+            <div class="ma-kpi-head">
+                <span class="ma-kpi-label">Cảnh báo &amp; độ tin cậy</span>
+                <span class="ma-kpi-icon"><i class="bi bi-exclamation-triangle"></i></span>
+            </div>
+            <div class="ma-kpi-value">
+                <span class="ma-num" data-ma="alerts">--</span><span class="ma-unit">cảnh báo</span>
+                <span class="ma-chip" data-ma="alerts-open">--</span>
+            </div>
+            <div class="ma-kpi-sub">@(locked ? "Từ cảm biến và trạm IoT của lô" : "Từ cảm biến và trạm IoT trong phạm vi")</div>
+            <div class="ma-kpi-foot">
+                <div class="ma-progress"><span data-ma="alerts-bar"></span></div>
+                <div class="ma-kpi-meta">
+                    <span data-ma="alerts-ack">Đã xử lý --/--</span>
+                    <span data-ma="quality">Dữ liệu hợp lệ --%</span>
+                </div>
+            </div>
+        </article>
+    </div>
+
+    <div class="ig-card ma-chart">
+        <div class="ig-card-head">
+            <div class="min-w-0">
+                <h4 class="ig-card-title">Xu hướng vi khí hậu &amp; vận hành tưới</h4>
+                <div class="ig-card-sub">Trung bình theo <span data-ma="granularity">ngày</span> · dải tối ưu độ ẩm đất 60–75%</div>
+            </div>
+            <div class="ma-series d-print-none">
+                <button type="button" class="is-on" aria-pressed="true" data-ma-series="0" style="--c:#10b981">Độ ẩm đất</button>
+                <button type="button" class="is-on" aria-pressed="true" data-ma-series="1" style="--c:#f59e0b">Nhiệt độ</button>
+                <button type="button" class="is-on" aria-pressed="true" data-ma-series="2" style="--c:#38bdf8">Ẩm không khí</button>
+                <button type="button" class="is-on" aria-pressed="true" data-ma-series="3" style="--c:#3b82f6">Tưới (phút)</button>
+            </div>
+        </div>
+        <div class="ma-chart-body">
+            <div class="ma-chart-canvas" data-ma="canvas-wrap">
+                <canvas data-ma="canvas" role="img" aria-label="Biểu đồ xu hướng vi khí hậu và tưới"></canvas>
+            </div>
+            <div class="ma-empty d-none" data-ma="empty">
+                <span class="ma-empty-icon"><i class="bi bi-broadcast"></i></span>
+                <div class="fw-semibold">Chưa có dữ liệu quan trắc</div>
+                <div class="small text-muted">Phạm vi hoặc khoảng thời gian đã chọn chưa có bản ghi cảm biến.</div>
+            </div>
+            <div class="ma-loading" data-ma="loading"><span class="spinner-border spinner-border-sm text-success" role="status"></span></div>
+        </div>
+    </div>
+</section>

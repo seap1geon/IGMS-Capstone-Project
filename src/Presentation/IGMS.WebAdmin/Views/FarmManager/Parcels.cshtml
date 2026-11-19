@@ -11,6 +11,7 @@
     var assignments = ViewBag.ParcelAssignments as Dictionary<int, IGMS.Application.DTOs.ParcelAssignmentDto?> ?? new();
     var unassignedOnly = ViewBag.UnassignedOnly is true;
     var selectedFarmerId = ViewBag.SelectedFarmerId as string;
+    var farmerParcels = ViewBag.FarmerParcels as Dictionary<string, List<string>> ?? new();
     var totalArea = parcelsList.Sum(p => p.AreaSquareMeters ?? 0);
 }
 
@@ -171,88 +172,104 @@
                         }
                         <div>
                             <a asp-action="Parcels" asp-route-gardenId="@groupGarden.Id" class="fw-bold fs-5 text-decoration-none">@groupGarden.Name</a>
-                            <div class="small text-muted">@(groupGarden.Location ?? "Chưa cập nhật vị trí") · @(groupGarden.ElevationMeters?.ToString("N0") ?? "—") m ASL</div>
+                            @{ var groupGardenMapsUrl = IGMS.Application.DTOs.GardenLocationRules.GoogleMapsSearchUrl(groupGarden.Latitude, groupGarden.Longitude, groupGarden.Location); }
+                            <div class="small text-muted">
+                                @if (groupGardenMapsUrl != null)
+                                {
+                                    <a class="text-decoration-none" href="@groupGardenMapsUrl" target="_blank" rel="noopener" title="Mở vị trí vườn trên Google Maps"><i class="bi bi-geo-alt text-danger me-1"></i>@(groupGarden.Location ?? "Xem vị trí trên bản đồ")</a>
+                                }
+                                else
+                                {
+                                    @:Chưa cập nhật vị trí
+                                }
+                                · @(groupGarden.ElevationMeters?.ToString("N0") ?? "—") m ASL
+                            </div>
                         </div>
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <span class="badge rounded-pill manager-chip">@gardenParcels.Count lô</span>
                         <span class="badge rounded-pill manager-chip">@groupArea.ToString("N0") m²</span>
+                        <a class="btn btn-sm btn-light border rounded-pill" href="@Url.Action("Index", "GardenStaff", new { gardenId = groupGarden.Id })" title="Nông hộ thuộc vườn @groupGarden.Name"><i class="bi bi-people me-1"></i>Nông hộ</a>
                         <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createParcelModal" data-default-garden="@groupGarden.Id" data-default-garden-name="@groupGarden.Name" data-default-garden-location="@groupGarden.Location"><i class="bi bi-plus-lg me-1"></i>Thêm lô</button>
                     </div>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0 parcel-table">
                         <thead class="table-light"><tr>
-                            <th class="py-3 px-3">Tên lô</th><th>Diện tích</th><th>Số cây</th><th>Ngưỡng tưới</th><th>Trạng thái</th>
-                            <th>Loại đất</th><th>Quy hoạch / mô tả</th><th>Thiết bị gắn</th><th>Nông hộ phụ trách</th><th class="text-end px-3">Thao tác</th>
+                            <th class="ps-3" style="width: 2.5rem;">
+                                <input class="form-check-input" type="checkbox" data-select-garden="@groupGarden.Id" aria-label="Chọn tất cả lô của vườn @groupGarden.Name" disabled="@(gardenParcels.Count == 0)">
+                            </th>
+                            <th>Lô</th><th>Diện tích · Số cây</th><th>Ngưỡng tưới</th><th>Thiết bị</th><th>Nông hộ phụ trách</th><th class="text-end pe-3">Thao tác</th>
                         </tr></thead>
                         <tbody>
                         @if (gardenParcels.Count == 0)
                         {
-                            <tr><td colspan="10" class="text-center text-muted py-4">@(unassignedOnly || selectedFarmerId != null ? "Không có lô phù hợp với bộ lọc." : "Vườn này chưa có lô. Dùng nút Thêm lô để khai báo.")</td></tr>
+                            <tr><td colspan="7" class="text-center text-muted py-4">@(unassignedOnly || selectedFarmerId != null ? "Không có lô phù hợp với bộ lọc." : "Vườn này chưa có lô. Dùng nút Thêm lô để khai báo.")</td></tr>
                         }
                         @foreach (var item in gardenParcels)
                         {
+                            var assignment = assignments.GetValueOrDefault(item.Id);
+                            var hasFarmer = assignment?.IsEffective == true;
                             <tr class="igms-interactive-item"
                                 data-parcel-row="@item.Id"
                                 tabindex="0" role="button" aria-label="Xem chi tiết hồ sơ lô @item.Name">
-                                <td class="px-3"><strong>@item.Name</strong><div class="small text-muted">Mã lô #@item.Id</div></td>
-                                <td class="text-nowrap">@(item.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") m²</td>
-                                <td class="text-nowrap">@(item.PlantCount?.ToString("N0") ?? "Chưa cập nhật")</td>
-                                <td><span class="badge text-bg-primary">&lt; @item.IrrigationThreshold.ToString("0.#")%</span></td>
-                                <td><span class="badge rounded-pill text-bg-success">@CultivationStatusLabel(item.CultivationStatus)</span></td>
-                                <td>@(string.IsNullOrWhiteSpace(item.SoilType) ? "Chưa cập nhật" : item.SoilType)</td>
-                                <td style="min-width: 190px; max-width: 300px;">@(string.IsNullOrWhiteSpace(item.Description) ? "Chưa có mô tả" : item.Description)</td>
-                                <td style="min-width: 170px;">
-                                    @if (item.Devices.Count == 0) { <span class="text-muted small">Chưa gắn thiết bị</span> }
+                                <td class="ps-3">
+                                    <input class="form-check-input" type="checkbox" data-parcel-select value="@item.Id" data-garden-id="@item.GardenId" aria-label="Chọn lô @item.Name">
+                                </td>
+                                <td>
+                                    <div class="fw-semibold">@item.Name</div>
+                                    <div class="small text-muted">#@item.Id · <span class="text-success">@CultivationStatusLabel(item.CultivationStatus)</span></div>
+                                </td>
+                                <td class="text-nowrap">
+                                    @(item.AreaSquareMeters?.ToString("N0") ?? "—") m²
+                                    <div class="small text-muted">@(item.PlantCount.HasValue ? $"{item.PlantCount.Value:N0} cây" : "Chưa có số cây")</div>
+                                </td>
+                                <td><span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle">&lt; @item.IrrigationThreshold.ToString("0.#")%</span></td>
+                                <td>
+                                    @if (item.Devices.Count == 0)
+                                    {
+                                        <span class="text-muted small">Chưa gắn</span>
+                                    }
                                     else
                                     {
-                                        @foreach (var device in item.Devices)
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var device in item.Devices)
+                                            {
+                                                <a class="pf-chip text-decoration-none" asp-action="Nodes" asp-route-deviceId="@device.Id" asp-route-gardenId="@item.GardenId" asp-route-parcelId="@item.Id" title="@(device.DeviceType ?? "Thiết bị")"><i class="bi bi-cpu"></i>@device.DeviceCode</a>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (hasFarmer)
+                                    {
+                                        var current = assignment!;
+                                        <button type="button" class="pf-farmer" data-assign-parcel
+                                                data-parcel-id="@item.Id" data-parcel-name="@item.Name" data-garden-id="@item.GardenId" data-garden-name="@groupGarden.Name"
+                                                data-assignment-id="@current.Id" data-current-farmer="@current.FarmerId"
+                                                title="Đổi nông hộ phụ trách lô @item.Name">
+                                            <span class="pf-avatar" style="background:@ParcelAvatarTone(current.FarmerId)">@ParcelInitials(current.FarmerName)</span>
+                                            <span class="text-truncate">@current.FarmerName</span>
+                                            <i class="bi bi-pencil-square text-muted"></i>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-assign-parcel
+                                                data-parcel-id="@item.Id" data-parcel-name="@item.Name" data-garden-id="@item.GardenId" data-garden-name="@groupGarden.Name"
+                                                data-assignment-id="@assignment?.Id" data-current-farmer="">
+                                            <i class="bi bi-person-plus me-1"></i>Giao nông hộ
+                                        </button>
+                                        if (assignment is { IsEffective: false })
                                         {
-                                            <div class="small"><i class="bi bi-cpu text-primary me-1"></i><a asp-action="Nodes" asp-route-deviceId="@device.Id" asp-route-gardenId="@item.GardenId" asp-route-parcelId="@item.Id" class="fw-semibold text-decoration-none">@device.DeviceCode</a><span class="text-muted"> · @(device.DeviceType ?? "Thiết bị")</span></div>
+                                            <div class="small text-warning-emphasis mt-1"><i class="bi bi-exclamation-circle me-1"></i>@assignment.FarmerName đã rời vườn</div>
                                         }
                                     }
                                 </td>
-                                <td style="min-width: 230px;">
-                                    @{
-                                        var assignment = assignments.GetValueOrDefault(item.Id);
-                                        var eligible = farmers.Where(f => f.GardenId == item.GardenId).ToList();
-                                    }
-                                    <div class="small fw-semibold mb-1">
-                                        @(assignment?.IsEffective == true ? assignment.FarmerName : "Chưa giao")
-                                    </div>
-                                    @if (assignment is { IsEffective: false })
-                                    {
-                                        <div class="small text-muted mb-1">@assignment.FarmerName · Phân công hết hiệu lực</div>
-                                    }
-                                    @if (eligible.Count > 0 || assignment != null)
-                                    {
-                                        <form asp-action="SetParcelFarmer" method="post" class="d-flex gap-2">
-                                            <input type="hidden" name="id" value="@item.Id" />
-                                            <input type="hidden" name="expectedAssignmentId" value="@assignment?.Id" />
-                                            <input type="hidden" name="returnGardenId" value="@selectedGardenId" />
-                                            <input type="hidden" name="unassignedOnly" value="@unassignedOnly.ToString().ToLowerInvariant()" />
-                                            <input type="hidden" name="filterFarmerId" value="@selectedFarmerId" />
-                                            <label class="visually-hidden" for="farmer-@item.Id">Nông hộ phụ trách lô @item.Name</label>
-                                            <select class="form-select form-select-sm igms-choices" id="farmer-@item.Id" name="farmerId" data-search-placeholder="Chọn nông hộ...">
-                                                <option value="">@(assignment == null ? "Chọn nông hộ" : "Thu hồi phân công")</option>
-                                                @foreach (var farmer in eligible)
-                                                {
-                                                    <option value="@farmer.Id" selected="@(assignment?.FarmerId == farmer.Id)">@farmer.Name</option>
-                                                }
-                                            </select>
-                                            <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="Lưu phân công lô @item.Name">Lưu</button>
-                                        </form>
-                                    }
-                                    else
-                                    {
-                                        <div class="small text-muted">Chưa có Farmer đủ điều kiện trong vườn.</div>
-                                    }
-                                </td>
-                                <td class="text-end text-nowrap px-3">
-                                    <a asp-action="ParcelClimate" asp-route-parcelId="@item.Id" class="btn btn-sm btn-outline-primary me-2">Khí hậu</a>
+                                <td class="text-end text-nowrap pe-3">
+                                    <a asp-action="ParcelClimate" asp-route-parcelId="@item.Id" class="btn btn-sm btn-light border rounded-pill me-1"><i class="bi bi-thermometer-half me-1"></i>Khí hậu</a>
                                     <span class="igms-inspect-indicator">
-                                        <span class="inspect-label d-none d-lg-inline">Chi tiết & Sửa</span>
+                                        <span class="inspect-label d-none d-xl-inline">Chi tiết</span>
                                         <span class="inspect-icon"><i class="bi bi-eye"></i></span>
                                     </span>
                                 </td>
@@ -265,109 +282,239 @@
         }
     }
 </div>
+
+@* Bulk selection bar *@
+<div class="pf-bulk-bar d-none" id="parcelBulkBar" role="region" aria-label="Thao tác với nhiều lô">
+    <span><i class="bi bi-check2-square me-2"></i><strong id="parcelBulkCount">0</strong> lô đã chọn</span>
+    <button type="button" class="btn btn-success btn-sm rounded-pill px-3" id="parcelBulkAssign"><i class="bi bi-person-check me-1"></i>Giao cho nông hộ…</button>
+    <button type="button" class="btn btn-link btn-sm text-white-50 text-decoration-none" id="parcelBulkClear">Bỏ chọn</button>
+</div>
+
+@* Assign parcel(s) to a farmer of the same garden *@
+<div class="modal fade" id="assignParcelModal" tabindex="-1" aria-labelledby="assignParcelTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered pf-dialog"><div class="modal-content border-0 shadow pf-modal">
+        <form asp-action="SetParcelFarmer" method="post" id="assignParcelForm"
+              data-single-action="@Url.Action("SetParcelFarmer")" data-bulk-action="@Url.Action("BulkSetParcelFarmer")"
+              data-staff-url="@Url.Action("Index", "GardenStaff")">
+            <input type="hidden" name="id" id="assignParcelId">
+            <input type="hidden" name="expectedAssignmentId" id="assignExpectedId">
+            <input type="hidden" name="returnGardenId" value="@selectedGardenId">
+            <input type="hidden" name="unassignedOnly" value="@unassignedOnly.ToString().ToLowerInvariant()">
+            <input type="hidden" name="filterFarmerId" value="@selectedFarmerId">
+            <div id="assignParcelIds"></div>
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-3 min-w-0">
+                    <span class="pf-modal-icon"><i class="bi bi-person-check-fill"></i></span>
+                    <div class="min-w-0">
+                        <h5 class="modal-title mb-0 text-truncate" id="assignParcelTitle">Giao lô</h5>
+                        <div class="small text-muted text-truncate" id="assignParcelSubtitle"></div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <div class="input-group mb-2">
+                    <span class="input-group-text bg-transparent"><i class="bi bi-search"></i></span>
+                    <input type="search" class="form-control" id="assignFarmerSearch" placeholder="Tìm nông hộ…" autocomplete="off">
+                </div>
+                <div class="list-group pf-farmer-list" id="assignFarmerList"></div>
+                <div class="form-text">Chỉ hiện nông hộ đã được duyệt vào vườn này. Một nông hộ có thể phụ trách nhiều lô; mỗi lô một nông hộ.</div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <a class="btn btn-link btn-sm text-decoration-none px-0" id="assignStaffLink" href="#"><i class="bi bi-person-plus me-1"></i>Thêm nông hộ vào vườn</a>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-danger d-none" id="assignUnassign"><i class="bi bi-person-dash me-1"></i>Bỏ giao</button>
+                    <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-success px-4" id="assignSubmit" disabled><i class="bi bi-check2 me-1"></i>Lưu</button>
+                </div>
+            </div>
+        </form>
+    </div></div>
+</div>
+
+<script type="application/json" id="parcelFarmerData">@Json.Serialize(farmers.Select(f => new { id = f.Id, name = f.Name, gardenId = f.GardenId, parcels = farmerParcels.GetValueOrDefault(f.Id) ?? new List<string>() }))</script>
+
+<style>
+    .parcel-table th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: var(--bs-secondary-color); font-weight: 600; white-space: nowrap; }
+    .parcel-table td { padding-top: .8rem; padding-bottom: .8rem; }
+    .pf-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 500; background: rgba(2, 132, 199, .08); color: #0369a1; border: 1px solid rgba(2, 132, 199, .2); }
+    .pf-farmer { display: inline-flex; align-items: center; gap: .5rem; max-width: 15rem; padding: .25rem .6rem .25rem .25rem; border: 1px solid var(--bs-border-color); border-radius: 999px; background: var(--bs-body-bg); font-size: .875rem; }
+    .pf-farmer:hover { border-color: var(--igms-primary, #059669); background: rgba(5, 150, 105, .06); }
+    .pf-avatar { width: 1.9rem; height: 1.9rem; flex-shrink: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; font-size: .72rem; }
+    .pf-bulk-bar { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 1040; display: flex; align-items: center; gap: 1rem; padding: .6rem .75rem .6rem 1.25rem; border-radius: 999px; background: #0f2f24; color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+    .pf-dialog { --bs-modal-width: 520px; }
+    .pf-modal { border-radius: 1rem; overflow: hidden; }
+    .pf-modal .modal-header { background: linear-gradient(180deg, rgba(5, 150, 105, .07), transparent); }
+    .pf-modal-icon { width: 2.5rem; height: 2.5rem; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: .75rem; background: rgba(5, 150, 105, .12); color: var(--igms-primary, #059669); font-size: 1.15rem; }
+    .pf-farmer-list { max-height: 320px; overflow-y: auto; border-radius: .75rem; }
+    .pf-farmer-list .list-group-item { display: flex; align-items: center; gap: .75rem; cursor: pointer; }
+    .pf-farmer-list .list-group-item:has(input:checked) { background: rgba(5, 150, 105, .08); border-color: rgba(5, 150, 105, .35); }
+    .min-w-0 { min-width: 0; }
+    [data-theme="dark"] .pf-farmer { background: transparent; border-color: var(--igms-night-line, #35434a); }
+    .pd-dialog { --bs-modal-width: 560px; }
+    .pd-status { font-weight: 600; font-size: .72rem; padding: .32em .7em; }
+    .pd-status-success { background: rgba(5, 150, 105, .12); color: #047857; }
+    .pd-status-info { background: rgba(2, 132, 199, .12); color: #0369a1; }
+    .pd-status-warning { background: rgba(217, 119, 6, .14); color: #b45309; }
+    .pd-status-secondary { background: rgba(100, 116, 139, .14); color: #475569; }
+    .pd-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--bs-border-color); border-radius: .75rem; overflow: hidden; margin-bottom: .75rem; }
+    .pd-stat { display: flex; flex-direction: column; gap: .15rem; padding: .65rem .85rem; }
+    .pd-stat + .pd-stat { border-left: 1px solid var(--bs-border-color); }
+    .pd-stat-label { font-size: .68rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--bs-secondary-color); }
+    .pd-stat-value { font-size: 1.05rem; font-weight: 700; color: var(--bs-emphasis-color); white-space: nowrap; }
+    .pd-stat-value small { font-size: .75rem; font-weight: 500; color: var(--bs-secondary-color); }
+    .pd-list .pd-row { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .75rem; align-items: start; padding: .6rem 0; border-bottom: 1px dashed var(--bs-border-color); font-size: .875rem; }
+    .pd-list .pd-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .pd-list .pd-row-stack { grid-template-columns: 1fr; gap: .3rem; }
+    .pd-list dt { display: flex; align-items: center; gap: .45rem; font-weight: 500; color: var(--bs-secondary-color); }
+    .pd-list dt .bi { color: var(--igms-primary, #059669); }
+    .pd-list dd { margin: 0; min-width: 0; }
+    .pd-desc { white-space: pre-line; line-height: 1.55; color: var(--bs-body-color); }
+    .pd-avatar { width: 1.6rem; height: 1.6rem; font-size: .62rem; }
+    @@media (max-width: 575.98px) {
+        .pd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .pd-stat:nth-child(3) { border-left: 0; }
+        .pd-stat:nth-child(n+3) { border-top: 1px solid var(--bs-border-color); }
+        .pd-list .pd-row { grid-template-columns: 1fr; gap: .25rem; }
+    }
+    [data-theme="dark"] .pd-stats, [data-theme="dark"] .pd-stat + .pd-stat, [data-theme="dark"] .pd-stat:nth-child(n+3), [data-theme="dark"] .pd-list .pd-row { border-color: var(--igms-night-line, #35434a); }
+    [data-theme="dark"] .pd-stat-value { color: #e5e7eb; }
+    [data-theme="dark"] .pd-status-success { color: #34d399; }
+    [data-theme="dark"] .pd-status-info { color: #38bdf8; }
+    [data-theme="dark"] .pd-status-warning { color: #fbbf24; }
+    [data-theme="dark"] .pd-status-secondary { color: #cbd5e1; }
+</style>
+
 <!-- MODAL: CREATE PARCEL (+ THÊM LÔ MỚI)       -->
 <!-- ========================================== -->
 <div class="modal fade" id="createParcelModal" tabindex="-1" aria-labelledby="createParcelModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg manager-form-dialog manager-parcel-create-dialog">
+    <div class="modal-dialog modal-dialog-centered manager-parcel-modal-compact">
         <div class="modal-content border-0 rounded-4 shadow">
-            <div class="modal-header border-bottom py-3 px-4 bg-light">
+            <div class="modal-header border-bottom py-2 px-3 bg-light">
                 <div class="d-flex align-items-center gap-2">
-                    <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 36px; height: 36px;">
-                        <i class="bi bi-plus-circle-fill"></i>
+                    <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 32px; height: 32px;">
+                        <i class="bi bi-bounding-box-circles fs-6"></i>
                     </div>
                     <div>
-                        <h5 class="modal-title fw-bold text-dark mb-0" id="createParcelModalLabel">Thêm Phân Lô Canh Tác Mới</h5>
-                        <small class="text-muted" style="font-size: 0.75rem;">Thiết lập tiểu vùng canh tác trong vườn sâm trực thuộc</small>
+                        <h6 class="modal-title fw-bold text-dark mb-0" id="createParcelModalLabel" style="font-size: 14.5px;">Thêm Phân Lô Canh Tác Mới</h6>
+                        <small class="text-muted" style="font-size: 11px;">Thiết lập tiểu vùng canh tác trong vườn sâm trực thuộc</small>
                     </div>
                 </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" style="font-size: 10px;" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form asp-action="SaveParcel" method="post" id="createParcelForm">
                 <input type="hidden" name="returnToParcels" value="true" />
                 <input type="hidden" name="returnGardenId" value="@selectedGardenId" />
-                <div class="modal-body p-4">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Vườn Sâm Trực Thuộc <span class="text-danger">*</span></label>
+                <input type="hidden" name="IrrigationThreshold" value="65" />
+                <div class="modal-body p-3">
+                    <!-- Row 1: Vườn (6) + Tên lô (6) -->
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="parcel-compact-label">Vườn sâm trực thuộc <span class="text-danger">*</span></label>
                             <input type="hidden" name="GardenId" id="createParcelGardenId" value="@selectedGardenId" required>
-                            <input type="text" id="createParcelGardenName" class="form-control rounded-3 bg-light" value="@(ownedGardens.FirstOrDefault(g => g.Id == selectedGardenId)?.Name ?? selectedGardenName ?? "Chọn nút Thêm lô bên trong vườn")" readonly required>
+                            <input type="text" id="createParcelGardenName" class="form-control parcel-compact-input bg-light" value="@(ownedGardens.FirstOrDefault(g => g.Id == selectedGardenId)?.Name ?? selectedGardenName ?? "Chọn nút Thêm lô bên trong vườn")" readonly required style="font-weight: 600;">
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Tên Lô Canh Tác <span class="text-danger">*</span></label>
-                            <input type="text" name="Name" class="form-control rounded-3" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
+                        <div class="col-6">
+                            <label class="parcel-compact-label">Tên lô canh tác <span class="text-danger">*</span></label>
+                            <input type="text" name="Name" class="form-control parcel-compact-input" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Diện Tích Canh Tác (m²)</label>
+                    </div>
+
+                    <!-- Row 2: Diện tích (3) + Số cây (3) + Thổ nhưỡng (6) -->
+                    <div class="row g-2 mb-2">
+                        <div class="col-3">
+                            <label class="parcel-compact-label">Diện tích (m²)</label>
                             <div class="input-group">
-                                <input type="number" step="1" name="AreaSquareMeters" class="form-control rounded-start-3" placeholder="1200" value="1200">
-                                <span class="input-group-text rounded-end-3 bg-light text-muted small">m²</span>
+                                <input type="number" step="1" name="AreaSquareMeters" class="form-control parcel-compact-input rounded-end-0" placeholder="1200" value="1200">
+                                <span class="parcel-compact-unit">m²</span>
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Đặc Tính Thổ Nhưỡng</label>
-                            <input type="text" name="SoilType" class="form-control rounded-3" placeholder="Ví dụ: Đất mùn hữu cơ thảm mục rừng sương mù" value="Đất mùn hữu cơ thảm mục">
+                        <div class="col-3">
+                            <label class="parcel-compact-label">Số lượng cây</label>
+                            <div class="input-group">
+                                <input type="number" min="0" step="1" name="PlantCount" class="form-control parcel-compact-input rounded-end-0" placeholder="Ví dụ: 1200">
+                                <span class="parcel-compact-unit">cây</span>
+                            </div>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Số lượng cây trồng</label>
-                            <input type="number" min="0" step="1" name="PlantCount" class="form-control rounded-3" placeholder="Ví dụ: 1200">
+                        <div class="col-6">
+                            <label class="parcel-compact-label">Đặc tính thổ nhưỡng</label>
+                            <input type="text" name="SoilType" class="form-control parcel-compact-input" placeholder="Ví dụ: Đất mùn hữu cơ thảm mục" value="Đất mùn hữu cơ thảm mục">
                         </div>
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold text-secondary">Mô Tả Quy Hoạch & Giai Đoạn Sâm</label>
-                            <textarea name="Description" class="form-control rounded-3" rows="3" placeholder="Ghi chú về tuổi sâm, giống thuần chủng, hệ thống vòi phun phụ trách..."></textarea>
+                    </div>
+
+                    <!-- Row 3: Trạng thái (4) + Mô tả ghi chú (8) -->
+                    <div class="row g-2 mb-1">
+                        <div class="col-4">
+                            <label class="parcel-compact-label">Trạng thái sinh trưởng</label>
+                            <select name="CultivationStatus" class="form-select parcel-compact-select w-100">
+                                <option value="Growing" selected>🌱 Đang sinh trưởng</option>
+                                <option value="Dormant">💤 Nghỉ sinh trưởng</option>
+                                <option value="Harvested">🌾 Đã thu hoạch</option>
+                                <option value="Inactive">⏸ Ngưng canh tác</option>
+                            </select>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Ngưỡng tưới khi độ ẩm đất thấp hơn (%)</label>
-                            <input type="number" min="0" max="100" step="0.1" name="IrrigationThreshold" class="form-control rounded-3" value="65" required>
+                        <div class="col-8">
+                            <label class="parcel-compact-label">Mô tả / Ghi chú quy hoạch</label>
+                            <input type="text" name="Description" class="form-control parcel-compact-input" placeholder="Ghi chú về tuổi sâm, giống thuần chủng, hệ thống tưới...">
                         </div>
-                        <div class="col-12">
-                            <label class="form-label small fw-semibold text-secondary">Thiết bị gắn với lô</label>
-                            <div class="border rounded-3 p-3" id="createParcelDeviceList">
+                    </div>
+
+                    <!-- COLLAPSIBLE DEVICE SECTION (COMPACT) -->
+                    <div class="device-accordion-compact" id="createParcelDeviceAccordion">
+                        <button type="button" class="device-accordion-trigger-compact" id="createParcelDeviceAccordionBtn">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-cpu text-primary fs-6"></i>
+                                <span class="fw-semibold text-dark" style="font-size: 12px;">Thiết bị IoT gắn với lô</span>
+                                <span class="badge bg-secondary-subtle text-secondary border px-2 py-0.5 rounded-pill" id="createParcelDeviceCountBadge" style="font-size: 10.5px;">
+                                    Chưa chọn thiết bị
+                                </span>
+                            </div>
+                            <div class="d-flex align-items-center gap-1.5 text-muted" style="font-size: 11px;">
+                                <span class="text-secondary d-none d-sm-inline" id="createParcelDeviceTriggerHint"><i class="bi bi-hand-index-thumb me-1"></i>Nhấn để mở</span>
+                                <i class="bi bi-chevron-down chevron-icon" id="createParcelDeviceChevron"></i>
+                            </div>
+                        </button>
+                        <div class="device-accordion-content-compact" id="createParcelDeviceContent" style="display: none;">
+                            <div class="device-search-input-compact">
+                                <i class="bi bi-search"></i>
+                                <input type="text" class="form-control" id="createDeviceSearch" placeholder="Tìm theo mã hoặc loại thiết bị (VD: ESP, Sensor)..." autocomplete="off">
+                            </div>
+                            <div class="device-list-scroll-compact" id="createParcelDeviceList">
                                 @foreach (var device in assignableDevices)
                                 {
-                                    <div class="form-check parcel-device-option" data-garden-id="@device.GardenId">
-                                        <input class="form-check-input parcel-device-toggle" type="checkbox" name="DeviceIds" value="@device.Id" id="createDevice-@device.Id" data-device-id="@device.Id" />
-                                        <label class="form-check-label" for="createDevice-@device.Id"><strong>@device.DeviceCode</strong> · @(device.DeviceType ?? "Thiết bị") · @(device.Status == "Pending" ? "Chờ kết nối" : device.Status)</label>
-                                        <div class="device-config-editor d-none ms-4 mt-2" data-device-config="@device.Id">
-                                            <input type="hidden" name="DeviceConfigurations.index" value="@device.Id" disabled />
-                                            <input type="hidden" name="DeviceConfigurations[@device.Id].Id" value="@device.Id" disabled />
-                                            <div class="row g-2">
-                                                <div class="col-md-4"><input name="DeviceConfigurations[@device.Id].DeviceType" class="form-control form-control-sm" value="@device.DeviceType" placeholder="Loại thiết bị" disabled /></div>
-                                                <div class="col-md-4"><input name="DeviceConfigurations[@device.Id].InstallDate" type="date" class="form-control form-control-sm" value="@(device.InstallDate?.ToString("yyyy-MM-dd"))" disabled /></div>
-                                                <div class="col-md-4"><input name="DeviceConfigurations[@device.Id].Description" class="form-control form-control-sm" value="@device.Description" placeholder="Mô tả / cấu hình" disabled /></div>
-                                            </div>
+                                    var devType = device.DeviceType ?? "Thiết bị";
+                                    var isActuator = devType.Contains("Actuator", StringComparison.OrdinalIgnoreCase) || devType.Contains("Valve", StringComparison.OrdinalIgnoreCase);
+                                    var isGateway = devType.Contains("Gateway", StringComparison.OrdinalIgnoreCase);
+                                    var badgeClass = isActuator ? "badge-actuator" : (isGateway ? "badge-gateway" : "badge-sensor");
+                                    var isPending = device.Status == "Pending";
+                                    <div class="device-row-compact parcel-device-option" data-garden-id="@device.GardenId" data-device-code="@device.DeviceCode" data-device-type="@devType">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <input class="form-check-input mt-0 parcel-device-toggle" type="checkbox" name="DeviceIds" value="@device.Id" id="createDevice-@device.Id" data-device-id="@device.Id" style="cursor: pointer; width: 13px; height: 13px;" />
+                                            <label class="form-check-label mb-0 d-flex align-items-center gap-1.5" for="createDevice-@device.Id" style="cursor: pointer;">
+                                                <span class="device-code-compact">@device.DeviceCode</span>
+                                                <span class="device-type-badge-compact @badgeClass">@devType</span>
+                                            </label>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-1 @(isPending ? "text-muted" : "text-success")" style="font-size: 11px;">
+                                            <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Online")
                                         </div>
                                     </div>
                                 }
-                                @if (assignableDevices.Count == 0) { <span class="text-muted small">Không có thiết bị đang để trống trong vườn đã giao.</span> }
+                                @if (assignableDevices.Count == 0)
+                                {
+                                    <div class="text-muted small p-2 text-center" style="font-size: 11px;">Không có thiết bị đang để trống trong vườn đã giao.</div>
+                                }
                             </div>
-                            <div class="form-text">Chọn thiết bị có sẵn để gắn vào lô và cấu hình tại đây.</div>
-                        </div>
-                        <div class="col-12">
-                            <div class="form-check"><input class="form-check-input" type="checkbox" name="AddNewDevice" value="true" id="createAddNewDevice" data-new-device-toggle /><label class="form-check-label fw-semibold" for="createAddNewDevice">Thêm thiết bị mới và cấu hình cho lô này</label></div>
-                            <div class="new-device-fields border rounded-3 p-3 mt-2 d-none">
-                                <div class="row g-2">
-                                    <div class="col-md-6"><label class="form-label small">Mã thiết bị *</label><input name="NewDevice.DeviceCode" class="form-control" maxlength="100" disabled /></div>
-                                    <div class="col-md-6"><label class="form-label small">Loại thiết bị *</label><input name="NewDevice.DeviceType" class="form-control" maxlength="100" placeholder="SensorNode / Actuator" disabled /></div>
-                                    <div class="col-md-6"><label class="form-label small">Ngày lắp đặt</label><input name="NewDevice.InstallDate" type="date" class="form-control" disabled /></div>
-                                    <div class="col-md-6"><label class="form-label small">Mô tả / cấu hình</label><input name="NewDevice.Description" class="form-control" maxlength="1000" disabled /></div>
-                                    <div class="col-12"><small class="text-muted">Thiết bị mới được tạo ở trạng thái chờ kết nối.</small></div>
-                                </div>
+                            <div class="rule-notice-compact">
+                                <i class="bi bi-shield-check"></i>
+                                <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành (Automation Rules)</b> gắn với thiết bị trong lô.</p>
                             </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Trạng thái sinh trưởng</label>
-                            <select name="CultivationStatus" class="form-select rounded-3 igms-choices">
-                                <option value="Growing" selected>Đang sinh trưởng</option>
-                                <option value="Dormant">Nghỉ sinh trưởng</option>
-                                <option value="Harvested">Đã thu hoạch</option>
-                                <option value="Inactive">Ngưng canh tác</option>
-                            </select>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-3 px-4 bg-light">
-                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy Bỏ</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
+                <div class="modal-footer border-top py-2 px-3 bg-light">
+                    <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" data-bs-dismiss="modal" style="font-size: 12px;">Hủy Bỏ</button>
+                    <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm fw-semibold" style="font-size: 12px;">
                         <i class="bi bi-check-lg me-1"></i>Xác Nhận Tạo Lô
                     </button>
                 </div>
@@ -387,61 +534,104 @@
         Status = device.Status, ParcelId = item.Id, InstallDate = device.InstallDate,
         FirmwareVersion = device.FirmwareVersion, Description = device.Description
     })).GroupBy(device => device.Id).Select(group => group.First()).ToList();
+    var detailAssignment = assignments.GetValueOrDefault(item.Id);
+    var detailHasFarmer = detailAssignment?.IsEffective == true;
     <!-- 1. DETAILS MODAL -->
-    <div class="modal fade" id="parcelDetailsModal-@item.Id" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content border-0 rounded-4 shadow">
-                <div class="modal-header border-bottom py-3 px-4 bg-light">
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 36px; height: 36px;">
-                            <i class="bi bi-bounding-box"></i>
-                        </div>
-                        <div>
-                            <h5 class="modal-title fw-bold text-dark mb-0">Hồ Sơ: @item.Name</h5>
-                            <small class="text-muted" style="font-size: 0.75rem;">Mã quản lý: #@item.Id</small>
-                        </div>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body p-4">
-                            <div class="p-3 rounded-3 bg-light border-0 mb-3">
-                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Vườn Sâm Quản Lý</span>
-                        <div class="text-dark fw-bold d-flex align-items-center gap-2">
-                            <i class="bi bi-flower1 text-success"></i>
-                            <span>@(item.Garden?.Name ?? "Vườn Đỉnh Tu Mơ Rông")</span>
-                        </div>
-                    </div>
-                    <div class="row g-3 mb-3">
-                        <div class="col-6"><div class="p-3 rounded-3 bg-light"><span class="text-muted small d-block">Số cây trồng</span><strong>@(item.PlantCount?.ToString("N0") ?? "Chưa cập nhật") cây</strong></div></div>
-                        <div class="col-6"><div class="p-3 rounded-3 bg-light"><span class="text-muted small d-block">Ngưỡng tưới</span><strong>&lt; @item.IrrigationThreshold.ToString("0.#")%</strong></div></div>
-                    </div>
-                    <div class="row g-3 mb-3">
-                        <div class="col-6"><div class="p-3 rounded-3 bg-light border-0 h-100"><span class="text-muted small fw-semibold text-uppercase d-block mb-1">Diện Tích</span><div class="text-dark fw-bold fs-5">@(item.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") <small class="text-muted fs-6">m²</small></div></div></div>
-                        <div class="col-6"><div class="p-3 rounded-3 bg-light"><span class="text-muted small d-block">Trạng thái lô</span><strong>@CultivationStatusLabel(item.CultivationStatus)</strong></div></div>
-                        <div class="col-6">
-                            <div class="p-3 rounded-3 bg-light border-0 h-100">
-                                <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Thổ Nhưỡng</span>
-                                <div class="text-dark fw-semibold small">
-                                    @(string.IsNullOrWhiteSpace(item.SoilType) ? "Đất mùn núi cao" : item.SoilType)
-                                </div>
+    <div class="modal fade" id="parcelDetailsModal-@item.Id" tabindex="-1" aria-labelledby="parcelDetailsTitle-@item.Id" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable pd-dialog">
+            <div class="modal-content border-0 shadow pf-modal">
+                <div class="modal-header border-bottom-0 px-4 pt-4 pb-3 align-items-start">
+                    <div class="d-flex align-items-center gap-3 min-w-0">
+                        <span class="pf-modal-icon"><i class="bi bi-bounding-box"></i></span>
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <h5 class="modal-title fw-bold mb-0 text-truncate" id="parcelDetailsTitle-@item.Id">@item.Name</h5>
+                                <span class="badge rounded-pill pd-status pd-status-@ParcelStatusTone(item.CultivationStatus)">@CultivationStatusLabel(item.CultivationStatus)</span>
                             </div>
+                            <div class="small text-muted text-truncate"><i class="bi bi-flower1 me-1"></i>@(item.Garden?.Name ?? "Chưa rõ vườn") · Mã lô #@item.Id</div>
                         </div>
                     </div>
-                    <div class="p-3 rounded-3 bg-light border-0">
-                        <span class="text-muted small fw-semibold text-uppercase d-block mb-1">Quy Hoạch & Mô Tả</span>
-                        <p class="text-secondary small mb-0 lh-base">
-                            @(string.IsNullOrWhiteSpace(item.Description) ? "Phân khu đất trồng sâm Ngọc Linh với tán rừng đạt độ che phủ tiêu chuẩn 75-80%." : item.Description)
-                        </p>
-                    </div>
+                    <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <div class="modal-footer border-top py-3 px-4 bg-light d-flex justify-content-between align-items-center">
-                    <button type="button" class="btn btn-outline-danger rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#deleteParcelModal-@item.Id">
+                <div class="modal-body px-4 pt-0 pb-3">
+                    <div class="pd-stats">
+                        <div class="pd-stat"><span class="pd-stat-label">Diện tích</span><span class="pd-stat-value">@(item.AreaSquareMeters?.ToString("N0") ?? "—")<small> m²</small></span></div>
+                        <div class="pd-stat"><span class="pd-stat-label">Số cây</span><span class="pd-stat-value">@(item.PlantCount?.ToString("N0") ?? "—")</span></div>
+                        <div class="pd-stat"><span class="pd-stat-label">Ngưỡng tưới</span><span class="pd-stat-value">&lt; @item.IrrigationThreshold.ToString("0.#")<small>%</small></span></div>
+                        <div class="pd-stat"><span class="pd-stat-label">Thiết bị</span><span class="pd-stat-value">@item.Devices.Count</span></div>
+                    </div>
+                    <dl class="pd-list mb-0">
+                        <div class="pd-row">
+                            <dt><i class="bi bi-person-badge"></i>Nông hộ phụ trách</dt>
+                            <dd>
+                                @if (detailHasFarmer)
+                                {
+                                    var detailFarmer = detailAssignment!;
+                                    <span class="d-inline-flex align-items-center gap-2">
+                                        <span class="pf-avatar pd-avatar" style="background:@ParcelAvatarTone(detailFarmer.FarmerId)">@ParcelInitials(detailFarmer.FarmerName)</span>
+                                        <span class="fw-semibold">@detailFarmer.FarmerName</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Chưa giao</span>
+                                }
+                            </dd>
+                        </div>
+                        <div class="pd-row">
+                            <dt><i class="bi bi-cpu"></i>Thiết bị gắn</dt>
+                            <dd>
+                                @if (item.Devices.Count == 0)
+                                {
+                                    <span class="text-muted">Chưa gắn thiết bị</span>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach (var device in item.Devices)
+                                        {
+                                            <a class="pf-chip text-decoration-none" asp-action="Nodes" asp-route-deviceId="@device.Id" asp-route-gardenId="@item.GardenId" asp-route-parcelId="@item.Id" title="@(device.DeviceType ?? "Thiết bị")"><i class="bi bi-cpu"></i>@device.DeviceCode</a>
+                                        }
+                                    </div>
+                                }
+                            </dd>
+                        </div>
+                        <div class="pd-row">
+                            <dt><i class="bi bi-layers"></i>Thổ nhưỡng</dt>
+                            <dd>
+                                @if (string.IsNullOrWhiteSpace(item.SoilType))
+                                {
+                                    <span class="text-muted">Chưa cập nhật</span>
+                                }
+                                else
+                                {
+                                    @item.SoilType
+                                }
+                            </dd>
+                        </div>
+                        <div class="pd-row pd-row-stack">
+                            <dt><i class="bi bi-card-text"></i>Mô tả quy hoạch</dt>
+                            <dd>
+                                @if (string.IsNullOrWhiteSpace(item.Description))
+                                {
+                                    <span class="text-muted">Chưa có mô tả.</span>
+                                }
+                                else
+                                {
+                                    <div class="pd-desc">@item.Description</div>
+                                }
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+                <div class="modal-footer px-4 py-3 justify-content-between">
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#deleteParcelModal-@item.Id">
                         <i class="bi bi-trash me-1"></i>Xóa
                     </button>
                     <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Đóng</button>
-                        <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editParcelModal-@item.Id">
-                            <i class="bi bi-pencil-square me-1"></i>Chỉnh Sửa
+                        <a asp-action="ParcelClimate" asp-route-parcelId="@item.Id" class="btn btn-sm btn-light border rounded-pill px-3"><i class="bi bi-thermometer-half me-1"></i>Khí hậu</a>
+                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editParcelModal-@item.Id">
+                            <i class="bi bi-pencil-square me-1"></i>Chỉnh sửa
                         </button>
                     </div>
                 </div>
@@ -451,102 +641,135 @@
 
     <!-- 2. EDIT MODAL -->
     <div class="modal fade" id="editParcelModal-@item.Id" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-dialog modal-dialog-centered manager-parcel-modal-compact">
             <div class="modal-content border-0 rounded-4 shadow">
-                <div class="modal-header border-bottom py-3 px-4 bg-light">
+                <div class="modal-header border-bottom py-2 px-3 bg-light">
                     <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-3 p-2 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 36px; height: 36px;">
-                            <i class="bi bi-pencil-fill"></i>
+                        <div class="rounded-3 p-1.5 d-flex align-items-center justify-content-center bg-primary-subtle text-primary" style="width: 32px; height: 32px;">
+                            <i class="bi bi-pencil-square fs-6"></i>
                         </div>
                         <div>
-                            <h5 class="modal-title fw-bold text-dark mb-0">Chỉnh Sửa Lô Canh Tác</h5>
-                            <small class="text-muted" style="font-size: 0.75rem;">Mã lô: #@item.Id</small>
+                            <h6 class="modal-title fw-bold text-dark mb-0" style="font-size: 14.5px;">Chỉnh Sửa Lô Canh Tác</h6>
+                            <small class="text-muted" style="font-size: 11px;">Mã lô: #@item.Id · Thuộc vườn @(item.Garden?.Name ?? "vườn sâm")</small>
                         </div>
                     </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" style="font-size: 10px;" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form asp-action="SaveParcel" method="post">
                     <input type="hidden" name="id" value="@item.Id" />
                     <input type="hidden" name="returnToParcels" value="true" />
                     <input type="hidden" name="returnGardenId" value="@selectedGardenId" />
-                    <div class="modal-body p-4">
-                    <div class="row g-3">
-                        <input type="hidden" name="GardenId" value="@item.GardenId" />
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold text-secondary">Tên Lô Canh Tác <span class="text-danger">*</span></label>
-                                <input type="text" name="Name" class="form-control rounded-3" value="@item.Name" required>
+                    <input type="hidden" name="GardenId" value="@item.GardenId" />
+                    <input type="hidden" name="IrrigationThreshold" value="@item.IrrigationThreshold" />
+                    <div class="modal-body p-3">
+                        <!-- Row 1: Tên lô (col-6) + Đặc tính thổ nhưỡng (col-6) -->
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="parcel-compact-label">Tên Lô Canh Tác <span class="text-danger">*</span></label>
+                                <input type="text" name="Name" class="form-control parcel-compact-input" value="@item.Name" required>
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold text-secondary">Diện Tích (m²)</label>
-                                <input type="number" step="1" name="AreaSquareMeters" class="form-control rounded-3" value="@(item.AreaSquareMeters ?? 1000)">
+                            <div class="col-6">
+                                <label class="parcel-compact-label">Đặc Tính Thổ Nhưỡng</label>
+                                <input type="text" name="SoilType" class="form-control parcel-compact-input" value="@item.SoilType" placeholder="Ví dụ: Đất mùn hữu cơ thảm mục">
                             </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold text-secondary">Số lượng cây trồng</label>
-                                <input type="number" min="0" step="1" name="PlantCount" class="form-control rounded-3" value="@item.PlantCount" placeholder="Chưa cập nhật">
+                        </div>
+
+                        <!-- Row 2: Diện tích (3) + Số cây (3) + Trạng thái (6) -->
+                        <div class="row g-2 mb-2">
+                            <div class="col-3">
+                                <label class="parcel-compact-label">Diện Tích (m²)</label>
+                                <div class="input-group">
+                                    <input type="number" step="1" name="AreaSquareMeters" class="form-control parcel-compact-input rounded-end-0" value="@(item.AreaSquareMeters ?? 1000)">
+                                    <span class="parcel-compact-unit">m²</span>
+                                </div>
                             </div>
-                            <div class="col-12">
-                                <label class="form-label small fw-semibold text-secondary">Đặc Tính Thổ Nhưỡng</label>
-                                <input type="text" name="SoilType" class="form-control rounded-3" value="@item.SoilType">
+                            <div class="col-3">
+                                <label class="parcel-compact-label">Số lượng cây</label>
+                                <div class="input-group">
+                                    <input type="number" min="0" step="1" name="PlantCount" class="form-control parcel-compact-input rounded-end-0" value="@item.PlantCount" placeholder="Chưa rõ">
+                                    <span class="parcel-compact-unit">cây</span>
+                                </div>
                             </div>
-                            <div class="col-12">
-                                <label class="form-label small fw-semibold text-secondary">Mô Tả Quy Hoạch & Giai Đoạn Sâm</label>
-                                <textarea name="Description" class="form-control rounded-3" rows="3">@item.Description</textarea>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold text-secondary">Ngưỡng tưới khi độ ẩm đất thấp hơn (%)</label>
-                                <input type="number" min="0" max="100" step="0.1" name="IrrigationThreshold" class="form-control rounded-3" value="@item.IrrigationThreshold" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label small fw-semibold text-secondary">Trạng thái sinh trưởng</label>
-                                <select name="CultivationStatus" class="form-select rounded-3 igms-choices">
-                                    <option value="Growing" selected="@(item.CultivationStatus == "Growing")">Đang sinh trưởng</option>
-                                    <option value="Dormant" selected="@(item.CultivationStatus == "Dormant")">Nghỉ sinh trưởng</option>
-                                    <option value="Harvested" selected="@(item.CultivationStatus == "Harvested")">Đã thu hoạch</option>
-                                    <option value="Inactive" selected="@(item.CultivationStatus == "Inactive")">Ngưng canh tác</option>
+                            <div class="col-6">
+                                <label class="parcel-compact-label">Trạng thái sinh trưởng</label>
+                                <select name="CultivationStatus" class="form-select parcel-compact-select w-100">
+                                    <option value="Growing" selected="@(item.CultivationStatus == "Growing")">🌱 Đang sinh trưởng</option>
+                                    <option value="Dormant" selected="@(item.CultivationStatus == "Dormant")">💤 Nghỉ sinh trưởng</option>
+                                    <option value="Harvested" selected="@(item.CultivationStatus == "Harvested")">🌾 Đã thu hoạch</option>
+                                    <option value="Inactive" selected="@(item.CultivationStatus == "Inactive")">⏸ Ngưng canh tác</option>
                                 </select>
                             </div>
+                        </div>
+
+                        <!-- Row 3: Mô tả quy hoạch (col-12) -->
+                        <div class="row g-2 mb-1">
                             <div class="col-12">
-                                <label class="form-label small fw-semibold text-secondary">Thiết bị gắn với lô</label>
-                                <div class="border rounded-3 p-3">
+                                <label class="parcel-compact-label">Mô Tả Quy Hoạch & Giai Đoạn Sâm</label>
+                                <input type="text" name="Description" class="form-control parcel-compact-input" value="@item.Description" placeholder="Ghi chú về tuổi sâm, giống thuần chủng, hệ thống tưới...">
+                            </div>
+                        </div>
+
+                        @{
+                            var attachedCount = parcelDevices.Count(d => d.GardenId == item.GardenId && d.ParcelId == item.Id);
+                        }
+                        <!-- COLLAPSIBLE DEVICE SECTION (COMPACT) -->
+                        <div class="device-accordion-compact" id="editParcelDeviceAccordion-@item.Id">
+                            <button type="button" class="device-accordion-trigger-compact edit-device-accordion-btn" data-target="#editParcelDeviceContent-@item.Id">
+                                <div class="d-flex align-items-center gap-2">
+                                    <i class="bi bi-cpu text-primary fs-6"></i>
+                                    <span class="fw-semibold text-dark" style="font-size: 12px;">Thiết bị IoT gắn với lô</span>
+                                    <span class="badge @(attachedCount > 0 ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border") px-2 py-0.5 rounded-pill edit-device-count-badge" id="editParcelDeviceCountBadge-@item.Id" style="font-size: 10.5px;">
+                                        @(attachedCount > 0 ? $"Đã chọn: {attachedCount} thiết bị" : "Chưa chọn thiết bị")
+                                    </span>
+                                </div>
+                                <div class="d-flex align-items-center gap-1.5 text-muted" style="font-size: 11px;">
+                                    <span class="text-secondary d-none d-sm-inline edit-device-trigger-hint"><i class="bi bi-hand-index-thumb me-1"></i>Nhấn để mở</span>
+                                    <i class="bi bi-chevron-down chevron-icon"></i>
+                                </div>
+                            </button>
+                            <div class="device-accordion-content-compact" id="editParcelDeviceContent-@item.Id" style="display: none;">
+                                <div class="device-search-input-compact">
+                                    <i class="bi bi-search"></i>
+                                    <input type="text" class="form-control edit-device-search-input" data-list-id="editParcelDeviceList-@item.Id" placeholder="Tìm theo mã hoặc loại thiết bị (VD: ESP, Sensor)..." autocomplete="off">
+                                </div>
+                                <div class="device-list-scroll-compact" id="editParcelDeviceList-@item.Id">
                                     @foreach (var device in parcelDevices.Where(d => d.GardenId == item.GardenId))
                                     {
                                         var isAttached = device.ParcelId == item.Id;
-                                        <div class="form-check parcel-device-option border-bottom pb-2 mb-2">
-                                            <input class="form-check-input parcel-device-toggle" type="checkbox" name="DeviceIds" value="@device.Id" id="editDevice-@item.Id-@device.Id" data-device-id="@device.Id" checked="@isAttached" />
-                                            <label class="form-check-label" for="editDevice-@item.Id-@device.Id"><strong>@device.DeviceCode</strong> · @(device.DeviceType ?? "Thiết bị") · @(device.Status == "Pending" ? "Chờ kết nối" : device.Status)</label>
-                                            <div class="device-config-editor ms-4 mt-2 @(isAttached ? "" : "d-none")" data-device-config="@device.Id">
-                                                <input type="hidden" name="DeviceConfigurations.index" value="@device.Id" disabled="@(!isAttached)" />
-                                                <input type="hidden" name="DeviceConfigurations[@device.Id].Id" value="@device.Id" disabled="@(!isAttached)" />
-                                                <div class="row g-2">
-                                                    <div class="col-md-4"><input name="DeviceConfigurations[@device.Id].DeviceType" class="form-control form-control-sm" value="@device.DeviceType" placeholder="Loại thiết bị" disabled="@(!isAttached)" /></div>
-                                                    <div class="col-md-4"><input name="DeviceConfigurations[@device.Id].InstallDate" type="date" class="form-control form-control-sm" value="@(device.InstallDate?.ToString("yyyy-MM-dd"))" disabled="@(!isAttached)" /></div>
-                                                    <div class="col-md-4"><input name="DeviceConfigurations[@device.Id].Description" class="form-control form-control-sm" value="@device.Description" placeholder="Mô tả / cấu hình" disabled="@(!isAttached)" /></div>
-                                                </div>
+                                        var devType = device.DeviceType ?? "Thiết bị";
+                                        var isActuator = devType.Contains("Actuator", StringComparison.OrdinalIgnoreCase) || devType.Contains("Valve", StringComparison.OrdinalIgnoreCase);
+                                        var isGateway = devType.Contains("Gateway", StringComparison.OrdinalIgnoreCase);
+                                        var badgeClass = isActuator ? "badge-actuator" : (isGateway ? "badge-gateway" : "badge-sensor");
+                                        var isPending = device.Status == "Pending";
+                                        <div class="device-row-compact @(isAttached ? "selected" : "")" data-device-code="@device.DeviceCode" data-device-type="@devType">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <input class="form-check-input mt-0 parcel-device-toggle" type="checkbox" name="DeviceIds" value="@device.Id" id="editDevice-@item.Id-@device.Id" data-device-id="@device.Id" checked="@isAttached" style="cursor: pointer; width: 13px; height: 13px;" />
+                                                <label class="form-check-label mb-0 d-flex align-items-center gap-1.5" for="editDevice-@item.Id-@device.Id" style="cursor: pointer;">
+                                                    <span class="device-code-compact">@device.DeviceCode</span>
+                                                    <span class="device-type-badge-compact @badgeClass">@devType</span>
+                                                </label>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-1 @(isPending ? "text-muted" : "text-success")" style="font-size: 11px;">
+                                                <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Online")
                                             </div>
                                         </div>
                                     }
-                                    @if (!parcelDevices.Any(d => d.GardenId == item.GardenId)) { <span class="text-muted small">Không có thiết bị trống trong vườn này.</span> }
+                                    @if (!parcelDevices.Any(d => d.GardenId == item.GardenId))
+                                    {
+                                        <div class="text-muted small p-2 text-center" style="font-size: 11px;">Không có thiết bị trống trong vườn này.</div>
+                                    }
                                 </div>
-                                <div class="form-text">Chọn thiết bị trống thuộc cùng vườn; bỏ chọn thiết bị đang gắn để tháo. Bạn có thể sửa cấu hình ngay tại đây.</div>
-                            </div>
-                            <div class="col-12">
-                                <div class="form-check"><input class="form-check-input" type="checkbox" name="AddNewDevice" value="true" id="editAddNewDevice-@item.Id" data-new-device-toggle /><label class="form-check-label fw-semibold" for="editAddNewDevice-@item.Id">Thêm thiết bị mới và cấu hình cho lô này</label></div>
-                                <div class="new-device-fields border rounded-3 p-3 mt-2 d-none">
-                                    <div class="row g-2">
-                                        <div class="col-md-6"><label class="form-label small">Mã thiết bị *</label><input name="NewDevice.DeviceCode" class="form-control" maxlength="100" disabled /></div>
-                                        <div class="col-md-6"><label class="form-label small">Loại thiết bị *</label><input name="NewDevice.DeviceType" class="form-control" maxlength="100" disabled /></div>
-                                        <div class="col-md-6"><label class="form-label small">Ngày lắp đặt</label><input name="NewDevice.InstallDate" type="date" class="form-control" disabled /></div>
-                                        <div class="col-md-6"><label class="form-label small">Mô tả / cấu hình</label><input name="NewDevice.Description" class="form-control" maxlength="1000" disabled /></div>
-                                        <div class="col-12"><small class="text-muted">Thiết bị mới được tạo ở trạng thái chờ kết nối.</small></div>
-                                    </div>
+                                <div class="rule-notice-compact">
+                                    <i class="bi bi-shield-check"></i>
+                                    <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành (Automation Rules)</b> gắn với thiết bị trong lô.</p>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="modal-footer border-top py-3 px-4 bg-light">
-                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Hủy</button>
-                        <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold">
-                            <i class="bi bi-save me-1"></i>Lưu Thay Đổi
+                    <div class="modal-footer border-top py-2 px-3 bg-light">
+                        <button type="button" class="btn btn-sm btn-light border rounded-pill px-3" data-bs-dismiss="modal" style="font-size: 12px;">Hủy</button>
+                        <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm fw-semibold" style="font-size: 12px;">
+                            <i class="bi bi-check-lg me-1"></i>Lưu Thay Đổi
                         </button>
                     </div>
                 </form>
@@ -600,44 +823,139 @@
     const createReturnGarden = createForm?.querySelector('[name="returnGardenId"]');
     const createModal = document.getElementById('createParcelModal');
 
-    function updateDeviceOption(option) {
-        const checkbox = option.querySelector('.parcel-device-toggle');
-        const editor = option.querySelector('.device-config-editor');
-        if (!checkbox || !editor) return;
-        editor.classList.toggle('d-none', !checkbox.checked);
-        editor.querySelectorAll('input').forEach(input => input.disabled = !checkbox.checked);
-    }
+    const createDeviceAccordion = document.getElementById('createParcelDeviceAccordion');
+    const createDeviceAccordionBtn = document.getElementById('createParcelDeviceAccordionBtn');
+    const createDeviceContent = document.getElementById('createParcelDeviceContent');
+    const createDeviceTriggerHint = document.getElementById('createParcelDeviceTriggerHint');
+    const createDeviceSearch = document.getElementById('createDeviceSearch');
+    const createDeviceCountBadge = document.getElementById('createParcelDeviceCountBadge');
 
-    document.querySelectorAll('.parcel-device-toggle').forEach(checkbox => {
-        checkbox.addEventListener('change', () => updateDeviceOption(checkbox.closest('.parcel-device-option')));
-        updateDeviceOption(checkbox.closest('.parcel-device-option'));
+    function toggleCreateDeviceAccordion(forceExpand) {
+        if (!createDeviceContent) return;
+        const isExpanded = forceExpand !== undefined ? forceExpand : (createDeviceContent.style.display === 'none');
+        createDeviceContent.style.display = isExpanded ? 'block' : 'none';
+        createDeviceAccordion?.classList.toggle('is-expanded', isExpanded);
+        if (createDeviceTriggerHint) createDeviceTriggerHint.innerHTML = isExpanded ? 'Nhấn để thu gọn' : '<i class="bi bi-hand-index-thumb me-1"></i>Nhấn để mở';
+    }
+    createDeviceAccordionBtn?.addEventListener('click', e => {
+        e.preventDefault();
+        toggleCreateDeviceAccordion();
     });
 
-    document.querySelectorAll('[data-new-device-toggle]').forEach(toggle => {
-        const form = toggle.closest('form');
-        const fields = form?.querySelector('.new-device-fields');
-        const update = () => {
-            if (!fields) return;
-            fields.classList.toggle('d-none', !toggle.checked);
-            fields.querySelectorAll('input, textarea').forEach(input => {
-                input.disabled = !toggle.checked;
-                if (input.name === 'NewDevice.DeviceCode' || input.name === 'NewDevice.DeviceType') input.required = toggle.checked;
+    function updateCreateDeviceCount() {
+        if (!createDeviceCountBadge) return;
+        const checked = document.querySelectorAll('#createParcelDeviceList .parcel-device-toggle:checked').length;
+        if (checked > 0) {
+            createDeviceCountBadge.className = 'badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill';
+            createDeviceCountBadge.innerHTML = `<i class="bi bi-check2 me-1"></i>Đã chọn: ${checked} thiết bị`;
+        } else {
+            createDeviceCountBadge.className = 'badge bg-secondary-subtle text-secondary border px-2 py-1 rounded-pill';
+            createDeviceCountBadge.textContent = 'Chưa chọn thiết bị';
+        }
+    }
+
+    createDeviceSearch?.addEventListener('input', () => {
+        const q = (createDeviceSearch.value || '').trim().toLowerCase();
+        document.querySelectorAll('#createParcelDeviceList .parcel-device-option').forEach(item => {
+            const belongsToGarden = !createGarden || item.dataset.gardenId === createGarden.value;
+            if (!belongsToGarden) { item.style.display = 'none'; return; }
+            const code = (item.dataset.deviceCode || '').toLowerCase();
+            const type = (item.dataset.deviceType || '').toLowerCase();
+            const matched = !q || code.includes(q) || type.includes(q);
+            item.style.display = matched ? 'flex' : 'none';
+        });
+    });
+
+    document.querySelectorAll('#createParcelDeviceList .parcel-device-option').forEach(row => {
+        const checkbox = row.querySelector('.parcel-device-toggle');
+        if (!checkbox) return;
+        checkbox.addEventListener('change', () => {
+            row.classList.toggle('selected', checkbox.checked);
+            updateCreateDeviceCount();
+        });
+        row.addEventListener('click', e => {
+            if (e.target === checkbox || e.target.tagName === 'LABEL') return;
+            checkbox.checked = !checkbox.checked;
+            checkbox.dispatchEvent(new Event('change'));
+        });
+    });
+
+    // Edit modals device accordion & search logic
+    document.querySelectorAll('.edit-device-accordion-btn').forEach(btn => {
+        btn.addEventListener('click', e => {
+            e.preventDefault();
+            const targetSelector = btn.dataset.target;
+            const content = targetSelector ? document.querySelector(targetSelector) : null;
+            if (!content) return;
+            const accordion = btn.closest('.device-accordion');
+            const hint = btn.querySelector('.edit-device-trigger-hint');
+            const isExpanded = content.style.display === 'none';
+            content.style.display = isExpanded ? 'block' : 'none';
+            accordion?.classList.toggle('is-expanded', isExpanded);
+            if (hint) hint.innerHTML = isExpanded ? 'Nhấn để thu gọn' : '<i class="bi bi-hand-index-thumb me-1"></i>Nhấn để mở';
+        });
+    });
+
+    document.querySelectorAll('.edit-device-search-input').forEach(input => {
+        input.addEventListener('input', () => {
+            const listId = input.dataset.listId;
+            const list = listId ? document.getElementById(listId) : null;
+            if (!list) return;
+            const q = (input.value || '').trim().toLowerCase();
+            list.querySelectorAll('.device-row-compact, .device-row-item').forEach(item => {
+                const code = (item.dataset.deviceCode || '').toLowerCase();
+                const type = (item.dataset.deviceType || '').toLowerCase();
+                const matched = !q || code.includes(q) || type.includes(q);
+                item.style.display = matched ? 'flex' : 'none';
             });
+        });
+    });
+
+    document.querySelectorAll('.device-list-scroll-compact, .edit-device-list-scroll').forEach(list => {
+        const form = list.closest('form');
+        const badge = form?.querySelector('.edit-device-count-badge');
+        const updateBadge = () => {
+            if (!badge) return;
+            const count = list.querySelectorAll('.parcel-device-toggle:checked').length;
+            if (count > 0) {
+                badge.className = 'badge bg-success-subtle text-success border border-success-subtle px-2 py-0.5 rounded-pill edit-device-count-badge';
+                badge.innerHTML = `<i class="bi bi-check2 me-1"></i>Đã chọn: ${count} thiết bị`;
+            } else {
+                badge.className = 'badge bg-secondary-subtle text-secondary border px-2 py-0.5 rounded-pill edit-device-count-badge';
+                badge.textContent = 'Chưa chọn thiết bị';
+            }
         };
-        toggle.addEventListener('change', update);
-        update();
+
+        list.querySelectorAll('.device-row-compact, .device-row-item').forEach(row => {
+            const checkbox = row.querySelector('.parcel-device-toggle');
+            if (!checkbox) return;
+            checkbox.addEventListener('change', () => {
+                row.classList.toggle('selected', checkbox.checked);
+                updateBadge();
+            });
+            row.addEventListener('click', e => {
+                if (e.target === checkbox || e.target.tagName === 'LABEL') return;
+                checkbox.checked = !checkbox.checked;
+                checkbox.dispatchEvent(new Event('change'));
+            });
+        });
     });
 
     createGarden?.addEventListener('change', () => {
         if (createReturnGarden) createReturnGarden.value = createGarden.value;
+        if (createDeviceSearch) createDeviceSearch.value = '';
         document.querySelectorAll('#createParcelDeviceList .parcel-device-option').forEach(option => {
             const belongsToGarden = option.dataset.gardenId === createGarden.value;
-            option.classList.toggle('d-none', !belongsToGarden);
+            option.style.display = belongsToGarden ? 'flex' : 'none';
             if (!belongsToGarden) {
                 const checkbox = option.querySelector('.parcel-device-toggle');
-                if (checkbox) { checkbox.checked = false; updateDeviceOption(option); }
+                if (checkbox) {
+                    checkbox.checked = false;
+                    option.classList.remove('selected');
+                }
             }
         });
+        updateCreateDeviceCount();
     });
 
     createModal?.addEventListener('show.bs.modal', event => {
@@ -649,6 +967,8 @@
             const gardenLocation = trigger.dataset.defaultGardenLocation || '';
             createGardenName.value = gardenLocation ? `${gardenName} (${gardenLocation})` : gardenName;
         }
+        toggleCreateDeviceAccordion(false);
+        if (createDeviceSearch) createDeviceSearch.value = '';
         createGarden?.dispatchEvent(new Event('change'));
     });
 
@@ -661,7 +981,7 @@
 
         const openModal = () => modalInstance.show();
         row.addEventListener('click', e => {
-            if (e.target.closest('a, button, input')) return;
+            if (e.target.closest('a, button, input, label')) return;
             openModal();
         });
         row.addEventListener('keydown', e => {
@@ -671,11 +991,193 @@
             }
         });
     });
+
+    // ---------------------------------------------------------------- parcel → farmer assignment
+    const farmerData = JSON.parse(document.getElementById('parcelFarmerData')?.textContent || '[]');
+    const assignModalEl = document.getElementById('assignParcelModal');
+    const assignModal = assignModalEl ? new bootstrap.Modal(assignModalEl) : null;
+    const assignForm = document.getElementById('assignParcelForm');
+    const assignList = document.getElementById('assignFarmerList');
+    const assignSearch = document.getElementById('assignFarmerSearch');
+    const assignSubmit = document.getElementById('assignSubmit');
+    const assignUnassign = document.getElementById('assignUnassign');
+    const assignIds = document.getElementById('assignParcelIds');
+    const tones = ['#059669', '#0284c7', '#7c3aed', '#d97706', '#db2777', '#0d9488', '#4f46e5'];
+    const toneOf = key => { let h = 0; for (const c of key || '') h = (h * 31 + c.charCodeAt(0)) & 0x7fffffff; return tones[h % tones.length]; };
+    const initialsOf = name => {
+        const parts = (name || '?').trim().split(/\s+/);
+        return (parts.length > 1 ? parts.at(-2)[0] + parts.at(-1)[0] : parts[0][0]).toUpperCase();
+    };
+    let assignContext = null;
+
+    function renderFarmers() {
+        if (!assignContext) return;
+        const text = assignSearch.value.trim().toLowerCase();
+        const candidates = farmerData.filter(f => String(f.gardenId) === String(assignContext.gardenId)
+            && (!text || f.name.toLowerCase().includes(text)));
+        assignSubmit.disabled = true;
+        if (candidates.length === 0) {
+            assignList.innerHTML = '<div class="text-center text-muted small py-4"><i class="bi bi-people d-block fs-4 mb-1"></i>Vườn chưa có nông hộ phù hợp. Hãy thêm nông hộ vào vườn trước.</div>';
+            return;
+        }
+        assignList.replaceChildren(...candidates.map(farmer => {
+            const item = document.createElement('label');
+            item.className = 'list-group-item list-group-item-action';
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'farmerId';
+            radio.value = farmer.id;
+            radio.className = 'form-check-input mt-0';
+            radio.checked = farmer.id === assignContext.currentFarmer;
+            radio.addEventListener('change', () => { assignSubmit.disabled = radio.value === assignContext.currentFarmer; });
+            const avatar = document.createElement('span');
+            avatar.className = 'pf-avatar';
+            avatar.style.background = toneOf(farmer.id);
+            avatar.textContent = initialsOf(farmer.name);
+            const body = document.createElement('div');
+            body.className = 'flex-grow-1 min-w-0';
+            const name = document.createElement('div');
+            name.className = 'fw-semibold text-truncate';
+            name.textContent = farmer.name;
+            const load = document.createElement('div');
+            load.className = 'small text-muted text-truncate';
+            load.textContent = farmer.parcels.length === 0 ? 'Chưa phụ trách lô nào' : `Đang phụ trách ${farmer.parcels.length} lô: ${farmer.parcels.join(', ')}`;
+            body.append(name, load);
+            item.append(radio, avatar, body);
+            if (farmer.id === assignContext.currentFarmer) {
+                const badge = document.createElement('span');
+                badge.className = 'badge rounded-pill text-bg-success';
+                badge.textContent = 'Hiện tại';
+                item.append(badge);
+            }
+            return item;
+        }));
+    }
+
+    function openAssign(context) {
+        assignContext = context;
+        const bulk = context.parcelIds.length > 1;
+        assignForm.action = bulk ? assignForm.dataset.bulkAction : assignForm.dataset.singleAction;
+        document.getElementById('assignParcelId').value = bulk ? '' : context.parcelIds[0];
+        document.getElementById('assignExpectedId').value = bulk ? '' : (context.assignmentId || '');
+        assignIds.replaceChildren(...(bulk ? context.parcelIds.map(id => Object.assign(document.createElement('input'), { type: 'hidden', name: 'parcelIds', value: id })) : []));
+        document.getElementById('assignParcelTitle').textContent = bulk ? `Giao ${context.parcelIds.length} lô cho nông hộ` : `Giao lô ${context.parcelName}`;
+        document.getElementById('assignParcelSubtitle').textContent = context.gardenName ? `Vườn ${context.gardenName}` : '';
+        document.getElementById('assignStaffLink').href = `${assignForm.dataset.staffUrl}?gardenId=${encodeURIComponent(context.gardenId)}`;
+        assignUnassign.classList.toggle('d-none', !(bulk || context.currentFarmer));
+        assignSearch.value = '';
+        renderFarmers();
+        assignModal?.show();
+    }
+
+    assignSearch?.addEventListener('input', renderFarmers);
+    assignUnassign?.addEventListener('click', () => {
+        const message = assignContext.parcelIds.length > 1
+            ? `Bỏ giao ${assignContext.parcelIds.length} lô đã chọn?`
+            : `Bỏ giao lô ${assignContext.parcelName}? Lô sẽ không còn nông hộ phụ trách.`;
+        if (!window.confirm(message)) return;
+        assignList.querySelectorAll('input[name="farmerId"]').forEach(radio => { radio.checked = false; radio.disabled = true; });
+        const empty = Object.assign(document.createElement('input'), { type: 'hidden', name: 'farmerId', value: '' });
+        assignForm.append(empty);
+        assignForm.submit();
+    });
+
+    document.querySelectorAll('[data-assign-parcel]').forEach(button => {
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            openAssign({
+                parcelIds: [button.dataset.parcelId],
+                parcelName: button.dataset.parcelName,
+                gardenId: button.dataset.gardenId,
+                gardenName: button.dataset.gardenName,
+                assignmentId: button.dataset.assignmentId,
+                currentFarmer: button.dataset.currentFarmer || ''
+            });
+        });
+    });
+
+    // ---------------------------------------------------------------- bulk selection
+    const bulkBar = document.getElementById('parcelBulkBar');
+    const bulkCount = document.getElementById('parcelBulkCount');
+    const selectedBoxes = () => [...document.querySelectorAll('[data-parcel-select]:checked')];
+
+    function refreshBulkBar() {
+        const selected = selectedBoxes();
+        bulkCount.textContent = selected.length;
+        bulkBar.classList.toggle('d-none', selected.length === 0);
+        document.querySelectorAll('[data-select-garden]').forEach(master => {
+            const boxes = [...document.querySelectorAll(`[data-parcel-select][data-garden-id="${master.dataset.selectGarden}"]`)];
+            const checked = boxes.filter(box => box.checked).length;
+            master.checked = boxes.length > 0 && checked === boxes.length;
+            master.indeterminate = checked > 0 && checked < boxes.length;
+        });
+    }
+
+    document.querySelectorAll('[data-parcel-select]').forEach(box => {
+        box.addEventListener('click', event => event.stopPropagation());
+        box.addEventListener('change', refreshBulkBar);
+    });
+    document.querySelectorAll('[data-select-garden]').forEach(master => {
+        master.addEventListener('change', () => {
+            document.querySelectorAll(`[data-parcel-select][data-garden-id="${master.dataset.selectGarden}"]`)
+                .forEach(box => { box.checked = master.checked; });
+            refreshBulkBar();
+        });
+    });
+    document.getElementById('parcelBulkClear')?.addEventListener('click', () => {
+        document.querySelectorAll('[data-parcel-select], [data-select-garden]').forEach(box => { box.checked = false; box.indeterminate = false; });
+        refreshBulkBar();
+    });
+    document.getElementById('parcelBulkAssign')?.addEventListener('click', () => {
+        const selected = selectedBoxes();
+        const gardens = new Set(selected.map(box => box.dataset.gardenId));
+        if (gardens.size > 1) {
+            window.alert('Chỉ giao nhiều lô cùng lúc khi các lô thuộc cùng một vườn.');
+            return;
+        }
+        const gardenId = selected[0].dataset.gardenId;
+        const master = document.querySelector(`[data-select-garden="${gardenId}"]`);
+        openAssign({
+            parcelIds: selected.map(box => box.value),
+            parcelName: '',
+            gardenId,
+            gardenName: master?.getAttribute('aria-label')?.replace('Chọn tất cả lô của vườn ', '') || '',
+            assignmentId: '',
+            currentFarmer: ''
+        });
+    });
 })();
 </script>
 }
 
 @functions {
+    private static string ParcelInitials(string? name)
+    {
+        var parts = (name ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => (parts[^2][..1] + parts[^1][..1]).ToUpperInvariant()
+        };
+    }
+
+    private static string ParcelAvatarTone(string? key)
+    {
+        string[] tones = ["#059669", "#0284c7", "#7c3aed", "#d97706", "#db2777", "#0d9488", "#4f46e5"];
+        var hash = 0;
+        foreach (var c in key ?? string.Empty) hash = (hash * 31 + c) & 0x7fffffff;
+        return tones[hash % tones.Length];
+    }
+
+    private static string ParcelStatusTone(string? status) => status switch
+    {
+        "Growing" => "success",
+        "Dormant" => "info",
+        "Harvested" => "warning",
+        _ => "secondary"
+    };
+
     private static string CultivationStatusLabel(string status) => status switch
     {
         "Growing" => "Đang sinh trưởng",

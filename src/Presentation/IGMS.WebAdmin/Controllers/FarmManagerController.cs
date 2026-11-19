@@ -31,7 +31,6 @@ public class FarmManagerController : Controller
 
     // Current authenticated FarmManager identifier (scoped ownership)
     private string CurrentUserId => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
-    private int? AssignedGardenId => int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : null;
 
     public FarmManagerController(
         IGMSDbContext context,
@@ -63,13 +62,7 @@ public class FarmManagerController : Controller
     /// <summary>
     /// Mandatory Security Rule: Returns only Gardens owned by or assigned to the current FarmManager.
     /// </summary>
-    private IQueryable<Garden> GetScopedGardens()
-    {
-        var gardenId = AssignedGardenId;
-        var userId = CurrentUserId;
-        return _context.Gardens.Where(g => !g.IsDeleted &&
-            ((gardenId.HasValue && g.Id == gardenId.Value) || (userId != string.Empty && g.CreatedBy == userId)));
-    }
+    private IQueryable<Garden> GetScopedGardens() => _context.ManagedGardens(CurrentUserId);
 
     /// <summary>
     /// Mandatory Security Rule: Returns only Parcels belonging to the FarmManager's owned Gardens.
@@ -150,45 +143,6 @@ public class FarmManagerController : Controller
         return tracking ? await query.FirstOrDefaultAsync() : await query.AsNoTracking().FirstOrDefaultAsync();
     }
 
-    /// <summary>
-    /// Seeds realistic initial parcel and device assets if the primary garden lacks them.
-    /// </summary>
-    private async Task EnsureSampleDataSeededAsync()
-    {
-        if (!AssignedGardenId.HasValue) return;
-        var defaultGarden = await GetScopedGardens().FirstOrDefaultAsync();
-        if (defaultGarden != null)
-        {
-            if (!await _context.Parcels.AnyAsync(p => p.GardenId == defaultGarden.Id))
-            {
-                _context.Parcels.AddRange(
-                    new Parcel
-                    {
-                        GardenId = defaultGarden.Id,
-                        Name = "Lô A1",
-                        AreaSquareMeters = 1200,
-                        SoilType = "Đất mùn hữu cơ thảm mục",
-                        Description = "Vườn sâm 3 năm tuổi - Khu vực thử nghiệm phun sương vi hạt",
-                        CreatedAt = DateTime.UtcNow,
-                        CreatedBy = CurrentUserId
-                    },
-                    new Parcel
-                    {
-                        GardenId = defaultGarden.Id,
-                        Name = "Lô A2",
-                        AreaSquareMeters = 850,
-                        SoilType = "Đất mùn thảm mục rừng sương mù",
-                        Description = "Vườn ươm cây giống F1 sâm Ngọc Linh thuần chủng",
-                        CreatedAt = DateTime.UtcNow,
-                        CreatedBy = CurrentUserId
-                    }
-                );
-                await _context.SaveChangesAsync();
-            }
-
-        }
-    }
-
     #endregion
 
     #region Views
@@ -235,7 +189,7 @@ public class FarmManagerController : Controller
     [HttpGet]
     public async Task<IActionResult> RecentTelemetry(int? gardenId, int count = 10, CancellationToken cancellationToken = default)
     {
-        var targetGardenId = gardenId ?? AssignedGardenId;
+        var targetGardenId = gardenId;
         if (!targetGardenId.HasValue)
         {
             var firstGarden = await GetScopedGardens().FirstOrDefaultAsync(cancellationToken);
@@ -327,6 +281,11 @@ public class FarmManagerController : Controller
                 parcels = parcels.Where(p => p.GardenId == selectedGarden.Id).ToList();
 
             var farmers = await client.GetFromJsonAsync<List<ParcelFarmerDto>>("api/parcels/eligible-farmers") ?? [];
+            // Current load of each farmer (all managed parcels, before filters) for the "Giao lô" dialog.
+            ViewBag.FarmerParcels = parcels
+                .Where(p => p.FarmerAssignment is { IsEffective: true })
+                .GroupBy(p => p.FarmerAssignment!.FarmerId)
+                .ToDictionary(g => g.Key, g => g.Select(p => p.Name).OrderBy(name => name).ToList());
             ViewBag.EligibleFarmers = farmers.Where(f => !gardenId.HasValue || f.GardenId == gardenId).ToList();
             ViewBag.UnassignedOnly = unassignedOnly;
             ViewBag.SelectedFarmerId = farmerId;
@@ -345,6 +304,8 @@ public class FarmManagerController : Controller
                 Id = g.Id,
                 Name = g.Name,
                 Location = g.Location,
+                Latitude = g.Latitude,
+                Longitude = g.Longitude,
                 ElevationMeters = g.ElevationMeters,
                 MediaPath = g.MediaPath
             }).ToList();
@@ -387,28 +348,114 @@ public class FarmManagerController : Controller
         return RedirectToAction(nameof(Parcels), new { gardenId = returnGardenId, unassignedOnly, farmerId = filterFarmerId });
     }
 
+    /// <summary>Assigns (or unassigns, when farmerId is empty) several parcels of one garden to one farmer.</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkSetParcelFarmer(int[] parcelIds, string? farmerId,
+        int? returnGardenId, bool unassignedOnly, string? filterFarmerId, CancellationToken ct)
+    {
+        var back = RedirectToAction(nameof(Parcels), new { gardenId = returnGardenId, unassignedOnly, farmerId = filterFarmerId });
+        if (parcelIds is not { Length: > 0 })
+        {
+            TempData["ErrorMessage"] = "Chưa chọn lô nào.";
+            return back;
+        }
+
+        try
+        {
+            using var client = CreateApiClient();
+            var managed = await client.GetFromJsonAsync<List<ParcelResponseDto>>("api/parcels", ct) ?? new();
+            var selected = managed.Where(p => parcelIds.Contains(p.Id)).ToList();
+            if (selected.Count == 0)
+            {
+                TempData["ErrorMessage"] = "Không tìm thấy lô đã chọn trong các vườn bạn quản lý.";
+                return back;
+            }
+            if (selected.Select(p => p.GardenId).Distinct().Count() > 1)
+            {
+                TempData["ErrorMessage"] = "Chỉ giao nhiều lô cùng lúc khi các lô thuộc cùng một vườn.";
+                return back;
+            }
+
+            var target = string.IsNullOrWhiteSpace(farmerId) ? null : farmerId;
+            var succeeded = 0;
+            var failed = new List<string>();
+            foreach (var parcel in selected)
+            {
+                if (parcel.FarmerAssignment is { IsEffective: true } current && current.FarmerId == target)
+                {
+                    succeeded++;
+                    continue;
+                }
+                using var response = await client.PutAsJsonAsync($"api/parcels/{parcel.Id}/farmer-assignment",
+                    new SetParcelFarmerRequest(target, parcel.FarmerAssignment?.Id), ct);
+                if (response.IsSuccessStatusCode) succeeded++;
+                else failed.Add(parcel.Name);
+            }
+
+            if (failed.Count == 0)
+                TempData["SuccessMessage"] = target == null
+                    ? $"Đã bỏ giao {succeeded} lô."
+                    : $"Đã giao {succeeded} lô cho nông hộ.";
+            else
+                TempData["ErrorMessage"] = $"Đã cập nhật {succeeded} lô; chưa cập nhật được: {string.Join(", ", failed)}. Tải lại trang và thử lại.";
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Unable to bulk update parcel assignments");
+            TempData["ErrorMessage"] = "Không kết nối được API để lưu phân công.";
+        }
+        return back;
+    }
+
     [HttpGet]
-    public async Task<IActionResult> ParcelClimate(int parcelId, DateOnly? date, CancellationToken ct)
+    public async Task<IActionResult> ParcelClimate(int parcelId, DateOnly? date, string? tab, CancellationToken ct)
     {
         var day = date ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
         if (day.Year is < 2000 or > 2100) return BadRequest();
-        using var client = CreateApiClient();
-        var path = $"api/parcels/{parcelId}/climate";
+
+        var managedGardens = GetScopedGardens();
+        var header = await _context.Parcels.AsNoTracking()
+            .Where(p => p.Id == parcelId && !p.IsDeleted && managedGardens.Any(g => g.Id == p.GardenId))
+            .Select(p => new ParcelClimateHeader(
+                p.Id, p.Name, p.GardenId, p.Garden.Name, p.AreaSquareMeters, p.PlantCount, p.IrrigationThreshold, p.CultivationStatus,
+                p.Devices.Where(d => !d.IsDeleted).OrderBy(d => d.DeviceCode)
+                    .Select(d => new ParcelClimateDevice(d.Id, d.DeviceCode, d.DeviceType)).ToList()))
+            .SingleOrDefaultAsync(ct);
+        if (header == null) return NotFound();
+
+        var activeTab = tab switch
+        {
+            "alerts" => "alerts",
+            "profile" => "profile",
+            _ => date.HasValue ? "profile" : "analytics"
+        };
+
+        // Threshold profiles come from WebApi. A failure there must not hide the analytics and alert tabs.
+        IReadOnlyList<ParcelClimateProfile> profiles = [];
+        ParcelClimateDaily? daily = null;
+        string? profileError = null;
         try
         {
+            using var client = CreateApiClient();
+            var path = $"api/parcels/{parcelId}/climate";
             using var response = await client.GetAsync($"{path}/profiles", ct);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return NotFound();
-            response.EnsureSuccessStatusCode();
-            var profiles = await response.Content.ReadFromJsonAsync<List<ParcelClimateProfile>>(cancellationToken: ct) ?? [];
-            var daily = await client.GetFromJsonAsync<ParcelClimateDaily>($"{path}/daily?date={day:yyyy-MM-dd}", ct);
-            return View(new ParcelClimateViewModel(parcelId, day, profiles, daily));
+            if (response.IsSuccessStatusCode)
+            {
+                profiles = await response.Content.ReadFromJsonAsync<List<ParcelClimateProfile>>(cancellationToken: ct) ?? [];
+                daily = await client.GetFromJsonAsync<ParcelClimateDaily>($"{path}/daily?date={day:yyyy-MM-dd}", ct);
+            }
+            else
+            {
+                profileError = "WebApi không trả về hồ sơ ngưỡng khí hậu của lô này.";
+            }
         }
         catch (HttpRequestException ex)
         {
             _logger.LogWarning(ex, "Unable to load climate profile for parcel {ParcelId}", parcelId);
-            TempData["ErrorMessage"] = "Không tải được hồ sơ khí hậu của lô.";
-            return RedirectToAction(nameof(Parcels));
+            profileError = "Không kết nối được WebApi để tải hồ sơ ngưỡng khí hậu.";
         }
+
+        return View(new ParcelClimateViewModel(parcelId, day, profiles, daily, header, activeTab, profileError));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -417,7 +464,7 @@ public class FarmManagerController : Controller
         if (!ModelState.IsValid)
         {
             TempData["ErrorMessage"] = "Kiểm tra các trường bắt buộc và phạm vi giá trị của hồ sơ.";
-            return RedirectToAction(nameof(ParcelClimate), new { parcelId });
+            return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "profile" });
         }
         try
         {
@@ -435,7 +482,7 @@ public class FarmManagerController : Controller
             _logger.LogWarning(ex, "Unable to save climate profile for parcel {ParcelId}", parcelId);
             TempData["ErrorMessage"] = "Không kết nối được API để lưu hồ sơ.";
         }
-        return RedirectToAction(nameof(ParcelClimate), new { parcelId });
+        return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "profile" });
     }
 
     /// <summary>
@@ -1413,13 +1460,58 @@ public class FarmManagerController : Controller
 
     #endregion
 
+    #region Manager analytics (overview dashboard and parcel climate page)
+
+    private ManagerScopeActor ReportActor => new(CurrentUserId, User.IsInRole("SystemAdmin"));
+
+    [HttpGet]
+    public async Task<IActionResult> AnalyticsScope([FromServices] IManagerReportService reports, CancellationToken ct)
+        => Json(await reports.GetScopeAsync(ReportActor, ct));
+
+    [HttpGet]
+    public async Task<IActionResult> AnalyticsSummary(DateTime from, DateTime to, int? gardenId, int? parcelId,
+        [FromServices] IManagerReportService reports, CancellationToken ct)
+    {
+        var query = new ManagerReportQuery(from, to, gardenId, parcelId);
+        if (query.Validate() is string error) return BadRequest(new { message = error });
+        var result = await reports.GetSummaryAsync(ReportActor, query, ct);
+        return result == null ? NotFound(new { message = "Vườn hoặc lô không thuộc phạm vi quản lý." }) : Json(result);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AnalyticsSeries(DateTime from, DateTime to, int? gardenId, int? parcelId,
+        [FromServices] IManagerReportService reports, CancellationToken ct)
+    {
+        var query = new ManagerReportQuery(from, to, gardenId, parcelId);
+        if (query.Validate() is string error) return BadRequest(new { message = error });
+        var result = await reports.GetSeriesAsync(ReportActor, query, ct);
+        return result == null ? NotFound(new { message = "Vườn hoặc lô không thuộc phạm vi quản lý." }) : Json(result);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ParcelAlerts(int parcelId, bool? acknowledged, string? q,
+        [FromServices] IManagerReportService reports, int page = 1, int pageSize = 10, CancellationToken ct = default)
+    {
+        var result = await reports.GetParcelAlertsAsync(ReportActor, parcelId, acknowledged, q, page, pageSize, ct);
+        return result == null ? NotFound(new { message = "Lô không thuộc phạm vi quản lý." }) : Json(result);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcknowledgeParcelAlert(int parcelId, long id,
+        [FromServices] IManagerReportService reports, bool resolved = true, CancellationToken ct = default)
+        => await reports.SetParcelAlertAcknowledgedAsync(ReportActor, parcelId, id, resolved, ct) ? NoContent() : NotFound();
+
+    #endregion
+
     #region CRUD Actions with Tenant Enforcement
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [RequestSizeLimit(104857600)]
     [RequestFormLimits(MultipartBodyLengthLimit = 104857600)]
-    public async Task<IActionResult> SaveGarden([Bind(Prefix = "")] GardenUpsertDto request, int? id, string? elevationInput, IFormFile? mediaFile)
+    public async Task<IActionResult> SaveGarden([Bind(Prefix = "")] GardenUpsertDto request, int? id, string? elevationInput,
+        string? latitudeInput, string? longitudeInput, IFormFile? mediaFile,
+        [FromServices] IGMS.WebAdmin.Services.GardenGeocodingService geocoding)
     {
         if (!TryParseVietnameseElevation(elevationInput, out var elevationMeters, out var elevationError))
         {
@@ -1428,6 +1520,39 @@ public class FarmManagerController : Controller
         }
 
         request.ElevationMeters = elevationMeters;
+
+        // Coordinates are posted as text and parsed culture-independently, so "15.0624" is never
+        // misread as 150624 when the server runs with a Vietnamese culture.
+        if (!TryParseCoordinate(latitudeInput, out var latitude) || !TryParseCoordinate(longitudeInput, out var longitude))
+        {
+            TempData["ErrorMessage"] = "Tọa độ không hợp lệ. Hãy chọn vị trí trên bản đồ hoặc nhập số thập phân, ví dụ 15.0624 và 107.9781.";
+            return RedirectToAction(nameof(Gardens));
+        }
+
+        var locationError = GardenLocationRules.Validate(latitude, longitude);
+        if (locationError != null)
+        {
+            TempData["ErrorMessage"] = locationError;
+            return RedirectToAction(nameof(Gardens));
+        }
+
+        request.Latitude = latitude;
+        request.Longitude = longitude;
+
+        // A pinned garden without typed address still gets a readable address (best effort).
+        if (string.IsNullOrWhiteSpace(request.Location) && latitude.HasValue && longitude.HasValue)
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+                timeout.CancelAfter(TimeSpan.FromSeconds(6));
+                request.Location = (await geocoding.ReverseAsync(latitude.Value, longitude.Value, timeout.Token))?.Address;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+            {
+                _logger.LogWarning(ex, "Could not fill garden address from coordinates");
+            }
+        }
 
         if (mediaFile is { Length: > 0 })
         {
@@ -1472,6 +1597,71 @@ public class FarmManagerController : Controller
         }
 
         return RedirectToAction(nameof(Gardens));
+    }
+
+    /// <summary>Checks an address and returns its coordinates. Used by the garden form when Google Maps is not configured.</summary>
+    [HttpGet]
+    public async Task<IActionResult> GeocodeAddress(string? q, [FromServices] IGMS.WebAdmin.Services.GardenGeocodingService geocoding, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 3 || q.Length > 500)
+            return BadRequest(new { message = "Địa chỉ cần từ 3 đến 500 ký tự." });
+        try
+        {
+            var results = (await geocoding.SearchAsync(q, 5, cancellationToken))
+                .Where(result => GardenLocationRules.Validate(result.Latitude, result.Longitude) == null)
+                .Select(result => new
+                {
+                    latitude = result.Latitude,
+                    longitude = result.Longitude,
+                    address = result.Address,
+                    matchLevel = result.MatchLevel,
+                    approximate = result.Approximate
+                })
+                .ToList();
+            if (results.Count == 0)
+                return NotFound(new { message = "Không tìm thấy địa chỉ này ở Việt Nam." });
+            return Json(new { results });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            _logger.LogWarning(ex, "Address lookup failed");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ tra địa chỉ đang không phản hồi." });
+        }
+    }
+
+    /// <summary>Returns a readable address for coordinates (e.g. after "Dùng vị trí hiện tại").</summary>
+    [HttpGet]
+    public async Task<IActionResult> ReverseGeocode(string? lat, string? lng, [FromServices] IGMS.WebAdmin.Services.GardenGeocodingService geocoding, CancellationToken cancellationToken)
+    {
+        if (!TryParseCoordinate(lat, out var latitude) || !TryParseCoordinate(lng, out var longitude)
+            || !latitude.HasValue || !longitude.HasValue || GardenLocationRules.Validate(latitude, longitude) != null)
+            return BadRequest(new { message = "Tọa độ không hợp lệ." });
+        try
+        {
+            var result = await geocoding.ReverseAsync(latitude.Value, longitude.Value, cancellationToken);
+            return result == null
+                ? NotFound(new { message = "Không có địa chỉ cho điểm này." })
+                : Json(new { address = result.Address, hasHouseNumber = result.HasHouseNumber });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            _logger.LogWarning(ex, "Reverse address lookup failed");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ tra địa chỉ đang không phản hồi." });
+        }
+    }
+
+    private static bool TryParseCoordinate(string? input, out double? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(input)) return true;
+
+        var normalized = input.Trim().Replace(',', '.');
+        if (!double.TryParse(normalized, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
+            || double.IsNaN(parsed) || double.IsInfinity(parsed))
+            return false;
+
+        value = Math.Round(parsed, 7);
+        return true;
     }
 
     private static bool IsAllowedGardenMedia(IFormFile file)
@@ -1828,6 +2018,30 @@ public class FarmManagerController : Controller
         CultivationStatus = parcel.CultivationStatus
     };
 
+    /// <summary>Turns an ASP.NET ValidationProblemDetails body into readable Vietnamese messages.</summary>
+    private static string? ReadValidationMessages(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body) || !body.TrimStart().StartsWith('{')) return null;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(body);
+            if (!document.RootElement.TryGetProperty("errors", out var errors) || errors.ValueKind != System.Text.Json.JsonValueKind.Object)
+                return null;
+            var messages = errors.EnumerateObject()
+                .SelectMany(field => field.Value.ValueKind == System.Text.Json.JsonValueKind.Array
+                    ? field.Value.EnumerateArray().Select(item => item.GetString())
+                    : Enumerable.Empty<string?>())
+                .Where(message => !string.IsNullOrWhiteSpace(message))
+                .Distinct()
+                .ToList();
+            return messages.Count == 0 ? null : string.Join(" ", messages);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     private static async Task<string> GetApiErrorAsync(HttpResponseMessage response, string fallback)
     {
         var body = await response.Content.ReadAsStringAsync();
@@ -1837,7 +2051,7 @@ public class FarmManagerController : Controller
             System.Net.HttpStatusCode.Forbidden => "Tài khoản không được phân công quản lý vườn này.",
             System.Net.HttpStatusCode.NotFound => "Không tìm thấy lô canh tác.",
             System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.UnprocessableEntity =>
-                string.IsNullOrWhiteSpace(body) ? fallback : body,
+                ReadValidationMessages(body) ?? (string.IsNullOrWhiteSpace(body) ? fallback : body),
             _ => fallback
         };
     }

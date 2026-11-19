@@ -495,6 +495,53 @@ namespace IGMS.Persistence.Migrations
                     b.ToTable("Gardens", (string)null);
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.GardenManagerAssignment", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AssignedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("EndedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("GardenId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ManagerUserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GardenId", "ManagerUserId")
+                        .IsUnique()
+                        .HasFilter("[EndedAt] IS NULL");
+
+                    b.HasIndex("ManagerUserId", "EndedAt");
+
+                    b.ToTable("GardenManagerAssignments", (string)null);
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.IrrigationCommandLog", b =>
                 {
                     b.Property<long>("Id")
@@ -1059,6 +1106,25 @@ namespace IGMS.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.GardenManagerAssignment", b =>
+                {
+                    b.HasOne("IGMS.Domain.Entities.Garden", "Garden")
+                        .WithMany("ManagerAssignments")
+                        .HasForeignKey("GardenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("IGMS.Domain.Entities.ApplicationUser", "Manager")
+                        .WithMany()
+                        .HasForeignKey("ManagerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Garden");
+
+                    b.Navigation("Manager");
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.IrrigationCommandLog", b =>
                 {
                     b.HasOne("IGMS.Domain.Entities.Garden", "Garden")
@@ -1170,6 +1236,8 @@ namespace IGMS.Persistence.Migrations
                     b.Navigation("FarmingJournals");
 
                     b.Navigation("IrrigationCommandLogs");
+
+                    b.Navigation("ManagerAssignments");
 
                     b.Navigation("Parcels");
 

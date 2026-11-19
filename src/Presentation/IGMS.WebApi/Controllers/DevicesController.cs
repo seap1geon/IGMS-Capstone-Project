@@ -95,7 +95,9 @@ public class DevicesController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.DeviceCode))
             return BadRequest(new { message = "Vui lòng nhập mã thiết bị." });
 
-        var gardenId = farmManager && request.GardenId == 0 ? AssignedGardenId() ?? 0 : request.GardenId;
+        var gardenId = farmManager && request.GardenId == 0
+            ? await ManagedGardenIds().OrderBy(id => id).FirstOrDefaultAsync()
+            : request.GardenId;
         if (farmManager && !await ManagedGardenIds().ContainsAsync(gardenId)) return Forbid();
         var code = farmManager ? request.DeviceCode.ToUpperInvariant() : request.DeviceCode;
         var error = await ValidateLocationAsync(gardenId, request.ParcelId);
@@ -190,16 +192,8 @@ public class DevicesController : ControllerBase
         FirmwareVersion = device.FirmwareVersion, Description = device.Description, InstallDate = device.InstallDate
     };
 
-    private int? AssignedGardenId() =>
-        int.TryParse(User.FindFirstValue("garden_id"), out var id) ? id : null;
-
-    private IQueryable<int> ManagedGardenIds()
-    {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var assignedGardenId = AssignedGardenId();
-        return _dbContext.Gardens.Where(g => !g.IsDeleted &&
-            (g.Id == assignedGardenId || (userId != null && g.CreatedBy == userId))).Select(g => g.Id);
-    }
+    private IQueryable<int> ManagedGardenIds() =>
+        _dbContext.ManagedGardens(User.FindFirstValue(ClaimTypes.NameIdentifier)).Select(g => g.Id);
 
     private async Task<IActionResult?> ValidateLocationAsync(int gardenId, int? parcelId)
     {

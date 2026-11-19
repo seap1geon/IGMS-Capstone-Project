@@ -25,12 +25,12 @@
     </div>
 
     <div class="mb-4">
-        <label asp-for="AssignedGardenId" class="form-label fw-medium">Vườn được phân công (tùy chọn)</label>
+        <label asp-for="AssignedGardenId" class="form-label fw-medium">Vườn của nông hộ (chỉ cho vai trò Farmer)</label>
         <select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="form-select igms-choices" data-search-placeholder="Tìm kiếm vườn...">
             <option value="">-- Chưa phân công --</option>
         </select>
         <span asp-validation-for="AssignedGardenId" class="text-danger"></span>
-        <div class="form-text text-muted">Áp dụng cho Farm Manager và Farmer.</div>
+        <div class="form-text text-muted">FarmManager được giao vườn sau khi tạo, ở trang <a asp-controller="GardenStaff" asp-action="Index">Nhân sự vườn</a>.</div>
     </div>
 
     <div class="d-flex justify-content-between pt-3">

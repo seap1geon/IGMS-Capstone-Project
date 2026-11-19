@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace IGMS.Application.DTOs;
 
-public sealed class GardenUpsertDto
+public sealed class GardenUpsertDto : IValidatableObject
 {
     [Required, StringLength(200)]
     public string Name { get; set; } = string.Empty;
@@ -23,6 +23,67 @@ public sealed class GardenUpsertDto
     public string? MediaPath { get; set; }
 
     public List<InitialParcelDto> InitialParcels { get; set; } = new();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        var error = GardenLocationRules.Validate(Latitude, Longitude);
+        if (error != null)
+            yield return new ValidationResult(error, new[] { nameof(Latitude), nameof(Longitude) });
+    }
+}
+
+/// <summary>
+/// Shared rules for garden coordinates and the Google Maps links built from them.
+/// Coordinates are WGS84 decimal degrees, the same system used by Google Maps and phone GPS.
+/// </summary>
+public static class GardenLocationRules
+{
+    // Bounding box of mainland Vietnam and its near-shore islands. Gardens outside it are data-entry mistakes.
+    public const double MinLatitude = 8.0;
+    public const double MaxLatitude = 23.5;
+    public const double MinLongitude = 102.0;
+    public const double MaxLongitude = 110.5;
+
+    public static string? Validate(double? latitude, double? longitude)
+    {
+        if (latitude.HasValue != longitude.HasValue)
+            return "Cần nhập đủ cả vĩ độ và kinh độ, hoặc bỏ trống cả hai.";
+        if (!latitude.HasValue || !longitude.HasValue)
+            return null;
+
+        var lat = latitude.Value;
+        var lng = longitude.Value;
+        if (double.IsNaN(lat) || double.IsInfinity(lat) || double.IsNaN(lng) || double.IsInfinity(lng))
+            return "Tọa độ không hợp lệ.";
+        if (lat is < -90 or > 90)
+            return "Vĩ độ phải nằm trong khoảng -90 đến 90.";
+        if (lng is < -180 or > 180)
+            return "Kinh độ phải nằm trong khoảng -180 đến 180.";
+        if (lat is < MinLatitude or > MaxLatitude || lng is < MinLongitude or > MaxLongitude)
+            return "Tọa độ nằm ngoài lãnh thổ Việt Nam. Hãy kiểm tra lại vị trí vườn (có thể bạn đã đảo ngược vĩ độ và kinh độ).";
+        return null;
+    }
+
+    /// <summary>Opens the garden on Google Maps. Falls back to the address text when no coordinates exist.</summary>
+    public static string? GoogleMapsSearchUrl(double? latitude, double? longitude, string? address)
+    {
+        var query = ToQuery(latitude, longitude, address);
+        return query == null ? null : $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString(query)}";
+    }
+
+    /// <summary>Directions from the user's current position (origin omitted) to the garden.</summary>
+    public static string? GoogleMapsDirectionsUrl(double? latitude, double? longitude, string? address)
+    {
+        var destination = ToQuery(latitude, longitude, address);
+        return destination == null ? null : $"https://www.google.com/maps/dir/?api=1&destination={Uri.EscapeDataString(destination)}&travelmode=driving";
+    }
+
+    private static string? ToQuery(double? latitude, double? longitude, string? address)
+    {
+        if (latitude.HasValue && longitude.HasValue)
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{latitude.Value:0.######},{longitude.Value:0.######}");
+        return string.IsNullOrWhiteSpace(address) ? null : address.Trim();
+    }
 }
 
 public sealed class InitialParcelDto
