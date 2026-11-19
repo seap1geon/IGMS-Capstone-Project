@@ -20,9 +20,9 @@ public static class MauiProgram
 #endif
 
 #if ANDROID
-		var apiBaseUri = new Uri("http://10.0.2.2:5033/");
+		var apiBaseUri = new Uri("https://igms-webapi.onrender.com/");
 #else
-		var apiBaseUri = new Uri("http://localhost:5033/");
+        var apiBaseUri = new Uri("http://localhost:5033/");
 #endif
 
         builder.Services.AddSingleton(new HttpClient
@@ -31,6 +31,7 @@ public static class MauiProgram
         });
 
         builder.Services.AddSingleton<Services.AuthService>();
+        builder.Services.AddSingleton<Services.TelemetryHubService>();
         builder.Services.AddSingleton<Services.TelemetryService>();
         builder.Services.AddSingleton<Services.FarmerService>();
         builder.Services.AddSingleton<Services.ManagementService>();
