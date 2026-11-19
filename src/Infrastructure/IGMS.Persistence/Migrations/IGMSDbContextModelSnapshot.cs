@@ -1088,7 +1088,6 @@ namespace IGMS.Persistence.Migrations
 
                     b.ToTable("ParcelDiseaseRecords", (string)null);
                 });
-                });
 
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>
                 {
