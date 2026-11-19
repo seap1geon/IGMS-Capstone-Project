@@ -206,6 +206,7 @@
 
     <!-- Page Specific Scripts -->
     <partial name="_InteractionDialogs" />
+    @await Html.PartialAsync("_FarmAssistant", (int?)ViewData["FarmAssistantParcelId"])
     <script src="~/js/interactions.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

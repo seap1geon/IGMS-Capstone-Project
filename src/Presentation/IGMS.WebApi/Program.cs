@@ -29,6 +29,9 @@ builder.Services.AddSignalR();
 
 // Controllers
 builder.Services.AddControllers();
+builder.Services.AddHttpClient<IGMS.WebApi.Services.FarmAssistantNarrator>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RedactLoggedHeaders(new[] { "Authorization", "x-goog-api-key" });
 
 // Swagger / OpenAPI
 builder.Services.AddEndpointsApiExplorer();
@@ -119,6 +122,16 @@ builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("FarmAssistant", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 6,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
 
     options.AddPolicy("AuthRateLimit", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(

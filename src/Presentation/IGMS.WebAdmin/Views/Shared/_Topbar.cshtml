@@ -139,7 +139,7 @@
                 @if (User.IsInRole("SystemAdmin")) { <li><a class="dropdown-item py-2" asp-controller="Device" asp-action="Index"><i class="bi bi-cpu me-2"></i>Quản lý thiết bị</a></li> } else if (User.IsInRole("FarmManager")) { <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" asp-controller="FarmManager" asp-action="AutoIrrigation"><i class="bi bi-sliders text-secondary"></i><span>Quy tắc tưới tự động</span></a></li> }
                 <li><hr class="dropdown-divider"></li>
                 <li>
-                    <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="m-0" data-farm-assistant-logout>
                         @Html.AntiForgeryToken()
                         <button type="submit" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger bg-transparent border-0 w-100 text-start">
                             <i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span>

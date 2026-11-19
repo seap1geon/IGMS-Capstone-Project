@@ -471,3 +471,35 @@ This optional mode is deliberately fixed to `localhost`; it never reads the appl
 The SQL checks exercise parallel replay, competing ON commands, cross-device idempotency, duplicate/late ACKs, timeout, publish/ACK races, transaction-owned locks and live ownership revocation with independent DbContexts. An additional database user created without a login has only SELECT/INSERT/UPDATE on the QA schema; the test verifies that command reservation/app locks/audit work without db_owner. This does not verify the permissions or network behavior of the Somee account.
 
 A SQL round-trip test exposed that datetime2 values lose DateTime.Kind. B2 command snapshots now explicitly mark persisted UTC sent/ACK timestamps as UTC so JSON carries a timezone and browsers do not interpret them as local wall-clock times. No schema/migration change was needed.
+
+## B6 – Trợ lý theo lô
+
+Farmer mở **Trợ lý theo lô** ở trang Cảnh báo hoặc Báo cáo. FarmManager mở mục này ở trang Khí hậu của lô. Chọn **Tóm tắt 24 giờ**, hoặc chọn một cảnh báo B4 để giải thích và kiểm tra hồi phục. Kết quả hiển thị lô, cửa sổ UTC+7 và nguồn TelemetryLogs hoặc mã AlertLogs.
+
+WebAPI dùng JWT và các truy vấn B3 trên dữ liệu hiện tại. Quyền Farmer theo phân công đang có hiệu lực, kể cả khi cờ triển khai B3 của các trang khác đang tắt. Quyền FarmManager theo vườn quản lý. Cả quyền và phân công được kiểm tra lại ngay trước khi gọi mô hình và trước khi trả kết quả. Số liệu tổng hợp từ các mẫu có cờ đo hợp lệ, trong khoảng đo được chấp nhận và có nhãn nguồn Device. Nhãn này do luồng nhập dữ liệu gán và tự nó không xác thực phần cứng. Ngưỡng và trạng thái hồi phục của cảnh báo dùng bản ghi B4 gốc. Ngưỡng mẫu cũ đọc từ `AlertRules:MaxSampleAgeSeconds` (mặc định 120 giây).
+
+| Thiết lập trên WebAPI | Giá trị |
+| --- | --- |
+| `FarmAssistant__Mode` | `OpenAI` hoặc `Gemini` để gọi API, `Mock` chỉ hoạt động khi ASP.NET Core chạy ở môi trường `QA`. Bỏ trống để dùng kết quả từ backend. |
+| `FarmAssistant__ApiKey` | Khóa dự án OpenAI lưu bằng biến môi trường. Chỉ đặt trên WebAPI. |
+| `FarmAssistant__Model` | Mặc định `gpt-6-luna`. Có thể đổi sang mô hình Responses API hỗ trợ Structured Outputs. |
+| `FarmAssistant__GeminiApiKey` | Key Gemini Developer API. Chỉ đặt trên WebAPI, dùng khi mode là `Gemini`. |
+| `FarmAssistant__GeminiModel` | Mặc định `gemini-3.1-flash-lite`. |
+
+Render cấu hình các biến trên trong mục **Environment** của WebAPI. WebAdmin dùng URL WebAPI đang cấu hình sẵn. Dùng dữ liệu QA ở lần thử đầu. WebAPI gửi các nhận định dựa trên số liệu tổng hợp và mã đối chiếu, không gửi tên lô, nội dung câu hỏi tự do, nội dung tài liệu, tên người dùng hay token đăng nhập. Mô hình trả về thứ tự hiển thị. WebAPI kiểm tra việc hoán vị và hiển thị nguyên các nhận định đã dựng. Ở chế độ OpenAI, `store=false` tắt lưu phản hồi để truy xuất qua API. Chính sách lưu giữ khác của nhà cung cấp vẫn áp dụng.
+
+Mỗi lần hỏi gọi tối đa một lần, giới hạn 160 token đầu ra, timeout 8 giây, 6 lần/phút/tài khoản trên mỗi instance. Khi nhà cung cấp lỗi, nội dung từ backend vẫn hiển thị. Giá tham khảo GPT-6 Luna là 0,10 USD/triệu token vào và 0,50 USD/triệu token ra. Với 1.000 token vào và 160 token ra mỗi lần, 1.000 lượt khoảng **0,18 USD**, chưa tính hạ tầng.
+
+- [OpenAI Models](https://developers.openai.com/api/docs/models)
+- [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+- [OpenAI Data Controls](https://developers.openai.com/api/docs/guides/your-data)
+- [Biến môi trường và secrets trên Render](https://render.com/docs/configure-environment-variables)
+
+### Kết nối Gemini Free Tier trên Render QA
+
+1. Mở [API Keys của Google AI Studio](https://aistudio.google.com/api-keys). Tạo key cho project QA riêng (ví dụ `IGMS-QA`). Kiểm tra project có trạng thái **Free Tier** và chưa bật billing trả phí. Quota phụ thuộc vào model và project, xem tại [Rate Limits](https://aistudio.google.com/rate-limit).
+2. Trong [Render Dashboard](https://dashboard.render.com/), mở **WebAPI QA → Environment**. Đặt `FarmAssistant__Mode=Gemini`, `FarmAssistant__GeminiApiKey` bằng key Gemini, và `FarmAssistant__GeminiModel=gemini-3.1-flash-lite` nếu muốn đặt model rõ ràng. Dán secret trực tiếp tại Render. Biến OpenAI có thể giữ nguyên để chuyển lại bằng cấu hình.
+3. Chọn **Save only** nếu mã Gemini chưa có trên Render. Triển khai WebAPI và WebAdmin QA từ revision có B6, dùng database QA chứa dữ liệu giả lập và tài khoản Farmer đã được phân công lô. WebAdmin QA phải trỏ về URL WebAPI QA qua `WebApi__BaseUrl`. Khi lưu cấu hình cùng lúc triển khai revision mới có thể chọn **Save, rebuild, and deploy** nếu nhánh đã trỏ tới revision đó.
+4. Mở **Cảnh báo → Trợ lý theo lô**, chọn lô và bấm **Tóm tắt 24 giờ**. Dòng **AI sắp xếp nhận định từ dữ liệu hệ thống** (API trả `mode: "ai"`) xác nhận mô hình đã trả thứ tự hợp lệ. Nếu API trả `mode: "fallback"`, xem log WebAPI. HTTP 429 thường liên quan đến giới hạn hoặc quota. IGMS vẫn hiển thị dữ liệu backend và không chuyển qua OpenAI khi Gemini lỗi. Nếu thấy `mode: "backend"`, kiểm tra mode và key trên WebAPI QA.
+
+Free Tier phụ thuộc hạn mức của Google. Google có thể dùng nội dung gửi qua Free Tier để cải thiện sản phẩm theo điều khoản áp dụng, vì vậy bản demo dùng dữ liệu giả lập. Xem [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite), [Gemini API Keys](https://ai.google.dev/gemini-api/docs/api-key) và [điều khoản Gemini API](https://ai.google.dev/gemini-api/terms).
