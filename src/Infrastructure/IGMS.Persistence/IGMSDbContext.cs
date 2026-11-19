@@ -18,12 +18,17 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
 
     public bool ParcelAccessEnabled { get; }
     public DbSet<ParcelAssignment> ParcelAssignments => Set<ParcelAssignment>();
+    public DbSet<GardenManagerAssignment> GardenManagerAssignments => Set<GardenManagerAssignment>();
 
     public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
     public DbSet<Garden> Gardens => Set<Garden>();
     public DbSet<ParcelClimateProfile> ParcelClimateProfiles => Set<ParcelClimateProfile>();
     public DbSet<Parcel> Parcels => Set<Parcel>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<IrrigationRule> IrrigationRules => Set<IrrigationRule>();
+    public DbSet<IrrigationGuardSetting> IrrigationGuardSettings => Set<IrrigationGuardSetting>();
+    public DbSet<IrrigationHold> IrrigationHolds => Set<IrrigationHold>();
+    public DbSet<ParcelDiseaseRecord> ParcelDiseaseRecords => Set<ParcelDiseaseRecord>();
     public DbSet<TelemetryLog> TelemetryLogs => Set<TelemetryLog>();
     public DbSet<AlertLog> AlertLogs => Set<AlertLog>();
     public DbSet<AlertNotification> AlertNotifications => Set<AlertNotification>();

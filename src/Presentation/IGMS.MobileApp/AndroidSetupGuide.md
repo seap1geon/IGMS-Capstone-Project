@@ -4,19 +4,12 @@ Tài liệu này hướng dẫn cài môi trường, khởi động API và ch�
 
 ## 1. Yêu cầu
 
-- Windows 10/11 và **.NET 10 SDK**. Kiểm tra bằng `dotnet --list-sdks`; cần thấy SDK `10.0.x`.
-- **Visual Studio 2022** phiên bản có hỗ trợ .NET 10, cài workload **.NET Multi-platform App UI development** cùng Android SDK, Android SDK Platform-Tools và Android Emulator. Hoặc cài workload Android cho .NET CLI:
-
-  ```powershell
-  dotnet workload install maui-android
-  dotnet workload list
-  ```
-
-  Chỉ mở PowerShell bằng quyền Administrator nếu vị trí Android SDK của bạn yêu cầu quyền đó. Cài workload MAUI không đồng nghĩa Android SDK/emulator đã được cài.
-- Android Emulator (khuyến nghị) với Android API 36, hoặc điện thoại Android để thử trên thiết bị thật.
+- Windows 10/11 và **.NET 8 SDK** (LTS). Kiểm tra bằng `dotnet --list-sdks`; cần thấy SDK `8.0.x`.
+- **Visual Studio 2022** cài workload **.NET Multi-platform App UI development** cùng Android SDK, Android SDK Platform-Tools và Android Emulator.
+- Android Emulator (ví dụ Pixel 6 Android API 34) hoặc điện thoại Android thật.
 - Backend IGMS đang chạy tại `http://localhost:5033/`. Ứng dụng Android hiện đặt API base URL là `http://10.0.2.2:5033/`, địa chỉ truy cập máy host từ Android Emulator.
 
-Ứng dụng target `net10.0-android36.0` (Android API 36 làm target build) và hỗ trợ Android API 21 trở lên. Cần .NET 10; .NET 8/9 không đủ.
+Ứng dụng target `net8.0-android` (hỗ trợ Android API 21 trở lên). Cần .NET 8.
 
 ## 2. Khởi động backend
 

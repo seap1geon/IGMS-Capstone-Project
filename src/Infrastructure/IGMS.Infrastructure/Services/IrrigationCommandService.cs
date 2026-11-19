@@ -38,7 +38,8 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
     {
         var gardens = db.Gardens.Where(g => !g.IsDeleted);
         if (roles.Contains("SystemAdmin")) return gardens;
-        if (roles.Contains("FarmManager")) return gardens.Where(g => g.CreatedBy == user.Id || g.Id == user.AssignedGardenId);
+        if (roles.Contains("FarmManager"))
+            return gardens.Where(g => db.GardenManagerAssignments.Any(a => a.GardenId == g.Id && a.ManagerUserId == user.Id && a.EndedAt == null) || g.CreatedBy == user.Id || g.Id == user.AssignedGardenId);
         if (roles.Contains("Farmer")) return gardens.Where(g => g.Id == user.AssignedGardenId);
         return gardens.Where(g => false);
     }

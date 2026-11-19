@@ -31,7 +31,7 @@ public static class AlertNotificationQueries
                     || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id
                         && (!db.ParcelAccessEnabled || db.EffectiveParcelAssignments().Any(a => a.FarmerId == user.Id && a.ParcelId == alert.ParcelId)))
                     || (role.Name == "FarmManager"
-                        && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
+                        && db.GardenManagerAssignments.Any(a => a.GardenId == garden.Id && a.ManagerUserId == user.Id && a.EndedAt == null))
                 select alert.Id).Any());
 
     public static async Task<IReadOnlyList<string>> GetAlertRecipientIdsAsync(
@@ -48,7 +48,7 @@ public static class AlertNotificationQueries
                 || (role.Name == "Farmer" && user.AssignedGardenId == garden.Id
                     && (!db.ParcelAccessEnabled || db.EffectiveParcelAssignments().Any(a => a.FarmerId == user.Id && a.ParcelId == parcelId)))
                 || (role.Name == "FarmManager"
-                    && (user.AssignedGardenId == garden.Id || garden.CreatedBy == user.Id))
+                    && db.GardenManagerAssignments.Any(a => a.GardenId == garden.Id && a.ManagerUserId == user.Id && a.EndedAt == null))
             select user.Id).Distinct().ToListAsync(cancellationToken);
     }
 }

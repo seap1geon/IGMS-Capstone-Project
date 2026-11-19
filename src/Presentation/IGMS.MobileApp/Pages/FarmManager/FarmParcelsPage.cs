@@ -19,6 +19,45 @@ public sealed class FarmParcelsPage : ContentView
         _management = management;
         BackgroundColor = Color.FromArgb("#F6F9F6");
 
+        var titleStack = new VerticalStackLayout
+        {
+            Spacing = 2,
+            VerticalOptions = LayoutOptions.Center,
+            Children =
+            {
+                new Label
+                {
+                    Text = "Lô Sâm & Thiết Bị Gắn Kèm",
+                    FontSize = 20,
+                    FontAttributes = FontAttributes.Bold,
+                    TextColor = Color.FromArgb("#1B5E20")
+                },
+                new Label
+                {
+                    Text = "Phân nhóm theo từng vườn sâm, hiển thị IoT tại luống",
+                    FontSize = 11,
+                    TextColor = Color.FromArgb("#556B58")
+                }
+            }
+        };
+        Grid.SetColumn(titleStack, 0);
+
+        var addBtn = new Button
+        {
+            Text = "+ Thêm Lô Sâm",
+            FontSize = 12,
+            FontAttributes = FontAttributes.Bold,
+            BackgroundColor = Color.FromArgb("#2E7D32"),
+            TextColor = Colors.White,
+            CornerRadius = 10,
+            HeightRequest = 38,
+            Padding = new Thickness(14, 0),
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Center,
+            Command = new Command(async () => await AddParcelAsync())
+        };
+        Grid.SetColumn(addBtn, 1);
+
         var header = new Grid
         {
             Padding = new Thickness(20, 16, 20, 8),
@@ -27,43 +66,7 @@ public sealed class FarmParcelsPage : ContentView
                 new ColumnDefinition { Width = GridLength.Star },
                 new ColumnDefinition { Width = GridLength.Auto }
             },
-            Children =
-            {
-                new VerticalStackLayout
-                {
-                    Spacing = 2,
-                    Children =
-                    {
-                        new Label
-                        {
-                            Text = "Lô Sâm & Thiết Bị Gắn Kèm",
-                            FontSize = 22,
-                            FontAttributes = FontAttributes.Bold,
-                            TextColor = Color.FromArgb("#1B5E20")
-                        },
-                        new Label
-                        {
-                            Text = "Phân nhóm theo từng vườn sâm, hiển thị IoT tại luống",
-                            FontSize = 12,
-                            TextColor = Color.FromArgb("#556B58")
-                        }
-                    }
-                },
-                new Button
-                {
-                    Text = "+ Thêm Lô Sâm",
-                    FontSize = 12,
-                    FontAttributes = FontAttributes.Bold,
-                    BackgroundColor = Color.FromArgb("#2E7D32"),
-                    TextColor = Colors.White,
-                    CornerRadius = 10,
-                    HeightRequest = 38,
-                    Padding = new Thickness(14, 0),
-                    HorizontalOptions = LayoutOptions.End,
-                    VerticalOptions = LayoutOptions.Center,
-                    Command = new Command(async () => await AddParcelAsync())
-                }
-            }
+            Children = { titleStack, addBtn }
         };
 
         _gardenFilterPicker = new Picker
@@ -385,31 +388,7 @@ public sealed class FarmParcelsPage : ContentView
                             }
                         }
                     },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star }
-                        },
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = $"📐 Diện tích: {parcel.AreaSquareMeters?.ToString("N0") ?? "--"} m²",
-                                FontSize = 12,
-                                TextColor = Color.FromArgb("#424242")
-                            },
-                            new Label
-                            {
-                                Text = $"💧 Ngưỡng tưới: {parcel.IrrigationThreshold:F0}%",
-                                FontSize = 12,
-                                TextColor = Color.FromArgb("#1B5E20"),
-                                FontAttributes = FontAttributes.Bold,
-                                HorizontalOptions = LayoutOptions.End
-                            }
-                        }
-                    },
+                    CreateParcelMetricsGrid(parcel),
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
                     devicesStack,
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
@@ -451,6 +430,43 @@ public sealed class FarmParcelsPage : ContentView
         return btn;
     }
 
+    private static Grid CreateParcelMetricsGrid(ParcelSummary parcel)
+    {
+        var areaText = parcel.AreaSquareMeters.HasValue && parcel.AreaSquareMeters.Value > 0
+            ? $"{parcel.AreaSquareMeters.Value:N0} m²"
+            : "-- m²";
+
+        var areaLabel = new Label
+        {
+            Text = $"📐 Diện tích: {areaText}",
+            FontSize = 12,
+            TextColor = Color.FromArgb("#424242"),
+            VerticalOptions = LayoutOptions.Center
+        };
+        Grid.SetColumn(areaLabel, 0);
+
+        var thresholdLabel = new Label
+        {
+            Text = $"💧 Ngưỡng tưới: {parcel.IrrigationThreshold:F0}%",
+            FontSize = 12,
+            TextColor = Color.FromArgb("#1B5E20"),
+            FontAttributes = FontAttributes.Bold,
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Center
+        };
+        Grid.SetColumn(thresholdLabel, 1);
+
+        return new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition { Width = GridLength.Star },
+                new ColumnDefinition { Width = GridLength.Star }
+            },
+            Children = { areaLabel, thresholdLabel }
+        };
+    }
+
     private async Task OpenDeviceDetailAsync(ManagedDevice device)
     {
         if (_isNavigating) return;
@@ -472,88 +488,19 @@ public sealed class FarmParcelsPage : ContentView
 
     private async Task AddParcelAsync()
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
-
-        if (_gardens.Count == 0)
+        var nav = Application.Current?.MainPage?.Navigation;
+        if (nav != null)
         {
-            await page.DisplayAlert("Chưa có vườn", "Vui lòng thêm ít nhất một Vườn sâm trước khi tạo Lô canh tác.", "OK");
-            return;
-        }
-
-        var gardenNames = _gardens.Select(g => g.Name).ToArray();
-        var selectedGardenName = await page.DisplayActionSheet("Chọn Vườn sâm cho Lô mới:", "Hủy", null, gardenNames);
-        if (string.IsNullOrWhiteSpace(selectedGardenName) || selectedGardenName == "Hủy") return;
-
-        var selectedGarden = _gardens.FirstOrDefault(g => g.Name == selectedGardenName);
-        if (selectedGarden == null) return;
-
-        var name = await page.DisplayPromptAsync("Thêm lô sâm mới", "Tên lô canh tác (VD: Lô A1 - Sâm 4 Năm):");
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        var areaStr = await page.DisplayPromptAsync("Thêm lô sâm mới", "Diện tích (m²):", initialValue: "500", keyboard: Keyboard.Numeric);
-        double.TryParse(areaStr, out var area);
-
-        var thresholdStr = await page.DisplayPromptAsync("Thêm lô sâm mới", "Ngưỡng độ ẩm kích hoạt tưới (%):", initialValue: "65", keyboard: Keyboard.Numeric);
-        double.TryParse(thresholdStr, out var threshold);
-
-        try
-        {
-            await _management.CreateParcelAsync(new ParcelUpsertDto
-            {
-                GardenId = selectedGarden.Id,
-                Name = name.Trim(),
-                AreaSquareMeters = area > 0 ? area : 500,
-                IrrigationThreshold = threshold > 0 ? threshold : 65,
-                CultivationStatus = "Growing",
-                SoilType = "Đất mùn hữu cơ rừng nguyên sinh"
-            });
-            await page.DisplayAlert("Thành công", $"Đã thêm lô '{name}' vào vườn '{selectedGarden.Name}'.", "OK");
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
+            await nav.PushAsync(new FarmParcelFormPage(_management, _gardens, null, onSaved: async () => await LoadDataAsync()));
         }
     }
 
     private async Task EditParcelAsync(ParcelSummary p)
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
-
-        var newName = await page.DisplayPromptAsync("Chỉnh sửa lô sâm", "Tên lô canh tác:", initialValue: p.Name);
-        if (string.IsNullOrWhiteSpace(newName)) return;
-
-        var areaStr = await page.DisplayPromptAsync("Chỉnh sửa lô sâm", "Diện tích (m²):", initialValue: p.AreaSquareMeters?.ToString() ?? "500", keyboard: Keyboard.Numeric);
-        double.TryParse(areaStr, out var area);
-
-        var thresholdStr = await page.DisplayPromptAsync("Chỉnh sửa lô sâm", "Ngưỡng tưới (%):", initialValue: p.IrrigationThreshold.ToString("F0"), keyboard: Keyboard.Numeric);
-        double.TryParse(thresholdStr, out var threshold);
-
-        var statusChoice = await page.DisplayActionSheet("Chọn trạng thái sinh trưởng:", "Giữ nguyên", null, "Growing (Đang sinh trưởng)", "Dormant (Ngủ đông)", "Harvested (Đã thu hoạch)");
-        var newStatus = p.CultivationStatus;
-        if (statusChoice.StartsWith("Growing")) newStatus = "Growing";
-        else if (statusChoice.StartsWith("Dormant")) newStatus = "Dormant";
-        else if (statusChoice.StartsWith("Harvested")) newStatus = "Harvested";
-
-        try
+        var nav = Application.Current?.MainPage?.Navigation;
+        if (nav != null)
         {
-            await _management.UpdateParcelAsync(p.Id, new ParcelUpsertDto
-            {
-                GardenId = p.GardenId > 0 ? p.GardenId : _gardens.FirstOrDefault()?.Id ?? 1,
-                Name = newName.Trim(),
-                AreaSquareMeters = area > 0 ? area : p.AreaSquareMeters,
-                IrrigationThreshold = threshold > 0 ? threshold : p.IrrigationThreshold,
-                CultivationStatus = newStatus,
-                SoilType = p.SoilType ?? "Đất mùn rừng Ngọc Linh"
-            });
-            await page.DisplayAlert("Thành công", "Đã cập nhật thông tin lô sâm.", "OK");
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
+            await nav.PushAsync(new FarmParcelFormPage(_management, _gardens, p, onSaved: async () => await LoadDataAsync()));
         }
     }
 

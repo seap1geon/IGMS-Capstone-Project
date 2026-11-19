@@ -365,61 +365,19 @@ public sealed class FarmGardensPage : ContentView
 
     private async Task AddGardenAsync()
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
-
-        var name = await page.DisplayPromptAsync("Thêm vườn sâm", "Tên vườn sâm (VD: Vườn Trà Linh Số 3):");
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        var location = await page.DisplayPromptAsync("Thêm vườn sâm", "Vị trí địa lý (VD: Nam Trà My, Quảng Nam):");
-        var elevationStr = await page.DisplayPromptAsync("Thêm vườn sâm", "Độ cao so với mực nước biển (mét):", initialValue: "1800", keyboard: Keyboard.Numeric);
-        double.TryParse(elevationStr, out var elevation);
-
-        try
+        var nav = Application.Current?.MainPage?.Navigation;
+        if (nav != null)
         {
-            await _management.CreateGardenAsync(new GardenUpsertDto
-            {
-                Name = name.Trim(),
-                Location = location?.Trim(),
-                ElevationMeters = elevation > 0 ? elevation : 1800,
-                Description = "Khu bảo tồn và trồng sâm Ngọc Linh chuẩn hữu cơ dưới tán rừng"
-            });
-            await page.DisplayAlert("Thành công", "Đã khởi tạo vườn sâm mới thành công.", "OK");
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
+            await nav.PushAsync(new FarmGardenFormPage(_management, null, onSaved: async () => await LoadDataAsync()));
         }
     }
 
     private async Task EditGardenAsync(GardenSummary garden)
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
-
-        var newName = await page.DisplayPromptAsync("Chỉnh sửa vườn", "Tên vườn sâm:", initialValue: garden.Name);
-        if (string.IsNullOrWhiteSpace(newName)) return;
-
-        var newLoc = await page.DisplayPromptAsync("Chỉnh sửa vườn", "Vị trí địa lý:", initialValue: garden.Location);
-        var newElevStr = await page.DisplayPromptAsync("Chỉnh sửa vườn", "Độ cao (m):", initialValue: garden.ElevationMeters?.ToString() ?? "1800", keyboard: Keyboard.Numeric);
-        double.TryParse(newElevStr, out var newElev);
-
-        try
+        var nav = Application.Current?.MainPage?.Navigation;
+        if (nav != null)
         {
-            await _management.UpdateGardenAsync(garden.Id, new GardenUpsertDto
-            {
-                Name = newName.Trim(),
-                Location = newLoc?.Trim(),
-                ElevationMeters = newElev > 0 ? newElev : garden.ElevationMeters,
-                Description = garden.Description
-            });
-            await page.DisplayAlert("Thành công", "Đã cập nhật thông tin vườn sâm.", "OK");
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
+            await nav.PushAsync(new FarmGardenFormPage(_management, garden, onSaved: async () => await LoadDataAsync()));
         }
     }
 

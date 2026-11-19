@@ -26,6 +26,10 @@ public static class DependencyInjection
         services.AddHostedService<IrrigationTimeoutService>();
         services.AddHostedService<DeviceOfflineMonitorService>();
 
+        // Chính sách tưới sâm Ngọc Linh: đổi quy tắc theo giai đoạn và tự dừng tưới để phòng bệnh.
+        services.AddScoped<IGinsengIrrigationService, GinsengIrrigationService>();
+        services.AddHostedService<GinsengIrrigationBackgroundService>();
+
         // Register environmental threshold evaluation used after telemetry persistence.
         services.AddScoped<IAlertService, AlertService>();
         services.AddSingleton<NotificationUpdates>();
@@ -33,6 +37,8 @@ public static class DependencyInjection
         // Register Authentication service
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IAccountInvitationService, AccountInvitationService>();
+        services.AddScoped<IGardenStaffService, GardenStaffService>();
+        services.AddScoped<IManagerReportService, ManagerReportService>();
 
         // Register Email service
         services.AddScoped<IEmailSender, SmtpEmailSender>();

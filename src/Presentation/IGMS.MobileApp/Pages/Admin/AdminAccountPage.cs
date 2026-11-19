@@ -110,7 +110,7 @@ public sealed class AdminAccountPage : WorkspaceTabView
 
     public override Task OnTabSelectedAsync() => LoadProfileAsync();
 
-    private async Task LoadProfileAsync()
+    public async Task LoadProfileAsync()
     {
         _refreshView.IsRefreshing = true;
         try

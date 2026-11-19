@@ -76,8 +76,17 @@ public class GardensController : ControllerBase
             CreatedBy = userId
         };
 
-        if (User.IsInRole("FarmManager"))
+        if (User.IsInRole("FarmManager") && userId != null)
         {
+            // The creator manages the garden through a normal assignment, so an admin can revoke it later.
+            garden.ManagerAssignments.Add(new GardenManagerAssignment
+            {
+                ManagerUserId = userId,
+                Source = GardenManagerAssignment.SourceCreated,
+                AssignedByUserId = userId,
+                StartedAt = DateTime.UtcNow
+            });
+
             foreach (var draft in request.InitialParcels?.Where(p => !string.IsNullOrWhiteSpace(p.Name)) ?? Enumerable.Empty<InitialParcelDto>())
             {
                 garden.Parcels.Add(new Parcel
@@ -153,14 +162,7 @@ public class GardensController : ControllerBase
         return NoContent();
     }
 
-    private IQueryable<Garden> GetManagedGardens()
-    {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var assignedGardenId = int.TryParse(User.FindFirstValue("garden_id"), out var id) ? id : (int?)null;
-        return _dbContext.Gardens.Where(g => !g.IsDeleted &&
-            ((userId != null && g.CreatedBy == userId) ||
-             (assignedGardenId.HasValue && g.Id == assignedGardenId.Value)));
-    }
+    private IQueryable<Garden> GetManagedGardens() => _dbContext.ManagedGardens(User.FindFirstValue(ClaimTypes.NameIdentifier));
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
