@@ -374,12 +374,6 @@
                                 style="${isCurrentlyIrrigating ? "" : "display: none;"}">
                             <i class="bi bi-x-octagon me-0.5"></i>Tắt tưới
                         </button>
-                        <button type="button" class="btn btn-sm ${device.lightStatus === "ON" ? "btn-outline-danger" : "btn-outline-warning text-dark"} rounded-pill px-2.5 py-1 fw-semibold btn-toggle-led-inline"
-                                data-device-code="${device.deviceCode}"
-                                id="btn-inline-led-${device.deviceCode}"
-                                title="Bật/Tắt nhanh đèn LED (Relay 3)">
-                            <i class="bi bi-lightbulb-fill me-0.5 ${device.lightStatus === "ON" ? "text-danger" : "text-warning"}"></i>${device.lightStatus === "ON" ? "Tắt đèn" : "Bật đèn"}
-                        </button>
                         <button type="button" class="btn btn-sm btn-primary-igms rounded-pill px-3 py-1 fw-semibold btn-open-modal"
                                 data-device-code="${device.deviceCode}">
                             <i class="bi bi-sliders me-1"></i>Điều khiển
@@ -1077,11 +1071,6 @@
                         badgeLed.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1";
                         badgeLed.innerHTML = `<i class="bi bi-lightbulb-fill text-warning me-0.5"></i>Đèn: BẬT`;
                     }
-                    const btnInline = document.getElementById(`btn-inline-led-${code}`);
-                    if (btnInline) {
-                        btnInline.className = "btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 fw-semibold btn-toggle-led-inline";
-                        btnInline.innerHTML = `<i class="bi bi-lightbulb-fill me-0.5 text-danger"></i>Tắt đèn`;
-                    }
 
                     if (window.igmsToast) window.igmsToast(`Đã bật đèn LED cho ${code} (${formatDurationLabel(dur)}).`, "success", 3500);
                 } catch (err) {
@@ -1173,11 +1162,6 @@
                     if (badgeLed) {
                         badgeLed.className = "badge bg-light text-secondary border rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1";
                         badgeLed.innerHTML = `<i class="bi bi-lightbulb me-0.5 text-muted"></i>Đèn: Tắt`;
-                    }
-                    const btnInline = document.getElementById(`btn-inline-led-${code}`);
-                    if (btnInline) {
-                        btnInline.className = "btn btn-sm btn-outline-warning text-dark rounded-pill px-2.5 py-1 fw-semibold btn-toggle-led-inline";
-                        btnInline.innerHTML = `<i class="bi bi-lightbulb-fill me-0.5 text-warning"></i>Bật đèn`;
                     }
 
                     if (window.igmsToast) window.igmsToast(`Đã tắt đèn LED cho ${code}.`, "info", 3500);
