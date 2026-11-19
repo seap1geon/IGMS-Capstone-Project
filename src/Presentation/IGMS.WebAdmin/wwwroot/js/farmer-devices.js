@@ -554,9 +554,26 @@
         if (!device || !DOM.modalEl) return;
 
         state.activeModalDeviceCode = deviceCode;
-        state.modalSelectedRelay = 1; // Bơm (Relay 2) & Van (Relay 1) liên động đồng thời qua Relay 1
+        state.modalSelectedRelay = 1; // Mặc định: Hệ thống tưới (Relay 1 & Relay 2)
         state.modalSelectedDuration = 600;
         state.modalSelectedUnit = "min";
+
+        // Reset lựa chọn cơ cấu chấp hành trong modal
+        const actuatorGroup = document.getElementById("modal-actuator-select-group");
+        if (actuatorGroup) {
+            actuatorGroup.querySelectorAll(".actuator-choice").forEach(c => {
+                const isRelay1 = c.dataset.relay === "1";
+                c.classList.toggle("bg-success-subtle", isRelay1);
+                c.classList.toggle("border-success", isRelay1);
+                c.classList.toggle("bg-white", !isRelay1);
+                c.classList.remove("bg-warning-subtle", "border-warning");
+            });
+            const badge = document.getElementById("modal-selected-relay-badge");
+            if (badge) {
+                badge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                badge.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Hệ thống Tưới (Bơm & Van)`;
+            }
+        }
 
         // Always synchronize manualEnabled with switch status
         state.manualEnabled = DOM.manualSwitch ? DOM.manualSwitch.checked : true;
@@ -701,7 +718,12 @@
         }
 
         if (DOM.modalBtnStart) {
-            DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${formatShortDuration(state.modalSelectedDuration)})`;
+            const shortDur = formatShortDuration(state.modalSelectedDuration);
+            if (state.modalSelectedRelay === 3) {
+                DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật đèn LED (${shortDur})`;
+            } else {
+                DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${shortDur})`;
+            }
         }
 
         // Update presets active class
@@ -888,7 +910,49 @@
             });
         }
 
-        // 9. Modal Start Irrigation button
+        // 8b. Chuyển đổi Cơ cấu chấp hành (Tưới vs Đèn LED)
+        const actuatorGroup = document.getElementById("modal-actuator-select-group");
+        if (actuatorGroup) {
+            actuatorGroup.addEventListener("click", function (e) {
+                const card = e.target.closest(".actuator-choice");
+                if (!card) return;
+                const relay = parseInt(card.dataset.relay, 10) || 1;
+                state.modalSelectedRelay = relay;
+
+                // Cập nhật giao diện lựa chọn
+                actuatorGroup.querySelectorAll(".actuator-choice").forEach(c => {
+                    const isSelected = c === card;
+                    c.classList.toggle("bg-success-subtle", isSelected && relay === 1);
+                    c.classList.toggle("bg-warning-subtle", isSelected && relay === 3);
+                    c.classList.toggle("border-success", isSelected && relay === 1);
+                    c.classList.toggle("border-warning", isSelected && relay === 3);
+                    c.classList.toggle("bg-white", !isSelected);
+                });
+
+                const badge = document.getElementById("modal-selected-relay-badge");
+                if (badge) {
+                    if (relay === 3) {
+                        badge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
+                        badge.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Đèn LED Quang Hợp (D25)`;
+                    } else {
+                        badge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                        badge.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Hệ thống Tưới (Bơm & Van)`;
+                    }
+                }
+
+                // Cập nhật nhãn nút bắt đầu
+                const durLabel = formatShortDuration(state.modalSelectedDuration);
+                if (DOM.modalBtnStart) {
+                    if (relay === 3) {
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật đèn LED (${durLabel})`;
+                    } else {
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${durLabel})`;
+                    }
+                }
+            });
+        }
+
+        // 9. Modal Start Irrigation/LED button
         if (DOM.modalBtnStart) {
             DOM.modalBtnStart.addEventListener("click", async function () {
                 if (!state.manualEnabled || state.isBusy) return;
@@ -899,6 +963,9 @@
                 DOM.modalBtnStart.disabled = true;
                 DOM.modalBtnStart.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang phát lệnh...`;
 
+                const isLed = (state.modalSelectedRelay === 3);
+                const targetText = isLed ? "bật đèn LED" : "bật tưới";
+
                 try {
                     const dur = state.modalSelectedDuration || 600;
                     await sendCommand(code, "ON", dur, state.modalSelectedRelay);
@@ -908,7 +975,7 @@
                     updateCardIrrigatingState(code, true, dur);
 
                     if (window.igmsToast) {
-                        window.igmsToast(`Đã gửi lệnh bật tưới cho ${code} (${formatDurationLabel(dur)}).`, "success", 3500);
+                        window.igmsToast(`Đã gửi lệnh ${targetText} cho ${code} (${formatDurationLabel(dur)}).`, "success", 3500);
                     }
 
                     // Close Modal
@@ -919,12 +986,17 @@
                 } finally {
                     state.isBusy = false;
                     DOM.modalBtnStart.disabled = !state.manualEnabled;
-                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${formatShortDuration(state.modalSelectedDuration)})`;
+                    const durLabel = formatShortDuration(state.modalSelectedDuration);
+                    if (isLed) {
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật đèn LED (${durLabel})`;
+                    } else {
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${durLabel})`;
+                    }
                 }
             });
         }
 
-        // 10. Modal Stop Irrigation button
+        // 10. Modal Stop Irrigation/LED button
         if (DOM.modalBtnStop) {
             DOM.modalBtnStop.addEventListener("click", async function () {
                 const code = state.activeModalDeviceCode;
@@ -933,13 +1005,16 @@
                 DOM.modalBtnStop.disabled = true;
                 DOM.modalBtnStop.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang ngắt...`;
 
+                const isLed = (state.modalSelectedRelay === 3);
+                const targetText = isLed ? "tắt đèn LED" : "tắt tưới";
+
                 try {
                     await sendCommand(code, "OFF", 1, state.modalSelectedRelay);
                     delete state.deadlines[code];
                     updateCardIrrigatingState(code, false);
 
                     if (window.igmsToast) {
-                        window.igmsToast(`Đã gửi lệnh tắt tưới cho ${code}.`, "info", 3500);
+                        window.igmsToast(`Đã gửi lệnh ${targetText} cho ${code}.`, "info", 3500);
                     }
 
                     const modalInstance = bootstrap.Modal.getInstance(DOM.modalEl);
@@ -948,7 +1023,7 @@
                     if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
                 } finally {
                     DOM.modalBtnStop.disabled = false;
-                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Dừng tưới`;
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Dừng hoạt động`;
                 }
             });
         }

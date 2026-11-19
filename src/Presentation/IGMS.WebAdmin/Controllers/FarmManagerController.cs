@@ -72,6 +72,9 @@ public class FarmManagerController : Controller
             WetThreshold = 75.0,
             PumpDurationSeconds = 15,
             CooldownSeconds = 60,
+            LightThresholdLow = 200.0,
+            LightThresholdHigh = 500.0,
+            IsAutoLightEnabled = true,
             LastSyncedAt = DateTime.UtcNow,
             IsSynced = true,
             LastTriggered = DateTime.UtcNow.AddMinutes(-20)
@@ -91,6 +94,13 @@ public class FarmManagerController : Controller
             Name = "ESP32_ZONE_A_01 · Van Điện Từ 12V (Relay Kênh 1 - GPIO 26)",
             Description = "Hệ thống van điện từ tưới vi hạt bù ẩm tầng thảm mục sâm Ngọc Linh tại Lô A1",
             DefaultRelayId = 1
+        },
+        new ActuatorTypeOptionViewModel
+        {
+            Id = 2,
+            Name = "ESP32_ZONE_A_01 · Đèn LED Bù Sáng Quang Hợp 5V (Relay Kênh 3 - GPIO 25)",
+            Description = "Hệ thống đèn LED 5V bổ sung dải quang phổ chiếu sáng cho cây sâm Ngọc Linh khi thiếu sáng",
+            DefaultRelayId = 3
         }
     };
 
@@ -693,6 +703,9 @@ public class FarmManagerController : Controller
                 pump_time_sec = rule.PumpDurationSeconds,
                 cooldown_sec = rule.CooldownSeconds,
                 is_auto = rule.IsEnabled,
+                light_threshold_low = rule.LightThresholdLow,
+                light_threshold_high = rule.LightThresholdHigh,
+                is_auto_light = rule.IsAutoLightEnabled,
                 updated_at = DateTime.UtcNow.ToString("o")
             };
 
@@ -722,6 +735,8 @@ public class FarmManagerController : Controller
         var wetTh = input.WetThreshold > 0 ? input.WetThreshold : 75.0;
         var pumpDuration = input.PumpDurationSeconds > 0 ? input.PumpDurationSeconds : (input.DurationMinutes > 0 ? input.DurationMinutes * 60 : 15);
         var cooldownSec = input.CooldownSeconds > 0 ? input.CooldownSeconds : 60;
+        var lightThLow = input.LightThresholdLow > 0 ? input.LightThresholdLow : 200.0;
+        var lightThHigh = input.LightThresholdHigh > 0 ? input.LightThresholdHigh : 500.0;
         var targetDeviceCode = !string.IsNullOrWhiteSpace(input.TargetDeviceCode) ? input.TargetDeviceCode : "ESP32_ZONE_A_01";
 
         // Selected parcels names
@@ -745,14 +760,17 @@ public class FarmManagerController : Controller
                 existing.WetThreshold = wetTh;
                 existing.PumpDurationSeconds = pumpDuration;
                 existing.CooldownSeconds = cooldownSec;
+                existing.LightThresholdLow = lightThLow;
+                existing.LightThresholdHigh = lightThHigh;
+                existing.IsAutoLightEnabled = input.IsAutoLightEnabled;
                 existing.DurationMinutes = Math.Max(1, (int)Math.Round((double)pumpDuration / 60));
                 existing.ConditionDisplay = $"Độ ẩm đất < {dryTh:F1}% (Tự ngắt >= {wetTh:F1}%)";
-                existing.ActuatorTypeId = 1;
+                existing.ActuatorTypeId = input.ActuatorTypeId > 0 ? input.ActuatorTypeId : 1;
                 existing.TargetActuatorTypeName = selectedActuator.Name;
                 existing.TargetActuator = selectedActuator.Name;
                 existing.TargetDeviceId = input.TargetDeviceId ?? 1;
                 existing.TargetDeviceCode = targetDeviceCode;
-                existing.RelayId = 1;
+                existing.RelayId = selectedActuator.DefaultRelayId;
                 existing.ScheduleType = string.IsNullOrWhiteSpace(input.ScheduleType) ? "Tự Động 24/7 (AI Guard)" : input.ScheduleType;
                 existing.AppliedParcelIds = targetParcelIds;
                 existing.AppliedParcelNames = targetParcelNames;
@@ -777,14 +795,17 @@ public class FarmManagerController : Controller
                 WetThreshold = wetTh,
                 PumpDurationSeconds = pumpDuration,
                 CooldownSeconds = cooldownSec,
+                LightThresholdLow = lightThLow,
+                LightThresholdHigh = lightThHigh,
+                IsAutoLightEnabled = input.IsAutoLightEnabled,
                 DurationMinutes = Math.Max(1, (int)Math.Round((double)pumpDuration / 60)),
                 ConditionDisplay = $"Độ ẩm đất < {dryTh:F1}% (Tự ngắt >= {wetTh:F1}%)",
-                ActuatorTypeId = 1,
+                ActuatorTypeId = input.ActuatorTypeId > 0 ? input.ActuatorTypeId : 1,
                 TargetActuatorTypeName = selectedActuator.Name,
                 TargetActuator = selectedActuator.Name,
                 TargetDeviceId = input.TargetDeviceId ?? 1,
                 TargetDeviceCode = targetDeviceCode,
-                RelayId = 1,
+                RelayId = selectedActuator.DefaultRelayId,
                 ScheduleType = string.IsNullOrWhiteSpace(input.ScheduleType) ? "Tự Động 24/7 (AI Guard)" : input.ScheduleType,
                 AppliedParcelIds = targetParcelIds,
                 AppliedParcelNames = targetParcelNames,

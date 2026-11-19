@@ -159,36 +159,36 @@
                     </div>
                 </div>
 
-                <!-- 2. Hệ thống thiết bị chấp hành tưới liên động Bơm + Van (không viền khung bao ngoài) -->
+                <!-- 2. Chọn cơ cấu chấp hành cần điều khiển -->
                 <div class="mb-3.5">
                     <div class="d-flex align-items-center justify-content-between mb-2">
                         <span class="small text-muted fw-semibold d-flex align-items-center gap-2">
-                            <i class="bi bi-diagram-3-fill text-success"></i>Hệ thống chấp hành tưới:
+                            <i class="bi bi-diagram-3-fill text-success"></i>Chọn cơ cấu chấp hành:
                         </span>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small" style="font-size: 0.75rem;">
-                            <i class="bi bi-link-45deg me-1"></i>Bơm & Van liên động
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small" id="modal-selected-relay-badge" style="font-size: 0.75rem;">
+                            <i class="bi bi-droplet-fill me-1"></i>Hệ thống Tưới (Bơm & Van)
                         </span>
                     </div>
-                    <div class="row g-3">
+                    <div class="row g-2" id="modal-actuator-select-group">
                         <div class="col-6">
-                            <div class="p-3 rounded-3 border bg-white shadow-xs d-flex align-items-center gap-3 h-100">
-                                <div class="rounded-3 d-flex align-items-center justify-content-center bg-success-subtle text-success flex-shrink-0" style="width: 42px; height: 42px;">
+                            <div class="p-2.5 rounded-3 border bg-success-subtle border-success shadow-xs d-flex align-items-center gap-2.5 h-100 actuator-choice" data-relay="1" style="cursor: pointer;">
+                                <div class="rounded-3 d-flex align-items-center justify-content-center bg-success text-white flex-shrink-0" style="width: 38px; height: 38px;">
                                     <i class="bi bi-droplet-half fs-5"></i>
                                 </div>
                                 <div class="text-truncate">
-                                    <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.88rem;">Van điện từ 12V</span>
-                                    <span class="text-muted" style="font-size: 0.75rem;">Relay 1 • Chân D26</span>
+                                    <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.85rem;">Hệ thống tưới</span>
+                                    <span class="text-secondary small" style="font-size: 0.72rem;">Van D26 & Bơm D27</span>
                                 </div>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="p-3 rounded-3 border bg-white shadow-xs d-flex align-items-center gap-3 h-100">
-                                <div class="rounded-3 d-flex align-items-center justify-content-center bg-success-subtle text-success flex-shrink-0" style="width: 42px; height: 42px;">
-                                    <i class="bi bi-water fs-5"></i>
+                            <div class="p-2.5 rounded-3 border bg-white shadow-xs d-flex align-items-center gap-2.5 h-100 actuator-choice" data-relay="3" style="cursor: pointer;">
+                                <div class="rounded-3 d-flex align-items-center justify-content-center bg-warning-subtle text-warning flex-shrink-0" style="width: 38px; height: 38px;">
+                                    <i class="bi bi-lightbulb-fill fs-5"></i>
                                 </div>
                                 <div class="text-truncate">
-                                    <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.88rem;">Máy bơm áp lực 12V</span>
-                                    <span class="text-muted" style="font-size: 0.75rem;">Relay 2 • Chân D27</span>
+                                    <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.85rem;">Đèn LED quang hợp</span>
+                                    <span class="text-muted small" style="font-size: 0.72rem;">Relay 3 • Chân D25</span>
                                 </div>
                             </div>
                         </div>

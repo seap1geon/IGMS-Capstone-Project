@@ -249,6 +249,62 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <!-- Hàng tham số Tự động hóa Chiếu sáng & Đèn LED Bù Sáng (Relay 3 - GPIO 25) -->
+                            <div class="row g-3 mt-1">
+                                <!-- Tile 5: Ngưỡng bật đèn bù sáng -->
+                                <div class="col-sm-6 col-lg-4">
+                                    <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
+                                        <div class="d-flex align-items-center justify-content-between mb-2">
+                                            <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Ánh Sáng Bật Đèn</span>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1 small fw-bold">Thiếu sáng</span>
+                                        </div>
+                                        <div class="d-flex align-items-baseline gap-1 my-1">
+                                            <span class="fs-3 fw-bold text-warning">&lt; @rule.LightThresholdLow.ToString("F0")</span>
+                                            <span class="text-muted fw-semibold">Lux</span>
+                                        </div>
+                                        <small class="text-secondary" style="font-size: 0.74rem;">
+                                            <i class="bi bi-lightbulb-fill text-warning me-1"></i>Tự động bật dàn LED quang hợp (Relay 3 - D25)
+                                        </small>
+                                    </div>
+                                </div>
+
+                                <!-- Tile 6: Ngưỡng tắt đèn tiết kiệm điện -->
+                                <div class="col-sm-6 col-lg-4">
+                                    <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
+                                        <div class="d-flex align-items-center justify-content-between mb-2">
+                                            <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Ánh Sáng Tắt Đèn</span>
+                                            <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill px-2 py-1 small fw-bold">Đủ sáng</span>
+                                        </div>
+                                        <div class="d-flex align-items-baseline gap-1 my-1">
+                                            <span class="fs-3 fw-bold text-info">&ge; @rule.LightThresholdHigh.ToString("F0")</span>
+                                            <span class="text-muted fw-semibold">Lux</span>
+                                        </div>
+                                        <small class="text-secondary" style="font-size: 0.74rem;">
+                                            <i class="bi bi-sun-fill text-info me-1"></i>Tự động tắt đèn bảo vệ cây và tiết kiệm điện
+                                        </small>
+                                    </div>
+                                </div>
+
+                                <!-- Tile 7: Chế độ tự động hóa đèn -->
+                                <div class="col-sm-12 col-lg-4">
+                                    <div class="card p-3 rounded-4 border bg-white h-100 shadow-none">
+                                        <div class="d-flex align-items-center justify-content-between mb-2">
+                                            <span class="text-muted fw-semibold small text-uppercase" style="font-size: 0.7rem; letter-spacing: 0.04em;">Cảm Biến Ánh Sáng BH1750</span>
+                                            <span class="badge @(rule.IsAutoLightEnabled ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border border-secondary-subtle") rounded-pill px-2 py-1 small fw-bold">
+                                                @(rule.IsAutoLightEnabled ? "Tự Động Bật" : "Tắt Tự Động")
+                                            </span>
+                                        </div>
+                                        <div class="d-flex align-items-baseline gap-1 my-1">
+                                            <span class="fs-4 fw-bold text-dark">Dàn LED 5V</span>
+                                            <span class="text-muted fw-semibold small">· 6 bóng (Trắng + Đỏ)</span>
+                                        </div>
+                                        <small class="text-secondary" style="font-size: 0.74rem;">
+                                            <i class="bi bi-cpu text-primary me-1"></i>Điều khiển qua Rơ-le Kênh 3 (Chân GPIO 25)
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Card Footer Controls -->
@@ -383,6 +439,39 @@
                                                             <span class="input-group-text manager-unit">giây</span>
                                                         </div>
                                                         <small class="text-muted" style="font-size: 0.72rem;">Thời gian hồi giữa 2 lần tưới để nước thấm sâu</small>
+                                                    </div>
+
+                                                    <!-- Ngưỡng cường độ ánh sáng Lux cho Đèn LED -->
+                                                    <div class="col-md-6">
+                                                        <label class="form-label small text-muted fw-semibold">
+                                                            💡 Ngưỡng Bật Đèn LED (Ánh sáng &lt; Lux)
+                                                        </label>
+                                                        <div class="input-group">
+                                                            <input type="number" step="10" min="10" max="2000" class="form-control rounded-start-3 fw-bold text-warning" name="LightThresholdLow" value="@rule.LightThresholdLow" required>
+                                                            <span class="input-group-text manager-unit">Lux</span>
+                                                        </div>
+                                                        <small class="text-muted" style="font-size: 0.72rem;">Khi trời tối/thiếu sáng dưới ngưỡng này sẽ tự bật đèn</small>
+                                                    </div>
+
+                                                    <div class="col-md-6">
+                                                        <label class="form-label small text-muted fw-semibold">
+                                                            ☀️ Ngưỡng Tắt Đèn LED (Ánh sáng &ge; Lux)
+                                                        </label>
+                                                        <div class="input-group">
+                                                            <input type="number" step="10" min="50" max="5000" class="form-control rounded-start-3 fw-bold text-info" name="LightThresholdHigh" value="@rule.LightThresholdHigh" required>
+                                                            <span class="input-group-text manager-unit">Lux</span>
+                                                        </div>
+                                                        <small class="text-muted" style="font-size: 0.72rem;">Đủ ánh sáng tự nhiên sẽ tắt đèn để tiết kiệm điện</small>
+                                                    </div>
+
+                                                    <div class="col-12 mt-2">
+                                                        <div class="form-check form-switch">
+                                                            <input class="form-check-input" type="checkbox" name="IsAutoLightEnabled" value="true" id="edit-rule-@rule.Id-autolight" @(rule.IsAutoLightEnabled ? "checked" : "")>
+                                                            <input type="hidden" name="IsAutoLightEnabled" value="false" />
+                                                            <label class="form-check-label small fw-semibold text-dark" for="edit-rule-@rule.Id-autolight">
+                                                                Kích hoạt tự động hóa đèn LED quang hợp theo cảm biến ánh sáng BH1750
+                                                            </label>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -548,6 +637,39 @@
                                             <span class="input-group-text manager-unit">giây</span>
                                         </div>
                                         <small class="text-muted" style="font-size: 0.72rem;">Thời gian hồi giữa 2 lần tưới để nước thấm sâu</small>
+                                    </div>
+
+                                    <!-- Ngưỡng cường độ ánh sáng Lux cho Đèn LED -->
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-muted fw-semibold">
+                                            💡 Ngưỡng Bật Đèn LED (Ánh sáng &lt; Lux)
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="number" step="10" min="10" max="2000" class="form-control rounded-start-3 fw-bold text-warning" name="LightThresholdLow" value="200" required>
+                                            <span class="input-group-text manager-unit">Lux</span>
+                                        </div>
+                                        <small class="text-muted" style="font-size: 0.72rem;">Khi trời tối/thiếu sáng dưới ngưỡng này sẽ tự bật đèn</small>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-muted fw-semibold">
+                                            ☀️ Ngưỡng Tắt Đèn LED (Ánh sáng &ge; Lux)
+                                        </label>
+                                        <div class="input-group">
+                                            <input type="number" step="10" min="50" max="5000" class="form-control rounded-start-3 fw-bold text-info" name="LightThresholdHigh" value="500" required>
+                                            <span class="input-group-text manager-unit">Lux</span>
+                                        </div>
+                                        <small class="text-muted" style="font-size: 0.72rem;">Đủ ánh sáng tự nhiên sẽ tắt đèn để tiết kiệm điện</small>
+                                    </div>
+
+                                    <div class="col-12 mt-2">
+                                        <div class="form-check form-switch">
+                                            <input class="form-check-input" type="checkbox" name="IsAutoLightEnabled" value="true" id="create-rule-autolight" checked>
+                                            <input type="hidden" name="IsAutoLightEnabled" value="false" />
+                                            <label class="form-check-label small fw-semibold text-dark" for="create-rule-autolight">
+                                                Kích hoạt tự động hóa đèn LED quang hợp theo cảm biến ánh sáng BH1750
+                                            </label>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
