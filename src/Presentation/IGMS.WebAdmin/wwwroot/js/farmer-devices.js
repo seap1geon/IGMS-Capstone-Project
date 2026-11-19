@@ -1,104 +1,113 @@
+/**
+ * IGMS Farmer Devices Control - Vanilla JS ES6+ Real-time Controller
+ * Multi-device Responsive Bento Card Grid & Dynamic Manual Irrigation Modal
+ * Tech Stack: Vanilla JavaScript, Bootstrap 5.3.3, Microsoft SignalR Client
+ * Không sử dụng jQuery, React, Vue hoặc Tailwind CSS.
+ */
 (() => {
-    const root = document.getElementById('farmer-devices');
+    "use strict";
+
+    const root = document.getElementById("farmer-devices");
     if (!root) return;
 
-    // Streamline / Ensure Single-Row Contextual Action Bar
-    const controlCard = root.querySelector('.card');
-    if (controlCard) {
-        const oldH1 = controlCard.querySelector('h1');
-        if (oldH1) {
-            const reloadBtn = document.getElementById('reload-devices');
-            const emergencyBtn = document.getElementById('emergency-irrigation');
-            const manualSwitch = document.getElementById('manual-irrigation');
+    // Core State
+    const state = {
+        devices: [],
+        parcels: [],
+        manualEnabled: true,
+        selectedZone: "all",
+        selectedStatus: "all",
+        searchQuery: "",
+        activeModalDeviceCode: null,
+        modalSelectedRelay: 1,
+        modalSelectedDuration: 600, // 10 mins default
+        isBusy: false,
+        deadlines: {}, // deviceCode -> timestamp ms
+        totalDurations: {} // deviceCode -> total duration in seconds
+    };
 
-            controlCard.className = 'card contextual-bar mb-3';
-            controlCard.innerHTML = '';
+    // DOM Elements Cache
+    const DOM = {
+        grid: document.getElementById("deviceGrid"),
+        manualSwitch: document.getElementById("manual-irrigation"),
+        emergencyBtn: document.getElementById("emergency-irrigation"),
+        reloadBtn: document.getElementById("reload-devices"),
+        countText: document.getElementById("devices-count-text"),
+        emergencyDialog: document.getElementById("emergency-irrigation-dialog"),
+        confirmEmergencyBtn: document.getElementById("confirm-emergency-irrigation"),
 
-            const bar = document.createElement('div');
-            bar.className = 'contextual-bar-inner';
+        // Filter Toolbar
+        zoneFilterSelect: document.getElementById("zone-filter-select"),
+        statusFilterBtn: document.getElementById("status-filter-btn"),
+        statusFilterLabel: document.getElementById("status-filter-label"),
+        statusFilterMenu: document.getElementById("status-filter-menu"),
+        deviceSearchInput: document.getElementById("device-search-input"),
+        deviceSearchClearBtn: document.getElementById("device-search-clear-btn"),
+        resetFilterBtn: document.getElementById("reset-filter-btn"),
 
-            const left = document.createElement('div');
-            left.className = 'contextual-bar-left';
+        // Modal
+        modalEl: document.getElementById("manualControlModal"),
+        modalTitle: document.getElementById("manualControlModalLabel"),
+        modalSubtitle: document.getElementById("modal-device-subtitle"),
+        modalSafetyAlert: document.getElementById("modal-safety-alert"),
+        modalRefTime: document.getElementById("modal-ref-time"),
+        modalRefSoil: document.getElementById("modal-ref-soil"),
+        modalRefSoilBadge: document.getElementById("modal-ref-soil-badge"),
+        modalRefTemp: document.getElementById("modal-ref-temp"),
+        modalRefTempBadge: document.getElementById("modal-ref-temp-badge"),
+        modalDurationLabel: document.getElementById("modal-duration-label"),
+        modalDurationPresets: document.querySelectorAll("#manualControlModal .duration-preset-btn"),
+        modalCustomInput: document.getElementById("modal-custom-duration-input"),
+        modalUnitBtn: document.getElementById("modal-unit-dropdown-btn"),
+        modalUnitLabel: document.getElementById("modal-unit-label"),
+        modalUnitMenu: document.getElementById("modal-unit-menu"),
+        modalSwitchBadge: document.getElementById("modal-switch-mode-badge"),
+        switchCardManual: document.getElementById("switch-mode-manual-card"),
+        switchCardOff: document.getElementById("switch-mode-off-card"),
+        switchCardAuto: document.getElementById("switch-mode-auto-card"),
+        modalIrrigatingProgress: document.getElementById("modal-irrigating-progress"),
+        modalCountdownVal: document.getElementById("modal-countdown-val"),
+        modalProgressBar: document.getElementById("modal-progress-bar"),
+        modalBtnStart: document.getElementById("modal-btn-start-irrigation"),
+        modalBtnStop: document.getElementById("modal-btn-stop-irrigation")
+    };
 
-            const switchDiv = document.createElement('div');
-            switchDiv.className = 'form-check form-switch mb-0 d-flex align-items-center gap-2';
-            if (manualSwitch) {
-                manualSwitch.className = 'form-check-input igms-switch-primary';
-                manualSwitch.style.cssText = 'cursor: pointer; width: 2.4rem; height: 1.25rem;';
-                switchDiv.appendChild(manualSwitch);
-            }
-            const switchLabel = document.createElement('label');
-            switchLabel.className = 'form-check-label fw-semibold text-dark user-select-none mb-0';
-            switchLabel.htmlFor = 'manual-irrigation';
-            switchLabel.style.cursor = 'pointer';
-            switchLabel.textContent = 'Cho phép bật tưới thủ công';
-            switchDiv.appendChild(switchLabel);
-            left.appendChild(switchDiv);
-
-            const onlineBadge = document.createElement('span');
-            onlineBadge.id = 'devices-online-badge';
-            onlineBadge.className = 'devices-status-pill badge rounded-pill small d-inline-flex align-items-center';
-            onlineBadge.innerHTML = '<span class="device-online-dot" aria-hidden="true"></span><span id="devices-count-text">1 thiết bị trực tuyến</span>';
-            left.appendChild(onlineBadge);
-
-            const right = document.createElement('div');
-            right.className = 'contextual-bar-right';
-
-            if (emergencyBtn) {
-                emergencyBtn.className = 'btn btn-outline-danger btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5';
-                emergencyBtn.innerHTML = '<i class="bi bi-slash-circle-fill"></i> <span>Gửi lệnh tắt khẩn cấp</span>';
-                right.appendChild(emergencyBtn);
-            }
-
-            if (reloadBtn) {
-                reloadBtn.className = 'btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5';
-                reloadBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> <span>Làm mới</span>';
-                right.appendChild(reloadBtn);
-            }
-
-            bar.appendChild(left);
-            bar.appendChild(right);
-            controlCard.appendChild(bar);
-        }
-    }
-
-    const status = document.getElementById('devices-status');
-    if (status) {
-        status.classList.add('visually-hidden');
-    }
-
-    const grid = document.getElementById('devices-grid');
-    const refresh = document.getElementById('reload-devices');
-    const manual = document.getElementById('manual-irrigation');
-    const emergency = document.getElementById('emergency-irrigation');
-    const confirmation = document.getElementById('emergency-irrigation-dialog');
     const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value;
-    let controls = [];
-    let busy = false;
 
-    function supportsIrrigation(deviceType) {
-        const type = (deviceType || '').trim().toLowerCase();
-        return ['actuator', 'irrigation', 'pump', 'watering'].some(kind => type.includes(kind));
+    // Helper: Remaining countdown in seconds
+    function remaining(code) {
+        const deadline = state.deadlines[code];
+        if (!deadline) return 0;
+        return Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     }
 
-    function remaining(control) {
-        return Math.max(0, Math.ceil((control.deadline - Date.now()) / 1000));
+    // Helper: Parse Date guaranteeing UTC interpretation if string lacks timezone
+    function parseUtcDate(dateStr) {
+        if (!dateStr) return null;
+        if (dateStr instanceof Date) return dateStr;
+        let s = String(dateStr).trim();
+        if (s.includes('T') && !s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) {
+            s += 'Z';
+        }
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
     }
 
+    // Helper: Format Time
     function formatTime(iso) {
-        if (!iso) return 'Chưa có số đo mới';
+        if (!iso) return "Chưa có số đo";
         try {
-            const d = new Date(iso);
-            if (isNaN(d.getTime())) return 'Chưa có số đo mới';
-            return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' +
-                   d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+            const d = parseUtcDate(iso);
+            if (!d || isNaN(d.getTime())) return "Chưa có số đo";
+            return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
         } catch {
-            return 'Chưa có số đo mới';
+            return "Chưa có số đo";
         }
     }
 
+    // Helper: Format Duration Labels
     function formatDurationLabel(seconds) {
-        if (!seconds || seconds <= 0) return '10 phút (600s)';
+        if (!seconds || seconds <= 0) return "10 phút (600s)";
         if (seconds < 60) return `${seconds} giây`;
         const min = Math.floor(seconds / 60);
         const sec = seconds % 60;
@@ -107,7 +116,7 @@
     }
 
     function formatShortDuration(seconds) {
-        if (!seconds || seconds <= 0) return '10p';
+        if (!seconds || seconds <= 0) return "10p";
         if (seconds < 60) return `${seconds}s`;
         const min = Math.floor(seconds / 60);
         const sec = seconds % 60;
@@ -115,616 +124,1171 @@
         return `${min}p${sec}s`;
     }
 
+    // Agronomic assessment helpers
     function getSoilAssessment(val) {
-        if (val == null) return { text: 'Chưa có dữ liệu', cls: 'bg-secondary-subtle text-secondary' };
-        if (val < 50) return { text: 'Cực thấp (< 50%)', cls: 'bg-danger-subtle text-danger' };
-        if (val < 65) return { text: 'Hơi khô (50-65%)', cls: 'bg-warning-subtle text-warning-emphasis' };
-        if (val <= 85) return { text: 'Lý tưởng (65-85%)', cls: 'bg-success-subtle text-success' };
-        return { text: 'Quá ẩm (> 85%)', cls: 'bg-info-subtle text-info-emphasis' };
+        if (val == null) return { text: "Chưa có dữ liệu", cls: "bg-secondary-subtle text-secondary" };
+        if (val < 50) return { text: "Cực thấp (< 50%)", cls: "bg-danger-subtle text-danger" };
+        if (val < 65) return { text: "Hơi khô (50-65%)", cls: "bg-warning-subtle text-warning-emphasis" };
+        if (val <= 85) return { text: "Lý tưởng (65-85%)", cls: "bg-success-subtle text-success" };
+        return { text: "Quá ẩm (> 85%)", cls: "bg-info-subtle text-info-emphasis" };
     }
 
     function getTempAssessment(val) {
-        if (val == null) return { text: 'Chưa có dữ liệu', cls: 'bg-secondary-subtle text-secondary' };
-        if (val < 15) return { text: 'Lạnh (< 15°C)', cls: 'bg-info-subtle text-info-emphasis' };
-        if (val <= 28) return { text: 'Lý tưởng (15-28°C)', cls: 'bg-success-subtle text-success' };
-        if (val <= 32) return { text: 'Hơi cao (28-32°C)', cls: 'bg-warning-subtle text-warning-emphasis' };
-        return { text: 'Cực nóng (> 32°C)', cls: 'bg-danger-subtle text-danger' };
+        if (val == null) return { text: "Chưa có dữ liệu", cls: "bg-secondary-subtle text-secondary" };
+        if (val < 15) return { text: "Lạnh (< 15°C)", cls: "bg-info-subtle text-info-emphasis" };
+        if (val <= 28) return { text: "Lý tưởng (15-28°C)", cls: "bg-success-subtle text-success" };
+        if (val <= 32) return { text: "Hơi cao (28-32°C)", cls: "bg-warning-subtle text-warning-emphasis" };
+        return { text: "Cực nóng (> 32°C)", cls: "bg-danger-subtle text-danger" };
     }
 
-    function syncDuration(control, numVal, unitVal) {
-        let num = parseInt(numVal, 10);
-        let unit = unitVal === 'sec' ? 'sec' : 'min';
+    /**
+     * Send Irrigation Command via AJAX
+     */
+    async function sendCommand(deviceCode, action, durationSec, relayId = 1) {
+        const headers = { "Content-Type": "application/json" };
+        if (token) headers["RequestVerificationToken"] = token;
+        if (globalThis.crypto?.randomUUID) headers["Idempotency-Key"] = crypto.randomUUID();
 
-        if (unit === 'min') {
-            if (isNaN(num) || num < 1) num = 1;
-            if (num > 45) num = 45; // Max 45 mins = 2700s
-            control.durationInput.max = 45;
-            control.durationInput.min = 1;
-            control.selectedDuration = num * 60;
-        } else {
-            if (isNaN(num) || num < 5) num = 5;
-            if (num > 2700) num = 2700;
-            control.durationInput.max = 2700;
-            control.durationInput.min = 5;
-            control.selectedDuration = num;
-        }
-
-        control.durationInput.value = num;
-        control.durationUnitSelect.value = unit;
-        control.totalDuration = control.selectedDuration;
-
-        // Update summary badge
-        if (control.durationSummaryBadge) {
-            control.durationSummaryBadge.textContent = formatDurationLabel(control.selectedDuration);
-        }
-
-        // Update preset button active state
-        if (control.durationPresets) {
-            control.durationPresets.forEach(btn => {
-                const pVal = parseInt(btn.dataset.val, 10);
-                const pUnit = btn.dataset.unit;
-                const pSec = pUnit === 'min' ? pVal * 60 : pVal;
-                if (pSec === control.selectedDuration) {
-                    btn.classList.add('active');
-                } else {
-                    btn.classList.remove('active');
-                }
-            });
-        }
-
-        // Update on-button label if idle
-        const seconds = remaining(control);
-        if (seconds <= 0 && control.on) {
-            const shortDur = formatShortDuration(control.selectedDuration);
-            const icon = manual && manual.checked ? '<i class="bi bi-droplet-fill" aria-hidden="true"></i>' : '<i class="bi bi-droplet" aria-hidden="true"></i>';
-            control.on.innerHTML = `${icon}<span>Bật tưới (${shortDur})</span>`;
-        }
-    }
-
-    function updateControls() {
-        if (refresh) refresh.disabled = busy;
-        if (manual) manual.disabled = busy;
-        if (emergency) emergency.disabled = busy || !controls.some(control => control.active && remaining(control) > 0);
-
-        for (const control of controls) {
-            const seconds = remaining(control);
-            const isIrrigating = seconds > 0;
-
-            // Handle transition from irrigating to stopped
-            if (control.wasIrrigating && !isIrrigating) {
-                control.wasIrrigating = false;
-                void load();
-                return;
-            }
-            if (isIrrigating) {
-                control.wasIrrigating = true;
-            }
-
-            // Duration controls disabled when irrigating or busy
-            if (control.durationPresets) {
-                control.durationPresets.forEach(btn => {
-                    btn.disabled = busy || isIrrigating;
-                });
-            }
-            if (control.durationInput) control.durationInput.disabled = busy || isIrrigating;
-            if (control.durationUnitSelect) control.durationUnitSelect.disabled = busy || isIrrigating;
-
-            if (control.active) {
-                if (isIrrigating) {
-                    const min = Math.floor(seconds / 60);
-                    const sec = String(seconds % 60).padStart(2, '0');
-
-                    if (control.progressContainer) {
-                        control.progressContainer.style.display = '';
-                        control.countdownVal.textContent = `${min}:${sec}`;
-                        const totalDur = control.totalDuration || 600;
-                        const pct = Math.min(100, Math.max(1, Math.round((seconds / totalDur) * 100)));
-                        control.progressBar.style.width = `${pct}%`;
-                    }
-
-                    if (control.valveBadge) {
-                        control.valveBadge.className = 'valve-status-badge badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill small fw-semibold';
-                        control.valveBadge.innerHTML = '<span class="topbar-status-dot pulse-online me-1"></span> ĐANG TƯỚI';
-                    }
-
-                    // Button states when IRRIGATING:
-                    control.on.disabled = true;
-                    control.on.className = 'btn btn-secondary opacity-50 flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1';
-                    control.on.innerHTML = '<span class="spinner-grow spinner-grow-sm text-white" role="status" aria-hidden="true"></span><span>Đang tưới sương…</span>';
-
-                    control.off.disabled = busy;
-                    control.off.className = 'btn btn-danger flex-fill py-2.5 fw-bold shadow-sm d-inline-flex align-items-center justify-content-center gap-1';
-                    control.off.innerHTML = '<i class="bi bi-x-octagon-fill" aria-hidden="true"></i><span>Dừng tưới ngay</span>';
-                } else {
-                    if (control.progressContainer) {
-                        control.progressContainer.style.display = 'none';
-                    }
-
-                    if (control.valveBadge) {
-                        control.valveBadge.className = 'valve-status-badge badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2.5 py-1 rounded-pill small fw-semibold';
-                        control.valveBadge.innerHTML = '<i class="bi bi-dash-circle me-1"></i> ĐANG TẮT';
-                    }
-
-                    const shortDur = formatShortDuration(control.selectedDuration);
-
-                    if (manual && manual.checked) {
-                        control.on.disabled = busy;
-                        control.on.className = 'btn btn-success flex-fill py-2.5 fw-bold shadow-sm d-inline-flex align-items-center justify-content-center gap-1';
-                        control.on.innerHTML = `<i class="bi bi-droplet-fill" aria-hidden="true"></i><span>Bật tưới (${shortDur})</span>`;
-
-                        control.off.disabled = true;
-                        control.off.className = 'btn btn-outline-secondary opacity-40 flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1';
-                        control.off.innerHTML = '<i class="bi bi-slash-circle" aria-hidden="true"></i><span>Tắt tưới</span>';
-                    } else {
-                        control.on.disabled = true;
-                        control.on.className = 'btn btn-outline-secondary opacity-40 flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1';
-                        control.on.innerHTML = `<i class="bi bi-droplet" aria-hidden="true"></i><span>Bật tưới (${shortDur})</span>`;
-
-                        control.off.disabled = true;
-                        control.off.className = 'btn btn-outline-secondary opacity-40 flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1';
-                        control.off.innerHTML = '<i class="bi bi-slash-circle" aria-hidden="true"></i><span>Tắt tưới</span>';
-                    }
-                }
-            } else {
-                control.on.disabled = true;
-                control.on.className = 'btn btn-outline-secondary opacity-40 flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1';
-                control.off.disabled = true;
-                control.off.className = 'btn btn-outline-secondary opacity-40 flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1';
-                if (control.valveBadge) {
-                    control.valveBadge.className = 'valve-status-badge badge bg-danger-subtle text-danger border border-danger-subtle px-2.5 py-1 rounded-pill small';
-                    control.valveBadge.textContent = 'Mất kết nối';
-                }
-            }
-        }
-    }
-
-    async function sendCommand(deviceCode, action, durationSec) {
-        const headers = { 'Content-Type': 'application/json', RequestVerificationToken: token };
-        if (globalThis.crypto?.randomUUID) headers['Idempotency-Key'] = crypto.randomUUID();
         const response = await fetch(root.dataset.commandUrl, {
-            method: 'POST',
+            method: "POST",
             headers,
             body: JSON.stringify({
                 deviceId: deviceCode,
-                relayId: 1,
+                relayId: relayId || 1,
                 action,
-                durationSec: action === 'ON' ? (durationSec || 600) : 1
+                durationSec: action === "ON" ? (durationSec || 600) : 1
             })
         });
+
         if (response.redirected || !response.ok) {
-            let msg = 'Không thể gửi lệnh điều khiển.';
+            let msg = "Không thể gửi lệnh điều khiển.";
+            let serverMsg = "";
             try {
                 const errData = await response.json();
-                if (errData?.message) msg = errData.message;
+                if (errData?.message) serverMsg = errData.message;
             } catch { }
-            if (response.status === 409) msg = 'Thiết bị đang có lệnh chờ xử lý.';
+            if (serverMsg) {
+                msg = serverMsg;
+            } else if (response.status === 409) {
+                msg = "Thiết bị đang có lệnh chờ xử lý hoặc chu kỳ tưới trước chưa kết thúc.";
+            }
             throw new Error(msg);
         }
     }
 
+    /**
+     * Render Skeleton Loading Cards
+     */
     function renderSkeleton() {
-        grid.replaceChildren();
-        const col = document.createElement('div');
-        col.className = 'col-12';
-        col.innerHTML = `
-            <div class="farmer-device-card card rounded-4 border p-4 skeleton-card shadow-sm">
-                <div class="row g-4 align-items-center">
-                    <div class="col-12 col-lg-6 border-end-lg pe-lg-4">
-                        <div class="d-flex justify-content-between align-items-start mb-3">
-                            <div class="skeleton skeleton-title" style="width: 45%;"></div>
-                            <div class="skeleton" style="width: 5rem; height: 1.5rem; border-radius: 1rem;"></div>
-                        </div>
-                        <div class="skeleton skeleton-text mb-4" style="width: 60%;"></div>
-                        <div class="row g-3">
-                            <div class="col-6"><div class="skeleton" style="height: 5.5rem; width: 100%; border-radius: 0.85rem;"></div></div>
-                            <div class="col-6"><div class="skeleton" style="height: 5.5rem; width: 100%; border-radius: 0.85rem;"></div></div>
-                        </div>
+        if (!DOM.grid) return;
+        DOM.grid.innerHTML = `
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="card farmer-device-bento-card p-3.5 h-100 shadow-sm">
+                    <div class="d-flex justify-content-between mb-3">
+                        <div class="skeleton" style="width: 50%; height: 1.5rem; border-radius: 0.5rem;"></div>
+                        <div class="skeleton" style="width: 25%; height: 1.5rem; border-radius: 1rem;"></div>
                     </div>
-                    <div class="col-12 col-lg-6 ps-lg-4">
-                        <div class="skeleton skeleton-title mb-3" style="width: 40%;"></div>
-                        <div class="skeleton mb-3" style="height: 2.2rem; width: 100%; border-radius: 0.5rem;"></div>
-                        <div class="d-flex gap-2">
-                            <div class="skeleton skeleton-btn flex-fill" style="height: 2.75rem;"></div>
-                            <div class="skeleton skeleton-btn flex-fill" style="height: 2.75rem;"></div>
-                        </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6"><div class="skeleton" style="height: 5rem; border-radius: 0.85rem;"></div></div>
+                        <div class="col-6"><div class="skeleton" style="height: 5rem; border-radius: 0.85rem;"></div></div>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-4"><div class="skeleton" style="height: 3rem; border-radius: 0.5rem;"></div></div>
+                        <div class="col-4"><div class="skeleton" style="height: 3rem; border-radius: 0.5rem;"></div></div>
+                        <div class="col-4"><div class="skeleton" style="height: 3rem; border-radius: 0.5rem;"></div></div>
+                    </div>
+                    <div class="d-flex justify-content-between pt-2 border-top">
+                        <div class="skeleton" style="width: 40%; height: 1.8rem; border-radius: 1rem;"></div>
+                        <div class="skeleton" style="width: 35%; height: 1.8rem; border-radius: 1rem;"></div>
                     </div>
                 </div>
             </div>
         `;
-        grid.append(col);
     }
 
-    function renderDevice(device, totalDevices) {
-        const column = document.createElement('div');
-        column.className = totalDevices === 1 ? 'col-12' : (totalDevices === 2 ? 'col-12 col-xl-6' : 'col-12 col-md-6 col-xl-4');
+    /**
+     * Render a Single Bento Device Card
+     */
+    function createDeviceCard(device) {
+        const lastReadingDate = parseUtcDate(device.lastReadingAt);
+        const isOnline = device.status === "Active" || (lastReadingDate != null && ((Date.now() - lastReadingDate.getTime()) / (1000 * 60) < 15));
+        const remSec = remaining(device.deviceCode);
+        const isCurrentlyIrrigating = remSec > 0;
 
-        const card = document.createElement('article');
-        card.className = 'farmer-device-card card rounded-4 border h-100 p-3 p-md-4 shadow-sm transition-all bg-white';
-
-        const canIrrigate = supportsIrrigation(device.deviceType);
-        const isCurrentlyIrrigating = canIrrigate && device.isIrrigating && device.remainingDurationSec > 0;
-        const active = device.status === 'Active';
-
-        const soilMoistureFormatted = device.soilMoisture == null ? '—' : Number(device.soilMoisture).toFixed(1);
-        const airTempFormatted = device.airTemperature == null ? '—' : Number(device.airTemperature).toFixed(1);
-        const airHumidityFormatted = device.airHumidity == null ? '—' : `${Number(device.airHumidity).toFixed(1)}%`;
-        const lightLuxFormatted = device.lightLux == null ? '—' : `${Number(device.lightLux).toLocaleString()} lx`;
-        const batteryFormatted = device.batteryPct == null ? '—' : `${device.batteryPct}%`;
+        const soilFormatted = device.soilMoisture == null ? "—" : Number(device.soilMoisture).toFixed(1);
+        const tempFormatted = device.airTemperature == null ? "—" : Number(device.airTemperature).toFixed(1);
+        const humFormatted = device.airHumidity == null ? "—" : `${Math.round(Number(device.airHumidity))}%`;
+        const luxFormatted = device.lightLux == null ? "—" : `${Math.round(Number(device.lightLux)).toLocaleString("vi-VN")} lx`;
+        const batteryFormatted = device.batteryPct == null ? "—" : `${device.batteryPct}%`;
 
         const soilAssessment = getSoilAssessment(device.soilMoisture);
         const tempAssessment = getTempAssessment(device.airTemperature);
 
-        card.innerHTML = `
-            <div class="row g-4 align-items-center">
-                <!-- CỘT TRÁI: Dữ liệu cảm biến thời gian thực & Thông tin trạm -->
-                <div class="col-12 ${canIrrigate ? 'col-lg-6 border-end-lg pe-lg-4' : ''}">
-                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-                        <div class="d-flex align-items-center gap-2.5">
-                            <div class="bg-success-subtle text-success rounded-3 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
-                                <i class="bi bi-cpu-fill fs-5"></i>
-                            </div>
-                            <div>
-                                <h2 class="h6 fw-bold mb-0 text-dark text-break">${device.deviceCode}</h2>
-                                <small class="text-muted fw-medium">${device.deviceType || 'Trạm Cảm biến & Van'}</small>
-                            </div>
+        const parcelName = device.parcelName || (device.parcelId ? `Lô ${device.parcelId}` : "Chưa gán lô");
+        const statusAttr = isCurrentlyIrrigating ? "irrigating" : (isOnline ? "online" : "offline");
+
+        const col = document.createElement("div");
+        col.className = "col";
+
+        col.innerHTML = `
+            <div class="card farmer-device-bento-card p-3 p-md-3.5 h-100 shadow-sm"
+                 id="card-device-${device.deviceCode}"
+                 data-device-code="${device.deviceCode}"
+                 data-zone="${device.parcelId || ""}"
+                 data-zone-name="${parcelName}"
+                 data-status="${statusAttr}"
+                 data-irrigating="${isCurrentlyIrrigating}">
+
+                <!-- 1. Card Header -->
+                <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
+                    <div class="d-flex align-items-center gap-2.5 text-truncate pe-2">
+                        <div class="rounded-3 d-flex align-items-center justify-content-center bg-success-subtle text-success flex-shrink-0" style="width: 40px; height: 40px;">
+                            <i class="bi bi-cpu-fill fs-5"></i>
                         </div>
-                        <span class="badge ${active ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle'} rounded-pill px-2.5 py-1 small">
-                            ${active ? '<span class="topbar-status-dot pulse-online me-1"></span> Trực tuyến' : '<span class="topbar-status-dot bg-danger me-1"></span> Mất kết nối'}
-                        </span>
+                        <div class="text-truncate">
+                            <h6 class="mb-0 fw-bold text-dark font-monospace text-truncate">${device.deviceCode}</h6>
+                            <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5 small" style="font-size: 0.72rem;">
+                                <i class="bi bi-geo-alt me-0.5 text-success"></i>${parcelName}
+                            </span>
+                        </div>
                     </div>
+                    <div class="text-end flex-shrink-0">
+                        <span class="badge ${isOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border"} rounded-pill px-2.5 py-1 small" id="badge-online-${device.deviceCode}">
+                            ${isOnline ? '<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến' : '<i class="bi bi-circle-fill text-muted me-1" style="font-size: 6px;"></i>Mất kết nối'}
+                        </span>
+                        <div class="text-muted small mt-0.5" style="font-size: 0.72rem;" id="time-${device.deviceCode}">
+                            <i class="bi bi-clock me-0.5"></i>${formatTime(device.lastReadingAt)}
+                        </div>
+                    </div>
+                </div>
 
-                    <p class="text-muted small mb-3">
-                        <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
-                        <span>${device.lastReadingAt ? 'Đo lúc ' + formatTime(device.lastReadingAt) : 'Chưa có số đo mới'}</span>
-                    </p>
-
-                    <!-- 2 Thẻ Bento chỉ số cảm biến to rõ -->
-                    <div class="row g-3">
+                <!-- 2. Card Body: Dữ liệu vi khí hậu thực địa -->
+                <div class="card-body p-0 mb-3">
+                    <!-- 2 Ô lớn phía trên: Độ ẩm đất & Nhiệt độ -->
+                    <div class="row g-2 mb-2">
                         <div class="col-6">
-                            <div class="device-metric-box h-100">
-                                <div class="d-flex align-items-center justify-content-between mb-1">
-                                    <span class="small text-muted fw-medium">
-                                        <i class="bi bi-moisture text-primary me-1" aria-hidden="true"></i>Độ ẩm đất
-                                    </span>
-                                </div>
+                            <div class="metric-primary-box h-100">
+                                <span class="small text-muted d-block" style="font-size: 0.74rem;">
+                                    <i class="bi bi-moisture text-primary me-1"></i>Độ ẩm đất
+                                </span>
                                 <div class="d-flex align-items-baseline gap-1 my-1">
-                                    <span class="fs-2 fw-bold text-dark">${soilMoistureFormatted}</span>
+                                    <h4 class="mb-0 fw-bold text-dark tabular-nums" id="soil-${device.deviceCode}">${soilFormatted}</h4>
                                     <span class="text-muted fw-semibold small">%</span>
                                 </div>
-                                <span class="badge ${soilAssessment.cls} rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">
+                                <span class="badge ${soilAssessment.cls} rounded-pill px-2 py-0.5" style="font-size: 0.7rem;" id="soil-assessment-${device.deviceCode}">
                                     ${soilAssessment.text}
                                 </span>
                             </div>
                         </div>
                         <div class="col-6">
-                            <div class="device-metric-box h-100">
-                                <div class="d-flex align-items-center justify-content-between mb-1">
-                                    <span class="small text-muted fw-medium">
-                                        <i class="bi bi-thermometer-half text-warning me-1" aria-hidden="true"></i>Nhiệt độ
-                                    </span>
-                                </div>
+                            <div class="metric-primary-box h-100">
+                                <span class="small text-muted d-block" style="font-size: 0.74rem;">
+                                    <i class="bi bi-thermometer-half text-warning me-1"></i>Nhiệt độ
+                                </span>
                                 <div class="d-flex align-items-baseline gap-1 my-1">
-                                    <span class="fs-2 fw-bold text-dark">${airTempFormatted}</span>
+                                    <h4 class="mb-0 fw-bold text-dark tabular-nums" id="temp-${device.deviceCode}">${tempFormatted}</h4>
                                     <span class="text-muted fw-semibold small">°C</span>
                                 </div>
-                                <span class="badge ${tempAssessment.cls} rounded-pill px-2 py-0.5" style="font-size: 0.72rem;">
+                                <span class="badge ${tempAssessment.cls} rounded-pill px-2 py-0.5" style="font-size: 0.7rem;" id="temp-assessment-${device.deviceCode}">
                                     ${tempAssessment.text}
                                 </span>
                             </div>
                         </div>
                     </div>
-                    ${!canIrrigate ? `
-                    <div class="row g-3 mt-0">
-                        <div class="col-6 col-md-4"><div class="device-metric-box h-100"><span class="small text-muted fw-medium"><i class="bi bi-cloud-meatball text-info me-1" aria-hidden="true"></i>Độ ẩm không khí</span><div class="fs-5 fw-bold text-dark mt-1">${airHumidityFormatted}</div></div></div>
-                        <div class="col-6 col-md-4"><div class="device-metric-box h-100"><span class="small text-muted fw-medium"><i class="bi bi-brightness-high text-warning me-1" aria-hidden="true"></i>Ánh sáng</span><div class="fs-5 fw-bold text-dark mt-1">${lightLuxFormatted}</div></div></div>
-                        <div class="col-6 col-md-4"><div class="device-metric-box h-100"><span class="small text-muted fw-medium"><i class="bi bi-battery-half text-success me-1" aria-hidden="true"></i>Pin</span><div class="fs-5 fw-bold text-dark mt-1">${batteryFormatted}</div></div></div>
-                    </div>` : ''}
+
+                    <!-- 3 Ô nhỏ phía dưới: Độ ẩm khí, Ánh sáng, Pin -->
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <div class="metric-sub-box">
+                                <span class="small text-muted d-block" style="font-size: 0.7rem;">
+                                    <i class="bi bi-droplet-half text-info me-1"></i>Ẩm khí
+                                </span>
+                                <strong class="text-dark d-block mt-0.5 font-monospace" style="font-size: 0.88rem;" id="hum-${device.deviceCode}">
+                                    ${humFormatted}
+                                </strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="metric-sub-box">
+                                <span class="small text-muted d-block" style="font-size: 0.7rem;">
+                                    <i class="bi bi-brightness-high text-warning me-1"></i>Ánh sáng
+                                </span>
+                                <strong class="text-dark d-block mt-0.5 font-monospace text-truncate" style="font-size: 0.88rem;" id="light-${device.deviceCode}">
+                                    ${luxFormatted}
+                                </strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="metric-sub-box">
+                                <span class="small text-muted d-block" style="font-size: 0.7rem;">
+                                    <i class="bi bi-battery-half text-success me-1"></i>Pin trạm
+                                </span>
+                                <strong class="text-dark d-block mt-0.5 font-monospace" style="font-size: 0.88rem;" id="bat-${device.deviceCode}">
+                                    ${batteryFormatted}
+                                </strong>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                ${canIrrigate ? `<!-- CỘT PHẢI: Điều khiển van tưới & Tiến trình -->
-                <div class="col-12 col-lg-6 ps-lg-4">
-                    <div class="d-flex align-items-center justify-content-between mb-3">
-                        <div>
-                            <span class="fw-bold text-dark d-block">Van tưới sương · Relay 1</span>
-                            <small class="text-muted">Khu vực điều khiển tưới phun</small>
-                        </div>
-                        <span class="valve-status-badge badge rounded-pill px-2.5 py-1 small fw-semibold"></span>
-                    </div>
-
-                    <!-- Bộ chọn mốc nhanh & Tự nhập thời lượng tưới linh hoạt -->
-                    <div class="mb-3">
-                        <div class="d-flex align-items-center justify-content-between mb-1.5">
-                            <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-1">
-                                <i class="bi bi-stopwatch"></i> Thời lượng tưới:
-                            </label>
-                            <span class="duration-summary-badge badge bg-success-subtle text-success border border-success-subtle font-monospace small fw-semibold px-2 py-0.5">10 phút (600s)</span>
-                        </div>
-
-                        <!-- Mốc nhanh (Quick presets) -->
-                        <div class="btn-group duration-pill-group w-100 mb-2" role="group" aria-label="Mốc nhanh thời lượng">
-                            <button type="button" class="btn btn-outline-secondary duration-preset" data-val="30" data-unit="sec">30 giây</button>
-                            <button type="button" class="btn btn-outline-secondary duration-preset" data-val="5" data-unit="min">5 phút</button>
-                            <button type="button" class="btn btn-outline-secondary duration-preset active" data-val="10" data-unit="min">10 phút</button>
-                            <button type="button" class="btn btn-outline-secondary duration-preset" data-val="15" data-unit="min">15 phút</button>
-                        </div>
-
-                        <!-- Ô tùy chỉnh: số lượng + đơn vị (Phút / Giây) -->
-                        <div class="input-group input-group-sm duration-custom-group">
-                            <span class="input-group-text bg-light text-muted border-end-0">
-                                <i class="bi bi-sliders2"></i><span class="ms-1.5 d-none d-sm-inline">Tùy chỉnh:</span>
+                <!-- 3. Card Footer: Trạng thái Van & Nút mở Popup Điều khiển -->
+                <div class="mt-auto pt-2.5 border-top d-flex align-items-center justify-content-between gap-2">
+                    <div id="valve-status-wrapper-${device.deviceCode}">
+                        ${isCurrentlyIrrigating ? `
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1.5">
+                                <span class="pulse-badge-dot bg-success"></span>
+                                <span>Đang tưới (<span class="card-countdown font-monospace">${Math.floor(remSec / 60)}:${String(remSec % 60).padStart(2, "0")}</span>)</span>
                             </span>
-                            <input type="number" class="form-control text-center fw-bold text-dark duration-input" value="10" min="1" max="45" step="1" placeholder="Nhập..." aria-label="Thời lượng tưới tùy chỉnh">
-                            <select class="form-select duration-unit-select fw-semibold text-secondary" style="max-width: 100px;">
-                                <option value="min" selected>Phút</option>
-                                <option value="sec">Giây</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Tiến trình tưới (Countdown) - CHỈ 1 dòng đếm ngược duy nhất trên progress bar -->
-                    <div class="irrigation-progress-container mb-3" style="display: none;">
-                        <div class="d-flex justify-content-between align-items-center mb-1.5">
-                            <span class="small fw-semibold text-success d-inline-flex align-items-center gap-1">
-                                <i class="bi bi-droplet-half" aria-hidden="true"></i> Đang tưới sương · Thời gian còn lại:
+                        ` : `
+                            <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-dash-circle text-muted"></i>Van: Tắt
                             </span>
-                            <span class="countdown-val fs-5 font-monospace fw-bold text-success">--:--</span>
-                        </div>
-                        <div class="progress rounded-pill bg-success-subtle overflow-hidden" style="height: 8px;">
-                            <div class="progress-bar progress-bar-striped progress-bar-animated bg-success" role="progressbar" style="width: 100%;"></div>
-                        </div>
+                        `}
                     </div>
-
-                    <!-- Cụm nút hành động Bật / Tắt tưới -->
-                    <div class="d-flex gap-2 pt-1">
-                        <button type="button" class="btn-turn-on btn flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1">
-                            <i class="bi bi-droplet-fill" aria-hidden="true"></i><span>Bật tưới (10p)</span>
+                    <div class="d-flex align-items-center gap-1.5">
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 fw-semibold btn-stop-inline"
+                                data-device-code="${device.deviceCode}"
+                                style="${isCurrentlyIrrigating ? "" : "display: none;"}">
+                            <i class="bi bi-x-octagon me-0.5"></i>Tắt ngay
                         </button>
-                        <button type="button" class="btn-turn-off btn flex-fill py-2.5 d-inline-flex align-items-center justify-content-center gap-1">
-                            <i class="bi bi-slash-circle" aria-hidden="true"></i><span>Tắt tưới</span>
+                        <button type="button" class="btn btn-sm btn-primary-igms rounded-pill px-3 py-1 fw-semibold btn-open-modal"
+                                data-device-code="${device.deviceCode}">
+                            <i class="bi bi-droplet me-1"></i>Điều khiển tưới
                         </button>
                     </div>
-                </div>` : ''}
+                </div>
             </div>
         `;
 
-        if (!canIrrigate) {
-            column.append(card);
-            return column;
+        return col;
+    }
+
+    /**
+     * Render Device Grid
+     */
+    function renderDeviceGrid() {
+        if (!DOM.grid) return;
+        DOM.grid.innerHTML = "";
+
+        if (state.devices.length === 0) {
+            DOM.grid.innerHTML = `
+                <div class="col-12">
+                    <div class="text-center py-5 bg-white rounded-4 border shadow-sm">
+                        <i class="bi bi-cpu fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                        <h5 class="fw-bold text-dark mb-1">Vườn này chưa có thiết bị IoT nào</h5>
+                        <p class="text-muted small mb-0">Các trạm đo ESP32 sau khi liên kết sẽ tự động xuất hiện tại đây.</p>
+                    </div>
+                </div>
+            `;
+            if (DOM.countText) DOM.countText.textContent = "0 thiết bị";
+            return;
         }
 
-        const valveBadge = card.querySelector('.valve-status-badge');
-        const progressContainer = card.querySelector('.irrigation-progress-container');
-        const countdownVal = card.querySelector('.countdown-val');
-        const progressBar = card.querySelector('.progress-bar');
-        const btnOn = card.querySelector('.btn-turn-on');
-        const btnOff = card.querySelector('.btn-turn-off');
-        const durationPresets = card.querySelectorAll('.duration-preset');
-        const durationInput = card.querySelector('.duration-input');
-        const durationUnitSelect = card.querySelector('.duration-unit-select');
-        const durationSummaryBadge = card.querySelector('.duration-summary-badge');
+        const fragment = document.createDocumentFragment();
+        state.devices.forEach(d => {
+            fragment.appendChild(createDeviceCard(d));
+        });
+        DOM.grid.appendChild(fragment);
 
-        const initialDeadline = isCurrentlyIrrigating ? Date.now() + device.remainingDurationSec * 1000 : 0;
-        const initialTotalDuration = isCurrentlyIrrigating ? Math.max(device.remainingDurationSec, 600) : 600;
+        const onlineCount = state.devices.filter(d => d.status === "Active").length;
+        if (DOM.countText) {
+            DOM.countText.textContent = `${onlineCount} thiết bị trực tuyến`;
+        }
 
-        const control = {
-            code: device.deviceCode,
-            active,
-            wasIrrigating: isCurrentlyIrrigating,
-            selectedDuration: 600,
-            totalDuration: initialTotalDuration,
-            deadline: initialDeadline,
-            valveBadge,
-            progressContainer,
-            countdownVal,
-            progressBar,
-            durationPresets,
-            durationInput,
-            durationUnitSelect,
-            durationSummaryBadge,
-            on: btnOn,
-            off: btnOff
-        };
+        applyFilters();
+    }
 
-        // Wire preset buttons (30s, 5p, 10p, 15p)
-        durationPresets.forEach(btn => {
-            btn.addEventListener('click', () => {
-                if (busy || remaining(control) > 0) return;
-                const val = btn.dataset.val;
-                const unit = btn.dataset.unit;
-                syncDuration(control, val, unit);
+    /**
+     * Populate Professional Choices.js Searchable Dropdown for Parcels
+     */
+    function populateZoneDropdown() {
+        const select = DOM.zoneFilterSelect;
+        if (!select) return;
+
+        // 1. Thu thập danh sách Lô duy nhất từ cả parcels và devices
+        const uniqueZones = [];
+
+        // Từ state.parcels (Lô A1 Thực Địa: 5, Lô B Thực Địa: 1002...)
+        if (Array.isArray(state.parcels)) {
+            state.parcels.forEach(p => {
+                const pId = p.id ?? p.Id;
+                const pName = p.name ?? p.Name;
+                if (pName && !uniqueZones.some(z => String(z.id) === String(pId) || z.name.toLowerCase() === pName.toLowerCase())) {
+                    uniqueZones.push({ id: String(pId), name: pName });
+                }
+            });
+        }
+
+        // Từ state.devices (đảm bảo không bỏ sót nếu thiết bị có gắn lô)
+        if (Array.isArray(state.devices)) {
+            state.devices.forEach(d => {
+                const pId = d.parcelId ?? d.ParcelId;
+                const pName = d.parcelName ?? d.ParcelName ?? (pId ? `Lô ${pId}` : null);
+                if (pName && !uniqueZones.some(z => String(z.id) === String(pId) || z.name.toLowerCase() === pName.toLowerCase())) {
+                    uniqueZones.push({ id: pId != null ? String(pId) : pName, name: pName });
+                }
+            });
+        }
+
+        // 2. Tạo danh sách options
+        const totalDevs = state.devices ? state.devices.length : 0;
+        const choicesList = [
+            {
+                value: "all",
+                label: `Tất cả lô (${totalDevs} thiết bị)`,
+                selected: state.selectedZone === "all"
+            }
+        ];
+
+        uniqueZones.forEach(z => {
+            const count = state.devices ? state.devices.filter(d => {
+                const dPid = String(d.parcelId ?? d.ParcelId ?? "");
+                const dPname = (d.parcelName ?? d.ParcelName ?? "").toLowerCase();
+                return dPid === String(z.id) || dPname === z.name.toLowerCase();
+            }).length : 0;
+
+            choicesList.push({
+                value: String(z.id),
+                label: `${z.name} (${count} thiết bị)`,
+                selected: String(state.selectedZone) === String(z.id)
             });
         });
 
-        // Wire custom number input
-        durationInput.addEventListener('input', () => {
-            if (busy || remaining(control) > 0) return;
-            syncDuration(control, durationInput.value, durationUnitSelect.value);
+        // 3. Khởi tạo hoặc cập nhật Choices.js instance
+        if (state.zoneChoicesInstance) {
+            try { state.zoneChoicesInstance.destroy(); } catch (e) {}
+            state.zoneChoicesInstance = null;
+        }
+        if (select.choicesInstance || select._choices) {
+            try { (select.choicesInstance || select._choices).destroy(); } catch (e) {}
+            select.choicesInstance = null;
+            select._choices = null;
+        }
+        select.classList.remove("choices-initialized");
+
+        // Re-populate native select options
+        select.innerHTML = "";
+        choicesList.forEach(c => {
+            const opt = document.createElement("option");
+            opt.value = c.value;
+            opt.textContent = c.label;
+            if (c.selected) opt.selected = true;
+            select.appendChild(opt);
         });
 
-        // Wire unit select with smart conversion
-        durationUnitSelect.addEventListener('change', (e) => {
-            if (busy || remaining(control) > 0) return;
-            const newUnit = e.target.value;
-            const curSec = control.selectedDuration || 600;
-            if (newUnit === 'sec') {
-                syncDuration(control, curSec, 'sec');
-            } else {
-                const minVal = Math.max(1, Math.round(curSec / 60));
-                syncDuration(control, minVal, 'min');
-            }
-        });
-
-        // Initial duration sync
-        syncDuration(control, 10, 'min');
-
-        // Bật tưới button event
-        btnOn.addEventListener('click', async () => {
-            if (busy || btnOn.disabled) return;
-            busy = true;
-            updateControls();
-            btnOn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span><span>Đang gửi…</span>`;
-
-            try {
-                const duration = control.selectedDuration || 600;
-                await sendCommand(device.deviceCode, 'ON', duration);
-                if (window.igmsToast) {
-                    window.igmsToast(`Đã gửi yêu cầu bật tưới cho ${device.deviceCode}. Xem phản hồi tại Theo dõi lệnh tưới.`, 'success', 3500);
-                }
-
-                await load();
-            } catch (error) {
-                if (window.igmsToast) {
-                    window.igmsToast(error.message || 'Không thể gửi lệnh điều khiển.', 'danger', 4000);
-                }
-            } finally {
-                busy = false;
-                updateControls();
-            }
-        });
-
-        // Tắt tưới button event
-        btnOff.addEventListener('click', async () => {
-            if (busy || btnOff.disabled) return;
-            busy = true;
-            updateControls();
-            btnOff.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span><span>Đang ngắt…</span>`;
-
-            try {
-                await sendCommand(device.deviceCode, 'OFF', 1);
-                if (window.igmsToast) {
-                    window.igmsToast(`Đã gửi yêu cầu tắt tưới cho ${device.deviceCode}. Xem phản hồi tại Theo dõi lệnh tưới.`, 'info', 3500);
-                }
-
-                await load();
-            } catch (error) {
-                if (window.igmsToast) {
-                    window.igmsToast(error.message || 'Không thể gửi lệnh điều khiển.', 'danger', 4000);
-                }
-            } finally {
-                busy = false;
-                updateControls();
-            }
-        });
-
-        column.append(card);
-        controls.push(control);
-        return column;
+        // Initialize Choices.js
+        if (typeof Choices !== "undefined") {
+            state.zoneChoicesInstance = new Choices(select, {
+                searchEnabled: true,
+                searchPlaceholderValue: "Tìm nhanh tên lô...",
+                noResultsText: "Không tìm thấy kết quả phù hợp",
+                itemSelectText: "",
+                shouldSort: false,
+                allowHTML: false
+            });
+            select.choicesInstance = state.zoneChoicesInstance;
+            select._choices = state.zoneChoicesInstance;
+            select.classList.add("choices-initialized");
+        }
     }
 
-    async function load() {
-        controls = [];
-        updateControls();
-        status.innerHTML = `<i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Đang tải dữ liệu thiết bị…`;
+    /**
+     * Apply Multi-condition Filter on DOM Cards (Zone + Status + Search Text)
+     */
+    function applyFilters() {
+        if (!DOM.grid) return;
+        const cards = DOM.grid.querySelectorAll(".farmer-device-bento-card");
+        let visibleCount = 0;
+        const query = (state.searchQuery || "").trim().toLowerCase();
+
+        cards.forEach(card => {
+            const cardZone = card.getAttribute("data-zone");
+            const cardZoneName = (card.getAttribute("data-zone-name") || "").toLowerCase();
+            const cardStatus = card.getAttribute("data-status");
+            const cardCode = (card.getAttribute("data-device-code") || "").toLowerCase();
+
+            const matchZone = state.selectedZone === "all" ||
+                cardZone === String(state.selectedZone) ||
+                cardZoneName === String(state.selectedZone).toLowerCase();
+            const matchStatus = state.selectedStatus === "all" ||
+                (state.selectedStatus === "online" && cardStatus === "online") ||
+                (state.selectedStatus === "offline" && cardStatus === "offline") ||
+                (state.selectedStatus === "irrigating" && (cardStatus === "irrigating" || card.getAttribute("data-irrigating") === "true"));
+            const matchSearch = !query || cardCode.includes(query) || cardZoneName.includes(query);
+
+            const colWrapper = card.closest(".col");
+            if (colWrapper) {
+                if (matchZone && matchStatus && matchSearch) {
+                    colWrapper.style.display = "";
+                    visibleCount++;
+                } else {
+                    colWrapper.style.display = "none";
+                }
+            }
+        });
+
+        // Handle empty filter state
+        let emptyFilterMsg = DOM.grid.querySelector(".filter-empty-alert");
+        if (visibleCount === 0 && cards.length > 0) {
+            if (!emptyFilterMsg) {
+                emptyFilterMsg = document.createElement("div");
+                emptyFilterMsg.className = "col-12 filter-empty-alert text-center py-5 bg-white rounded-4 border shadow-sm";
+                emptyFilterMsg.innerHTML = `
+                    <i class="bi bi-funnel fs-1 text-muted opacity-50 d-block mb-2"></i>
+                    <h6 class="fw-bold text-dark mb-1">Không tìm thấy thiết bị phù hợp</h6>
+                    <p class="text-muted small mb-0">Thử thay đổi bộ lọc Lô, Trạng thái hoặc từ khóa tìm kiếm.</p>
+                `;
+                DOM.grid.appendChild(emptyFilterMsg);
+            }
+            emptyFilterMsg.style.display = "";
+        } else if (emptyFilterMsg) {
+            emptyFilterMsg.style.display = "none";
+        }
+    }
+
+    /**
+     * Open & Populate Manual Control Modal
+     */
+    function openManualControlModal(deviceCode) {
+        const device = state.devices.find(d => d.deviceCode === deviceCode);
+        if (!device || !DOM.modalEl) return;
+
+        state.activeModalDeviceCode = deviceCode;
+        state.modalSelectedRelay = 1; // Bơm (Relay 2) & Van (Relay 1) liên động đồng thời qua Relay 1
+        state.modalSelectedDuration = 600;
+        state.modalSelectedUnit = "min";
+
+        // Always synchronize manualEnabled with switch status
+        state.manualEnabled = DOM.manualSwitch ? DOM.manualSwitch.checked : true;
+
+        const parcelName = device.parcelName || (device.parcelId ? `Lô ${device.parcelId}` : "Lô thực địa");
+
+        // Set Headers
+        if (DOM.modalSubtitle) {
+            DOM.modalSubtitle.textContent = `Mã thiết bị: ${device.deviceCode} • ${parcelName}`;
+        }
+
+        // Set Context Box Readings
+        const soilAssessment = getSoilAssessment(device.soilMoisture);
+        const tempAssessment = getTempAssessment(device.airTemperature);
+
+        if (DOM.modalRefTime) DOM.modalRefTime.textContent = `Đo lúc ${formatTime(device.lastReadingAt)}`;
+        if (DOM.modalRefSoil) DOM.modalRefSoil.textContent = device.soilMoisture != null ? `${Number(device.soilMoisture).toFixed(1)}%` : "—%";
+        if (DOM.modalRefSoilBadge) {
+            DOM.modalRefSoilBadge.className = `badge rounded-pill d-block mt-1 small ${soilAssessment.cls}`;
+            DOM.modalRefSoilBadge.textContent = soilAssessment.text;
+        }
+
+        if (DOM.modalRefTemp) DOM.modalRefTemp.textContent = device.airTemperature != null ? `${Number(device.airTemperature).toFixed(1)}°C` : "—°C";
+        if (DOM.modalRefTempBadge) {
+            DOM.modalRefTempBadge.className = `badge rounded-pill d-block mt-1 small ${tempAssessment.cls}`;
+            DOM.modalRefTempBadge.textContent = tempAssessment.text;
+        }
+
+        // Safety Switch Warning (d-none toggle)
+        if (DOM.modalSafetyAlert) {
+            DOM.modalSafetyAlert.classList.toggle("d-none", state.manualEnabled);
+        }
+        if (DOM.modalBtnStart) {
+            DOM.modalBtnStart.disabled = !state.manualEnabled || state.isBusy;
+            DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (10p)`;
+        }
+
+        // Duration presets reset
+        syncModalDuration(10, "min");
+
+        // Update 3-Way Hardware Switch status in Modal
+        updateModalSwitchMode(device.switchMode || "AUTO");
+
+        // Irrigating countdown check
+        const remSec = remaining(deviceCode);
+        if (remSec > 0) {
+            if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "";
+            if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "";
+        } else {
+            if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
+            if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "none";
+        }
+
+        const modalInstance = bootstrap.Modal.getOrCreateInstance(DOM.modalEl);
+        modalInstance.show();
+    }
+
+    /**
+     * Update 3-Way Rotary Hardware Switch Mode in Modal (LA38 Switch)
+     */
+    function updateModalSwitchMode(mode) {
+        mode = (mode || "AUTO").toUpperCase();
+        if (!DOM.modalSwitchBadge) return;
+
+        // Reset all 3 card styles
+        const cards = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
+        cards.forEach(card => {
+            if (!card) return;
+            card.className = "p-2.5 rounded-3 border bg-white shadow-xs h-100 transition-all text-center";
+            const dirEl = card.querySelector(".switch-dir");
+            const titleEl = card.querySelector(".switch-title");
+            if (dirEl) dirEl.className = "switch-dir d-block text-muted mb-1 small";
+            if (titleEl) titleEl.className = "switch-title text-dark d-block";
+        });
+
+        if (mode === "MANUAL") {
+            DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
+            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc MANUAL (Tưới tại chỗ)`;
+            if (DOM.switchCardManual) {
+                DOM.switchCardManual.className = "p-2.5 rounded-3 border border-warning bg-warning-subtle shadow-xs h-100 transition-all text-center";
+                const dirEl = DOM.switchCardManual.querySelector(".switch-dir");
+                const titleEl = DOM.switchCardManual.querySelector(".switch-title");
+                if (dirEl) dirEl.className = "switch-dir d-block text-warning-emphasis fw-semibold mb-1 small";
+                if (titleEl) titleEl.className = "switch-title text-warning-emphasis d-block fw-bold";
+            }
+        } else if (mode === "OFF") {
+            DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
+            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc OFF (Khóa an toàn)`;
+            if (DOM.switchCardOff) {
+                DOM.switchCardOff.className = "p-2.5 rounded-3 border border-danger bg-danger-subtle shadow-xs h-100 transition-all text-center";
+                const dirEl = DOM.switchCardOff.querySelector(".switch-dir");
+                const titleEl = DOM.switchCardOff.querySelector(".switch-title");
+                if (dirEl) dirEl.className = "switch-dir d-block text-danger fw-semibold mb-1 small";
+                if (titleEl) titleEl.className = "switch-title text-danger d-block fw-bold";
+            }
+        } else {
+            // Default AUTO
+            DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc AUTO (Cho phép từ xa)`;
+            if (DOM.switchCardAuto) {
+                DOM.switchCardAuto.className = "p-2.5 rounded-3 border border-success bg-success-subtle shadow-xs h-100 transition-all text-center";
+                const dirEl = DOM.switchCardAuto.querySelector(".switch-dir");
+                const titleEl = DOM.switchCardAuto.querySelector(".switch-title");
+                if (dirEl) dirEl.className = "switch-dir d-block text-success fw-semibold mb-1 small";
+                if (titleEl) titleEl.className = "switch-title text-success d-block fw-bold";
+            }
+        }
+    }
+
+    /**
+     * Sync Modal Duration Presets and Custom Inputs
+     */
+    function syncModalDuration(numVal, unitVal) {
+        let num = parseInt(numVal, 10);
+        let unit = unitVal === "sec" ? "sec" : "min";
+        state.modalSelectedUnit = unit;
+
+        if (unit === "min") {
+            if (isNaN(num) || num < 1) num = 1;
+            if (num > 45) num = 45;
+            state.modalSelectedDuration = num * 60;
+        } else {
+            if (isNaN(num) || num < 5) num = 5;
+            if (num > 2700) num = 2700;
+            state.modalSelectedDuration = num;
+        }
+
+        if (DOM.modalCustomInput) DOM.modalCustomInput.value = num;
+        if (DOM.modalUnitLabel) DOM.modalUnitLabel.textContent = unit === "sec" ? "Giây" : "Phút";
+
+        // Update dropdown item active status & checkmark
+        const unitChoices = document.querySelectorAll(".btn-unit-choice");
+        unitChoices.forEach(btn => {
+            const isMatch = btn.dataset.unit === unit;
+            btn.classList.toggle("active", isMatch);
+            const check = btn.querySelector(".unit-check-icon");
+            if (check) check.classList.toggle("d-none", !isMatch);
+        });
+
+        if (DOM.modalDurationLabel) {
+            DOM.modalDurationLabel.textContent = formatDurationLabel(state.modalSelectedDuration);
+        }
+
+        if (DOM.modalBtnStart) {
+            DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${formatShortDuration(state.modalSelectedDuration)})`;
+        }
+
+        // Update presets active class
+        if (DOM.modalDurationPresets) {
+            DOM.modalDurationPresets.forEach(btn => {
+                const val = parseInt(btn.dataset.val, 10);
+                const u = btn.dataset.unit;
+                const sec = u === "min" ? val * 60 : val;
+                btn.classList.toggle("active", sec === state.modalSelectedDuration);
+            });
+        }
+    }
+
+    /**
+     * Setup Event Listeners
+     */
+    function setupEvents() {
+        // 1. Manual switch
+        if (DOM.manualSwitch) {
+            DOM.manualSwitch.addEventListener("change", function () {
+                state.manualEnabled = this.checked;
+                if (DOM.modalSafetyAlert) {
+                    DOM.modalSafetyAlert.classList.toggle("d-none", state.manualEnabled);
+                }
+                if (DOM.modalBtnStart) {
+                    DOM.modalBtnStart.disabled = !state.manualEnabled || state.isBusy;
+                }
+            });
+        }
+
+        // 2. Zone Filter Select Change (Choices.js)
+        if (DOM.zoneFilterSelect) {
+            DOM.zoneFilterSelect.addEventListener("change", function () {
+                state.selectedZone = this.value;
+                applyFilters();
+            });
+        }
+
+        // 3. Status filter dropdown menu click (Bootstrap Custom Dropdown)
+        if (DOM.statusFilterMenu) {
+            DOM.statusFilterMenu.addEventListener("click", function (e) {
+                const btn = e.target.closest(".btn-status-item");
+                if (!btn) return;
+                const status = btn.dataset.status;
+                state.selectedStatus = status;
+
+                // Update active states and checkmarks
+                DOM.statusFilterMenu.querySelectorAll(".btn-status-item").forEach(b => {
+                    const isSel = b === btn;
+                    b.classList.toggle("active", isSel);
+                    const chk = b.querySelector(".status-check-icon");
+                    if (chk) chk.classList.toggle("d-none", !isSel);
+                });
+
+                // Update dropdown button label (khoảng cách me-2 chuẩn UI)
+                if (DOM.statusFilterLabel) {
+                    let iconHtml = '<i class="bi bi-funnel text-success me-2"></i>';
+                    if (status === "online") iconHtml = '<span class="pulse-badge-dot bg-success me-2"></span>';
+                    else if (status === "irrigating") iconHtml = '<span class="pulse-badge-dot bg-info me-2"></span>';
+                    else if (status === "offline") iconHtml = '<i class="bi bi-circle-fill text-muted me-2" style="font-size: 6px;"></i>';
+
+                    const spanText = btn.querySelector("span") ? btn.querySelector("span").textContent.trim() : btn.textContent.trim();
+                    DOM.statusFilterLabel.innerHTML = `${iconHtml} <span>${spanText}</span>`;
+                }
+
+                applyFilters();
+            });
+        }
+
+        // 4. Device search input (Hỗ trợ tìm theo cả mã thiết bị & tên lô)
+        if (DOM.deviceSearchInput) {
+            DOM.deviceSearchInput.addEventListener("input", function () {
+                state.searchQuery = this.value.trim().toLowerCase();
+                if (DOM.deviceSearchClearBtn) {
+                    DOM.deviceSearchClearBtn.classList.toggle("d-none", !state.searchQuery);
+                }
+                applyFilters();
+            });
+        }
+
+        if (DOM.deviceSearchClearBtn) {
+            DOM.deviceSearchClearBtn.addEventListener("click", function () {
+                if (DOM.deviceSearchInput) {
+                    DOM.deviceSearchInput.value = "";
+                    state.searchQuery = "";
+                    DOM.deviceSearchClearBtn.classList.add("d-none");
+                    DOM.deviceSearchInput.focus();
+                    applyFilters();
+                }
+            });
+        }
+
+        // 5. Nút Đặt lại toàn bộ bộ lọc (Reset Filter Button)
+        if (DOM.resetFilterBtn) {
+            DOM.resetFilterBtn.addEventListener("click", function () {
+                state.selectedZone = "all";
+                state.selectedStatus = "all";
+                state.searchQuery = "";
+
+                // Reset Search Input
+                if (DOM.deviceSearchInput) {
+                    DOM.deviceSearchInput.value = "";
+                }
+                if (DOM.deviceSearchClearBtn) {
+                    DOM.deviceSearchClearBtn.classList.add("d-none");
+                }
+
+                // Reset Zone Choices.js Select
+                if (state.zoneChoicesInstance && typeof state.zoneChoicesInstance.setChoiceByValue === "function") {
+                    state.zoneChoicesInstance.setChoiceByValue("all");
+                } else if (DOM.zoneFilterSelect) {
+                    DOM.zoneFilterSelect.value = "all";
+                }
+
+                // Reset Status Dropdown UI
+                if (DOM.statusFilterLabel) {
+                    DOM.statusFilterLabel.innerHTML = `<i class="bi bi-funnel text-success me-2"></i><span>Tất cả trạng thái</span>`;
+                }
+                if (DOM.statusFilterMenu) {
+                    DOM.statusFilterMenu.querySelectorAll(".btn-status-item").forEach(b => {
+                        const isAll = b.dataset.status === "all";
+                        b.classList.toggle("active", isAll);
+                        const chk = b.querySelector(".status-check-icon");
+                        if (chk) chk.classList.toggle("d-none", !isAll);
+                    });
+                }
+
+                applyFilters();
+            });
+        }
+
+        // 5. Open Modal buttons (Event Delegation on Grid)
+        if (DOM.grid) {
+            DOM.grid.addEventListener("click", async function (e) {
+                const btnOpen = e.target.closest(".btn-open-modal");
+                if (btnOpen) {
+                    const code = btnOpen.dataset.deviceCode;
+                    openManualControlModal(code);
+                    return;
+                }
+
+                // Stop Inline button
+                const btnStop = e.target.closest(".btn-stop-inline");
+                if (btnStop) {
+                    const code = btnStop.dataset.deviceCode;
+                    btnStop.disabled = true;
+                    btnStop.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Tắt...`;
+                    try {
+                        await sendCommand(code, "OFF", 1);
+                        delete state.deadlines[code];
+                        updateCardIrrigatingState(code, false);
+                        if (window.igmsToast) window.igmsToast(`Đã gửi lệnh tắt tưới cho ${code}.`, "info", 3500);
+                    } catch (err) {
+                        if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                        btnStop.disabled = false;
+                        btnStop.innerHTML = `<i class="bi bi-x-octagon me-0.5"></i>Tắt ngay`;
+                    }
+                }
+            });
+        }
+
+        // 6. Modal Presets click
+        if (DOM.modalDurationPresets) {
+            DOM.modalDurationPresets.forEach(btn => {
+                btn.addEventListener("click", function () {
+                    syncModalDuration(this.dataset.val, this.dataset.unit);
+                });
+            });
+        }
+
+        // 7. Modal Custom Input
+        if (DOM.modalCustomInput) {
+            DOM.modalCustomInput.addEventListener("input", function () {
+                syncModalDuration(this.value, state.modalSelectedUnit || "min");
+            });
+        }
+
+        // 8. Modal Unit Dropdown choice click
+        if (DOM.modalUnitMenu) {
+            DOM.modalUnitMenu.addEventListener("click", function (e) {
+                const btn = e.target.closest(".btn-unit-choice");
+                if (!btn) return;
+                syncModalDuration(DOM.modalCustomInput?.value || 10, btn.dataset.unit);
+            });
+        }
+
+        // 9. Modal Start Irrigation button
+        if (DOM.modalBtnStart) {
+            DOM.modalBtnStart.addEventListener("click", async function () {
+                if (!state.manualEnabled || state.isBusy) return;
+                const code = state.activeModalDeviceCode;
+                if (!code) return;
+
+                state.isBusy = true;
+                DOM.modalBtnStart.disabled = true;
+                DOM.modalBtnStart.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang phát lệnh...`;
+
+                try {
+                    const dur = state.modalSelectedDuration || 600;
+                    await sendCommand(code, "ON", dur, state.modalSelectedRelay);
+
+                    state.deadlines[code] = Date.now() + dur * 1000;
+                    state.totalDurations[code] = dur;
+                    updateCardIrrigatingState(code, true, dur);
+
+                    if (window.igmsToast) {
+                        window.igmsToast(`Đã gửi lệnh bật tưới cho ${code} (${formatDurationLabel(dur)}).`, "success", 3500);
+                    }
+
+                    // Close Modal
+                    const modalInstance = bootstrap.Modal.getInstance(DOM.modalEl);
+                    if (modalInstance) modalInstance.hide();
+                } catch (err) {
+                    if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                } finally {
+                    state.isBusy = false;
+                    DOM.modalBtnStart.disabled = !state.manualEnabled;
+                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${formatShortDuration(state.modalSelectedDuration)})`;
+                }
+            });
+        }
+
+        // 10. Modal Stop Irrigation button
+        if (DOM.modalBtnStop) {
+            DOM.modalBtnStop.addEventListener("click", async function () {
+                const code = state.activeModalDeviceCode;
+                if (!code) return;
+
+                DOM.modalBtnStop.disabled = true;
+                DOM.modalBtnStop.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang ngắt...`;
+
+                try {
+                    await sendCommand(code, "OFF", 1, state.modalSelectedRelay);
+                    delete state.deadlines[code];
+                    updateCardIrrigatingState(code, false);
+
+                    if (window.igmsToast) {
+                        window.igmsToast(`Đã gửi lệnh tắt tưới cho ${code}.`, "info", 3500);
+                    }
+
+                    const modalInstance = bootstrap.Modal.getInstance(DOM.modalEl);
+                    if (modalInstance) modalInstance.hide();
+                } catch (err) {
+                    if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                } finally {
+                    DOM.modalBtnStop.disabled = false;
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Dừng tưới`;
+                }
+            });
+        }
+
+        // 11. Emergency dialog & button
+        if (DOM.emergencyBtn) {
+            DOM.emergencyBtn.addEventListener("click", () => {
+                if (DOM.emergencyDialog) DOM.emergencyDialog.showModal();
+            });
+        }
+
+        if (DOM.confirmEmergencyBtn) {
+            DOM.confirmEmergencyBtn.addEventListener("click", async () => {
+                if (DOM.emergencyDialog) DOM.emergencyDialog.close();
+                const irrigatingCodes = Object.keys(state.deadlines).filter(c => remaining(c) > 0);
+                if (irrigatingCodes.length === 0) return;
+
+                if (DOM.emergencyBtn) DOM.emergencyBtn.disabled = true;
+                const results = await Promise.allSettled(irrigatingCodes.map(code => sendCommand(code, "OFF", 1)));
+                irrigatingCodes.forEach(code => {
+                    delete state.deadlines[code];
+                    updateCardIrrigatingState(code, false);
+                });
+
+                if (window.igmsToast) {
+                    window.igmsToast(`Đã phát lệnh tắt khẩn cấp tới ${irrigatingCodes.length} trạm.`, "info", 4000);
+                }
+                updateEmergencyBtnState();
+            });
+        }
+
+        // 12. Reload button
+        if (DOM.reloadBtn) {
+            DOM.reloadBtn.addEventListener("click", async () => {
+                DOM.reloadBtn.disabled = true;
+                DOM.reloadBtn.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang tải...`;
+                await loadDashboardData();
+                DOM.reloadBtn.disabled = false;
+                DOM.reloadBtn.innerHTML = `<i class="bi bi-arrow-clockwise"></i> <span>Làm mới</span>`;
+            });
+        }
+    }
+
+    /**
+     * Update Card DOM directly when Irrigating state changes
+     */
+    function updateCardIrrigatingState(deviceCode, isIrrigating, totalDuration = 600) {
+        const card = document.getElementById(`card-device-${deviceCode}`);
+        if (!card) return;
+
+        card.setAttribute("data-irrigating", isIrrigating ? "true" : "false");
+        card.setAttribute("data-status", isIrrigating ? "irrigating" : "online");
+
+        const wrapper = document.getElementById(`valve-status-wrapper-${deviceCode}`);
+        const btnStop = card.querySelector(".btn-stop-inline");
+
+        if (isIrrigating) {
+            const remSec = remaining(deviceCode);
+            if (wrapper) {
+                wrapper.innerHTML = `
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1.5">
+                        <span class="pulse-badge-dot bg-success"></span>
+                        <span>Đang tưới (<span class="card-countdown font-monospace">${Math.floor(remSec / 60)}:${String(remSec % 60).padStart(2, "0")}</span>)</span>
+                    </span>
+                `;
+            }
+            if (btnStop) {
+                btnStop.style.display = "";
+                btnStop.disabled = false;
+                btnStop.innerHTML = `<i class="bi bi-x-octagon me-0.5"></i>Tắt ngay`;
+            }
+        } else {
+            if (wrapper) {
+                wrapper.innerHTML = `
+                    <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-dash-circle text-muted"></i>Van: Tắt
+                    </span>
+                `;
+            }
+            if (btnStop) btnStop.style.display = "none";
+        }
+
+        updateEmergencyBtnState();
+    }
+
+    /**
+     * Enable/Disable Emergency Button
+     */
+    function updateEmergencyBtnState() {
+        if (!DOM.emergencyBtn) return;
+        const hasActiveIrrigation = Object.keys(state.deadlines).some(code => remaining(code) > 0);
+        DOM.emergencyBtn.disabled = !hasActiveIrrigation;
+    }
+
+    /**
+     * Handle Deep-link (?deviceId=...)
+     */
+    function handleDeepLink() {
+        const urlParams = new URLSearchParams(window.location.search);
+        const targetDeviceId = urlParams.get("deviceId");
+        if (!targetDeviceId) return;
+
+        const targetCard = document.getElementById(`card-device-${targetDeviceId}`);
+        if (targetCard) {
+            targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+            targetCard.classList.add("igms-card-highlight");
+            setTimeout(() => targetCard.classList.remove("igms-card-highlight"), 3600);
+        }
+    }
+
+    /**
+     * Handle Incoming SignalR Telemetry
+     */
+    function handleIncomingTelemetry(payload) {
+        if (!payload) return;
+        const deviceId = payload.device_id || payload.deviceId || payload.DeviceId;
+        if (!deviceId) return;
+
+        let dev = state.devices.find(d => d.deviceCode === deviceId);
+        if (!dev) return;
+
+        // Update state
+        const soil = payload.soil_moisture ?? payload.soilMoisture;
+        if (soil != null) dev.soilMoisture = Number(soil);
+
+        const temp = payload.air_temp ?? payload.airTemp ?? payload.temperature;
+        if (temp != null) dev.airTemperature = Number(temp);
+
+        const hum = payload.air_humidity ?? payload.airHumidity ?? payload.humidity;
+        if (hum != null) dev.airHumidity = Number(hum);
+
+        const lux = payload.light_lux ?? payload.lightLux;
+        if (lux != null) dev.lightLux = Number(lux);
+
+        const swMode = payload.switch_mode ?? payload.switchMode;
+        if (swMode) dev.switchMode = swMode;
+
+        dev.lastReadingAt = new Date().toISOString();
+        dev.status = "Active";
+
+        // Update Card DOM directly
+        const card = document.getElementById(`card-device-${deviceId}`);
+        if (card) {
+            const soilEl = document.getElementById(`soil-${deviceId}`);
+            if (soilEl && dev.soilMoisture != null) soilEl.textContent = dev.soilMoisture.toFixed(1);
+
+            const soilAssEl = document.getElementById(`soil-assessment-${deviceId}`);
+            if (soilAssEl) {
+                const ass = getSoilAssessment(dev.soilMoisture);
+                soilAssEl.className = `badge ${ass.cls} rounded-pill px-2 py-0.5`;
+                soilAssEl.textContent = ass.text;
+            }
+
+            const tempEl = document.getElementById(`temp-${deviceId}`);
+            if (tempEl && dev.airTemperature != null) tempEl.textContent = dev.airTemperature.toFixed(1);
+
+            const tempAssEl = document.getElementById(`temp-assessment-${deviceId}`);
+            if (tempAssEl) {
+                const ass = getTempAssessment(dev.airTemperature);
+                tempAssEl.className = `badge ${ass.cls} rounded-pill px-2 py-0.5`;
+                tempAssEl.textContent = ass.text;
+            }
+
+            const humEl = document.getElementById(`hum-${deviceId}`);
+            if (humEl && dev.airHumidity != null) humEl.textContent = `${Math.round(dev.airHumidity)}%`;
+
+            const lightEl = document.getElementById(`light-${deviceId}`);
+            if (lightEl && dev.lightLux != null) lightEl.textContent = `${Math.round(dev.lightLux).toLocaleString("vi-VN")} lx`;
+
+            const timeEl = document.getElementById(`time-${deviceId}`);
+            if (timeEl) timeEl.innerHTML = `<i class="bi bi-clock me-0.5"></i>${formatTime(dev.lastReadingAt)}`;
+
+            // Online badge
+            const badgeOnline = document.getElementById(`badge-online-${deviceId}`);
+            if (badgeOnline) {
+                badgeOnline.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                badgeOnline.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến`;
+            }
+
+            // Visual feedback flash
+            card.classList.remove("kpi-card-flash");
+            void card.offsetWidth;
+            card.classList.add("kpi-card-flash");
+        }
+
+        // If Modal is open for this device, update its context box too!
+        if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+            if (DOM.modalRefSoil && dev.soilMoisture != null) DOM.modalRefSoil.textContent = `${dev.soilMoisture.toFixed(1)}%`;
+            if (DOM.modalRefSoilBadge) {
+                const ass = getSoilAssessment(dev.soilMoisture);
+                DOM.modalRefSoilBadge.className = `badge rounded-pill d-block mt-1 small ${ass.cls}`;
+                DOM.modalRefSoilBadge.textContent = ass.text;
+            }
+
+            if (DOM.modalRefTemp && dev.airTemperature != null) DOM.modalRefTemp.textContent = `${dev.airTemperature.toFixed(1)}°C`;
+            if (DOM.modalRefTempBadge) {
+                const ass = getTempAssessment(dev.airTemperature);
+                DOM.modalRefTempBadge.className = `badge rounded-pill d-block mt-1 small ${ass.cls}`;
+                DOM.modalRefTempBadge.textContent = ass.text;
+            }
+
+            if (DOM.modalRefTime) DOM.modalRefTime.textContent = `Đo lúc ${formatTime(dev.lastReadingAt)}`;
+            if (dev.switchMode) updateModalSwitchMode(dev.switchMode);
+        }
+    }
+
+    /**
+     * Start SignalR Connection
+     */
+    async function startSignalR() {
+        if (typeof signalR === "undefined") return;
+
+        const config = window.IGMS_DEVICES_CONFIG || {};
+        const HUB_ENDPOINT = config.hubEndpoint || "/hubs/telemetry";
+        const TOKEN_ENDPOINT = config.tokenEndpoint || "/Telemetry/Token";
+        const GARDEN_ID = config.gardenId;
+
+        async function getAccessToken() {
+            const resp = await fetch(TOKEN_ENDPOINT, { credentials: "same-origin", cache: "no-store" });
+            if (!resp.ok) throw new Error("Không lấy được token kết nối Hub.");
+            return (await resp.json()).accessToken;
+        }
+
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl(HUB_ENDPOINT, { withCredentials: true, accessTokenFactory: getAccessToken })
+            .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+            .configureLogging(signalR.LogLevel.Warning)
+            .build();
+
+        connection.on("ReceiveDashboardTelemetry", handleIncomingTelemetry);
+        connection.on("ReceiveTelemetry", handleIncomingTelemetry);
+
+        try {
+            await connection.start();
+            console.log("[FarmerDevices] SignalR connected.");
+            if (GARDEN_ID) await connection.invoke("JoinGardenGroup", GARDEN_ID);
+        } catch (err) {
+            console.warn("[FarmerDevices] SignalR connection retry in 5s:", err);
+            setTimeout(startSignalR, 5000);
+        }
+    }
+
+    /**
+     * Global Countdown Ticker (1 second interval)
+     */
+    function startCountdownTicker() {
+        setInterval(() => {
+            const irrigatingCodes = Object.keys(state.deadlines);
+            irrigatingCodes.forEach(code => {
+                const sec = remaining(code);
+                const card = document.getElementById(`card-device-${code}`);
+
+                if (sec > 0) {
+                    const minStr = Math.floor(sec / 60);
+                    const secStr = String(sec % 60).padStart(2, "0");
+
+                    // Update Card
+                    if (card) {
+                        const countdownEl = card.querySelector(".card-countdown");
+                        if (countdownEl) countdownEl.textContent = `${minStr}:${secStr}`;
+                    }
+
+                    // Update Modal if active
+                    if (state.activeModalDeviceCode === code && DOM.modalCountdownVal) {
+                        DOM.modalCountdownVal.textContent = `${minStr}:${secStr}`;
+                        const total = state.totalDurations[code] || 600;
+                        const pct = Math.min(100, Math.max(1, Math.round((sec / total) * 100)));
+                        if (DOM.modalProgressBar) DOM.modalProgressBar.style.width = `${pct}%`;
+                    }
+                } else {
+                    // Irrigation finished
+                    delete state.deadlines[code];
+                    updateCardIrrigatingState(code, false);
+                    if (state.activeModalDeviceCode === code) {
+                        if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
+                        if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "none";
+                    }
+                }
+            });
+        }, 1000);
+    }
+
+    /**
+     * Load Dashboard Data
+     */
+    async function loadDashboardData() {
         renderSkeleton();
 
         try {
-            const response = await fetch(root.dataset.devicesUrl);
-            if (response.redirected || !response.ok) throw new Error();
-            const data = await response.json();
+            const resp = await fetch(root.dataset.devicesUrl, { credentials: "same-origin", cache: "no-store" });
+            if (!resp.ok) throw new Error("Không thể tải danh sách thiết bị.");
+            const data = await resp.json();
 
-            const hasIrrigationDevice = (data.devices || []).some(device => supportsIrrigation(device.deviceType));
-            manual?.closest('.form-check')?.classList.toggle('d-none', !hasIrrigationDevice);
-            emergency?.classList.toggle('d-none', !hasIrrigationDevice);
+            state.devices = Array.isArray(data.devices) ? data.devices : [];
+            state.parcels = Array.isArray(data.parcels) ? data.parcels : [];
 
-            grid.replaceChildren();
-            if (!data.devices || data.devices.length === 0) {
-                const empty = document.createElement('div');
-                empty.className = 'col-12';
-                empty.innerHTML = `
-                    <div class="igms-empty-state shadow-sm">
-                        <i class="bi bi-cpu igms-empty-icon d-block" aria-hidden="true"></i>
-                        <h3 class="h5 fw-bold text-dark mb-1">Vườn này chưa có thiết bị IoT nào</h3>
-                        <p class="text-muted small mb-0">Các node cảm biến ESP32 sau khi đăng ký và kích hoạt sẽ xuất hiện tại đây.</p>
+            // Initialize deadlines for devices currently irrigating
+            state.devices.forEach(d => {
+                if (d.isIrrigating && d.remainingDurationSec > 0) {
+                    state.deadlines[d.deviceCode] = Date.now() + d.remainingDurationSec * 1000;
+                    state.totalDurations[d.deviceCode] = Math.max(d.remainingDurationSec, 600);
+                }
+            });
+
+            populateZoneDropdown();
+            renderDeviceGrid();
+            handleDeepLink();
+            updateEmergencyBtnState();
+        } catch (err) {
+            console.warn("[FarmerDevices] Lỗi tải dữ liệu:", err);
+            if (DOM.grid) {
+                DOM.grid.innerHTML = `
+                    <div class="col-12">
+                        <div class="text-center py-5 bg-white rounded-4 border shadow-sm border-danger-subtle">
+                            <i class="bi bi-wifi-off fs-1 d-block mb-2 text-danger"></i>
+                            <h5 class="fw-bold text-danger mb-1">Không thể kết nối đến máy chủ</h5>
+                            <p class="text-muted small mb-3">Vui lòng kiểm tra lại dịch vụ WebApi hoặc thử lại sau.</p>
+                            <button type="button" class="btn btn-outline-primary rounded-pill px-4" id="btn-retry-devices">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Thử lại
+                            </button>
+                        </div>
                     </div>
                 `;
-                grid.append(empty);
-                status.textContent = 'Vườn này chưa có thiết bị.';
-                const countBadge = document.getElementById('devices-count-text');
-                if (countBadge) countBadge.textContent = '0 thiết bị';
-            } else {
-                for (const device of data.devices) {
-                    grid.append(renderDevice(device, data.devices.length));
-                }
-                status.innerHTML = `<i class="bi bi-check2-circle text-success me-1" aria-hidden="true"></i><span>Đã tải ${data.devices.length} thiết bị trong vườn.</span>`;
-                const countBadge = document.getElementById('devices-count-text');
-                if (countBadge) countBadge.textContent = `${data.devices.length} thiết bị trực tuyến`;
+                document.getElementById("btn-retry-devices")?.addEventListener("click", loadDashboardData);
             }
-        } catch {
-            grid.replaceChildren();
-            const errorBox = document.createElement('div');
-            errorBox.className = 'col-12';
-            errorBox.innerHTML = `
-                <div class="igms-empty-state shadow-sm border-danger-subtle">
-                    <i class="bi bi-wifi-off igms-empty-icon text-danger d-block" aria-hidden="true"></i>
-                    <h3 class="h5 fw-bold text-danger mb-1">Không thể tải danh sách thiết bị</h3>
-                    <p class="text-muted small mb-3">Kết nối đến WebApi gián đoạn. Vui lòng kiểm tra lại dịch vụ hoặc thử lại.</p>
-                    <button type="button" class="btn igms-btn-primary" id="retry-load-devices">
-                        <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Thử lại ngay
-                    </button>
-                </div>
-            `;
-            errorBox.querySelector('#retry-load-devices')?.addEventListener('click', refreshDevices);
-            grid.append(errorBox);
-            status.textContent = 'Lỗi kết nối. Không thể tải thiết bị.';
         }
     }
 
-    async function refreshDevices() {
-        if (busy) return;
-        busy = true;
-        await load();
-        busy = false;
-        updateControls();
-    }
+    // Initialize on DOMContentLoaded
+    document.addEventListener("DOMContentLoaded", () => {
+        setupEvents();
+        loadDashboardData();
+        startSignalR();
+        startCountdownTicker();
 
-    if (manual) {
-        manual.addEventListener('change', updateControls);
-    }
-
-    if (emergency) {
-        emergency.addEventListener('click', () => {
-            if (confirmation) confirmation.showModal();
-        });
-    }
-
-    const confirmEmergencyBtn = document.getElementById('confirm-emergency-irrigation');
-    if (confirmEmergencyBtn) {
-        confirmEmergencyBtn.addEventListener('click', async () => {
-            if (busy) return;
-            const targets = controls.filter(control => control.active && remaining(control) > 0);
-            if (confirmation) confirmation.close();
-            if (!targets.length) return;
-            busy = true;
-            updateControls();
-            const results = await Promise.allSettled(targets.map(control => sendCommand(control.code, 'OFF', 1)));
-            const failed = targets.filter((_, index) => results[index].status === 'rejected').map(control => control.code);
-            const sent = targets.length - failed.length;
-
-            const message = `Đã gửi lệnh tắt khẩn cấp tới ${sent}/${targets.length} thiết bị.` +
-                (sent ? ' Đang dừng toàn bộ van tưới.' : '') +
-                (failed.length ? ' Gửi thất bại: ' + failed.join(', ') + '.' : '');
-            if (window.igmsToast) {
-                window.igmsToast(message, failed.length > 0 ? 'danger' : 'success', 4000);
+        // Background sync every 25s if idle
+        setInterval(() => {
+            if (!state.isBusy && !Object.keys(state.deadlines).some(c => remaining(c) > 0)) {
+                loadDashboardData();
             }
-
-            await load();
-            busy = false;
-            updateControls();
-        });
-    }
-
-    if (refresh) {
-        refresh.addEventListener('click', refreshDevices);
-    }
-
-    setInterval(updateControls, 1000);
-
-    // Auto sync telemetry every 20 seconds if idle
-    setInterval(() => {
-        if (!busy && !controls.some(c => c.active && remaining(c) > 0)) {
-            load();
-        }
-    }, 20000);
-
-    void refreshDevices();
+        }, 25000);
+    });
 })();

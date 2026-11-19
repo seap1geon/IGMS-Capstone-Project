@@ -143,11 +143,22 @@
     // ==========================================
     // Date & Time Utility Functions
     // ==========================================
+    function parseUtcDate(dateStr) {
+        if (!dateStr) return null;
+        if (dateStr instanceof Date) return dateStr;
+        let s = String(dateStr).trim();
+        if (s.includes('T') && !s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) {
+            s += 'Z';
+        }
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    }
+
     function formatDateTimeClean(dateStr) {
         if (!dateStr) return null;
         try {
-            const d = new Date(dateStr);
-            if (isNaN(d.getTime())) return String(dateStr).replace(/\.0000000.*/, '');
+            const d = parseUtcDate(dateStr);
+            if (!d || isNaN(d.getTime())) return String(dateStr).replace(/\.0000000.*/, '');
             const pad = n => String(n).padStart(2, '0');
             const hh = pad(d.getHours());
             const mm = pad(d.getMinutes());
@@ -163,8 +174,8 @@
     function formatTimeShort(dateStr) {
         if (!dateStr) return '';
         try {
-            const d = new Date(dateStr);
-            if (isNaN(d.getTime())) return '';
+            const d = parseUtcDate(dateStr);
+            if (!d || isNaN(d.getTime())) return '';
             const pad = n => String(n).padStart(2, '0');
             return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
         } catch {

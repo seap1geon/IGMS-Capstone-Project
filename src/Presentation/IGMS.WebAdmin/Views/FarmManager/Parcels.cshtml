@@ -118,7 +118,7 @@
             <input type="hidden" name="gardenId" value="@selectedGardenId" />
             <div>
                 <label class="form-label mb-1" for="filterFarmer">Nông hộ phụ trách</label>
-                <select id="filterFarmer" name="farmerId" class="form-select form-select-sm">
+                <select id="filterFarmer" name="farmerId" class="form-select form-select-sm igms-choices" data-search-placeholder="Tìm nông hộ...">
                     <option value="">Tất cả nông hộ</option>
                     @foreach (var farmer in farmers)
                     {
@@ -226,7 +226,7 @@
                                             <input type="hidden" name="unassignedOnly" value="@unassignedOnly.ToString().ToLowerInvariant()" />
                                             <input type="hidden" name="filterFarmerId" value="@selectedFarmerId" />
                                             <label class="visually-hidden" for="farmer-@item.Id">Nông hộ phụ trách lô @item.Name</label>
-                                            <select class="form-select form-select-sm" id="farmer-@item.Id" name="farmerId">
+                                            <select class="form-select form-select-sm igms-choices" id="farmer-@item.Id" name="farmerId" data-search-placeholder="Chọn nông hộ...">
                                                 <option value="">@(assignment == null ? "Chọn nông hộ" : "Thu hồi phân công")</option>
                                                 @foreach (var farmer in eligible)
                                                 {

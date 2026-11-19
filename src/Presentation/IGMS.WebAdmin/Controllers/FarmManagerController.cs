@@ -50,7 +50,7 @@ public class FarmManagerController : Controller
         new AutoIrrigationRuleViewModel
         {
             Id = 1,
-            GardenId = 1,
+            GardenId = 4,
             GardenName = "Vườn Đỉnh Tu Mơ Rông",
             RuleName = "Tưới Phun Sương Vi Hạt Bù Ẩm Đất Sâm",
             ConditionDisplay = "Độ ẩm đất < 50.0%",
@@ -65,8 +65,8 @@ public class FarmManagerController : Controller
             RelayId = 1,
             DurationMinutes = 1,
             ScheduleType = "Tự Động 24/7 (AI Guard)",
-            AppliedParcelIds = new List<int> { 1 },
-            AppliedParcelNames = new List<string> { "Lô A1" },
+            AppliedParcelIds = new List<int> { 5 },
+            AppliedParcelNames = new List<string> { "Lô A1 Thực Địa" },
             IsEnabled = true,
             DryThreshold = 50.0,
             WetThreshold = 75.0,
@@ -652,6 +652,19 @@ public class FarmManagerController : Controller
         var ownedParcels = await GetScopedParcels().ToListAsync();
         var activeDevices = await GetScopedDevices().Where(d => d.Status == "Active").ToListAsync();
 
+        var primaryDevice = activeDevices.FirstOrDefault(d => d.DeviceCode == "ESP32_ZONE_A_01") ?? activeDevices.FirstOrDefault();
+        if (primaryDevice != null)
+        {
+            foreach (var rule in _rulesStore)
+            {
+                if (rule.TargetDeviceCode == primaryDevice.DeviceCode || rule.TargetDeviceId == primaryDevice.Id)
+                {
+                    rule.GardenId = primaryDevice.GardenId;
+                    if (primaryDevice.Garden != null) rule.GardenName = primaryDevice.Garden.Name;
+                }
+            }
+        }
+
         ViewBag.OwnedGardens = ownedGardens;
         ViewBag.OwnedParcels = ownedParcels;
         ViewBag.ActuatorTypes = _actuatorTypes;
@@ -668,7 +681,8 @@ public class FarmManagerController : Controller
                 .FirstOrDefaultAsync(d => !d.IsDeleted && (d.Id == rule.TargetDeviceId || d.DeviceCode == rule.TargetDeviceCode));
 
             var targetDeviceCode = device?.DeviceCode ?? (!string.IsNullOrEmpty(rule.TargetDeviceCode) ? rule.TargetDeviceCode : "ESP32_ZONE_A_01");
-            var gardenId = rule.GardenId > 0 ? rule.GardenId : 1;
+            var gardenId = device?.GardenId ?? (rule.GardenId > 0 ? rule.GardenId : 4);
+            rule.GardenId = gardenId;
 
             var configPayload = new
             {
@@ -685,7 +699,7 @@ public class FarmManagerController : Controller
             await _mqttService.PublishDeviceConfigAsync(gardenId, targetDeviceCode, configPayload);
             rule.LastSyncedAt = DateTime.UtcNow;
             rule.IsSynced = true;
-            _logger.LogInformation("Đã đồng bộ cấu hình quy tắc {RuleId} qua MQTT xuống thiết bị {DeviceId}", rule.Id, targetDeviceCode);
+            _logger.LogInformation("Đã đồng bộ cấu hình quy tắc {RuleId} qua MQTT xuống thiết bị {DeviceId} (Vườn {GardenId})", rule.Id, targetDeviceCode, gardenId);
         }
         catch (Exception ex)
         {
