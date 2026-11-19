@@ -65,6 +65,7 @@
         btnQuickLightOn: document.getElementById("btn-quick-light-on"),
         labelQuickLightOn: document.getElementById("label-quick-light-on"),
         btnQuickLightOff: document.getElementById("btn-quick-light-off"),
+        btnSaveLightThreshold: document.getElementById("btn-save-light-threshold"),
         lightDurationPresets: document.querySelectorAll("#manualControlModal .light-preset-btn"),
         modalRefTime: document.getElementById("modal-ref-time"),
         modalRefSoil: document.getElementById("modal-ref-soil"),
@@ -1046,6 +1047,69 @@
                 } finally {
                     state.isBusy = false;
                     DOM.btnQuickLightOn.disabled = false;
+                }
+            });
+        }
+
+                // 8e. Save Light Threshold & Sync to ESP32 via MQTT
+        if (DOM.btnSaveLightThreshold) {
+            DOM.btnSaveLightThreshold.addEventListener("click", async function () {
+                const code = state.activeModalDeviceCode;
+                if (!code || state.isBusy) return;
+
+                const inputLow = document.getElementById("input-cfg-lux-low");
+                const inputHigh = document.getElementById("input-cfg-lux-high");
+                const low = parseFloat(inputLow?.value) || 200;
+                const high = parseFloat(inputHigh?.value) || 500;
+
+                if (low >= high) {
+                    if (window.igmsToast) window.igmsToast("Ngưỡng bật phải nhỏ hơn ngưỡng tắt (< " + high + " lx)!", "warning", 3500);
+                    return;
+                }
+
+                state.isBusy = true;
+                DOM.btnSaveLightThreshold.disabled = true;
+                DOM.btnSaveLightThreshold.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang đồng bộ...`;
+
+                try {
+                    const headers = { "Content-Type": "application/json" };
+                    if (token) headers["RequestVerificationToken"] = token;
+
+                    const url = root.dataset.thresholdUrl || "/Farmer/UpdateLightThreshold";
+                    const res = await fetch(url, {
+                        method: "POST",
+                        headers,
+                        body: JSON.stringify({
+                            deviceId: code,
+                            lowThreshold: low,
+                            highThreshold: high,
+                            isAutoLightEnabled: true
+                        })
+                    });
+
+                    if (!res.ok) {
+                        let errMsg = "Không thể đồng bộ cấu hình.";
+                        try {
+                            const errData = await res.json();
+                            if (errData?.message) errMsg = errData.message;
+                        } catch {}
+                        throw new Error(errMsg);
+                    }
+
+                    if (window.igmsToast) {
+                        window.igmsToast(`Đã đồng bộ ngưỡng ánh sáng (< ${low} lx, >= ${high} lx) xuống ESP32!`, "success", 4000);
+                    }
+
+                    const ruleNote = document.getElementById("modal-light-rule-note");
+                    if (ruleNote) {
+                        ruleNote.innerHTML = `<i class="bi bi-magic me-1 text-success"></i>Tự động: Bật khi &lt; ${low} lx, Tắt khi &ge; ${high} lx`;
+                    }
+                } catch (err) {
+                    if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                } finally {
+                    state.isBusy = false;
+                    DOM.btnSaveLightThreshold.disabled = false;
+                    DOM.btnSaveLightThreshold.innerHTML = `<i class="bi bi-cloud-arrow-up-fill text-warning"></i><span>Lưu & Đồng bộ xuống ESP32</span>`;
                 }
             });
         }

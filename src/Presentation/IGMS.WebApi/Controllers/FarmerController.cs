@@ -638,3 +638,5 @@ public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime Pe
 public sealed record FarmerParcelDto(int Id, string Name);
 public sealed record FarmerJournalDto(long Id, int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, string? UserId);
 public sealed record UpsertFarmerJournalRequest(int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
+
+public sealed record UpdateLightThresholdDto(string DeviceId, double LowThreshold, double HighThreshold, bool? IsAutoLightEnabled = true);

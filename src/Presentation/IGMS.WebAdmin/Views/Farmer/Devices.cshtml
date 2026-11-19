@@ -4,7 +4,7 @@
     ViewData["Title"] = "Điều khiển thiết bị";
 }
 
-<section id="farmer-devices" data-devices-url="@Url.Action("DashboardData")" data-command-url="@Url.Action("CreateIrrigationCommand")">
+<section id="farmer-devices" data-devices-url="@Url.Action("DashboardData")" data-command-url="@Url.Action("CreateIrrigationCommand")" data-threshold-url="@Url.Action("UpdateLightThreshold")">
     <!-- 1. Contextual Action Bar (Thanh điều khiển tổng) -->
     <div class="card contextual-bar mb-3">
         <div class="contextual-bar-inner">
@@ -316,6 +316,36 @@
                                 <button type="button" class="btn btn-outline-danger rounded-pill px-4 py-2.5 fw-bold d-flex align-items-center justify-content-center gap-2" id="btn-quick-light-off">
                                     <i class="bi bi-power fs-5"></i>
                                     <span>Tắt Đèn</span>
+                                </button>
+                            </div>
+
+                            <!-- Cấu hình ngưỡng cảm biến tự động (BH1750) -->
+                            <div class="p-3 rounded-3 border bg-white shadow-xs mt-3">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="small fw-semibold text-dark d-flex align-items-center gap-1.5">
+                                        <i class="bi bi-sliders text-warning"></i>Cài đặt ngưỡng tự động bật/tắt đèn (BH1750):
+                                    </span>
+                                    <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size: 0.7rem;">Lưu Flash NVS</span>
+                                </div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-6">
+                                        <label class="form-label small text-muted mb-1" style="font-size: 0.74rem;">Bật đèn khi &lt; (Lux):</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" class="form-control text-center fw-bold" id="input-cfg-lux-low" value="200" min="10" max="10000" step="10">
+                                            <span class="input-group-text bg-light text-muted">lx</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label small text-muted mb-1" style="font-size: 0.74rem;">Tắt đèn khi &ge; (Lux):</label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" class="form-control text-center fw-bold" id="input-cfg-lux-high" value="500" min="50" max="50000" step="50">
+                                            <span class="input-group-text bg-light text-muted">lx</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-warning text-dark w-100 rounded-pill fw-semibold py-1.5 d-flex align-items-center justify-content-center gap-1.5 shadow-xs" id="btn-save-light-threshold">
+                                    <i class="bi bi-cloud-arrow-up-fill text-warning"></i>
+                                    <span>Lưu & Đồng bộ xuống ESP32</span>
                                 </button>
                             </div>
                         </div>
