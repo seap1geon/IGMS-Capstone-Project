@@ -13,8 +13,7 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
 {
     public IGMSDbContext(DbContextOptions<IGMSDbContext> options, IConfiguration? configuration = null) : base(options)
     {
-        // Farmers only see the parcels assigned to them unless explicitly turned off in configuration.
-        ParcelAccessEnabled = configuration?.GetValue("ParcelAssignments:EnforceAccess", true) ?? true;
+        ParcelAccessEnabled = configuration?.GetValue<bool>("ParcelAssignments:EnforceAccess") ?? false;
     }
 
     public bool ParcelAccessEnabled { get; }
