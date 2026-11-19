@@ -21,7 +21,7 @@
   #define SECRET_MQTT_SERVER   "sfeae4cc.ala.asia-southeast1.emqxsl.com"
   #define SECRET_MQTT_PORT     8883
   #define SECRET_MQTT_USER     "esp32-zone-a-01"
-  #define SECRET_MQTT_PASSWORD "hardwarepass"
+  #define SECRET_MQTT_PASSWORD "YOUR_MQTT_PASSWORD"
   #define SECRET_DEVICE_ID     "ESP32_ZONE_A_01"
   #define SECRET_GARDEN_ID     1
 #endif
