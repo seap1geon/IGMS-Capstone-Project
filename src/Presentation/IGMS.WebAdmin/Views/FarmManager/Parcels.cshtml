@@ -13,6 +13,7 @@
     var selectedFarmerId = ViewBag.SelectedFarmerId as string;
     var farmerParcels = ViewBag.FarmerParcels as Dictionary<string, List<string>> ?? new();
     var totalArea = parcelsList.Sum(p => p.AreaSquareMeters ?? 0);
+    var parcelHealth = ViewBag.ParcelHealth as Dictionary<int, IGMS.WebAdmin.Models.ParcelHealthItem> ?? new();
 }
 
 <link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
@@ -145,6 +146,21 @@
         </form>
     }
 
+    @if (parcelHealth.Count > 0)
+    {
+        <div class="gi-filter d-print-none" role="group" aria-label="Lọc theo tình trạng lô" data-gi-parcel-filter>
+            <button type="button" class="is-active" data-gi-filter="all">Tất cả lô</button>
+            @if (parcelHealth.Values.Any(item => item.HasDisease))
+            {
+                <button type="button" data-gi-filter="sick"><span class="gi-count is-red">@parcelHealth.Values.Count(item => item.HasDisease)</span>Có bệnh</button>
+            }
+            @if (parcelHealth.Values.Any(item => item.IsHeld))
+            {
+                <button type="button" data-gi-filter="held"><span class="gi-count is-amber">@parcelHealth.Values.Count(item => item.IsHeld)</span>Đang khóa tưới</button>
+            }
+        </div>
+    }
+
     @if (!ownedGardens.Any())
     {
         <div class="card border-0 rounded-4 shadow-sm p-5 text-center">
@@ -212,8 +228,11 @@
                         {
                             var assignment = assignments.GetValueOrDefault(item.Id);
                             var hasFarmer = assignment?.IsEffective == true;
+                            var rowHealth = parcelHealth.GetValueOrDefault(item.Id);
+                            var rowHealthFlags = rowHealth == null ? "" : $"{(rowHealth.HasDisease ? "sick" : "")} {(rowHealth.IsHeld ? "held" : "")}".Trim();
                             <tr class="igms-interactive-item"
                                 data-parcel-row="@item.Id"
+                                data-gi-health="@rowHealthFlags"
                                 tabindex="0" role="button" aria-label="Xem chi tiết hồ sơ lô @item.Name">
                                 <td class="ps-3">
                                     <input class="form-check-input" type="checkbox" data-parcel-select value="@item.Id" data-garden-id="@item.GardenId" aria-label="Chọn lô @item.Name">
@@ -221,6 +240,19 @@
                                 <td>
                                     <div class="fw-semibold">@item.Name</div>
                                     <div class="small text-muted">#@item.Id · <span class="text-success">@CultivationStatusLabel(item.CultivationStatus)</span></div>
+                                    @if (rowHealth != null)
+                                    {
+                                        <div class="gi-health">
+                                            @foreach (var disease in rowHealth.Diseases)
+                                            {
+                                                <a class="ig-chip ig-chip-red text-decoration-none" asp-action="ParcelClimate" asp-route-parcelId="@item.Id" asp-route-tab="disease" title="@("Phát hiện " + disease.DetectedOn.ToString("dd/MM/yyyy"))"><i class="bi bi-bug"></i>@(disease.Name + (disease.AffectedPlants.HasValue ? $" · {disease.AffectedPlants.Value:N0} cây" : ""))</a>
+                                            }
+                                            @if (rowHealth.IsHeld)
+                                            {
+                                                <a class="ig-chip ig-chip-amber text-decoration-none" asp-action="AutoIrrigation" title="@(string.Join("; ", rowHealth.HoldReasons))"><i class="bi bi-shield-pause"></i>Khóa tưới</a>
+                                            }
+                                        </div>
+                                    }
                                 </td>
                                 <td class="text-nowrap">
                                     @(item.AreaSquareMeters?.ToString("N0") ?? "—") m²
@@ -438,16 +470,16 @@
                     <div class="row g-2 mb-2">
                         <div class="col-3">
                             <label class="parcel-compact-label">Diện tích (m²)</label>
-                            <div class="input-group">
-                                <input type="number" step="any" min="0.01" name="AreaSquareMeters" class="form-control parcel-compact-input rounded-end-0" placeholder="1200" value="1200">
-                                <span class="parcel-compact-unit">m²</span>
+                            <div class="parcel-suffix-box">
+                                <input type="number" step="any" min="0.01" name="AreaSquareMeters" class="form-control parcel-suffix-input" placeholder="1200" value="1200">
+                                <span class="parcel-suffix-unit">m²</span>
                             </div>
                         </div>
                         <div class="col-3">
                             <label class="parcel-compact-label">Số lượng cây</label>
-                            <div class="input-group">
-                                <input type="number" min="0" step="1" name="PlantCount" class="form-control parcel-compact-input rounded-end-0" placeholder="Ví dụ: 1200">
-                                <span class="parcel-compact-unit">cây</span>
+                            <div class="parcel-suffix-box">
+                                <input type="number" min="0" step="1" name="PlantCount" class="form-control parcel-suffix-input" placeholder="1200">
+                                <span class="parcel-suffix-unit">cây</span>
                             </div>
                         </div>
                         <div class="col-6">
@@ -704,16 +736,16 @@
                         <div class="row g-2 mb-2">
                             <div class="col-3">
                                 <label class="parcel-compact-label">Diện tích (m²)</label>
-                                <div class="input-group">
-                                    <input type="number" step="any" min="0.01" name="AreaSquareMeters" class="form-control parcel-compact-input rounded-end-0" value="@item.AreaSquareMeters" placeholder="1200">
-                                    <span class="parcel-compact-unit">m²</span>
+                                <div class="parcel-suffix-box">
+                                    <input type="number" step="any" min="0.01" name="AreaSquareMeters" class="form-control parcel-suffix-input" value="@item.AreaSquareMeters" placeholder="1200">
+                                    <span class="parcel-suffix-unit">m²</span>
                                 </div>
                             </div>
                             <div class="col-3">
                                 <label class="parcel-compact-label">Số lượng cây</label>
-                                <div class="input-group">
-                                    <input type="number" min="0" step="1" name="PlantCount" class="form-control parcel-compact-input rounded-end-0" value="@item.PlantCount" placeholder="Ví dụ: 1200">
-                                    <span class="parcel-compact-unit">cây</span>
+                                <div class="parcel-suffix-box">
+                                    <input type="number" min="0" step="1" name="PlantCount" class="form-control parcel-suffix-input" value="@item.PlantCount" placeholder="1200">
+                                    <span class="parcel-suffix-unit">cây</span>
                                 </div>
                             </div>
                             <div class="col-6">
@@ -848,6 +880,22 @@
         </div>
     </div>
 }
+
+<script>
+    // Lọc nhanh lô có bệnh / đang khóa tưới (chỉ ẩn hiện dòng, không đổi dữ liệu).
+    document.querySelectorAll('[data-gi-parcel-filter]').forEach(bar => {
+        bar.addEventListener('click', event => {
+            const button = event.target.closest('[data-gi-filter]');
+            if (!button) return;
+            const filter = button.dataset.giFilter;
+            bar.querySelectorAll('[data-gi-filter]').forEach(item => item.classList.toggle('is-active', item === button));
+            document.querySelectorAll('tr[data-parcel-row]').forEach(row => {
+                const flags = (row.dataset.giHealth || '').split(' ');
+                row.classList.toggle('d-none', filter !== 'all' && !flags.includes(filter));
+            });
+        });
+    });
+</script>
 
 @section Scripts {
 <script>
