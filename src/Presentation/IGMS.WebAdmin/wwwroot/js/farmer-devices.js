@@ -1260,8 +1260,8 @@
                 } catch (err) {
                     if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
                 } finally {
-                    DOM.modalBtnStop.disabled = false;
-                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Dừng hoạt động`;
+                    DOM.modalBtnStop.disabled = true;
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>${isLed ? "Tắt Đèn" : "Tắt Tưới"}`;
                 }
             });
         }
@@ -1537,7 +1537,10 @@
                     updateCardIrrigatingState(code, false);
                     if (state.activeModalDeviceCode === code) {
                         if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
-                        if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "none";
+                        if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
+                            DOM.modalBtnStop.disabled = true;
+                            DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+                        }
                     }
                 }
             });
