@@ -118,9 +118,7 @@ public class TelemetryController : ControllerBase
     {
         if (User.IsInRole("SystemAdmin")) return true;
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : (int?)null;
-        return await _dbContext.Gardens.AnyAsync(g => g.Id == gardenId && !g.IsDeleted &&
-            ((assignedGardenId.HasValue && assignedGardenId.Value == g.Id) || (userId != null && g.CreatedBy == userId)));
+        return await _dbContext.ManagedGardens(userId).AnyAsync(g => g.Id == gardenId);
     }
 
     private async Task<bool> CanAccessDeviceAsync(string deviceCode)
@@ -142,9 +140,7 @@ public class TelemetryController : ControllerBase
                 .ToListAsync(cancellationToken);
         }
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var assignedGardenId = int.TryParse(User.FindFirst("garden_id")?.Value, out var id) ? id : (int?)null;
-        return await _dbContext.Gardens.AsNoTracking()
-            .Where(g => !g.IsDeleted && ((assignedGardenId.HasValue && g.Id == assignedGardenId.Value) || (userId != null && g.CreatedBy == userId)))
+        return await _dbContext.ManagedGardens(userId).AsNoTracking()
             .Select(g => g.Id)
             .Distinct()
             .ToListAsync(cancellationToken);

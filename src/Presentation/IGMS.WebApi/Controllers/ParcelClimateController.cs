@@ -114,13 +114,8 @@ public sealed class ParcelClimateController(IGMSDbContext db) : ControllerBase
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId == null) return false;
-        return await db.Parcels.AnyAsync(p => p.Id == parcelId && !p.IsDeleted && !p.Garden.IsDeleted &&
-            db.Users.Any(u => u.Id == userId && u.IsActive && !u.RequiresAccountActivation &&
-                (p.Garden.CreatedBy == userId || u.AssignedGardenId == p.GardenId)) &&
-            (from membership in db.UserRoles
-             join role in db.Roles on membership.RoleId equals role.Id
-             where membership.UserId == userId && role.Name == "FarmManager"
-             select membership.UserId).Any(), ct);
+        return await db.Parcels.AnyAsync(p => p.Id == parcelId && !p.IsDeleted &&
+            db.ManagedGardens(userId).Any(g => g.Id == p.GardenId), ct);
     }
 
 }

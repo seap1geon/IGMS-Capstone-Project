@@ -260,13 +260,9 @@ public sealed class FarmDevicesPage : ContentView
                     TextColor = Color.FromArgb("#424242")
                 },
                 new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                new Grid
+                new VerticalStackLayout
                 {
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition { Width = GridLength.Star },
-                        new ColumnDefinition { Width = GridLength.Star }
-                    },
+                    Spacing = 4,
                     Children =
                     {
                         new Label
@@ -274,7 +270,8 @@ public sealed class FarmDevicesPage : ContentView
                             Text = $"📍 {gardenInfo}",
                             FontSize = 12,
                             TextColor = Color.FromArgb("#556B58"),
-                            VerticalOptions = LayoutOptions.Center
+                            HorizontalOptions = LayoutOptions.Fill,
+                            LineBreakMode = LineBreakMode.WordWrap
                         },
                         new Label
                         {
@@ -282,8 +279,8 @@ public sealed class FarmDevicesPage : ContentView
                             FontSize = 12,
                             TextColor = Color.FromArgb("#2E7D32"),
                             FontAttributes = FontAttributes.Bold,
-                            HorizontalOptions = LayoutOptions.End,
-                            VerticalOptions = LayoutOptions.Center
+                            HorizontalOptions = LayoutOptions.Fill,
+                            LineBreakMode = LineBreakMode.WordWrap
                         }
                     }
                 },
@@ -366,105 +363,19 @@ public sealed class FarmDevicesPage : ContentView
 
     private async Task AddDeviceAsync()
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
-
-        if (_gardens.Count == 0)
+        var nav = Application.Current?.MainPage?.Navigation;
+        if (nav != null)
         {
-            await page.DisplayAlert("Thông báo", "Vui lòng thêm ít nhất một Vườn sâm trước khi gán thiết bị.", "Đóng");
-            return;
-        }
-
-        var code = await page.DisplayPromptAsync("Thêm thiết bị IoT", "Nhập mã thiết bị (VD: ESP32_ZONE_A_03):");
-        if (string.IsNullOrWhiteSpace(code)) return;
-
-        var typeChoice = await page.DisplayActionSheet("Chọn loại thiết bị IoT:", "Hủy", null, "SensorNode (Node Cảm Biến Vi Khí Hậu)", "ActuatorRelay (Tủ Van Bơm Relay)");
-        if (string.IsNullOrWhiteSpace(typeChoice) || typeChoice == "Hủy") return;
-        var deviceType = typeChoice.StartsWith("ActuatorRelay") ? "ActuatorRelay" : "SensorNode";
-
-        GardenSummary? selectedGarden = null;
-        if (_gardens.Count == 1)
-        {
-            selectedGarden = _gardens[0];
-        }
-        else
-        {
-            var gardenNames = _gardens.Select(g => g.Name).ToArray();
-            var selectedGardenName = await page.DisplayActionSheet("Chọn Vườn sâm trực thuộc:", "Hủy", null, gardenNames);
-            if (string.IsNullOrWhiteSpace(selectedGardenName) || selectedGardenName == "Hủy") return;
-            selectedGarden = _gardens.FirstOrDefault(g => g.Name == selectedGardenName);
-        }
-
-        if (selectedGarden == null)
-        {
-            await page.DisplayAlert("Thông báo", "Chưa chọn được Vườn sâm hợp lệ.", "Đóng");
-            return;
-        }
-
-        // Chọn Lô sâm (tùy chọn)
-        int? parcelId = null;
-        var parcelsInGarden = _parcels.Where(p => p.GardenId == selectedGarden.Id).ToList();
-        if (parcelsInGarden.Count > 0)
-        {
-            var parcelOptions = new List<string> { "Không gắn lô (Chỉ thuộc vườn)" };
-            parcelOptions.AddRange(parcelsInGarden.Select(p => p.Name));
-            var selectedParcel = await page.DisplayActionSheet("Gắn vào Lô sâm canh tác:", "Bỏ qua", null, parcelOptions.ToArray());
-            if (!string.IsNullOrWhiteSpace(selectedParcel) && selectedParcel != "Bỏ qua" && !selectedParcel.StartsWith("Không gắn"))
-            {
-                var matched = parcelsInGarden.FirstOrDefault(p => p.Name == selectedParcel);
-                if (matched != null) parcelId = matched.Id;
-            }
-        }
-
-        try
-        {
-            await _management.CreateDeviceAsync(new ManagedDevice
-            {
-                DeviceCode = code.Trim().ToUpperInvariant(),
-                DeviceType = deviceType,
-                Status = "Active",
-                GardenId = selectedGarden.Id,
-                ParcelId = parcelId,
-                FirmwareVersion = "v1.2.4-esp32",
-                Description = $"Thiết bị {deviceType} quan trắc sâm Ngọc Linh tại {selectedGarden.Name}"
-            });
-            await page.DisplayAlert("Thành công", $"Đã đăng ký thiết bị '{code.Trim().ToUpperInvariant()}' thành công.", "OK");
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
+            await nav.PushAsync(new FarmDeviceFormPage(_management, _gardens, _parcels, null, onSaved: async () => await LoadDataAsync()));
         }
     }
 
     private async Task EditDeviceAsync(ManagedDevice device)
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
-
-        var newCode = await page.DisplayPromptAsync("Chỉnh sửa thiết bị", "Mã thiết bị:", initialValue: device.DeviceCode);
-        if (string.IsNullOrWhiteSpace(newCode)) return;
-
-        var statusChoice = await page.DisplayActionSheet("Chọn trạng thái kết nối:", "Giữ nguyên", null, "Active (Đang hoạt động)", "Inactive (Tạm ngưng)", "Maintenance (Bảo trì)");
-        var newStatus = device.Status;
-        if (statusChoice.StartsWith("Active")) newStatus = "Active";
-        else if (statusChoice.StartsWith("Inactive")) newStatus = "Inactive";
-        else if (statusChoice.StartsWith("Maintenance")) newStatus = "Maintenance";
-
-        var newDesc = await page.DisplayPromptAsync("Chỉnh sửa thiết bị", "Mô tả / Vị trí gắn:", initialValue: device.Description ?? "Node quan trắc");
-
-        try
+        var nav = Application.Current?.MainPage?.Navigation;
+        if (nav != null)
         {
-            device.DeviceCode = newCode.Trim().ToUpperInvariant();
-            device.Status = newStatus;
-            device.Description = newDesc?.Trim();
-            await _management.UpdateDeviceAsync(device.Id, device);
-            await page.DisplayAlert("Thành công", "Đã cập nhật thông tin thiết bị.", "OK");
-            await LoadDataAsync();
-        }
-        catch (Exception ex)
-        {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
+            await nav.PushAsync(new FarmDeviceFormPage(_management, _gardens, _parcels, device, onSaved: async () => await LoadDataAsync()));
         }
     }
 

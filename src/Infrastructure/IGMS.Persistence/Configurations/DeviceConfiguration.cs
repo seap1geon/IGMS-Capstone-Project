@@ -26,6 +26,11 @@ public class DeviceConfiguration : IEntityTypeConfiguration<Device>
             .HasForeignKey(d => d.ParcelId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.HasOne(d => d.IrrigationRule)
+            .WithMany(r => r.Devices)
+            .HasForeignKey(d => d.IrrigationRuleId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(d => d.DeviceCode).IsUnique();
     }
 }
