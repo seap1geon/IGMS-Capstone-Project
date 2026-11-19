@@ -281,6 +281,9 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
       preferences.putBool("auto_light", isAutoLightMode);
       preferences.end();
 
+      // Còi báo phản hồi: 2 tiếng bíp (120ms) xác nhận nhận và lưu cấu hình thành công vào Flash NVS
+      beepBuzzer(120, 2);
+
       Serial.println("📥 [CONFIG] Đã cập nhật tham số Tưới & Chiếu Sáng và lưu Flash NVS!");
       Serial.printf("   + Đất: Khô < %.1f%% | Đủ ẩm >= %.1f%%\n", autoSoilDryThreshold, autoSoilWetThreshold);
       Serial.printf("   + Ánh sáng: Bật đèn khi < %.1f Lux | Tắt đèn khi >= %.1f Lux | Tự động: %s\n",
