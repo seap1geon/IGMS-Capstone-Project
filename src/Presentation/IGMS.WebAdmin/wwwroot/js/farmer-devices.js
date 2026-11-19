@@ -659,13 +659,14 @@
         // Update 3-Way Hardware Switch status in Modal
         updateModalSwitchMode(device.switchMode || "AUTO");
 
-        // Irrigating countdown check
-        if (remSec > 0) {
-            if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "";
-            if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "";
-        } else {
-            if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
-            if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "none";
+        // Irrigating countdown check & Footer Stop Button
+        if (DOM.modalBtnStop) {
+            DOM.modalBtnStop.style.display = "";
+            DOM.modalBtnStop.disabled = (remSec <= 0);
+            DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+        }
+        if (DOM.modalIrrigatingProgress) {
+            DOM.modalIrrigatingProgress.style.display = remSec > 0 ? "" : "none";
         }
 
         const modalInstance = bootstrap.Modal.getOrCreateInstance(DOM.modalEl);
@@ -675,14 +676,25 @@
     function updateModalLightUi(isLedOn, lux) {
         if (DOM.modalLightStatusText) DOM.modalLightStatusText.textContent = isLedOn ? "Đèn LED: Đang Bật" : "Đèn LED: Đang Tắt";
         if (DOM.modalLightStatusBadge) {
-            DOM.modalLightStatusBadge.className = isLedOn ? "badge bg-warning text-dark rounded-pill px-2.5 py-1 small fw-bold" : "badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 small";
-            DOM.modalLightStatusBadge.textContent = isLedOn ? "ĐANG BẬT" : "TẮT";
+            if (isLedOn) {
+                DOM.modalLightStatusBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 small fw-bold d-block text-truncate";
+                DOM.modalLightStatusBadge.innerHTML = `<i class="bi bi-lightbulb-fill text-warning me-1"></i>Đèn: ĐANG BẬT (D25)`;
+            } else {
+                DOM.modalLightStatusBadge.className = "badge bg-light text-secondary border rounded-pill px-2 py-0.5 small d-block text-truncate";
+                DOM.modalLightStatusBadge.innerHTML = `<i class="bi bi-lightbulb text-muted me-1"></i>Đèn: TẮT (D25)`;
+            }
         }
         if (DOM.modalLightBulbIcon) {
             DOM.modalLightBulbIcon.className = `bi bi-lightbulb-fill fs-4 ${isLedOn ? "text-warning" : "text-secondary"}`;
         }
         if (DOM.modalLightLuxReading) {
             DOM.modalLightLuxReading.textContent = lux != null ? Math.round(lux) : "--";
+        }
+        // Update footer stop button state if currently on LED tab
+        if (state.modalSelectedRelay === 3 && DOM.modalBtnStop) {
+            DOM.modalBtnStop.style.display = "";
+            DOM.modalBtnStop.disabled = !isLedOn;
+            DOM.modalBtnStop.innerHTML = `<i class="bi bi-power me-1"></i>Tắt Đèn`;
         }
     }
 
@@ -691,49 +703,36 @@
      */
     function updateModalSwitchMode(mode) {
         mode = (mode || "AUTO").toUpperCase();
-        if (!DOM.modalSwitchBadge) return;
-
-        // Reset all 3 card styles
-        const cards = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
-        cards.forEach(card => {
-            if (!card) return;
-            card.className = "p-2.5 rounded-3 border bg-white shadow-xs h-100 transition-all text-center";
-            const dirEl = card.querySelector(".switch-dir");
-            const titleEl = card.querySelector(".switch-title");
-            if (dirEl) dirEl.className = "switch-dir d-block text-muted mb-1 small";
-            if (titleEl) titleEl.className = "switch-title text-dark d-block";
+        const pills = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
+        pills.forEach(p => {
+            if (!p) return;
+            p.className = "badge switch-seg-pill";
         });
 
         if (mode === "MANUAL") {
-            DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
-            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc MANUAL (Tưới tại chỗ)`;
+            if (DOM.modalSwitchBadge) {
+                DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc MANUAL (Tưới tại chỗ)`;
+            }
             if (DOM.switchCardManual) {
-                DOM.switchCardManual.className = "p-2.5 rounded-3 border border-warning bg-warning-subtle shadow-xs h-100 transition-all text-center";
-                const dirEl = DOM.switchCardManual.querySelector(".switch-dir");
-                const titleEl = DOM.switchCardManual.querySelector(".switch-title");
-                if (dirEl) dirEl.className = "switch-dir d-block text-warning-emphasis fw-semibold mb-1 small";
-                if (titleEl) titleEl.className = "switch-title text-warning-emphasis d-block fw-bold";
+                DOM.switchCardManual.className = "badge switch-seg-pill active";
             }
         } else if (mode === "OFF") {
-            DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
-            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc OFF (Khóa an toàn)`;
+            if (DOM.modalSwitchBadge) {
+                DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc OFF (Khóa an toàn)`;
+            }
             if (DOM.switchCardOff) {
-                DOM.switchCardOff.className = "p-2.5 rounded-3 border border-danger bg-danger-subtle shadow-xs h-100 transition-all text-center";
-                const dirEl = DOM.switchCardOff.querySelector(".switch-dir");
-                const titleEl = DOM.switchCardOff.querySelector(".switch-title");
-                if (dirEl) dirEl.className = "switch-dir d-block text-danger fw-semibold mb-1 small";
-                if (titleEl) titleEl.className = "switch-title text-danger d-block fw-bold";
+                DOM.switchCardOff.className = "badge switch-seg-pill active";
             }
         } else {
             // Default AUTO
-            DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
-            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc AUTO (Cho phép từ xa)`;
+            if (DOM.modalSwitchBadge) {
+                DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc AUTO (Cho phép từ xa)`;
+            }
             if (DOM.switchCardAuto) {
-                DOM.switchCardAuto.className = "p-2.5 rounded-3 border border-success bg-success-subtle shadow-xs h-100 transition-all text-center";
-                const dirEl = DOM.switchCardAuto.querySelector(".switch-dir");
-                const titleEl = DOM.switchCardAuto.querySelector(".switch-title");
-                if (dirEl) dirEl.className = "switch-dir d-block text-success fw-semibold mb-1 small";
-                if (titleEl) titleEl.className = "switch-title text-success d-block fw-bold";
+                DOM.switchCardAuto.className = "badge switch-seg-pill active";
             }
         }
     }
@@ -971,12 +970,13 @@
                 state.modalSelectedRelay = 1;
                 const durLabel = formatShortDuration(state.modalSelectedDuration);
                 if (DOM.modalBtnStart) {
-                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${durLabel})`;
+                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1.5"></i>Bắt đầu tưới (${durLabel})`;
                 }
                 const remSec = remaining(state.activeModalDeviceCode);
                 if (DOM.modalBtnStop) {
-                    DOM.modalBtnStop.style.display = remSec > 0 ? "" : "none";
-                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Dừng tưới`;
+                    DOM.modalBtnStop.style.display = "";
+                    DOM.modalBtnStop.disabled = (remSec <= 0);
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
                 }
             });
         }
@@ -986,14 +986,56 @@
                 state.modalSelectedRelay = 3;
                 const durLabel = formatShortDuration(state.modalSelectedLightDuration || 30);
                 if (DOM.modalBtnStart) {
-                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật Đèn LED (${durLabel})`;
+                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1.5"></i>Bật Đèn LED (${durLabel})`;
                 }
                 const dev = state.devices.find(d => d.deviceCode === state.activeModalDeviceCode);
-                const isLedOn = dev?.lightStatus === "ON";
+                const isLedOn = (dev?.lightStatus === "ON" || state.ledStates[state.activeModalDeviceCode] === true);
                 if (DOM.modalBtnStop) {
-                    DOM.modalBtnStop.style.display = isLedOn ? "" : "none";
-                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-power me-1"></i>Tắt đèn LED`;
+                    DOM.modalBtnStop.style.display = "";
+                    DOM.modalBtnStop.disabled = !isLedOn;
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-power me-1"></i>Tắt Đèn`;
                 }
+            });
+        }
+
+        // Custom Light Duration listener
+        const customLightInput = document.getElementById("modal-custom-light-input");
+        const lightUnitMenu = document.getElementById("modal-light-unit-menu");
+        const lightUnitLabel = document.getElementById("modal-light-unit-label");
+        let lightUnit = "sec";
+
+        function syncLightCustomDuration() {
+            let val = parseInt(customLightInput?.value, 10);
+            if (isNaN(val) || val < 1) val = 1;
+            state.modalSelectedLightDuration = lightUnit === "min" ? val * 60 : val;
+            const durLabel = formatShortDuration(state.modalSelectedLightDuration);
+            if (DOM.lightDurationPresets) {
+                DOM.lightDurationPresets.forEach(b => b.classList.remove("active"));
+            }
+            if (state.modalSelectedRelay === 3 && DOM.modalBtnStart) {
+                DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1.5"></i>Bật Đèn LED (${durLabel})`;
+            }
+        }
+
+        if (customLightInput) {
+            customLightInput.addEventListener("input", syncLightCustomDuration);
+        }
+
+        if (lightUnitMenu) {
+            lightUnitMenu.addEventListener("click", function (e) {
+                const btn = e.target.closest(".btn-light-unit-choice");
+                if (!btn) return;
+                lightUnit = btn.dataset.unit || "sec";
+                if (lightUnitLabel) lightUnitLabel.textContent = lightUnit === "min" ? "Phút" : "Giây";
+                lightUnitMenu.querySelectorAll(".btn-light-unit-choice").forEach(b => {
+                    b.classList.remove("active");
+                    const icon = b.querySelector(".light-unit-check-icon");
+                    if (icon) icon.classList.add("d-none");
+                });
+                btn.classList.add("active");
+                const icon = btn.querySelector(".light-unit-check-icon");
+                if (icon) icon.classList.remove("d-none");
+                syncLightCustomDuration();
             });
         }
 
