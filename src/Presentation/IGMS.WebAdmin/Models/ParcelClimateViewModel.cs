@@ -5,7 +5,8 @@ namespace IGMS.WebAdmin.Models;
 
 public sealed record ParcelClimateViewModel(int ParcelId, DateOnly Date,
     IReadOnlyList<ParcelClimateProfile> Profiles, ParcelClimateDaily? Daily,
-    ParcelClimateHeader? Header = null, string ActiveTab = "analytics", string? ProfileError = null);
+    ParcelClimateHeader? Header = null, string ActiveTab = "analytics", string? ProfileError = null,
+    IReadOnlyList<ParcelDiseaseRecord>? Diseases = null, string IrrigationMode = "Manual");
 
 /// <summary>Parcel identity shown on top of the climate page.</summary>
 public sealed record ParcelClimateHeader(int ParcelId, string ParcelName, int GardenId, string GardenName,

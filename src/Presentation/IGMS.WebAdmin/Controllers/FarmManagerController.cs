@@ -21,7 +21,7 @@ namespace IGMS.WebAdmin.Controllers;
 
 [Route("FarmManager/[action]")]
 [Authorize(Roles = "FarmManager")]
-public class FarmManagerController : Controller
+public partial class FarmManagerController : Controller
 {
     private readonly IGMSDbContext _context;
     private readonly ILogger<FarmManagerController> _logger;
@@ -173,6 +173,7 @@ public class FarmManagerController : Controller
             var configuration = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
             ViewBag.WebApiHubBaseUrl = configuration["WebApi:HubBaseUrl"] ?? configuration["WebApi:BaseUrl"] ?? "http://localhost:5033";
             ViewBag.TelemetryTokenUrl = Url.Action("TelemetryToken", "FarmManager") ?? "/FarmManager/TelemetryToken";
+            ViewBag.ParcelHealth = (await TryGetParcelHealthMapAsync()).Values.ToList();
         }
         catch (HttpRequestException ex)
         {
@@ -309,6 +310,7 @@ public class FarmManagerController : Controller
                 ElevationMeters = g.ElevationMeters,
                 MediaPath = g.MediaPath
             }).ToList();
+            ViewBag.ParcelHealth = await TryGetParcelHealthMapAsync();
             return View(parcels.Select(ToParcel).ToList());
         }
         catch (HttpRequestException ex)
@@ -427,8 +429,20 @@ public class FarmManagerController : Controller
         {
             "alerts" => "alerts",
             "profile" => "profile",
+            "disease" => "disease",
             _ => date.HasValue ? "profile" : "analytics"
         };
+        var diseaseRecords = await _context.ParcelDiseaseRecords.AsNoTracking()
+            .Where(record => record.ParcelId == parcelId && !record.IsDeleted)
+            .OrderBy(record => record.Status == IGMS.Domain.Ginseng.DiseaseRecordStatuses.Resolved)
+            .ThenByDescending(record => record.DetectedOn).ThenByDescending(record => record.Id)
+            .ToListAsync(ct);
+        // Lô có ít nhất một thiết bị dùng quy tắc mẫu theo giai đoạn thì xem là tưới tự động theo giai đoạn.
+        var parcelIrrigationMode = await _context.Devices.AsNoTracking()
+            .AnyAsync(device => device.ParcelId == parcelId && !device.IsDeleted
+                && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.GrowthStage != null, ct)
+            ? IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto
+            : IGMS.Domain.Ginseng.ParcelIrrigationModes.Manual;
 
         // Threshold profiles come from WebApi. A failure there must not hide the analytics and alert tabs.
         IReadOnlyList<ParcelClimateProfile> profiles = [];
@@ -455,7 +469,8 @@ public class FarmManagerController : Controller
             profileError = "Không kết nối được WebApi để tải hồ sơ ngưỡng khí hậu.";
         }
 
-        return View(new ParcelClimateViewModel(parcelId, day, profiles, daily, header, activeTab, profileError));
+        return View(new ParcelClimateViewModel(parcelId, day, profiles, daily, header, activeTab, profileError,
+            diseaseRecords, parcelIrrigationMode));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -618,6 +633,7 @@ public class FarmManagerController : Controller
             MediaPath = g.MediaPath
         }).ToList();
         ViewBag.OwnedParcels = parcels.Select(ToParcel).ToList();
+        ViewBag.DeviceHolds = await GetDeviceHoldTextsAsync(nodeModels.Select(node => node.Id).ToList());
         return View(nodeModels);
     }
 
@@ -1056,6 +1072,7 @@ public class FarmManagerController : Controller
             ? deviceId.Value
             : (int?)null;
 
+        ViewBag.Ginseng = await BuildGinsengPageAsync();
         return View(ruleEntities.Select(ToRuleViewModel).ToList());
     }
 
@@ -1079,6 +1096,13 @@ public class FarmManagerController : Controller
             return;
         }
 
+        // Thiết bị đang bị tạm dừng tưới để phòng bệnh giữ is_auto=false cho đến khi hết nguy cơ.
+        var deviceIdsToPublish = devices.Select(device => device.Id).ToList();
+        var heldDeviceIds = await _context.IrrigationHolds.AsNoTracking()
+            .Where(hold => hold.EndedAt == null && deviceIdsToPublish.Contains(hold.DeviceId))
+            .Select(hold => hold.DeviceId)
+            .ToListAsync();
+
         var allPublished = true;
         foreach (var device in devices)
         {
@@ -1092,7 +1116,7 @@ public class FarmManagerController : Controller
                     wet_threshold = rule.WetThreshold,
                     pump_time_sec = rule.PumpDurationSeconds,
                     cooldown_sec = rule.CooldownSeconds,
-                    is_auto = rule.IsEnabled,
+                    is_auto = rule.IsEnabled && !heldDeviceIds.Contains(device.Id),
                     updated_at = DateTime.UtcNow.ToString("o")
                 };
                 await _mqttService.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, configPayload);

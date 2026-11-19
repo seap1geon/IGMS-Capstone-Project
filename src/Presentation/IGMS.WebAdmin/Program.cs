@@ -41,6 +41,8 @@ builder.Services.AddScoped<IGMS.Application.Interfaces.IManagerReportService, IG
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<IGMS.WebAdmin.Services.AdminDeviceService>();
+// Chạy ngay chính sách tưới sâm khi quản lý đổi chế độ lô hoặc ghi nhận bệnh (tác vụ định kỳ chạy trong WebApi).
+builder.Services.AddScoped<IGMS.Application.Interfaces.IGinsengIrrigationService, IGMS.Infrastructure.Services.GinsengIrrigationService>();
 
 // Rate Limiting (Brute-force protection for WebAdmin Login)
 builder.Services.AddRateLimiter(options =>

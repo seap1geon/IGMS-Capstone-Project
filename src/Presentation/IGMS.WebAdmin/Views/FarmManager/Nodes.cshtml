@@ -19,6 +19,8 @@
     var managedGardenIds = ViewBag.ManagedGardenIds as IEnumerable<int> ?? Array.Empty<int>();
     var hubBaseUrl = ViewBag.WebApiHubBaseUrl as string ?? "https://localhost:50653";
     var telemetryTokenUrl = Url.Action("TelemetryToken", "FarmManager") ?? "/FarmManager/TelemetryToken";
+    // Lý do đang tạm dừng tưới để phòng bệnh, theo thiết bị (rỗng nếu không khóa).
+    var deviceHolds = ViewBag.DeviceHolds as Dictionary<int, string> ?? new Dictionary<int, string>();
 
     var availableRules = ViewBag.AvailableRules as IEnumerable<IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel> ?? new List<IGMS.WebAdmin.Models.AutoIrrigationRuleViewModel>();
     var ownedGardens = ViewBag.OwnedGardens as IEnumerable<IGMS.Domain.Entities.Garden> ?? new List<IGMS.Domain.Entities.Garden>();
@@ -197,6 +199,10 @@
                             <div class="nd-card-status">
                                 <span id="live-status-badge-@node.Id" class="ig-chip @(node.IsOnline ? "ig-chip-green" : "ig-chip-red")"><span class="nd-dot"></span>@(node.IsOnline ? "Trực tuyến" : "Mất kết nối")</span>
                                 <span class="ig-chip ig-chip-blue d-none" data-irrigation-chip><i class="bi bi-droplet-half"></i><span></span></span>
+                                @if (deviceHolds.TryGetValue(node.Id, out var holdText))
+                                {
+                                    <span class="ig-chip ig-chip-amber" title="@holdText"><i class="bi bi-shield-pause"></i>Khóa tưới</span>
+                                }
                             </div>
                         </div>
 
@@ -244,7 +250,8 @@
                                         data-node-id="@node.Id"
                                         data-device-code="@node.DeviceCode"
                                         data-garden-id="@node.GardenId"
-                                        data-parcel-name="@parcelLabel">
+                                        data-parcel-name="@parcelLabel"
+                                        data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")">
                                     <i class="bi bi-droplet-half"></i><span>Điều khiển tưới</span>
                                 </button>
                             </div>

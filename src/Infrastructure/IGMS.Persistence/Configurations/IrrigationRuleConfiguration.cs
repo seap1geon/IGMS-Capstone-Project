@@ -17,6 +17,7 @@ public sealed class IrrigationRuleConfiguration : IEntityTypeConfiguration<Irrig
         builder.Property(rule => rule.TargetActuatorTypeName).IsRequired().HasMaxLength(200);
         builder.Property(rule => rule.TargetActuator).IsRequired().HasMaxLength(200);
         builder.Property(rule => rule.ScheduleType).IsRequired().HasMaxLength(100);
+        builder.Property(rule => rule.GrowthStage).HasMaxLength(40);
         builder.HasIndex(rule => new { rule.OwnerUserId, rule.IsDeleted });
     }
 }

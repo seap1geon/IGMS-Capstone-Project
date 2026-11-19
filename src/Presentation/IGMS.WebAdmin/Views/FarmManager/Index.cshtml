@@ -213,6 +213,71 @@
         </div>
     </div>
 
+    @* ---------- Việc cần xử lý: lô có bệnh và lô đang khóa tưới (chỉ hiện khi có) ---------- *@
+    @{
+        var parcelHealthList = ViewBag.ParcelHealth as List<IGMS.WebAdmin.Models.ParcelHealthItem> ?? new List<IGMS.WebAdmin.Models.ParcelHealthItem>();
+        var sickParcels = parcelHealthList.Where(item => item.HasDisease).ToList();
+        var heldParcels = parcelHealthList.Where(item => item.IsHeld).ToList();
+    }
+    @if (parcelHealthList.Count > 0)
+    {
+        <section class="ig-card overflow-hidden d-print-none" aria-label="Việc cần xử lý" data-gi-todo>
+            <div class="gi-todo">
+                <span class="gi-todo-title">Việc cần xử lý</span>
+                <button type="button" class="gi-todo-btn is-red" data-gi-todo-target="gi-todo-sick" aria-expanded="false" aria-controls="gi-todo-sick" disabled="@(sickParcels.Count == 0)">
+                    <span class="gi-count is-red">@sickParcels.Count</span>Lô có bệnh
+                </button>
+                <button type="button" class="gi-todo-btn is-amber" data-gi-todo-target="gi-todo-held" aria-expanded="false" aria-controls="gi-todo-held" disabled="@(heldParcels.Count == 0)">
+                    <span class="gi-count is-amber">@heldParcels.Count</span>Lô đang khóa tưới
+                </button>
+                <span class="ig-card-sub ms-auto">Bấm để xem danh sách lô</span>
+            </div>
+            <div class="gi-table d-none" id="gi-todo-sick">
+                <div class="gi-row gi-row-head gi-cols-hold"><span>Lô</span><span>Vườn</span><span>Bệnh</span><span></span></div>
+                @foreach (var item in sickParcels)
+                {
+                    <div class="gi-row gi-cols-hold">
+                        <span><strong>@item.ParcelName</strong></span>
+                        <span>@item.GardenName</span>
+                        <span>
+                            @foreach (var disease in item.Diseases)
+                            {
+                                <span class="ig-chip ig-chip-red me-1">@disease.Name</span>
+                                <span class="gi-sub">@("phát hiện " + disease.DetectedOn.ToString("dd/MM/yyyy") + (disease.AffectedPlants.HasValue ? $" · {disease.AffectedPlants.Value:N0} cây" : ""))</span>
+                            }
+                        </span>
+                        <span class="text-end"><a class="ig-btn ig-btn-sm" asp-action="ParcelClimate" asp-route-parcelId="@item.ParcelId" asp-route-tab="disease">Mở sổ bệnh <i class="bi bi-arrow-right"></i></a></span>
+                    </div>
+                }
+            </div>
+            <div class="gi-table d-none" id="gi-todo-held">
+                <div class="gi-row gi-row-head gi-cols-hold"><span>Lô</span><span>Vườn</span><span>Lý do</span><span></span></div>
+                @foreach (var item in heldParcels)
+                {
+                    <div class="gi-row gi-cols-hold">
+                        <span><strong>@item.ParcelName</strong></span>
+                        <span>@item.GardenName</span>
+                        <span class="gi-sub">@(string.Join("; ", item.HoldReasons))</span>
+                        <span class="text-end"><a class="ig-btn ig-btn-sm" asp-action="AutoIrrigation">Xem luật tưới <i class="bi bi-arrow-right"></i></a></span>
+                    </div>
+                }
+            </div>
+        </section>
+        <script>
+            document.querySelectorAll('[data-gi-todo] [data-gi-todo-target]').forEach(button => {
+                button.addEventListener('click', () => {
+                    const card = button.closest('[data-gi-todo]');
+                    card.querySelectorAll('[data-gi-todo-target]').forEach(other => {
+                        const panel = document.getElementById(other.dataset.giTodoTarget);
+                        const open = other === button && panel.classList.contains('d-none');
+                        panel.classList.toggle('d-none', !open);
+                        other.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    });
+                });
+            });
+        </script>
+    }
+
     <!-- Thông báo lỗi (nếu có) -->
     <div class="alert alert-warning small py-2 px-3 mb-0 d-none" data-ma="error" role="alert"></div>
 

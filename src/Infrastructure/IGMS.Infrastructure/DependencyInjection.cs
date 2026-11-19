@@ -26,6 +26,10 @@ public static class DependencyInjection
         services.AddHostedService<IrrigationTimeoutService>();
         services.AddHostedService<DeviceOfflineMonitorService>();
 
+        // Chính sách tưới sâm Ngọc Linh: đổi quy tắc theo giai đoạn và tự dừng tưới để phòng bệnh.
+        services.AddScoped<IGinsengIrrigationService, GinsengIrrigationService>();
+        services.AddHostedService<GinsengIrrigationBackgroundService>();
+
         // Register environmental threshold evaluation used after telemetry persistence.
         services.AddScoped<IAlertService, AlertService>();
         services.AddSingleton<NotificationUpdates>();

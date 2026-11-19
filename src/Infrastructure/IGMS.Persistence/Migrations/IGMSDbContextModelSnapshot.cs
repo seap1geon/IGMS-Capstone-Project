@@ -646,6 +646,10 @@ namespace IGMS.Persistence.Migrations
                     b.Property<double>("DryThreshold")
                         .HasColumnType("float");
 
+                    b.Property<string>("GrowthStage")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -721,6 +725,112 @@ namespace IGMS.Persistence.Migrations
                     b.ToTable("IrrigationRules", (string)null);
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.IrrigationGuardSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("EndHour")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GuardType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("OwnerUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<double>("ReleaseValue")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("SecondaryValue")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("StartHour")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SustainMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<double>("TriggerValue")
+                        .HasColumnType("float");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "GuardType")
+                        .IsUnique();
+
+                    b.ToTable("IrrigationGuardSettings", (string)null);
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.IrrigationHold", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("DeviceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GardenId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GuardType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime?>("LastManualOverrideAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastManualOverrideBy")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("ManualOverrideCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ParcelId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "EndedAt");
+
+                    b.HasIndex("ParcelId", "EndedAt");
+
+                    b.ToTable("IrrigationHolds", (string)null);
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.Parcel", b =>
                 {
                     b.Property<int>("Id")
@@ -766,8 +876,18 @@ namespace IGMS.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("ParcelType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Main");
+
                     b.Property<int?>("PlantCount")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("PlantedOn")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("SoilType")
                         .HasMaxLength(100)
@@ -784,6 +904,71 @@ namespace IGMS.Persistence.Migrations
                     b.HasIndex("GardenId");
 
                     b.ToTable("Parcels", (string)null);
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.ParcelDiseaseRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("AffectedPlants")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DetectedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DiseaseCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Measures")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ParcelId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecordedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResolvedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParcelId", "Status");
+
+                    b.ToTable("ParcelDiseaseRecords", (string)null);
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>
@@ -1136,6 +1321,17 @@ namespace IGMS.Persistence.Migrations
                     b.Navigation("Garden");
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.IrrigationHold", b =>
+                {
+                    b.HasOne("IGMS.Domain.Entities.Device", "Device")
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Device");
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.Parcel", b =>
                 {
                     b.HasOne("IGMS.Domain.Entities.Garden", "Garden")
@@ -1145,6 +1341,17 @@ namespace IGMS.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Garden");
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.ParcelDiseaseRecord", b =>
+                {
+                    b.HasOne("IGMS.Domain.Entities.Parcel", "Parcel")
+                        .WithMany()
+                        .HasForeignKey("ParcelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Parcel");
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>

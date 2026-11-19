@@ -27,6 +27,8 @@ public class IrrigationRule : BaseEntity
     public bool IsSynced { get; set; }
     public DateTime? LastSyncedAt { get; set; }
     public DateTime? LastTriggered { get; set; }
+    /// <summary>Giai đoạn sinh trưởng sâm Ngọc Linh của quy tắc mẫu; null là quy tắc tùy chỉnh.</summary>
+    public string? GrowthStage { get; set; }
 
     public ICollection<Device> Devices { get; set; } = new List<Device>();
 }

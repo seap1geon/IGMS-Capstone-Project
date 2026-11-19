@@ -34,7 +34,10 @@
         countdown: $("modal-countdown-val"),
         progressBar: $("modal-progress-bar"),
         btnStart: $("modal-btn-start-irrigation"),
-        btnStop: $("modal-btn-stop-irrigation")
+        btnStop: $("modal-btn-stop-irrigation"),
+        holdAlert: $("modal-hold-alert"),
+        holdText: $("modal-hold-text"),
+        holdConfirm: $("modal-hold-confirm")
     };
 
     const state = {
@@ -169,9 +172,21 @@
         renderStartButton();
     }
 
+    /** Lô đang tạm dừng tưới để phòng bệnh: hiện thông báo, phải tích xác nhận mới bật được nút tưới. */
+    function renderHold() {
+        const reason = state.active?.holdReason || "";
+        DOM.holdAlert?.classList.toggle("d-none", !reason);
+        if (DOM.holdText) DOM.holdText.textContent = reason;
+        if (!reason && DOM.holdConfirm) DOM.holdConfirm.checked = false;
+    }
+
+    function holdBlocksStart() {
+        return Boolean(state.active?.holdReason) && !(DOM.holdConfirm?.checked);
+    }
+
     function renderStartButton() {
         if (!DOM.btnStart) return;
-        DOM.btnStart.disabled = state.busy;
+        DOM.btnStart.disabled = state.busy || holdBlocksStart();
         DOM.btnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${formatShortDuration(state.duration)})`;
     }
 
@@ -195,9 +210,12 @@
             nodeId: button.dataset.nodeId,
             deviceCode: button.dataset.deviceCode,
             gardenId: Number(button.dataset.gardenId),
-            parcelName: button.dataset.parcelName || "Chưa gắn lô"
+            parcelName: button.dataset.parcelName || "Chưa gắn lô",
+            holdReason: button.dataset.holdReason || ""
         };
         state.busy = false;
+        if (DOM.holdConfirm) DOM.holdConfirm.checked = false;
+        renderHold();
 
         if (DOM.subtitle) DOM.subtitle.textContent = `Mã thiết bị: ${state.active.deviceCode} • ${state.active.parcelName}`;
         // FarmManager không có công tắc "Cho phép bật tưới thủ công" như Farmer, nên không hiện khóa an toàn.
@@ -253,9 +271,10 @@
         if (token) headers.RequestVerificationToken = token;
         if (globalThis.crypto?.randomUUID) headers["Idempotency-Key"] = crypto.randomUUID();
 
+        const confirmHold = action === "ON" && Boolean(node.holdReason) && Boolean(DOM.holdConfirm?.checked);
         let response;
         try {
-            response = await fetch(sendUrl, {
+            response = await fetch(confirmHold ? `${sendUrl}?confirmHold=true` : sendUrl, {
                 method: "POST",
                 credentials: "same-origin",
                 headers,
@@ -276,6 +295,12 @@
         if (response.redirected || !response.ok) {
             if (response.status === 401 || response.status === 403) {
                 throw new Error(body?.message || "Bạn không có quyền điều khiển thiết bị trong vườn này.");
+            }
+            if (response.status === 409 && body?.requiresHoldConfirmation) {
+                // Lô vừa bị khóa sau khi trang được tải: hiện thông báo để quản lý xác nhận.
+                node.holdReason = body.message || "Lô đang tạm dừng tưới để phòng bệnh.";
+                renderHold();
+                throw new Error(node.holdReason);
             }
             if (response.status === 409) {
                 throw new Error(body?.message || "Thiết bị đang có lệnh chờ xử lý hoặc phiên tưới trước chưa kết thúc.");
@@ -337,6 +362,7 @@
     });
 
     DOM.presets.forEach(btn => btn.addEventListener("click", () => syncDuration(btn.dataset.val, btn.dataset.unit)));
+    DOM.holdConfirm?.addEventListener("change", renderStartButton);
     DOM.customInput?.addEventListener("input", () => syncDuration(DOM.customInput.value, state.unit));
     DOM.unitMenu?.addEventListener("click", event => {
         const btn = event.target.closest(".btn-unit-choice");
