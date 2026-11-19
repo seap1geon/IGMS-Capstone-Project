@@ -93,6 +93,18 @@
         });
     };
 
+    const formatIrrigationDuration = (minutes) => {
+        if (!minutes || minutes <= 0) return '0 phút';
+        if (minutes < 2) {
+            const totalSec = Math.round(minutes * 60);
+            if (totalSec < 60) return `${totalSec} giây`;
+            const m = Math.floor(totalSec / 60);
+            const s = totalSec % 60;
+            return s > 0 ? `${m}p ${s}s` : `${m} phút`;
+        }
+        return `${formatNumber(minutes)} phút`;
+    };
+
     // Helper: Parse Date guaranteeing UTC interpretation if ISO string lacks timezone offset
     const parseUtcDate = (dateStr) => {
         if (!dateStr) return null;
@@ -644,9 +656,11 @@
         // KPI 1: Vi Khí Hậu Đạt Chuẩn (Dynamic color & progress bar)
         const optimalPct = summary.optimalClimatePercentage != null ? Math.round(summary.optimalClimatePercentage) : 0;
         if (elements.kpiOptimalClimate) {
-            elements.kpiOptimalClimate.textContent = summary.optimalClimatePercentage != null
+            const pctStr = summary.optimalClimatePercentage != null
                 ? `${formatNumber(summary.optimalClimatePercentage)}%`
                 : '--%';
+            elements.kpiOptimalClimate.textContent = pctStr;
+            elements.kpiOptimalClimate.title = `Tỷ lệ % thời gian môi trường đạt đồng thời cả nhiệt độ (15–25°C) và độ ẩm đất (60–75%) tối ưu cho Sâm Ngọc Linh: ${pctStr}`;
         }
         if (elements.kpiOptimalProgressBar) {
             elements.kpiOptimalProgressBar.style.width = `${Math.min(100, Math.max(0, optimalPct))}%`;
@@ -654,10 +668,6 @@
 
         // Card 1 Dynamic State: Warning if < 50%, Optimal if >= 50%
         if (optimalPct >= 50) {
-            if (elements.kpiCard1Container) {
-                elements.kpiCard1Container.style.background = 'linear-gradient(145deg, #ecfdf5 0%, #ffffff 65%)';
-                elements.kpiCard1Container.style.borderColor = '#a7f3d0';
-            }
             if (elements.kpiCard1IconBox) {
                 elements.kpiCard1IconBox.style.backgroundColor = '#ecfdf5';
                 elements.kpiCard1IconBox.style.color = '#059669';
@@ -670,13 +680,9 @@
             }
             if (elements.kpiOptimalStatusHint) {
                 elements.kpiOptimalStatusHint.textContent = 'Rất tốt';
-                elements.kpiOptimalStatusHint.className = 'fw-medium text-success';
+                elements.kpiOptimalStatusHint.className = 'badge bg-success-subtle text-success border border-success-subtle rounded-pill py-0.5 px-2 flex-shrink-0';
             }
         } else {
-            if (elements.kpiCard1Container) {
-                elements.kpiCard1Container.style.background = 'linear-gradient(145deg, #fffbeb 0%, #ffffff 65%)';
-                elements.kpiCard1Container.style.borderColor = '#fde68a';
-            }
             if (elements.kpiCard1IconBox) {
                 elements.kpiCard1IconBox.style.backgroundColor = '#fef3c7';
                 elements.kpiCard1IconBox.style.color = '#d97706';
@@ -689,7 +695,7 @@
             }
             if (elements.kpiOptimalStatusHint) {
                 elements.kpiOptimalStatusHint.textContent = 'Cần chú ý';
-                elements.kpiOptimalStatusHint.className = 'fw-medium text-warning-emphasis';
+                elements.kpiOptimalStatusHint.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill py-0.5 px-2 flex-shrink-0';
             }
         }
 
@@ -736,9 +742,10 @@
         // KPI 3: Hoạt Động Tưới Tiêu (Prominent + Segmented Bar)
         const count = summary.totalIrrigationCount || 0;
         const mins = summary.totalIrrigationMinutes || 0;
+        const durText = formatIrrigationDuration(mins);
         if (elements.kpiIrrigationTotalCount) elements.kpiIrrigationTotalCount.textContent = `${count} lần`;
-        if (elements.kpiIrrigationTotalMinutes) elements.kpiIrrigationTotalMinutes.textContent = `${formatNumber(mins)} phút`;
-        if (elements.kpiIrrigationTotal) elements.kpiIrrigationTotal.textContent = `${count} lần • ${formatNumber(mins)} phút`;
+        if (elements.kpiIrrigationTotalMinutes) elements.kpiIrrigationTotalMinutes.textContent = durText;
+        if (elements.kpiIrrigationTotal) elements.kpiIrrigationTotal.textContent = `${count} lần • ${durText}`;
 
         const autoC = summary.autoIrrigationCount || 0;
         const manC = summary.manualIrrigationCount || 0;
