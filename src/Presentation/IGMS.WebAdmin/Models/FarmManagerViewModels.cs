@@ -100,6 +100,12 @@ public class AutoIrrigationRuleViewModel
     public double WetThreshold { get; set; } = 75.0;     // Độ ẩm đất >= ngưỡng này -> Tự động ngắt van
     public int PumpDurationSeconds { get; set; } = 15;   // Thời gian tưới mỗi lần (giây)
     public int CooldownSeconds { get; set; } = 60;       // Thời gian hồi ngấm nước (giây)
+
+    // Cấu hình tự động hóa chiếu sáng đèn LED quang hợp (Relay Kênh 3 - GPIO 25)
+    public double LightThresholdLow { get; set; } = 200.0;   // Ánh sáng (Lux) < ngưỡng này -> Tự động bật đèn bù sáng
+    public double LightThresholdHigh { get; set; } = 500.0;  // Ánh sáng (Lux) >= ngưỡng này -> Tự động tắt đèn
+    public bool IsAutoLightEnabled { get; set; } = true;     // Kích hoạt tự động hóa đèn theo cảm biến ánh sáng
+
     public DateTime? LastSyncedAt { get; set; }          // Thời điểm đồng bộ qua MQTT
     public bool IsSynced { get; set; }                   // Đã đồng bộ thành công
 }
