@@ -48,20 +48,6 @@ public sealed class FarmGardensPage : ContentView
                             TextColor = Color.FromArgb("#556B58")
                         }
                     }
-                },
-                new Button
-                {
-                    Text = "+ Thêm Vườn",
-                    FontSize = 12,
-                    FontAttributes = FontAttributes.Bold,
-                    BackgroundColor = Color.FromArgb("#2E7D32"),
-                    TextColor = Colors.White,
-                    CornerRadius = 10,
-                    HeightRequest = 38,
-                    Padding = new Thickness(14, 0),
-                    HorizontalOptions = LayoutOptions.End,
-                    VerticalOptions = LayoutOptions.Center,
-                    Command = new Command(async () => await AddGardenAsync())
                 }
             }
         };
@@ -89,7 +75,7 @@ public sealed class FarmGardensPage : ContentView
             }
         };
 
-        _listContainer = new VerticalStackLayout { Spacing = 14, Padding = new Thickness(20, 0, 20, 24) };
+        _listContainer = new VerticalStackLayout { Spacing = 14, Padding = new Thickness(20, 0, 20, 96) };
 
         _refreshView = new RefreshView
         {
@@ -104,7 +90,8 @@ public sealed class FarmGardensPage : ContentView
         };
         _refreshView.Refreshing += async (_, _) => await LoadDataAsync();
 
-        Content = _refreshView;
+        // Thêm vườn bằng nút "+" nổi; sửa, xóa nằm trong menu "⋮" của từng vườn.
+        Content = ManagerUi.Overlay(_refreshView, ManagerUi.Fab(AddGardenAsync));
     }
 
     public async Task RefreshDataAsync()
@@ -134,7 +121,7 @@ public sealed class FarmGardensPage : ContentView
                     Padding = 24,
                     Content = new Label
                     {
-                        Text = "Chưa có dữ liệu vườn sâm. Nhấn '+ Thêm Vườn' để khởi tạo vườn mới.",
+                        Text = "Chưa có dữ liệu vườn sâm. Nhấn nút + để khởi tạo vườn mới.",
                         HorizontalOptions = LayoutOptions.Center,
                         TextColor = Colors.Gray
                     }
@@ -221,6 +208,24 @@ public sealed class FarmGardensPage : ContentView
         parcelTap.Tapped += async (_, _) => await OpenGardenDetailAsync(garden);
         parcelBadge.GestureRecognizers.Add(parcelTap);
 
+        var headerRight = new HorizontalStackLayout
+        {
+            Spacing = 2,
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Start,
+            Children =
+            {
+                parcelBadge,
+                ManagerUi.MoreButton(garden.Name, () =>
+                [
+                    new ManagerUi.MenuAction("Xem chi tiết và lô sâm", () => OpenGardenDetailAsync(garden)),
+                    new ManagerUi.MenuAction("Sửa thông tin vườn", () => EditGardenAsync(garden)),
+                    new ManagerUi.MenuAction("Xóa vườn", () => DeleteGardenAsync(garden), Destructive: true)
+                ])
+            }
+        };
+        Grid.SetColumn(headerRight, 1);
+
         var cardContent = new VerticalStackLayout
         {
             Spacing = 10,
@@ -255,7 +260,7 @@ public sealed class FarmGardensPage : ContentView
                                 }
                             }
                         },
-                        parcelBadge
+                        headerRight
                     }
                 },
                 new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
@@ -284,33 +289,6 @@ public sealed class FarmGardensPage : ContentView
                             HorizontalOptions = LayoutOptions.End,
                             VerticalOptions = LayoutOptions.Center
                         }
-                    }
-                },
-                new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                new Grid
-                {
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition { Width = GridLength.Star },
-                        new ColumnDefinition { Width = GridLength.Auto },
-                        new ColumnDefinition { Width = GridLength.Auto }
-                    },
-                    ColumnSpacing = 8,
-                    Children =
-                    {
-                        new Button
-                        {
-                            Text = "🔍 Xem Chi Tiết & Lô Sâm",
-                            FontSize = 11,
-                            FontAttributes = FontAttributes.Bold,
-                            BackgroundColor = Color.FromArgb("#E8F5E9"),
-                            TextColor = Color.FromArgb("#1B5E20"),
-                            CornerRadius = 8,
-                            HeightRequest = 34,
-                            Command = new Command(async () => await OpenGardenDetailAsync(garden))
-                        },
-                        CreateMiniBtn("✏️ Sửa", Color.FromArgb("#2E7D32"), async () => await EditGardenAsync(garden), 1),
-                        CreateMiniBtn("🗑️ Xóa", Color.FromArgb("#C62828"), async () => await DeleteGardenAsync(garden), 2)
                     }
                 }
             }

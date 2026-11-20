@@ -393,7 +393,14 @@ public partial class FarmManagerController
             }
             if (target == null)
             {
-                // Không chọn quy tắc: giữ nguyên quy tắc đang gắn, chỉ lưu thông tin lô.
+                var usesStageRule = device.IrrigationRuleId.HasValue && await _context.IrrigationRules
+                    .AnyAsync(rule => rule.Id == device.IrrigationRuleId.Value && rule.GrowthStage != null);
+                if (usesStageRule || !device.IrrigationRuleId.HasValue)
+                {
+                    TempData["ErrorMessage"] = $"Hãy chọn một quy tắc tùy chỉnh để chuyển thiết bị {device.DeviceCode} sang thủ công.";
+                    return RedirectToAction(nameof(AutoIrrigation));
+                }
+                // Thiết bị đang thủ công và không chọn quy tắc khác: giữ nguyên quy tắc, chỉ lưu thông tin lô.
                 await _context.SaveChangesAsync();
                 TempData["SuccessMessage"] = $"Đã lưu thông tin lô của thiết bị {device.DeviceCode}; quy tắc giữ nguyên.";
                 return RedirectToAction(nameof(AutoIrrigation));

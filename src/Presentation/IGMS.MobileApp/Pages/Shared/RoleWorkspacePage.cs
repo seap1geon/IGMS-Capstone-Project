@@ -110,6 +110,16 @@ public abstract class RoleWorkspacePage : ContentPage
         };
     }
 
+    protected RoleWorkspacePage(
+        AuthService authService,
+        FarmerService farmerService,
+        string roleSubtitle,
+        IReadOnlyList<WorkspaceTab> tabs)
+        : this(authService, farmerService, "🌿 IGMS SMART FARM", $"Hệ thống Quản lý Vườn sâm Ngọc Linh · {roleSubtitle}")
+    {
+        InitializeTabs(tabs);
+    }
+
     protected void InitializeTabs(IEnumerable<WorkspaceTab> tabs)
     {
         _tabs.Clear();

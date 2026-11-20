@@ -19,11 +19,9 @@ public static class MauiProgram
 		builder.Logging.AddDebug();
 #endif
 
-#if ANDROID
-		var apiBaseUri = new Uri("http://10.0.2.2:5033/");
-#else
-		var apiBaseUri = new Uri("http://localhost:5033/");
-#endif
+		// Debug: WebApi local (10.0.2.2 trên máy ảo Android, localhost trên Windows/iOS).
+		// Release: WebApi đã deploy. Có thể đổi trong ứng dụng (FarmManager → Thêm → Máy chủ API).
+		var apiBaseUri = Services.ApiEndpoint.Resolve();
 
         builder.Services.AddSingleton(new HttpClient
         {
@@ -34,6 +32,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<Services.TelemetryService>();
         builder.Services.AddSingleton<Services.FarmerService>();
         builder.Services.AddSingleton<Services.ManagementService>();
+        builder.Services.AddSingleton<Services.FarmManagerApi>();
         builder.Services.AddSingleton<AppShell>();
         builder.Services.AddSingleton<MainPage>();
 

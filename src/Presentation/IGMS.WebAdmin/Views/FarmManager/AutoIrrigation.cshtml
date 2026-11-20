@@ -524,6 +524,14 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body px-4 py-3 d-flex flex-column gap-3">
+                        <div class="gi-note" style="background:#f8fafc;color:#334155;">
+                            <span class="fw-semibold">Đang dùng:</span>
+                            @(device.RuleName ?? "Chưa gắn quy tắc")
+                            @if (device.RuleId.HasValue)
+                            {
+                                <span class="ig-chip @(device.IsAuto ? "ig-chip-blue" : "ig-chip-gray") ms-1">@(device.IsAuto ? "Tự động theo giai đoạn" : "Thủ công")</span>
+                            }
+                        </div>
                         <div class="gi-mode-options">
                             <label class="gi-mode-option">
                                 <input type="radio" name="mode" value="@IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto" checked="@isAuto" />
@@ -536,13 +544,32 @@
                         </div>
                         <div data-gi-manual-only class="@(isAuto ? "d-none" : "")">
                             <label class="form-label small fw-semibold mb-1">Quy tắc tùy chỉnh</label>
-                            <select name="ruleId" class="form-select form-select-sm">
-                                <option value="">Giữ quy tắc hiện tại</option>
+                            @{
+                                // Chỉ cho "giữ nguyên" khi thiết bị đang dùng sẵn một quy tắc tùy chỉnh.
+                                var canKeep = device.RuleId.HasValue && !isAuto;
+                            }
+                            <select name="ruleId" class="form-select form-select-sm" data-gi-must-choose="@(canKeep ? "false" : "true")">
+                                @if (canKeep)
+                                {
+                                    <option value="">Giữ nguyên: @device.RuleName</option>
+                                }
+                                else
+                                {
+                                    <option value="" selected disabled>Chọn quy tắc tùy chỉnh</option>
+                                }
                                 @foreach (var rule in ginseng.CustomRules)
                                 {
                                     <option value="@rule.Id" selected="@(!isAuto && device.RuleId == rule.Id)">@rule.RuleName (khô &lt; @rule.DryThreshold.ToString("0.#")%, dừng ≥ @rule.WetThreshold.ToString("0.#")%)</option>
                                 }
                             </select>
+                            @if (ginseng.CustomRules.Count == 0)
+                            {
+                                <div class="gi-sub mt-1">Chưa có quy tắc tùy chỉnh. Bấm "Tạo quy tắc" ở đầu trang để tạo, rồi quay lại chọn.</div>
+                            }
+                            else if (!canKeep)
+                            {
+                                <div class="gi-sub mt-1">Chuyển sang thủ công cần chọn một quy tắc cụ thể cho thiết bị.</div>
+                            }
                         </div>
                         @if (device.ParcelId.HasValue)
                         {
@@ -695,6 +722,9 @@ document.querySelectorAll('form[data-gi-mode-form]').forEach(form => {
     const sync = () => {
         const manual = form.querySelector('input[name="mode"]:checked')?.value === 'Manual';
         form.querySelector('[data-gi-manual-only]')?.classList.toggle('d-none', !manual);
+        const select = form.querySelector('select[name="ruleId"]');
+        // Bắt buộc chọn quy tắc khi chuyển một thiết bị đang tự động (hoặc chưa có quy tắc) sang thủ công.
+        if (select) select.required = manual && select.dataset.giMustChoose === 'true';
     };
     form.querySelectorAll('input[name="mode"]').forEach(input => input.addEventListener('change', sync));
     sync();
