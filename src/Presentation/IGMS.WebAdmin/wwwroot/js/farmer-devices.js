@@ -1431,6 +1431,49 @@
             card.classList.add("kpi-card-flash");
         }
 
+        // Real-time Actuator Status Sync from Telemetry
+        const pumpStatus = payload.pump_status ?? payload.pumpStatus;
+        if (pumpStatus) {
+            dev.pumpStatus = pumpStatus;
+            const isPumpOn = (pumpStatus === "ON" || pumpStatus === "BẬT" || pumpStatus === "ĐANG TƯỚI");
+            if (isPumpOn) {
+                if (remaining(deviceId) <= 0) {
+                    const dur = Number(payload.duration_sec ?? payload.durationSec) || 60;
+                    state.deadlines[deviceId] = Date.now() + dur * 1000;
+                }
+                updateCardIrrigatingState(deviceId, true);
+                if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                    if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "";
+                    if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
+                        DOM.modalBtnStop.disabled = false;
+                        DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+                    }
+                }
+            } else {
+                if (state.deadlines[deviceId]) {
+                    delete state.deadlines[deviceId];
+                }
+                updateCardIrrigatingState(deviceId, false);
+                if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                    if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
+                    if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
+                        DOM.modalBtnStop.disabled = true;
+                        DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+                    }
+                }
+            }
+        }
+
+        const lightStatus = payload.light_status ?? payload.lightStatus;
+        if (lightStatus) {
+            dev.lightStatus = lightStatus;
+            const isLedOn = (lightStatus === "ON" || lightStatus === "BẬT");
+            state.ledStates[deviceId] = isLedOn;
+            if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                updateModalLightUi(isLedOn, dev.lightLux);
+            }
+        }
+
         // If Modal is open for this device, update its context box too!
         if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
             if (DOM.modalRefSoil && dev.soilMoisture != null) DOM.modalRefSoil.textContent = `${dev.soilMoisture.toFixed(1)}%`;

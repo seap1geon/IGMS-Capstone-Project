@@ -7,6 +7,7 @@
 #include <Adafruit_SHT31.h>
 #include <BH1750.h>
 #include <Preferences.h>
+#include <ArduinoOTA.h>
 
 // ================= THÔNG TIN CẤU HÌNH & BÍ MẬT (SECRETS) =================
 // Tự động nạp "secrets.h" nếu có; nếu không có sẽ nạp "secrets.example.h"; 
@@ -23,7 +24,7 @@
   #define SECRET_MQTT_USER     "esp32-zone-a-01"
   #define SECRET_MQTT_PASSWORD "YOUR_MQTT_PASSWORD"
   #define SECRET_DEVICE_ID     "ESP32_ZONE_A_01"
-  #define SECRET_GARDEN_ID     1
+  #define SECRET_GARDEN_ID     4
 #endif
 
 const char* WIFI_SSID     = SECRET_WIFI_SSID;     
@@ -169,7 +170,7 @@ String readStationSwitchMode() {
   }
 }
 
-// Lấy chuỗi thời gian UTC ISO-8601 chuẩn quốc tế (Mục 7)
+// Lấy chuỗi thời gian UTC ISO-8601 chuẩn quốc tế
 String getIsoUtcTime() {
   time_t now;
   time(&now);
@@ -193,6 +194,86 @@ void sendCommandAck(const char* cmdId, int relayId, const char* status) {
   char ackBuffer[256];
   serializeJson(ackDoc, ackBuffer);
   client.publish(ackTopic.c_str(), ackBuffer);
+}
+
+// ================= BỘ LỌC ĐỌC ĐỘ ẨM ĐẤT CHỐNG NHIỄU ADC =================
+// Lấy trung bình 16 mẫu ADC kết hợp delay 2ms để triệt tiêu nhiễu tần số cao
+float readFilteredSoilMoisture() {
+  long sum = 0;
+  const int NUM_SAMPLES = 16;
+  for (int i = 0; i < NUM_SAMPLES; i++) {
+    sum += analogRead(PIN_SOIL_ANALOG);
+    delay(2);
+  }
+  int rawSoil = (int)(sum / NUM_SAMPLES);
+  // Cân chỉnh theo thực tế: 3500 (khô ngoài không khí = 0%), 1200 (ngập trong nước = 100%)
+  float moisture = (float)map(rawSoil, 3500, 1200, 0, 100);
+  return constrain(moisture, 0.0f, 100.0f);
+}
+
+// ================= GỬI DỮ LIỆU TELEMETRY LÊN CLOUD =================
+// forceImmediate = true: Gửi tức thời khi có sự kiện (lệnh từ xa, bật/tắt bơm, đổi nấc công tắc)
+// forceImmediate = false: Gửi định kỳ (telemetryInterval = 5000ms)
+void sendTelemetryData(bool forceImmediate = false) {
+  unsigned long now = millis();
+  if (!forceImmediate && (now - lastTelemetryTime < telemetryInterval)) {
+    return;
+  }
+  lastTelemetryTime = now;
+
+  String currentMode = readStationSwitchMode();
+  float soilMoisture = readFilteredSoilMoisture();
+
+  // Đọc cảm biến nhiệt độ & độ ẩm không khí SHT31
+  float temp = sht31.readTemperature();
+  float humidity = sht31.readHumidity();
+  const bool temperatureMeasured = isfinite(temp) && temp >= -80.0 && temp <= 80.0;
+  const bool humidityMeasured = isfinite(humidity) && humidity >= 0.0 && humidity <= 100.0;
+  if (!temperatureMeasured) temp = 22.5;
+  if (!humidityMeasured) humidity = 82.0;
+
+  // Đọc cảm biến ánh sáng BH1750
+  float currentLux = 0.0;
+  if (isBh1750Ready) {
+    currentLux = lightMeter.readLightLevel();
+    if (!isfinite(currentLux) || currentLux < 0.0) currentLux = 0.0;
+  } else {
+    currentLux = 1800.0;
+  }
+
+  int battery = 98;
+  int rssi = WiFi.RSSI();
+
+  StaticJsonDocument<512> jsonDoc;
+  jsonDoc["device_id"]             = DEVICE_ID;
+  jsonDoc["garden_id"]             = GARDEN_ID;
+  jsonDoc["timestamp"]             = getIsoUtcTime();
+  jsonDoc["soil_moisture"]         = round(soilMoisture * 10) / 10.0;
+  jsonDoc["air_temp"]              = round(temp * 10) / 10.0;
+  jsonDoc["air_humidity"]          = round(humidity * 10) / 10.0;
+  jsonDoc["air_temp_measured"]     = temperatureMeasured;
+  jsonDoc["air_humidity_measured"] = humidityMeasured;
+  jsonDoc["light_lux"]             = round(currentLux * 10) / 10.0;
+  jsonDoc["battery_pct"]           = battery;
+  jsonDoc["rssi_dbm"]              = rssi;
+  jsonDoc["data_source"]           = "Device";
+  jsonDoc["pump_status"]           = (isValveOpen || digitalRead(PIN_RELAY_VALVE) == RELAY_ON) ? "ON" : "OFF";
+  jsonDoc["light_status"]          = (isLedLightOn || digitalRead(PIN_RELAY_LED) == RELAY_ON) ? "ON" : "OFF";
+  jsonDoc["switch_mode"]           = currentMode;
+
+  char buffer[512];
+  serializeJson(jsonDoc, buffer);
+  if (client.connected()) {
+    client.publish(telemetryTopic.c_str(), buffer, false);
+  }
+
+  if (forceImmediate) {
+    Serial.printf("⚡ [TELEMETRY TỨC THÌ] Bơm: %s | Đèn: %s | Chế độ: %s | Đất: %.1f%%\n",
+                  (isValveOpen ? "BẬT" : "TẮT"), (isLedLightOn ? "BẬT" : "TẮT"), currentMode.c_str(), soilMoisture);
+  } else {
+    Serial.printf("[DỮ LIỆU ĐO] Đất: %.1f%% | Nhiệt: %.1f°C | Ẩm: %.1f%% | Sáng: %.1f Lux | Chế độ: %s (D32=%d, D33=%d) | Bơm: %s | Đèn: %s | WiFi: %d dBm\n",
+                  soilMoisture, temp, humidity, currentLux, currentMode.c_str(), digitalRead(PIN_SW_MANUAL), digitalRead(PIN_SW_AUTO), (isValveOpen ? "BẬT" : "TẮT"), (isLedLightOn ? "BẬT" : "TẮT"), rssi);
+  }
 }
 
 // ================= TỰ ĐỘNG NGẮT VAN & ĐÈN ĐÚNG THỜI LƯỢNG (FAIL-SAFE TIMER) =================
@@ -221,6 +302,7 @@ void checkActuatorSafetyTimers() {
         currentCommandId = "";
       }
       valveDurationMs = 0;
+      sendTelemetryData(true); // Gửi telemetry ngay lập tức khi ngắt van/bơm
     }
   }
 
@@ -240,6 +322,7 @@ void checkActuatorSafetyTimers() {
         currentLedCommandId = "";
       }
       ledDurationMs = 0;
+      sendTelemetryData(true); // Gửi telemetry ngay lập tức khi ngắt đèn LED
     }
   }
 }
@@ -285,10 +368,11 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
       beepBuzzer(120, 2);
 
       Serial.println("📥 [CONFIG] Đã cập nhật tham số Tưới & Chiếu Sáng và lưu Flash NVS!");
-      Serial.printf("   + Đất: Khô < %.1f%% | Đủ ẩm >= %.1f%%\n", autoSoilDryThreshold, autoSoilWetThreshold);
+      Serial.printf("   + Đất: Khô < %.1f%% | Đủ ẩm >= %.1f%% | Cooldown: %lu s\n", autoSoilDryThreshold, autoSoilWetThreshold, autoCooldownMs / 1000UL);
       Serial.printf("   + Ánh sáng: Bật đèn khi < %.1f Lux | Tắt đèn khi >= %.1f Lux | Tự động: %s\n",
                     autoLightLowThreshold, autoLightHighThreshold, isAutoLightMode ? "BẬT" : "TẮT");
       sendCommandAck("CONFIG_APPLIED", 1, "SUCCESS");
+      sendTelemetryData(true); // Gửi telemetry ngay để UI đồng bộ mode
     }
     return;
   }
@@ -334,6 +418,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
           Serial.printf(">>> 💡 [TỪ XA ON] ĐÃ BẬT ĐÈN LED (D25) (%d giây | CMD: %s) <<<\n", durationSec, commandId);
           sendCommandAck(commandId, relayId, "SUCCESS");
+          sendTelemetryData(true); // Gửi telemetry ngay lập tức phản ánh đèn BẬT
         } else {
           beepBuzzer(40, 2); // 2 tiếng bíp rất ngắn xác nhận ngắt đèn
           digitalWrite(PIN_RELAY_LED, RELAY_OFF);
@@ -344,6 +429,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
           Serial.printf(">>> 💡 [TỪ XA OFF] ĐÃ TẮT ĐÈN LED (D25) (CMD: %s) <<<\n", commandId);
           sendCommandAck(commandId, relayId, "SUCCESS");
+          sendTelemetryData(true); // Gửi telemetry ngay lập tức phản ánh đèn TẮT
         }
       } else {
         // --- KÊNH 1 & 2: VAN ĐIỆN TỪ (D26) & BƠM (D27) ---
@@ -365,6 +451,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
           Serial.printf(">>> 💧 [TỪ XA ON] ĐÃ MỞ VAN (D26) & BƠM (D27) (%d giây | CMD: %s) <<<\n", durationSec, commandId);
           sendCommandAck(commandId, relayId, "SUCCESS");
+          sendTelemetryData(true); // Gửi telemetry ngay lập tức phản ánh bơm/van BẬT
         } else {
           // Đóng cưỡng bức cả Van và Bơm
           beepBuzzer(40, 2); // 2 tiếng bíp rất ngắn xác nhận khóa van & bơm
@@ -377,6 +464,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 
           Serial.printf(">>> 🛑 [TỪ XA OFF] ĐÃ KHÓA VAN & BƠM (CMD: %s) <<<\n", commandId);
           sendCommandAck(commandId, relayId, "SUCCESS");
+          sendTelemetryData(true); // Gửi telemetry ngay lập tức phản ánh bơm/van TẮT
         }
       }
     }
@@ -408,6 +496,60 @@ void syncNtpTime() {
   }
 }
 
+// ================= CẤU HÌNH NẠP FIRMWARE KHÔNG DÂY (ARDUINO OTA) =================
+void setupOTA() {
+  static bool otaInitialized = false;
+  if (otaInitialized) return;
+
+  ArduinoOTA.setHostname(DEVICE_ID);
+
+  ArduinoOTA
+    .onStart([]() {
+      String type;
+      if (ArduinoOTA.getCommand() == U_FLASH)
+        type = "sketch";
+      else // U_SPIFFS
+        type = "filesystem";
+
+      // AN TOÀN PHẦN CỨNG: CƯỠNG BỨC TẮT VAN, BƠM, ĐÈN TRƯỚC KHI BẮT ĐẦU NẠP
+      digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
+      digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
+      digitalWrite(PIN_RELAY_LED, RELAY_OFF);
+      digitalWrite(PIN_BUZZER, LOW);
+      isValveOpen = false;
+      isLedLightOn = false;
+
+      Serial.println("\n-------------------------------------------------------------");
+      Serial.println("⚡ [OTA] BẮT ĐẦU NẠP FIRMWARE QUA WI-FI (ARDUINO OTA)");
+      Serial.println("🔒 [AN TOÀN] Đã cưỡng bức TẮT van, bơm, đèn trong suốt quá trình nạp!");
+      Serial.println("-------------------------------------------------------------");
+    })
+    .onEnd([]() {
+      Serial.println("\n✅ [OTA] NẠP FIRMWARE THÀNH CÔNG! ĐANG KHỞI ĐỘNG LẠI ESP32...");
+    })
+    .onProgress([](unsigned int progress, unsigned int total) {
+      static unsigned int lastPct = 0;
+      unsigned int pct = (progress / (total / 100));
+      if (pct != lastPct && pct % 10 == 0) {
+        Serial.printf("⚡ [OTA] Tiến trình nạp: %u%%\n", pct);
+        lastPct = pct;
+      }
+    })
+    .onError([](ota_error_t error) {
+      Serial.printf("❌ [OTA] Lỗi [%u]: ", error);
+      if (error == OTA_AUTH_ERROR) Serial.println("Xác thực thất bại");
+      else if (error == OTA_BEGIN_ERROR) Serial.println("Khởi động nạp thất bại");
+      else if (error == OTA_CONNECT_ERROR) Serial.println("Kết nối thất bại");
+      else if (error == OTA_RECEIVE_ERROR) Serial.println("Nhận dữ liệu thất bại");
+      else if (error == OTA_END_ERROR) Serial.println("Hoàn tất thất bại");
+    });
+
+  ArduinoOTA.begin();
+  otaInitialized = true;
+  Serial.printf("[OTA] ✅ Đã kích hoạt nạp Firmware không dây OTA (Host: %s, Port: 3232, IP: %s)\n",
+                DEVICE_ID, WiFi.localIP().toString().c_str());
+}
+
 void setupWifi() {
   Serial.println("\n-------------------------------------------------------");
   Serial.print("[WiFi] Đang kết nối mạng WiFi: ");
@@ -431,6 +573,7 @@ void setupWifi() {
     Serial.println(WiFi.localIP());
     beepBuzzer(80, 1); // 1 tiếng bíp ngắn xác nhận WiFi thành công
     syncNtpTime();
+    setupOTA();
   } else {
     Serial.println("[WiFi] ⚠️ Chưa kết nối được WiFi lúc khởi động. Sẽ tự động kết nối lại trong loop().");
   }
@@ -446,6 +589,9 @@ void handleNetworkConnection() {
       lastWifiRetryTime = now;
       Serial.println("[WiFi] ⚠️ Đang kết nối lại WiFi...");
       WiFi.reconnect();
+      if (WiFi.status() == WL_CONNECTED) {
+        setupOTA();
+      }
     }
     return;
   }
@@ -528,6 +674,7 @@ void setup() {
   Serial.println("🎛️ Công tắc: LA38 3 vị trí (AUTO - OFF - MANUAL)");
   Serial.println("🔊 Còi báo : SFM-27 (D18) | Ánh sáng: BH1750 (0x23)");
   Serial.println("💡 Rơ-le   : Van D26 (R1) | Bơm D27 (R2) | Đèn LED D25 (R3)");
+  Serial.println("📶 Nạp OTA : ArduinoOTA qua Wi-Fi (Port 3232)");
   Serial.println("=======================================================\n");
 
   setupWifi();
@@ -537,6 +684,9 @@ void setup() {
 }
 
 void loop() {
+  // 0. Xử lý nạp Firmware không dây qua Wi-Fi (ArduinoOTA)
+  ArduinoOTA.handle();
+
   // 1. Kiểm tra timer tự ngắt an toàn cho Van/Bơm và Đèn LED
   checkActuatorSafetyTimers();
 
@@ -558,12 +708,11 @@ void loop() {
                   lastMode.c_str(), currentMode.c_str(), digitalRead(PIN_SW_MANUAL), digitalRead(PIN_SW_AUTO));
     beepBuzzer(100, 1); // 1 tiếng bíp rõ (100ms) phản hồi xúc giác khi chuyển nấc công tắc
     lastMode = currentMode;
+    sendTelemetryData(true); // Gửi telemetry ngay lập tức khi đổi nấc công tắc
   }
 
-  // Đọc cảm biến độ ẩm đất
-  int rawSoil = analogRead(PIN_SOIL_ANALOG);
-  float soilMoisture = map(rawSoil, 3500, 1200, 0, 100);
-  soilMoisture = constrain(soilMoisture, 0.0, 100.0);
+  // Đọc cảm biến độ ẩm đất qua bộ lọc ADC chống nhiễu
+  float soilMoisture = readFilteredSoilMoisture();
 
   // Đọc cảm biến ánh sáng BH1750
   float currentLux = 0.0;
@@ -571,36 +720,48 @@ void loop() {
     currentLux = lightMeter.readLightLevel();
     if (!isfinite(currentLux) || currentLux < 0.0) currentLux = 0.0;
   } else {
-    currentLux = 1800.0 + random(0, 500); // Dự phòng nếu chưa cắm BH1750
+    currentLux = 1800.0;
   }
 
   if (currentMode == "OFF") {
     // VỊ TRÍ OFF (GIỮA): KHÓA AN TOÀN TUYỆT ĐỐI (Ngắt Van, Bơm và Đèn LED)
+    bool stateChanged = false;
     if (isValveOpen || digitalRead(PIN_RELAY_VALVE) == RELAY_ON || digitalRead(PIN_RELAY_PUMP) == RELAY_ON) {
       digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
       digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
       isValveOpen = false;
+      stateChanged = true;
       Serial.println("🔒 [AN TOÀN - OFF] Khóa cưỡng bức Van & Bơm!");
     }
     if (isLedLightOn || digitalRead(PIN_RELAY_LED) == RELAY_ON) {
       digitalWrite(PIN_RELAY_LED, RELAY_OFF);
       isLedLightOn = false;
       ledDurationMs = 0;
+      stateChanged = true;
       Serial.println("🔒 [AN TOÀN - OFF] Tắt cưỡng bức Đèn LED!");
+    }
+    if (stateChanged) {
+      sendTelemetryData(true);
     }
   } 
   else if (currentMode == "MANUAL") {
     // VỊ TRÍ MANUAL (TRÁI): BẬT THỦ CÔNG TẠI CHỖ (Không cần Internet)
+    bool stateChanged = false;
     if (!isValveOpen) {
       digitalWrite(PIN_RELAY_VALVE, RELAY_ON);
       digitalWrite(PIN_RELAY_PUMP, RELAY_ON);
       isValveOpen = true;
+      stateChanged = true;
       Serial.println("🛠️ [THỦ CÔNG - MANUAL] Đã kích hoạt mở Van & Bơm tại trạm!");
     }
     if (!isLedLightOn) {
       digitalWrite(PIN_RELAY_LED, RELAY_ON);
       isLedLightOn = true;
+      stateChanged = true;
       Serial.println("🛠️ [THỦ CÔNG - MANUAL] Đã kích hoạt bật Đèn LED tại trạm!");
+    }
+    if (stateChanged) {
+      sendTelemetryData(true);
     }
   } 
   else if (currentMode == "AUTO") {
@@ -609,25 +770,38 @@ void loop() {
     // --- 3.1 TỰ ĐỘNG HÓA TƯỚI NƯỚC (THEO ĐỘ ẨM ĐẤT) ---
     if (isAutoMode) {
       if (!isValveOpen) {
-        if (soilMoisture < autoSoilDryThreshold && (now - lastAutoIrrigateTime >= autoCooldownMs)) {
-          beepBuzzer(100, 1);
-          digitalWrite(PIN_RELAY_VALVE, RELAY_ON);
-          digitalWrite(PIN_RELAY_PUMP, RELAY_ON);
-          isValveOpen = true;
-          valveOpenTime = now;
-          valveDurationMs = autoPumpTimeMs;
-          lastAutoIrrigateTime = now;
-          currentCommandId = "AUTO-" + String(now);
+        if (soilMoisture < autoSoilDryThreshold) {
+          if (now - lastAutoIrrigateTime >= autoCooldownMs) {
+            beepBuzzer(100, 1);
+            digitalWrite(PIN_RELAY_VALVE, RELAY_ON);
+            digitalWrite(PIN_RELAY_PUMP, RELAY_ON);
+            isValveOpen = true;
+            valveOpenTime = now;
+            valveDurationMs = autoPumpTimeMs;
+            lastAutoIrrigateTime = now;
+            currentCommandId = "AUTO-" + String(now);
 
-          Serial.printf(">>> 🤖 [TỰ ĐỘNG EDGE] Đất khô (%.1f%% < %.1f%%). TỰ ĐỘNG BẬT TƯỚI (%lu giây) <<<\n",
-                        soilMoisture, autoSoilDryThreshold, autoPumpTimeMs / 1000UL);
+            Serial.printf(">>> 🤖 [TỰ ĐỘNG EDGE] Đất khô (%.1f%% < %.1f%%). TỰ ĐỘNG BẬT TƯỚI (%lu giây) <<<\n",
+                          soilMoisture, autoSoilDryThreshold, autoPumpTimeMs / 1000UL);
 
-          if (client.connected()) {
-            sendCommandAck(currentCommandId.c_str(), 1, "SUCCESS");
+            if (client.connected()) {
+              sendCommandAck(currentCommandId.c_str(), 1, "SUCCESS");
+            }
+            sendTelemetryData(true); // Gửi telemetry ngay lập tức phản ánh đang tưới
+          } else {
+            // Đất khô nhưng đang trong thời gian nghỉ ngấm đất an toàn
+            static unsigned long lastCooldownLog = 0;
+            if (now - lastCooldownLog >= 5000) {
+              lastCooldownLog = now;
+              unsigned long waitSec = (autoCooldownMs - (now - lastAutoIrrigateTime)) / 1000UL;
+              Serial.printf("⏳ [CHỜ NGẤM ĐẤT] Đất khô (%.1f%% < %.1f%%) nhưng đang trong thời gian nghỉ ngấm (còn %lu giây nữa mới tưới tiếp)...\n",
+                            soilMoisture, autoSoilDryThreshold, waitSec);
+            }
           }
         }
       } else {
-        if (soilMoisture >= autoSoilWetThreshold) {
+        // Chỉ dừng theo ngưỡng ướt nếu đã tưới ít nhất 3 giây (tránh xung nhiễu lúc rơ-le vừa đóng)
+        if (soilMoisture >= autoSoilWetThreshold && (now - valveOpenTime >= 3000)) {
           digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
           digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
           isValveOpen = false;
@@ -639,6 +813,7 @@ void loop() {
             sendCommandAck(currentCommandId.c_str(), 1, "COMPLETED");
             currentCommandId = "";
           }
+          sendTelemetryData(true); // Gửi telemetry ngay lập tức phản ánh đã khóa van
         }
       }
     }
@@ -653,6 +828,7 @@ void loop() {
           isLedLightOn = true;
           Serial.printf(">>> 💡 [TỰ ĐỘNG EDGE] Ánh sáng yếu (%.1f Lux < %.1f Lux). TỰ ĐỘNG BẬT ĐÈN BÙ SÁNG! <<<\n",
                         currentLux, autoLightLowThreshold);
+          sendTelemetryData(true);
         }
       } else {
         // Trời sáng rõ trên ngưỡng -> Tự động ngắt đèn để tiết kiệm năng lượng
@@ -662,50 +838,12 @@ void loop() {
           isLedLightOn = false;
           Serial.printf(">>> 💡 [TỰ ĐỘNG TẮT] Ánh sáng đã đủ (%.1f Lux >= %.1f Lux). TẮT ĐÈN TIẾT KIỆM ĐIỆN! <<<\n",
                         currentLux, autoLightHighThreshold);
+          sendTelemetryData(true);
         }
       }
     }
   }
 
   // ================= 4. GỬI TELEMETRY ĐỊNH KỲ 5 GIÂY LÊN CLOUD =================
-  if (now - lastTelemetryTime > telemetryInterval) {
-    lastTelemetryTime = now;
-
-    // Đọc cảm biến SHT31
-    float temp = sht31.readTemperature();
-    float humidity = sht31.readHumidity();
-    const bool temperatureMeasured = isfinite(temp) && temp >= -80.0 && temp <= 80.0;
-    const bool humidityMeasured = isfinite(humidity) && humidity >= 0.0 && humidity <= 100.0;
-    if (!temperatureMeasured) temp = 22.5;
-    if (!humidityMeasured) humidity = 82.0;
-
-    int battery = 98;
-    int rssi = WiFi.RSSI();
-
-    StaticJsonDocument<512> jsonDoc;
-    jsonDoc["device_id"]     = DEVICE_ID;
-    jsonDoc["garden_id"]     = GARDEN_ID;
-    jsonDoc["timestamp"]     = getIsoUtcTime();
-    jsonDoc["soil_moisture"] = round(soilMoisture * 10) / 10.0;
-    jsonDoc["air_temp"]      = round(temp * 10) / 10.0;
-    jsonDoc["air_humidity"]  = round(humidity * 10) / 10.0;
-    jsonDoc["air_temp_measured"] = temperatureMeasured;
-    jsonDoc["air_humidity_measured"] = humidityMeasured;
-    jsonDoc["light_lux"]     = round(currentLux * 10) / 10.0;
-    jsonDoc["battery_pct"]   = battery;
-    jsonDoc["rssi_dbm"]      = rssi;
-    jsonDoc["data_source"]   = "Device";
-    jsonDoc["pump_status"]   = (isValveOpen || digitalRead(PIN_RELAY_VALVE) == RELAY_ON) ? "ON" : "OFF";
-    jsonDoc["light_status"]  = (isLedLightOn || digitalRead(PIN_RELAY_LED) == RELAY_ON) ? "ON" : "OFF";
-    jsonDoc["switch_mode"]   = currentMode;
-
-    char buffer[512];
-    serializeJson(jsonDoc, buffer);
-    if (client.connected()) {
-      client.publish(telemetryTopic.c_str(), buffer, false);
-    }
-
-    Serial.printf("[DỮ LIỆU ĐO] Đất: %.1f%% | Nhiệt: %.1f°C | Ẩm: %.1f%% | Sáng: %.1f Lux | Chế độ: %s (D32=%d, D33=%d) | Bơm: %s | Đèn: %s | WiFi: %d dBm\n",
-                  soilMoisture, temp, humidity, currentLux, currentMode.c_str(), digitalRead(PIN_SW_MANUAL), digitalRead(PIN_SW_AUTO), (isValveOpen ? "BẬT" : "TẮT"), (isLedLightOn ? "BẬT" : "TẮT"), rssi);
-  }
+  sendTelemetryData(false);
 }
