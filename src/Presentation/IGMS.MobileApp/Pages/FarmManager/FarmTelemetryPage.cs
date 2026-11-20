@@ -1,22 +1,28 @@
+using System.Collections.Concurrent;
 using IGMS.MobileApp.Models;
 using IGMS.MobileApp.Services;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
 
-public sealed class FarmTelemetryPage : ContentView
+public sealed class FarmTelemetryPage : WorkspaceTabView
 {
     private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(5);
     private readonly ManagementService _management;
+    private readonly TelemetryHubService _telemetryHub;
     private readonly RefreshView _refreshView;
     private readonly VerticalStackLayout _listContainer;
     private readonly Label _lastUpdatedLabel;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private readonly ConcurrentDictionary<int, byte> _gardenIds = new();
     private CancellationTokenSource? _autoRefreshCts;
+    private View? _emptyState;
+    private bool _isVisible;
 
-    public FarmTelemetryPage(ManagementService management)
+    public FarmTelemetryPage(ManagementService management, TelemetryHubService telemetryHub)
     {
         _management = management;
+        _telemetryHub = telemetryHub;
         BackgroundColor = Color.FromArgb("#F6F9F6");
 
         var header = new VerticalStackLayout
@@ -72,20 +78,34 @@ public sealed class FarmTelemetryPage : ContentView
         await LoadDataAsync();
     }
 
+    public override async Task OnTabSelectedAsync()
+    {
+        await LoadDataAsync();
+        StartAutoRefresh();
+    }
+
+    public override void OnTabDeselected() => StopAutoRefresh();
+
     public void StartAutoRefresh()
     {
         if (_autoRefreshCts is not null)
             return;
 
+        _isVisible = true;
+        _telemetryHub.ReadingReceived += OnReadingReceived;
         _autoRefreshCts = new CancellationTokenSource();
         _ = AutoRefreshAsync(_autoRefreshCts.Token);
+        _ = TryConnectAsync();
     }
 
     public void StopAutoRefresh()
     {
+        _isVisible = false;
+        _telemetryHub.ReadingReceived -= OnReadingReceived;
         _autoRefreshCts?.Cancel();
         _autoRefreshCts?.Dispose();
         _autoRefreshCts = null;
+        _ = StopHubAsync();
     }
 
     private async Task AutoRefreshAsync(CancellationToken cancellationToken)
@@ -95,7 +115,11 @@ public sealed class FarmTelemetryPage : ContentView
             while (true)
             {
                 await Task.Delay(AutoRefreshInterval, cancellationToken);
-                await MainThread.InvokeOnMainThreadAsync(() => LoadDataAsync(showRefreshIndicator: false));
+                if (!_telemetryHub.IsConnected)
+                {
+                    await TryConnectAsync();
+                    await MainThread.InvokeOnMainThreadAsync(() => LoadDataAsync(showRefreshIndicator: false));
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -115,11 +139,12 @@ public sealed class FarmTelemetryPage : ContentView
         {
             var readings = await _management.GetLatestTelemetryAsync();
             _listContainer.Children.Clear();
+            _emptyState = null;
             _lastUpdatedLabel.Text = $"Cập nhật gần nhất: {DateTime.Now:HH:mm:ss · dd/MM/yyyy}";
 
             if (readings.Count == 0)
             {
-                _listContainer.Children.Add(new Border
+                _emptyState = new Border
                 {
                     Stroke = Color.FromArgb("#E0E0E0"),
                     StrokeShape = new RoundRectangle { CornerRadius = 14 },
@@ -131,7 +156,8 @@ public sealed class FarmTelemetryPage : ContentView
                         HorizontalOptions = LayoutOptions.Center,
                         TextColor = Colors.Gray
                     }
-                });
+                };
+                _listContainer.Children.Add(_emptyState);
                 return;
             }
 
@@ -156,6 +182,63 @@ public sealed class FarmTelemetryPage : ContentView
                 _refreshView.IsRefreshing = false;
             _loadLock.Release();
         }
+    }
+
+    private async Task TryConnectAsync()
+    {
+        if (!_isVisible || _telemetryHub.IsConnected)
+            return;
+
+        try
+        {
+            var gardens = await _management.GetGardensAsync();
+            _gardenIds.Clear();
+            foreach (var garden in gardens)
+                _gardenIds.TryAdd(garden.Id, 0);
+
+            await _telemetryHub.StartAsync(_gardenIds.Keys);
+        }
+        catch (Exception)
+        {
+            // The existing API refresh remains the fallback while SignalR is unavailable.
+        }
+    }
+
+    private async Task StopHubAsync()
+    {
+        try
+        {
+            await _telemetryHub.StopAsync();
+        }
+        catch (Exception)
+        {
+            // The page is hidden; the next selection will attempt a fresh connection.
+        }
+    }
+
+    private void OnReadingReceived(TelemetryReading reading)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (!_isVisible || !_gardenIds.ContainsKey(reading.GardenId))
+                return;
+
+            if (_emptyState is not null)
+            {
+                _listContainer.Children.Remove(_emptyState);
+                _emptyState = null;
+            }
+            else if (_listContainer.Children.Count == 1 && _listContainer.Children[0] is Label)
+            {
+                _listContainer.Children.Clear();
+            }
+
+            _listContainer.Children.Insert(0, CreateTelemetryCard(reading));
+            while (_listContainer.Children.Count > 10)
+                _listContainer.Children.RemoveAt(_listContainer.Children.Count - 1);
+
+            _lastUpdatedLabel.Text = $"Trực tiếp · {reading.Timestamp.ToLocalTime():HH:mm:ss · dd/MM/yyyy}";
+        });
     }
 
     private static Border CreateTelemetryCard(TelemetryReading r)

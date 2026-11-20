@@ -2646,11 +2646,16 @@ tr.igms-interactive-item:hover td:first-child {
 /* ======================================================== */
 .kpi-bento-card {
   border-radius: 16px !important;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--igms-border-color, #e2e8f0) !important;
+  background-color: var(--bs-card-bg, #ffffff) !important;
   box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05) !important;
   transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease !important;
   position: relative;
   overflow: hidden;
+}
+
+.kpi-bento-card .card-body {
+  padding: 1.15rem !important;
 }
 
 .kpi-bento-card:hover {

@@ -10,8 +10,8 @@ public class FarmManagerTabbedPage : RoleTabbedPage
     private readonly FarmTelemetryPage _telemetry;
     private readonly FarmIrrigationPage _irrigation;
 
-    public FarmManagerTabbedPage(AuthService authService, FarmerService farmerService)
-        : base(authService, farmerService, "Quản lý vườn")
+    public FarmManagerTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
+        : base(authService, farmerService, telemetryHub, "Quản lý vườn")
     {
         var management = new ManagementService(farmerService);
         Title = "IGMS Quản Lý Vườn Sâm";
@@ -23,7 +23,7 @@ public class FarmManagerTabbedPage : RoleTabbedPage
         _gardens = new FarmGardensPage(management);
         _parcels = new FarmParcelsPage(management);
         _devices = new FarmDevicesPage(management);
-        _telemetry = new FarmTelemetryPage(management);
+        _telemetry = new FarmTelemetryPage(management, telemetryHub);
         _irrigation = new FarmIrrigationPage(FarmManagerApi.Resolve(authService));
 
         Children.Add(new ContentPage { Title = "Vườn Sâm", IconImageSource = CreateTabIcon("🌿"), Content = _gardens });
@@ -34,16 +34,16 @@ public class FarmManagerTabbedPage : RoleTabbedPage
 
         CurrentPageChanged += async (_, _) =>
         {
-            SyncTelemetryAutoRefresh();
             await RefreshSelectedPageAsync();
+            SyncTelemetryAutoRefresh();
         };
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        SyncTelemetryAutoRefresh();
         await RefreshSelectedPageAsync();
+        SyncTelemetryAutoRefresh();
     }
 
     protected override void OnDisappearing()

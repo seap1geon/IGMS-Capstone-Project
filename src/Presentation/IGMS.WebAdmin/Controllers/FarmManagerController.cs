@@ -54,6 +54,13 @@ public partial class FarmManagerController : Controller
             Name = "ESP32_ZONE_A_01 · Van Điện Từ 12V (Relay Kênh 1 - GPIO 26)",
             Description = "Hệ thống van điện từ tưới vi hạt bù ẩm tầng thảm mục sâm Ngọc Linh tại Lô A1",
             DefaultRelayId = 1
+        },
+        new ActuatorTypeOptionViewModel
+        {
+            Id = 2,
+            Name = "ESP32_ZONE_A_01 · Đèn LED Bù Sáng Quang Hợp 5V (Relay Kênh 3 - GPIO 25)",
+            Description = "Hệ thống đèn LED 5V bổ sung dải quang phổ chiếu sáng cho cây sâm Ngọc Linh khi thiếu sáng",
+            DefaultRelayId = 3
         }
     };
 
@@ -1117,6 +1124,9 @@ public partial class FarmManagerController : Controller
                     pump_time_sec = rule.PumpDurationSeconds,
                     cooldown_sec = rule.CooldownSeconds,
                     is_auto = rule.IsEnabled && !heldDeviceIds.Contains(device.Id),
+                    light_threshold_low = rule.LightThresholdLow > 0 ? rule.LightThresholdLow : 200.0,
+                    light_threshold_high = rule.LightThresholdHigh > 0 ? rule.LightThresholdHigh : 500.0,
+                    is_auto_light = rule.IsAutoLightEnabled,
                     updated_at = DateTime.UtcNow.ToString("o")
                 };
                 await _mqttService.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, configPayload);
@@ -1146,6 +1156,9 @@ public partial class FarmManagerController : Controller
                 pump_time_sec = rule.PumpDurationSeconds,
                 cooldown_sec = rule.CooldownSeconds,
                 is_auto = false,
+                light_threshold_low = rule.LightThresholdLow > 0 ? rule.LightThresholdLow : 200.0,
+                light_threshold_high = rule.LightThresholdHigh > 0 ? rule.LightThresholdHigh : 500.0,
+                is_auto_light = false,
                 updated_at = DateTime.UtcNow.ToString("o")
             };
             await _mqttService.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, configPayload);

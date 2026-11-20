@@ -29,6 +29,7 @@ public static class MauiProgram
         });
 
         builder.Services.AddSingleton<Services.AuthService>();
+        builder.Services.AddSingleton<Services.TelemetryHubService>();
         builder.Services.AddSingleton<Services.TelemetryService>();
         builder.Services.AddSingleton<Services.FarmerService>();
         builder.Services.AddSingleton<Services.ManagementService>();

@@ -1,0 +1,714 @@
+using System.Collections.ObjectModel;
+using IGMS.MobileApp.Models;
+using IGMS.MobileApp.Services;
+
+namespace IGMS.MobileApp;
+
+public sealed class DevicesPage : WorkspaceTabView
+{
+    private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(5);
+    private readonly FarmerService _farmerService;
+    private readonly TelemetryHubService _telemetryHub;
+    private readonly ObservableCollection<FarmerDevice> _devices = [];
+    private readonly List<FarmerDevice> _allDevices = [];
+    private readonly List<(string Id, string Name)> _zoneOptions = [];
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private readonly RefreshView PageRefresh;
+    private readonly CollectionView DevicesList;
+    private readonly Label SummaryLabel;
+    private readonly Label EmptyLabel;
+    private readonly Picker ZonePicker;
+    private readonly Picker StatusPicker;
+    private readonly SearchBar DeviceSearch;
+    private readonly Switch ManualIrrigationSwitch;
+    private readonly Button EmergencyStopButton;
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private CancellationTokenSource? _autoRefreshCts;
+    private string _selectedZone = "all";
+    private string _searchQuery = string.Empty;
+    private bool _manualEnabled = true;
+    private bool _isVisible;
+    private bool _isBusy;
+
+    public DevicesPage(FarmerService farmerService, TelemetryHubService telemetryHub)
+    {
+        _farmerService = farmerService;
+        _telemetryHub = telemetryHub;
+        BackgroundColor = FarmerUi.Surface;
+
+        SummaryLabel = FarmerUi.Label("Đang tải thiết bị...", 13, FarmerUi.Muted);
+        EmptyLabel = FarmerUi.Label("", 14, FarmerUi.Muted);
+        EmptyLabel.HorizontalTextAlignment = TextAlignment.Center;
+        EmptyLabel.Margin = new Thickness(0, 18);
+
+        ManualIrrigationSwitch = new Switch { IsToggled = true, OnColor = FarmerUi.Green, ThumbColor = Colors.White, VerticalOptions = LayoutOptions.Center };
+        ManualIrrigationSwitch.Toggled += OnManualSwitchToggled;
+        EmergencyStopButton = new Button
+        {
+            Text = "Tắt khẩn cấp",
+            FontSize = 12,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Color.FromArgb("#B3261E"),
+            BackgroundColor = Color.FromArgb("#FCE9E7"),
+            CornerRadius = 18,
+            Padding = new Thickness(12, 7),
+            IsEnabled = false
+        };
+        EmergencyStopButton.Clicked += OnEmergencyStopClicked;
+        var reloadButton = new Button
+        {
+            Text = "Làm mới",
+            FontSize = 12,
+            TextColor = FarmerUi.GreenDark,
+            BackgroundColor = FarmerUi.GreenSoft,
+            CornerRadius = 18,
+            Padding = new Thickness(12, 7)
+        };
+        reloadButton.Clicked += async (_, _) => await LoadAsync(showError: true);
+
+        ZonePicker = new Picker { Title = "Tất cả lô", FontSize = 13, BackgroundColor = Colors.White };
+        ZonePicker.SelectedIndexChanged += (_, _) =>
+        {
+            var index = ZonePicker.SelectedIndex;
+            _selectedZone = index <= 0 || index >= _zoneOptions.Count ? "all" : _zoneOptions[index].Id;
+            ApplyFilters();
+        };
+        StatusPicker = new Picker { Title = "Tất cả trạng thái", FontSize = 13, BackgroundColor = Colors.White };
+        StatusPicker.Items.Add("Tất cả trạng thái");
+        StatusPicker.Items.Add("Trực tuyến");
+        StatusPicker.Items.Add("Đang tưới");
+        StatusPicker.Items.Add("Mất kết nối");
+        StatusPicker.SelectedIndex = 0;
+        StatusPicker.SelectedIndexChanged += (_, _) => ApplyFilters();
+
+        DeviceSearch = new SearchBar { Placeholder = "Tìm mã thiết bị hoặc tên lô...", FontSize = 14, BackgroundColor = Colors.White };
+        DeviceSearch.TextChanged += (_, e) =>
+        {
+            _searchQuery = e.NewTextValue?.Trim() ?? string.Empty;
+            ApplyFilters();
+        };
+        var resetButton = new Button
+        {
+            Text = "Đặt lại bộ lọc",
+            FontSize = 12,
+            TextColor = FarmerUi.Muted,
+            BackgroundColor = Colors.White,
+            BorderColor = Color.FromArgb("#D7E3D8"),
+            BorderWidth = 1,
+            CornerRadius = 10,
+            Padding = new Thickness(12, 7)
+        };
+        resetButton.Clicked += (_, _) =>
+        {
+            _selectedZone = "all";
+            _searchQuery = string.Empty;
+            DeviceSearch.Text = string.Empty;
+            ZonePicker.SelectedIndex = 0;
+            StatusPicker.SelectedIndex = 0;
+            ApplyFilters();
+        };
+
+        var controlHeader = new VerticalStackLayout
+        {
+            Spacing = 12,
+            Padding = new Thickness(20, 18, 20, 16),
+            Children =
+            {
+                new VerticalStackLayout
+                {
+                    Spacing = 3,
+                    Children =
+                    {
+                        new Label { Text = "THIẾT BỊ & TƯỚI", FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark },
+                        SummaryLabel
+                    }
+                },
+                FarmerUi.Card(new VerticalStackLayout
+                {
+                    Spacing = 10,
+                    Children =
+                    {
+                        new HorizontalStackLayout
+                        {
+                            Spacing = 8,
+                            VerticalOptions = LayoutOptions.Center,
+                            Children = { ManualIrrigationSwitch, FarmerUi.Label("Cho phép bật tưới thủ công", 13, FarmerUi.Text, FontAttributes.Bold) }
+                        },
+                        new HorizontalStackLayout
+                        {
+                            Spacing = 8,
+                            HorizontalOptions = LayoutOptions.End,
+                            Children = { EmergencyStopButton, reloadButton }
+                        }
+                    }
+                }, padding: 12),
+                new Grid
+                {
+                    ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+                    ColumnSpacing = 10,
+                    Children = { ZonePicker, StatusPicker }
+                },
+                DeviceSearch,
+                resetButton
+            }
+        };
+
+        Grid.SetColumn(StatusPicker, 1);
+        DevicesList = new CollectionView
+        {
+            SelectionMode = SelectionMode.None,
+            ItemsSource = _devices,
+            ItemTemplate = new DataTemplate(CreateDeviceCard),
+            Header = controlHeader,
+            Footer = new Label
+            {
+                Text = "Chỉ điều khiển thủ công sau khi đã kiểm tra điều kiện thực địa.",
+                FontSize = 12,
+                TextColor = FarmerUi.Muted,
+                HorizontalTextAlignment = TextAlignment.Center,
+                Margin = new Thickness(20, 8, 20, 24)
+            },
+            EmptyView = new VerticalStackLayout
+            {
+                Padding = new Thickness(24, 8),
+                Spacing = 8,
+                Children = { new Label { Text = "⌁", FontSize = 34, HorizontalTextAlignment = TextAlignment.Center, TextColor = FarmerUi.Green }, EmptyLabel }
+            }
+        };
+        PageRefresh = FarmerUi.Refresh(DevicesList, OnRefreshing);
+        Content = PageRefresh;
+    }
+
+    private View CreateDeviceCard()
+    {
+        var code = FarmerUi.Label("", 17, FarmerUi.GreenDark, FontAttributes.Bold);
+        code.SetBinding(Label.TextProperty, nameof(FarmerDevice.DeviceCode));
+        var deviceType = FarmerUi.Label("", 12, FarmerUi.Muted);
+        deviceType.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.DeviceType), stringFormat: "{0}"));
+        var parcelName = FarmerUi.Label("", 12, FarmerUi.GreenDark);
+        parcelName.SetBinding(Label.TextProperty, nameof(FarmerDevice.ParcelDisplayName));
+
+        var onlineLabel = FarmerUi.Label("", 11, FarmerUi.GreenDark, FontAttributes.Bold);
+        onlineLabel.HorizontalTextAlignment = TextAlignment.Center;
+        onlineLabel.VerticalTextAlignment = TextAlignment.Center;
+        onlineLabel.SetBinding(Label.TextProperty, nameof(FarmerDevice.DeviceStatusText));
+        onlineLabel.SetBinding(Label.TextColorProperty, nameof(FarmerDevice.DeviceStatusColor));
+        var onlineBadge = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 },
+            Padding = new Thickness(10, 6),
+            MinimumWidthRequest = 94,
+            HeightRequest = 32,
+            VerticalOptions = LayoutOptions.Start,
+            Content = onlineLabel
+        };
+        onlineBadge.SetBinding(BackgroundColorProperty, nameof(FarmerDevice.DeviceStatusBackground));
+        var header = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children =
+            {
+                new VerticalStackLayout
+                {
+                    Spacing = 3,
+                    Children = { code, deviceType, parcelName }
+                },
+                onlineBadge
+            }
+        };
+        Grid.SetColumn(onlineBadge, 1);
+
+        var lastReading = FarmerUi.Label("Chưa có số đo", 11, FarmerUi.Muted);
+        lastReading.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.LastReadingAt), stringFormat: "Cập nhật: {0:dd/MM HH:mm:ss}") { TargetNullValue = "Chưa có số đo" });
+
+        var primaryMetrics = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            RowSpacing = 8
+        };
+        AddMeasure(primaryMetrics, 0, 0, "ĐỘ ẨM ĐẤT", nameof(FarmerDevice.SoilMoisture), "{0:F1}%", "#ECFDF5");
+        AddMeasure(primaryMetrics, 0, 1, "NHIỆT ĐỘ", nameof(FarmerDevice.AirTemperature), "{0:F1}°C", "#FFFBEB");
+        AddMeasure(primaryMetrics, 1, 0, "ĐỘ ẨM KHÔNG KHÍ", nameof(FarmerDevice.AirHumidity), "{0:F1}%", "#ECFEFF");
+        AddMeasure(primaryMetrics, 1, 1, "ÁNH SÁNG", nameof(FarmerDevice.LightLux), "{0:N0} lx", "#FEFCE8");
+
+        var battery = FarmerUi.Label("--", 12, FarmerUi.Text, FontAttributes.Bold);
+        battery.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.BatteryPct), stringFormat: "{0}%") { TargetNullValue = "--" });
+        var signal = FarmerUi.Label("--", 12, FarmerUi.Text, FontAttributes.Bold);
+        signal.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.RssiDbm), stringFormat: "{0} dBm") { TargetNullValue = "--" });
+        var secondaryMetrics = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+            ColumnSpacing = 9,
+            Children = { SecondaryMetric("PIN", battery), SecondaryMetric("TÍN HIỆU", signal) }
+        };
+        secondaryMetrics.SetColumn(secondaryMetrics.Children[1], 1);
+
+        var irrigationLabel = FarmerUi.Label("", 11, FarmerUi.Muted, FontAttributes.Bold);
+        irrigationLabel.SetBinding(Label.TextProperty, nameof(FarmerDevice.IrrigationStatusText));
+        irrigationLabel.SetBinding(Label.TextColorProperty, nameof(FarmerDevice.IrrigationStatusColor));
+        var irrigationStatus = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 },
+            Padding = new Thickness(10, 7),
+            HeightRequest = 34,
+            VerticalOptions = LayoutOptions.Center,
+            HorizontalOptions = LayoutOptions.Start,
+            Content = irrigationLabel
+        };
+        irrigationStatus.SetBinding(BackgroundColorProperty, nameof(FarmerDevice.IrrigationStatusBackground));
+
+        var stop = new Button
+        {
+            Text = "Tắt ngay",
+            FontSize = 12,
+            TextColor = Color.FromArgb("#B3261E"),
+            BackgroundColor = Color.FromArgb("#FCE9E7"),
+            CornerRadius = 18,
+            Padding = new Thickness(10, 7)
+        };
+        stop.SetBinding(Button.CommandParameterProperty, nameof(FarmerDevice.DeviceCode));
+        stop.SetBinding(IsVisibleProperty, nameof(FarmerDevice.IsIrrigating));
+        stop.Clicked += OnStopIrrigationClicked;
+
+        var control = new Button
+        {
+            Text = "Tưới",
+            FontSize = 13,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Colors.White,
+            BackgroundColor = FarmerUi.Green,
+            CornerRadius = 18,
+            Padding = new Thickness(14, 8)
+        };
+        control.SetBinding(Button.CommandParameterProperty, nameof(FarmerDevice.DeviceCode));
+        control.Clicked += OnDeviceControlClicked;
+
+        var actions = new HorizontalStackLayout
+        {
+            Spacing = 7,
+            HorizontalOptions = LayoutOptions.End,
+            Children = { stop, control }
+        };
+        var footer = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { irrigationStatus, actions }
+        };
+        footer.SetColumn(actions, 1);
+
+        return FarmerUi.Card(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                header,
+                new BoxView { HeightRequest = 1, BackgroundColor = Color.FromArgb("#E0ECE0") },
+                lastReading,
+                primaryMetrics,
+                secondaryMetrics,
+                footer
+            }
+        }, padding: 16);
+    }
+
+    private static View SecondaryMetric(string title, Label value) => FarmerUi.Card(new VerticalStackLayout
+    {
+        Spacing = 4,
+        Children = { FarmerUi.Label(title, 9, FarmerUi.Muted, FontAttributes.Bold), value }
+    }, Color.FromArgb("#E7EEE8"), 9);
+
+    private static void AddMeasure(Grid grid, int row, int column, string title, string property, string format, string background)
+    {
+        var label = FarmerUi.Label(title, 10, FarmerUi.Muted, FontAttributes.Bold);
+        label.LineBreakMode = LineBreakMode.TailTruncation;
+        var value = FarmerUi.Label("--", 17, FarmerUi.Text, FontAttributes.Bold);
+        value.SetBinding(Label.TextProperty, new Binding(property, stringFormat: format) { TargetNullValue = "--" });
+        var tile = FarmerUi.Card(new VerticalStackLayout { Spacing = 4, Children = { label, value } }, Color.FromArgb("#E7EEE8"), 9);
+        tile.BackgroundColor = Color.FromArgb(background);
+        tile.MinimumHeightRequest = 66;
+        Grid.SetRow(tile, row);
+        Grid.SetColumn(tile, column);
+        grid.Children.Add(tile);
+    }
+
+    public override async Task OnTabSelectedAsync()
+    {
+        await LoadAsync(showError: true);
+        if (!_isVisible)
+        {
+            _isVisible = true;
+            _telemetryHub.ReadingReceived += OnTelemetryReceived;
+            _ = TryConnectAsync();
+        }
+        StartAutoRefresh();
+    }
+
+    public override void OnTabDeselected()
+    {
+        _isVisible = false;
+        _telemetryHub.ReadingReceived -= OnTelemetryReceived;
+        _autoRefreshCts?.Cancel();
+        _autoRefreshCts?.Dispose();
+        _autoRefreshCts = null;
+        _ = StopHubAsync();
+    }
+
+    private void StartAutoRefresh()
+    {
+        if (_autoRefreshCts is not null) return;
+        _autoRefreshCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        _ = AutoRefreshAsync(_autoRefreshCts.Token);
+    }
+
+    private async Task AutoRefreshAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var refreshCounter = 0;
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
+                await MainThread.InvokeOnMainThreadAsync(TickCountdowns);
+                if (++refreshCounter >= 5)
+                {
+                    refreshCounter = 0;
+                    await MainThread.InvokeOnMainThreadAsync(() => LoadAsync(showError: false));
+                    if (!_telemetryHub.IsConnected) _ = TryConnectAsync();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The devices tab is no longer visible.
+        }
+    }
+
+    private void TickCountdowns()
+    {
+        foreach (var device in _allDevices.Where(device => device.IsIrrigating).ToList())
+        {
+            device.RemainingDurationSec--;
+            if (device.RemainingDurationSec == 0)
+                device.IsIrrigating = false;
+        }
+        UpdateSummary();
+    }
+
+    private async Task TryConnectAsync()
+    {
+        if (!_isVisible || _telemetryHub.IsConnected) return;
+        try { await _telemetryHub.StartAsync(); }
+        catch (Exception) { /* HTTP refresh remains available. */ }
+    }
+
+    private async Task StopHubAsync()
+    {
+        try { await _telemetryHub.StopAsync(); }
+        catch (Exception) { /* A later tab selection will reconnect. */ }
+    }
+
+    private void OnTelemetryReceived(TelemetryReading reading)
+    {
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (!_isVisible) return;
+            var device = _allDevices.FirstOrDefault(item => string.Equals(item.DeviceCode, reading.DeviceId, StringComparison.OrdinalIgnoreCase));
+            if (device is null) return;
+            device.SoilMoisture = reading.SoilMoisture;
+            device.AirTemperature = reading.AirTemp;
+            device.AirHumidity = reading.AirHumidity;
+            device.LightLux = reading.LightLux;
+            device.BatteryPct = reading.BatteryPct;
+            device.RssiDbm = reading.RssiDbm;
+            device.LastReadingAt = reading.Timestamp;
+            ApplyFilters();
+            UpdateSummary();
+        });
+    }
+
+    private async Task LoadAsync(bool showError)
+    {
+        if (!await _loadLock.WaitAsync(0)) return;
+        try
+        {
+            var dashboard = await _farmerService.GetDashboardAsync();
+            var previousZone = _selectedZone;
+            var existing = _allDevices.ToDictionary(device => device.DeviceCode, StringComparer.OrdinalIgnoreCase);
+            _allDevices.Clear();
+            foreach (var incoming in dashboard.Devices)
+            {
+                if (existing.TryGetValue(incoming.DeviceCode, out var device))
+                {
+                    device.DeviceType = incoming.DeviceType;
+                    device.Status = incoming.Status;
+                    device.LastReadingAt = incoming.LastReadingAt;
+                    device.SoilMoisture = incoming.SoilMoisture;
+                    device.AirTemperature = incoming.AirTemperature;
+                    device.AirHumidity = incoming.AirHumidity;
+                    device.LightLux = incoming.LightLux;
+                    device.BatteryPct = incoming.BatteryPct;
+                    device.RssiDbm = incoming.RssiDbm;
+                    device.ParcelId = incoming.ParcelId;
+                    device.ParcelName = incoming.ParcelName;
+                    device.IsIrrigating = incoming.IsIrrigating;
+                    device.RemainingDurationSec = incoming.RemainingDurationSec;
+                    _allDevices.Add(device);
+                }
+                else
+                {
+                    _allDevices.Add(incoming);
+                }
+            }
+
+            PopulateZones(previousZone);
+            ApplyFilters();
+            UpdateSummary();
+        }
+        catch (Exception ex)
+        {
+            if (showError)
+                await WorkspaceDialogs.DisplayAlertAsync("Thiết bị", ex.Message, "Đóng");
+        }
+        finally
+        {
+            PageRefresh.IsRefreshing = false;
+            _loadLock.Release();
+        }
+    }
+
+    private void PopulateZones(string previousZone)
+    {
+        var zones = _allDevices
+            .Where(device => device.ParcelId.HasValue || !string.IsNullOrWhiteSpace(device.ParcelName))
+            .Select(device => (Id: device.ParcelId?.ToString() ?? device.ParcelName!, Name: device.ParcelName ?? $"Lô {device.ParcelId}"))
+            .DistinctBy(zone => zone.Id)
+            .OrderBy(zone => zone.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        _zoneOptions.Clear();
+        _zoneOptions.Add(("all", "Tất cả lô"));
+        _zoneOptions.AddRange(zones);
+        ZonePicker.Items.Clear();
+        ZonePicker.Items.Add($"Tất cả lô ({_allDevices.Count} thiết bị)");
+        foreach (var zone in zones)
+        {
+            var count = _allDevices.Count(device =>
+                string.Equals(device.ParcelId?.ToString(), zone.Id, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(device.ParcelName, zone.Name, StringComparison.OrdinalIgnoreCase));
+            ZonePicker.Items.Add($"{zone.Name} ({count})");
+        }
+        var selectedIndex = _zoneOptions.FindIndex(zone => string.Equals(zone.Id, previousZone, StringComparison.OrdinalIgnoreCase));
+        ZonePicker.SelectedIndex = selectedIndex < 0 ? 0 : selectedIndex;
+        _selectedZone = _zoneOptions[ZonePicker.SelectedIndex].Id;
+    }
+
+    private void ApplyFilters()
+    {
+        var selectedStatus = StatusPicker.SelectedIndex switch
+        {
+            1 => "online",
+            2 => "irrigating",
+            3 => "offline",
+            _ => "all"
+        };
+        var query = _searchQuery.Trim();
+        var filtered = _allDevices.Where(device =>
+        {
+            var matchesZone = _selectedZone == "all" ||
+                string.Equals(device.ParcelId?.ToString(), _selectedZone, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(device.ParcelName, _zoneOptions.FirstOrDefault(zone => zone.Id == _selectedZone).Name, StringComparison.OrdinalIgnoreCase);
+            var matchesStatus = selectedStatus switch
+            {
+                "online" => device.IsOnline,
+                "irrigating" => device.IsIrrigating,
+                "offline" => !device.IsOnline,
+                _ => true
+            };
+            var matchesSearch = string.IsNullOrWhiteSpace(query) ||
+                device.DeviceCode.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (device.ParcelName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (device.DeviceType?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+            return matchesZone && matchesStatus && matchesSearch;
+        }).ToList();
+
+        ReconcileVisibleDevices(filtered);
+        EmptyLabel.Text = _allDevices.Count == 0
+            ? "Vườn này chưa có thiết bị IoT nào. Các trạm đo sau khi liên kết sẽ tự động xuất hiện tại đây."
+            : "Không tìm thấy thiết bị phù hợp. Hãy đổi bộ lọc hoặc từ khóa tìm kiếm.";
+    }
+
+    private void ReconcileVisibleDevices(IReadOnlyList<FarmerDevice> filtered)
+    {
+        for (var targetIndex = 0; targetIndex < filtered.Count; targetIndex++)
+        {
+            var target = filtered[targetIndex];
+            if (targetIndex < _devices.Count && ReferenceEquals(_devices[targetIndex], target)) continue;
+
+            var existingIndex = -1;
+            for (var index = targetIndex + 1; index < _devices.Count; index++)
+            {
+                if (ReferenceEquals(_devices[index], target))
+                {
+                    existingIndex = index;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0) _devices.Move(existingIndex, targetIndex);
+            else _devices.Insert(targetIndex, target);
+        }
+
+        while (_devices.Count > filtered.Count) _devices.RemoveAt(_devices.Count - 1);
+    }
+
+    private void UpdateSummary()
+    {
+        var onlineCount = _allDevices.Count(device => device.IsOnline);
+        var irrigatingCount = _allDevices.Count(device => device.IsIrrigating);
+        SummaryLabel.Text = $"{onlineCount}/{_allDevices.Count} thiết bị trực tuyến · {irrigatingCount} đang tưới · Cập nhật {DateTime.Now:HH:mm:ss}";
+        EmergencyStopButton.IsEnabled = !_isBusy && irrigatingCount > 0;
+    }
+
+    private async void OnManualSwitchToggled(object? sender, ToggledEventArgs e)
+    {
+        _manualEnabled = e.Value;
+        await MainThread.InvokeOnMainThreadAsync(() => UpdateSummary());
+    }
+
+    private async void OnRefreshing(object? sender, EventArgs e) => await LoadAsync(showError: true);
+
+    private async void OnDeviceControlClicked(object? sender, EventArgs e)
+    {
+        var deviceCode = (sender as Button)?.CommandParameter as string;
+        var device = _allDevices.FirstOrDefault(item => item.DeviceCode == deviceCode);
+        if (device is null) return;
+
+        var actions = new List<string> { "Xem chỉ số cảm biến", "Tưới 5 phút", "Tưới 10 phút", "Tưới 15 phút", "Tưới 20 phút", "Tưới 30 phút", "Tưới 45 phút", "Tùy chỉnh thời lượng" };
+        if (device.IsIrrigating) actions.Add("Dừng tưới");
+        var action = await WorkspaceDialogs.DisplayActionSheetAsync($"Điều khiển · {device.DeviceCode}", "Đóng", null, [.. actions]);
+
+        if (action == "Xem chỉ số cảm biến")
+        {
+            await ShowDeviceDetailsAsync(device);
+            return;
+        }
+        if (action == "Dừng tưới")
+        {
+            if (await WorkspaceDialogs.DisplayAlertAsync("Xác nhận dừng tưới", $"Gửi lệnh tắt tưới đến {device.DeviceCode}?", "Dừng tưới", "Hủy"))
+                await SendAsync(device, "OFF", 1);
+            return;
+        }
+
+        var duration = action switch
+        {
+            "Tưới 5 phút" => 300,
+            "Tưới 10 phút" => 600,
+            "Tưới 15 phút" => 900,
+            "Tưới 20 phút" => 1200,
+            "Tưới 30 phút" => 1800,
+            "Tưới 45 phút" => 2700,
+            "Tùy chỉnh thời lượng" => await PromptForDurationAsync(),
+            _ => 0
+        };
+        if (duration <= 0) return;
+        if (!_manualEnabled)
+        {
+            await WorkspaceDialogs.DisplayAlertAsync("Đang khóa tưới thủ công", "Bật công tắc ‘Cho phép bật tưới thủ công’ để mở khóa lệnh tưới.", "Đóng");
+            return;
+        }
+        if (await WorkspaceDialogs.DisplayAlertAsync("Xác nhận tưới", $"Gửi yêu cầu tưới {FormatDuration(duration)} đến {device.DeviceCode}?", "Gửi yêu cầu", "Hủy"))
+            await SendAsync(device, "ON", duration);
+    }
+
+    private static async Task<int> PromptForDurationAsync()
+    {
+        var input = await WorkspaceDialogs.DisplayPromptAsync("Thời lượng tưới", "Nhập số phút (1–45).", "10", "Tiếp tục", "Hủy", 2);
+        if (int.TryParse(input, out var minutes) && minutes is >= 1 and <= 45) return minutes * 60;
+        if (!string.IsNullOrWhiteSpace(input))
+            await WorkspaceDialogs.DisplayAlertAsync("Thời lượng không hợp lệ", "Hãy nhập số phút từ 1 đến 45.", "Đóng");
+        return 0;
+    }
+
+    private static async Task ShowDeviceDetailsAsync(FarmerDevice device)
+    {
+        var message = string.Join("\n", new[]
+        {
+            $"Lô: {device.ParcelDisplayName}",
+            $"Trạng thái: {device.DeviceStatusText}",
+            $"Độ ẩm đất: {FormatMetric(device.SoilMoisture, "%")} · {AssessSoil(device.SoilMoisture)}",
+            $"Nhiệt độ: {FormatMetric(device.AirTemperature, "°C")} · {AssessTemperature(device.AirTemperature)}",
+            $"Độ ẩm không khí: {FormatMetric(device.AirHumidity, "%")}",
+            $"Ánh sáng: {(device.LightLux is null ? "--" : $"{device.LightLux:N0} lx")}",
+            $"Pin: {(device.BatteryPct is null ? "--" : $"{device.BatteryPct}%")}",
+            $"Tín hiệu: {(device.RssiDbm is null ? "--" : $"{device.RssiDbm} dBm")}",
+            $"Cập nhật lần cuối: {device.LastReadingAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss") ?? "Chưa có số đo"}",
+            "Hệ thống bơm và van liên động qua Relay 1."
+        });
+        await WorkspaceDialogs.DisplayAlertAsync($"Chi tiết thiết bị · {device.DeviceCode}", message, "Đóng");
+    }
+
+    private async void OnStopIrrigationClicked(object? sender, EventArgs e)
+    {
+        var deviceCode = (sender as Button)?.CommandParameter as string;
+        var device = _allDevices.FirstOrDefault(item => item.DeviceCode == deviceCode);
+        if (device is not null && await WorkspaceDialogs.DisplayAlertAsync("Xác nhận dừng tưới", $"Gửi lệnh tắt tưới đến {device.DeviceCode}?", "Dừng tưới", "Hủy"))
+            await SendAsync(device, "OFF", 1);
+    }
+
+    private async void OnEmergencyStopClicked(object? sender, EventArgs e)
+    {
+        var activeDevices = _allDevices.Where(device => device.IsIrrigating).ToList();
+        if (activeDevices.Count == 0) return;
+        if (!await WorkspaceDialogs.DisplayAlertAsync("Tắt tưới khẩn cấp", $"Gửi lệnh tắt tưới đến {activeDevices.Count} thiết bị đang hoạt động?", "Tắt tất cả", "Hủy")) return;
+
+        EmergencyStopButton.IsEnabled = false;
+        var sentCount = 0;
+        foreach (var device in activeDevices)
+            if (await SendAsync(device, "OFF", 1, showMessage: false)) sentCount++;
+        var failedCount = activeDevices.Count - sentCount;
+        await WorkspaceDialogs.DisplayAlertAsync(failedCount == 0 ? "Đã gửi lệnh" : "Một số lệnh chưa gửi được",
+            $"Gửi thành công {sentCount}/{activeDevices.Count} yêu cầu dừng tưới. Kiểm tra trạng thái thiết bị để xác nhận thực thi.", "Đóng");
+        await LoadAsync(showError: false);
+    }
+
+    private async Task<bool> SendAsync(FarmerDevice device, string action, int seconds, bool showMessage = true)
+    {
+        if (_isBusy) return false;
+        _isBusy = true;
+        UpdateSummary();
+        try
+        {
+            await _farmerService.SendIrrigationCommandAsync(new IrrigationRequest(device.DeviceCode, 1, action, seconds));
+            device.IsIrrigating = action == "ON";
+            device.RemainingDurationSec = action == "ON" ? seconds : 0;
+            if (showMessage)
+                await WorkspaceDialogs.DisplayAlertAsync("Yêu cầu đã gửi", action == "ON"
+                    ? $"Đã gửi lệnh tưới {FormatDuration(seconds)} đến {device.DeviceCode}. Hãy theo dõi trạng thái thiết bị để xác nhận thực thi."
+                    : $"Đã gửi yêu cầu dừng tưới đến {device.DeviceCode}. Hãy kiểm tra trạng thái để xác nhận thực thi.", "Đóng");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (showMessage) await WorkspaceDialogs.DisplayAlertAsync("Không thể gửi lệnh", ex.Message, "Đóng");
+            return false;
+        }
+        finally
+        {
+            _isBusy = false;
+            ApplyFilters();
+            UpdateSummary();
+        }
+    }
+
+    private static string FormatDuration(int seconds) => seconds < 60 ? $"{seconds} giây" : $"{seconds / 60} phút";
+    private static string FormatMetric(double? value, string unit) => value is null ? "--" : $"{value:0.0}{unit}";
+    private static string AssessSoil(double? value) => value is null ? "Chưa có dữ liệu" : value < 50 ? "Rất khô" : value < 65 ? "Hơi khô" : value <= 85 ? "Lý tưởng" : "Quá ẩm";
+    private static string AssessTemperature(double? value) => value is null ? "Chưa có dữ liệu" : value < 15 ? "Lạnh" : value <= 28 ? "Lý tưởng" : value <= 32 ? "Hơi cao" : "Rất nóng";
+}

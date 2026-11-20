@@ -2,20 +2,49 @@ using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp;
 
-public partial class MainPage : ContentPage
+public sealed class MainPage : ContentPage
 {
     private readonly AuthService _authService;
     private readonly FarmerService _farmerService;
+    private readonly TelemetryHubService _telemetryHub;
+    private readonly Entry EmailEntry;
+    private readonly Entry PasswordEntry;
+    private readonly Label ErrorLabel;
+    private readonly Button LoginButton;
+    private readonly ActivityIndicator LoadingIndicator;
 
-    public MainPage(AuthService authService, FarmerService farmerService)
+    public MainPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
     {
-        InitializeComponent();
         _authService = authService;
         _farmerService = farmerService;
+        _telemetryHub = telemetryHub;
         NavigationPage.SetHasNavigationBar(this, false);
+        Shell.SetNavBarIsVisible(this, false);
+
+        EmailEntry = new Entry { Placeholder = "Email", Keyboard = Keyboard.Email };
+        PasswordEntry = new Entry { Placeholder = "Password", IsPassword = true };
+        ErrorLabel = new Label { IsVisible = false, TextColor = Color.FromArgb("#B3261E") };
+        LoginButton = new Button { Text = "Sign in", BackgroundColor = Color.FromArgb("#2E7D32"), TextColor = Colors.White };
+        LoginButton.Clicked += OnLoginClicked;
+        LoadingIndicator = new ActivityIndicator { IsVisible = false, IsRunning = false, Color = Color.FromArgb("#2E7D32") };
+
+        Content = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Padding = new Thickness(28, 72, 28, 28),
+                Spacing = 16,
+                Children =
+                {
+                    new Label { Text = "IGMS", FontSize = 40, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#2E7D32") },
+                    new Label { Text = "Sign in to monitor your garden.", FontSize = 18, TextColor = Color.FromArgb("#555555") },
+                    EmailEntry, PasswordEntry, ErrorLabel, LoginButton, LoadingIndicator
+                }
+            }
+        };
     }
 
-    private async void OnLoginClicked(object sender, EventArgs e)
+    private async void OnLoginClicked(object? sender, EventArgs e)
     {
         if (string.IsNullOrWhiteSpace(EmailEntry.Text) || string.IsNullOrWhiteSpace(PasswordEntry.Text))
         {
@@ -31,9 +60,9 @@ public partial class MainPage : ContentPage
             var role = auth.User?.Roles.FirstOrDefault();
             Page workspace = role switch
             {
-                "SystemAdmin" => new AdminWorkspacePage(_authService, _farmerService),
-                "FarmManager" => new FarmManagerWorkspacePage(_authService, _farmerService),
-                _ => new FarmerWorkspacePage(_authService, _farmerService)
+                "SystemAdmin" => new AdminTabbedPage(_authService, _farmerService, _telemetryHub),
+                "FarmManager" => new FarmManagerWorkspacePage(_farmerService, _telemetryHub),
+                _ => new FarmerTabbedPage(_authService, _farmerService, _telemetryHub)
             };
 
             if (Application.Current != null)
@@ -80,3 +109,4 @@ public partial class MainPage : ContentPage
         ErrorLabel.IsVisible = true;
     }
 }
+
