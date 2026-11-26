@@ -451,11 +451,30 @@ public class UserController : Controller
             Text = r.Name
         }).ToList();
 
-        var gardens = await _context.Gardens.Where(g => !g.IsDeleted).ToListAsync();
+        var gardens = await _context.Gardens.Where(g => !g.IsDeleted).OrderBy(g => g.Name).ToListAsync();
         model.Gardens = gardens.Select(g => new SelectListItem
         {
             Value = g.Id.ToString(),
             Text = g.Name
         }).ToList();
+
+        // Thông tin phụ cho ô chọn vườn: địa điểm, số lô và các quản lý khác đang phụ trách vườn.
+        object current = model;
+        var editingUserId = (current as EditUserViewModel)?.Id;
+        var parcelCounts = await _context.Parcels.AsNoTracking()
+            .Where(p => !p.IsDeleted)
+            .GroupBy(p => p.GardenId)
+            .Select(g => new { GardenId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.GardenId, x => x.Count);
+        var managers = (await _context.GardenManagerAssignments.AsNoTracking()
+                .Where(a => a.EndedAt == null && a.ManagerUserId != editingUserId)
+                .Select(a => new { a.GardenId, Name = a.Manager.FullName != "" ? a.Manager.FullName : a.Manager.Email })
+                .ToListAsync())
+            .GroupBy(a => a.GardenId)
+            .ToDictionary(g => g.Key, g => g.Select(a => a.Name ?? "").Where(n => n != "").Distinct().ToList());
+        model.GardenOptions = gardens.Select(g => new GardenPickerOption(
+            g.Id, g.Name, g.Location,
+            parcelCounts.GetValueOrDefault(g.Id),
+            managers.GetValueOrDefault(g.Id) ?? new List<string>())).ToList();
     }
 }
