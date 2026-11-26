@@ -6,6 +6,7 @@ function initChoices() {
     document.querySelectorAll('.igms-choices:not(.choices-initialized), .searchable-select:not(.choices-initialized)').forEach(el => {
         const searchPlaceholder = el.dataset.searchPlaceholder || 'Gõ để tìm kiếm...';
         const hasPlaceholder = el.hasAttribute('placeholder') || el.dataset.placeholder !== undefined || !!el.querySelector('option[value=""]');
+        const isMultiple = el.hasAttribute('multiple');
         const instance = new Choices(el, {
             searchEnabled: true,
             searchPlaceholderValue: searchPlaceholder,
@@ -13,11 +14,44 @@ function initChoices() {
             itemSelectText: '',
             shouldSort: false,
             placeholder: hasPlaceholder,
+            removeItemButton: isMultiple,
             allowHTML: false
         });
         el._choices = instance;
         el.choicesInstance = instance;
         el.classList.add('choices-initialized');
+    });
+
+    initUserGardenAssignmentToggle();
+}
+
+function initUserGardenAssignmentToggle() {
+    document.querySelectorAll('[data-garden-assignment-section]').forEach(section => {
+        if (section.dataset.gardenToggleBound === '1') return;
+        const form = section.closest('form');
+        const roleSelect = form?.querySelector('select[name="Role"]');
+        const singleWrap = section.querySelector('[data-garden-single-wrap]');
+        const multiWrap = section.querySelector('[data-garden-multi-wrap]');
+        if (!roleSelect || !singleWrap || !multiWrap) return;
+
+        const sync = () => {
+            const role = (roleSelect.value || '').trim();
+            if (role === 'FarmManager') {
+                section.classList.remove('d-none');
+                singleWrap.classList.add('d-none');
+                multiWrap.classList.remove('d-none');
+            } else if (role === 'Farmer') {
+                section.classList.remove('d-none');
+                singleWrap.classList.remove('d-none');
+                multiWrap.classList.add('d-none');
+            } else {
+                section.classList.add('d-none');
+            }
+        };
+
+        section.dataset.gardenToggleBound = '1';
+        roleSelect.addEventListener('change', sync);
+        sync();
     });
 }
 

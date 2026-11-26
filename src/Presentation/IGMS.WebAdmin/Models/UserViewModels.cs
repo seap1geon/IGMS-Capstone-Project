@@ -12,6 +12,7 @@ public class UserListViewModel
     public bool RequiresAccountActivation { get; set; }
     public bool IsActive { get; set; }
     public int? AssignedGardenId { get; set; }
+    public List<int> AssignedGardenIds { get; set; } = new List<int>();
     public string? AssignedGardenName { get; set; }
 }
 
@@ -30,6 +31,7 @@ public class CreateUserViewModel
     public string Role { get; set; } = string.Empty;
 
     public int? AssignedGardenId { get; set; }
+    public List<int> AssignedGardenIds { get; set; } = new List<int>();
 
     public List<SelectListItem> Roles { get; set; } = new List<SelectListItem>();
     public List<SelectListItem> Gardens { get; set; } = new List<SelectListItem>();
@@ -51,6 +53,7 @@ public class EditUserViewModel
     public bool IsActive { get; set; }
 
     public int? AssignedGardenId { get; set; }
+    public List<int> AssignedGardenIds { get; set; } = new List<int>();
 
     public List<SelectListItem> Roles { get; set; } = new List<SelectListItem>();
     public List<SelectListItem> Gardens { get; set; } = new List<SelectListItem>();

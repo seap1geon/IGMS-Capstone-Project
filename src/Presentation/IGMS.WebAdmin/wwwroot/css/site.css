@@ -671,7 +671,14 @@ main {
 }
 
 .choices__list--dropdown .choices__list {
+  max-height: 220px !important;
+  overflow-y: auto !important;
   overflow-x: hidden !important;
+}
+
+.choices__list--multiple {
+  max-height: 110px;
+  overflow-y: auto;
 }
 
 .choices__list--dropdown .choices__input {
