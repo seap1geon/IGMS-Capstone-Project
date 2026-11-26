@@ -215,73 +215,110 @@
                 if (bad.length || (flagged && parcelHit)) attention.push({ parcel, devices: bad, normalCount: parcel.devices.length - parcel.devices.filter(needs).length });
                 if (good.length || (!parcel.devices.length && !flagged && parcelHit)) normal.push({ parcel, devices: good });
             }
-            attention.sort((a, b) => RANK[a.parcel.level] - RANK[b.parcel.level]);
 
             setText('count-all', attentionCount + normalCount);
             setText('count-attention', attentionCount);
             setText('count-normal', normalCount);
 
+            const attentionGroups = groupByGarden(attention, true);
+            const normalGroups = groupByGarden(normal, false);
             const parts = [];
             if (state.view !== 'normal') {
-                parts.push(groupHead('attention', 'Cần chú ý', `${attentionCount} thiết bị · ${attention.length} lô`, true));
-                parts.push(attention.length
-                    ? table(attention.map(item => parcelBlock(item, true)).join(''))
-                    : emptyState('bi-check2-circle', 'Không có thiết bị cần chú ý', 'Mọi thiết bị trong phạm vi lọc đang hoạt động trong ngưỡng.', 'is-good'));
+                const body = attention.length
+                    ? table(attentionGroups.map(g => gardenBlock(g, true)).join(''))
+                    : emptyState('bi-check2-circle', 'Không có thiết bị cần chú ý', 'Mọi thiết bị trong phạm vi lọc đang hoạt động trong ngưỡng.', 'is-good');
+                parts.push(section('attention', 'Cần chú ý', `${attentionCount} thiết bị · ${attention.length} lô · ${attentionGroups.length} vườn`, true, false, body));
             }
             if (state.view !== 'attention') {
                 const open = state.view === 'normal' || state.normalOpen;
-                parts.push(groupHead('normal', 'Hoạt động bình thường', `${normalCount} thiết bị · ${normal.length} lô`, open, state.view !== 'normal'));
-                if (open) {
-                    parts.push(normal.length
-                        ? table(normal.map(item => parcelBlock(item, false)).join(''))
-                        : emptyState('bi-cpu', 'Không có thiết bị bình thường', 'Không có thiết bị nào khớp với bộ lọc hiện tại.'));
-                }
+                const body = normal.length
+                    ? table(normalGroups.map(g => gardenBlock(g, false)).join(''))
+                    : emptyState('bi-cpu', 'Không có thiết bị bình thường', 'Không có thiết bị nào khớp với bộ lọc hiện tại.');
+                parts.push(section('normal', 'Hoạt động bình thường', `${normalCount} thiết bị · ${normal.length} lô · ${normalGroups.length} vườn`, open, state.view !== 'normal', body));
             }
-            q('matrix').innerHTML = parts.join('');
-            setText('matrix-foot', `Hiển thị ${attentionCount} cần chú ý và ${normalCount} bình thường trên ${attentionCount + normalCount} thiết bị · Rê chuột lên chip kết nối để xem giờ chính xác`);
+            q('matrix').innerHTML = `<div class="ov-sections">${parts.join('')}</div>`;
             rebuildDeadlines();
         }
 
-        function groupHead(kind, title, meta, open, collapsible = false) {
-            const icon = kind === 'attention' ? 'bi-exclamation-octagon' : 'bi-check2-circle';
-            const tone = kind === 'attention' ? 'is-critical' : 'is-ok';
-            const count = kind === 'attention' ? 'is-red' : 'is-green';
-            const chevron = collapsible ? `<i class="bi ${open ? 'bi-chevron-down' : 'bi-chevron-right'} ov-chevron"></i>` : '';
-            const hint = collapsible && !open ? '<span class="ov-group-hint">Bấm để mở</span>' : '';
-            const attrs = collapsible ? ` role="button" tabindex="0" aria-expanded="${open}" data-ov-toggle-normal` : '';
-            return `<div class="ov-group-head ${collapsible ? 'is-collapsible' : ''}"${attrs}>${chevron}<span class="ov-group-icon ${tone}"><i class="bi ${icon}"></i></span>
-                <span class="ov-group-title">${title}</span><span class="ig-seg-count ${count}">${esc(meta)}</span>${hint}</div>`;
+        /** Gom lô theo vườn: các lô cùng vườn nằm liền nhau, tên vườn chỉ hiện một lần trên hàng tiêu đề vườn. */
+        function groupByGarden(items, attention) {
+            const byGarden = new Map();
+            for (const item of items) {
+                const key = item.parcel.gardenId;
+                if (!byGarden.has(key)) byGarden.set(key, { name: item.parcel.gardenName, items: [] });
+                byGarden.get(key).items.push(item);
+            }
+            const byName = (a, b) => String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
+            const groups = [...byGarden.values()];
+            for (const group of groups) {
+                group.items.sort((a, b) => (attention ? RANK[a.parcel.level] - RANK[b.parcel.level] : 0)
+                    || (a.parcel.parcelId == null) - (b.parcel.parcelId == null)
+                    || byName(a.parcel.parcelName, b.parcel.parcelName));
+                group.rank = Math.min(...group.items.map(i => RANK[i.parcel.level]));
+                group.deviceCount = group.items.reduce((n, i) => n + i.devices.length, 0);
+            }
+            groups.sort((a, b) => (attention ? a.rank - b.rank : 0) || byName(a.name, b.name));
+            return groups;
         }
 
-        const table = rows => `<div class="ov-table-wrap"><table class="ov-table">
-            <colgroup><col class="c-device"><col class="c-val"><col class="c-val"><col class="c-val"><col class="c-issue"><col class="c-conn"><col class="c-water"><col class="c-act"></colgroup>
-            <thead><tr><th>Thiết bị</th><th>Ẩm đất</th><th>Nhiệt độ</th><th>Ẩm KK</th><th>Cảnh báo</th><th>Kết nối</th><th>Tưới</th><th class="text-end">Thao tác</th></tr></thead>
-            <tbody>${rows}</tbody></table></div>`;
+        function section(kind, title, meta, open, collapsible, body) {
+            const icon = kind === 'attention' ? 'bi-exclamation-octagon-fill' : 'bi-check-circle-fill';
+            const chevron = collapsible ? `<i class="bi ${open ? 'bi-chevron-down' : 'bi-chevron-right'} ov-chevron"></i>` : '';
+            const hint = collapsible ? `<span class="ov-section-hint">${open ? 'Thu gọn' : 'Bấm để mở'}</span>` : '';
+            const attrs = collapsible ? ` role="button" tabindex="0" aria-expanded="${open}" data-ov-toggle-normal` : '';
+            return `<section class="ov-section is-${kind}${open ? '' : ' is-collapsed'}">
+                <div class="ov-section-head${collapsible ? ' is-collapsible' : ''}"${attrs}>${chevron}<span class="ov-section-icon"><i class="bi ${icon}"></i></span>
+                    <span class="ov-section-title">${title}</span><span class="ov-section-meta">${esc(meta)}</span>${hint}</div>
+                ${open ? body : ''}</section>`;
+        }
 
+        // Cột chung cho hàng tiêu đề và mọi thẻ vườn: table-layout fixed nên các cột thẳng hàng giữa các bảng.
+        const COLS = `<colgroup><col class="c-parcel"><col class="c-device"><col class="c-val"><col class="c-val"><col class="c-val">
+            <col class="c-issue"><col class="c-conn"><col class="c-water"><col class="c-act"></colgroup>`;
+
+        /** Một hàng tiêu đề cột ở trên cùng, rồi mỗi vườn là một thẻ bo góc riêng, cách nhau 12px. */
+        const table = gardens => `<div class="ov-table-wrap"><div class="ov-table-inner">
+            <table class="ov-table ov-table-head">${COLS}<thead><tr><th>Lô</th><th>Thiết bị</th><th>Độ ẩm đất</th><th>Nhiệt độ</th><th>Ẩm KK</th>
+                <th>Cảnh báo</th><th>Kết nối</th><th>Tưới tiêu</th><th aria-label="Thao tác"></th></tr></thead></table>
+            <div class="ov-gardens">${gardens}</div></div></div>`;
+
+        function gardenBlock(group, attention) {
+            const parcels = group.items.filter(i => i.parcel.parcelId != null).length;
+            const meta = `${parcels} lô · ${group.deviceCount} thiết bị ${attention ? 'cần chú ý' : 'bình thường'}`;
+            return `<div class="ov-garden-card">
+                <div class="ov-garden-head"><div class="ov-garden-title"><span class="ov-garden-icon"><i class="bi bi-tree-fill"></i></span>
+                    <strong class="ov-garden-name ov-trunc" title="${esc(group.name)}">${esc(group.name)}</strong></div><span class="ov-garden-meta">${meta}</span></div>
+                <table class="ov-table">${COLS}<tbody>${group.items.map(item => parcelBlock(item, attention)).join('')}</tbody></table>
+            </div>`;
+        }
+
+        /** Ô "Lô" bên trái, gộp hàng (rowspan) theo số thiết bị của lô. */
         function parcelBlock(item, attention) {
             const { parcel, devices } = item;
             const hasParcel = parcel.parcelId != null;
-            const status = parcel.cultivationStatus ? `<span class="ig-chip ig-chip-green">${esc(CULTIVATION[parcel.cultivationStatus] || parcel.cultivationStatus)}</span>` : '';
             const total = parcel.devices.length;
-            const countText = !total ? 'Chưa gắn thiết bị'
-                : attention ? `${total} thiết bị · ${item.normalCount} bình thường`
-                : `${devices.length} thiết bị bình thường`;
-            const flags = [];
+            const chips = [];
+            if (parcel.cultivationStatus) chips.push(`<span class="ig-chip ig-chip-green">${esc(CULTIVATION[parcel.cultivationStatus] || parcel.cultivationStatus)}</span>`);
             if (attention) {
-                parcel.diseases.forEach(name => flags.push(`<span class="ig-chip ig-chip-red"><i class="bi bi-bug"></i>Bệnh: ${esc(name)} (đang điều trị)</span>`));
-                if (parcel.holdReasons.length) flags.push(`<span class="ig-chip ig-chip-amber" title="${esc(parcel.holdReasons.join('\n'))}"><i class="bi bi-lock"></i>Đang khóa tưới</span>`);
+                parcel.diseases.forEach(name => chips.push(`<span class="ig-chip ig-chip-red" title="Bệnh đang điều trị"><i class="bi bi-bug"></i>${esc(name)}</span>`));
+                if (parcel.holdReasons.length) chips.push(`<span class="ig-chip ig-chip-amber" title="${esc(parcel.holdReasons.join('\n'))}"><i class="bi bi-lock"></i>Khóa tưới</span>`);
             }
-            if (hasParcel) flags.push(`<a class="ov-link d-print-none" href="${climateUrl(parcel.parcelId)}">Khí hậu lô <i class="bi bi-arrow-right"></i></a>`);
+            const countText = !total ? '' : attention ? `${total} thiết bị · ${item.normalCount} bình thường` : `${devices.length} thiết bị`;
+            const rows = Math.max(1, devices.length);
+            const cell = `<td class="ov-lo" rowspan="${rows}"><div class="ov-lo-name"><span class="ov-parcel-icon"><i class="bi ${hasParcel ? 'bi-bounding-box' : 'bi-question-square'}"></i></span>
+                    <strong class="ov-trunc" title="${esc(parcel.parcelName)}">${esc(parcel.parcelName)}</strong></div>
+                ${chips.length ? `<div class="ov-lo-chips">${chips.join('')}</div>` : ''}
+                ${countText ? `<div class="ov-lo-meta">${countText}</div>` : ''}
+                ${hasParcel ? `<a class="ov-link ov-lo-link d-print-none" href="${climateUrl(parcel.parcelId)}">Khí hậu lô <i class="bi bi-arrow-right"></i></a>` : ''}</td>`;
 
-            let html = `<tr class="ov-parcel"><td colspan="8"><div class="ov-parcel-row">
-                <div class="ov-parcel-name"><span class="ov-crumb">${esc(parcel.gardenName)} /</span><strong>${esc(parcel.parcelName)}</strong>${status}<span class="ov-muted">${countText}</span></div>
-                <div class="ov-parcel-flags">${flags.join('')}</div></div></td></tr>`;
             if (!devices.length) {
-                const note = !total ? 'Lô chưa gắn thiết bị giám sát.' : 'Các thiết bị của lô đều hoạt động bình thường.';
-                html += `<tr class="ov-note"><td colspan="8">${note}</td></tr>`;
+                // Chỉ ghi ngắn trong cột Thiết bị, không kéo dài sang các cột khác.
+                const label = !total ? 'Chưa gắn' : 'Thiết bị bình thường';
+                const tone = !total ? 'ig-chip-gray' : 'ig-chip-green';
+                return `<tr class="ov-lo-start ov-lo-only">${cell}<td><span class="ig-chip ${tone}" title="${!total ? 'Lô chưa gắn thiết bị giám sát' : 'Các thiết bị của lô đều hoạt động bình thường'}">${label}</span></td>
+                    <td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td></td><td></td><td></td><td></td></tr>`;
             }
-            for (const device of devices) html += deviceRow(parcel, device);
-            return html;
+            return devices.map((device, index) => deviceRow(parcel, device, index === 0 ? cell : '')).join('');
         }
 
         function valueChip(value, level, unit, digits = 1) {
@@ -289,7 +326,7 @@
             return `<span class="ov-val is-${level}"><i></i>${num(value, digits)}${unit}</span>`;
         }
 
-        function deviceRow(parcel, d) {
+        function deviceRow(parcel, d, loCell = '') {
             const lastSeen = parcelLastSeen(d);
             const iconTone = d.level === 'ok' ? 'is-ok' : d.level === 'nodata' ? 'is-nodata' : `is-${d.level}`;
             const icon = !d.lastSeenAtUtc || !d.isOnline ? 'bi-wifi-off' : 'bi-cpu';
@@ -309,7 +346,7 @@
             else water = '<span class="ig-chip ig-chip-gray">Tắt</span>';
 
             const rowLink = parcel.parcelId != null ? climateUrl(parcel.parcelId) : nodesUrl(d.id);
-            return `<tr class="ov-device" data-ov-row="${esc(rowLink)}" tabindex="0">
+            return `<tr class="ov-device${loCell ? ' ov-lo-start' : ''}" data-ov-row="${esc(rowLink)}" tabindex="0">${loCell}
                 <td><div class="ov-dev"><span class="ov-dev-icon ${iconTone}"><i class="bi ${icon}"></i></span>
                     <div class="min-w-0"><div class="ov-code">${esc(d.deviceCode)}</div><div class="ov-dev-type">${esc(d.deviceTypeLabel)}</div></div></div></td>
                 <td>${valueChip(d.soilMoisture, d.soilLevel, '%', 0)}</td>
@@ -487,6 +524,22 @@
                 closeMenus(wrap);
                 wrap.classList.toggle('is-open', open);
                 kebab.setAttribute('aria-expanded', open ? 'true' : 'false');
+                if (open) {
+                    // Gần đáy bảng hoặc đáy màn hình thì mở menu lên trên để không bị che.
+                    const menu = wrap.querySelector('.ov-menu');
+                    wrap.classList.remove('is-up');
+                    const rect = menu.getBoundingClientRect();
+                    const box = wrap.closest('.ov-table-wrap')?.getBoundingClientRect();
+                    const limit = Math.min(window.innerHeight, box && getComputedStyle(wrap.closest('.ov-table-wrap')).overflowX !== 'visible' ? box.bottom : Infinity);
+                    if (rect.bottom > limit - 8) wrap.classList.add('is-up');
+                }
+                return;
+            }
+            const trunc = event.target.closest('.ov-trunc');
+            if (trunc && (trunc.classList.contains('is-expanded') || trunc.scrollWidth > trunc.clientWidth + 1)) {
+                // Tên dài bị cắt "…": bấm vào để xem đủ tên, bấm lần nữa để thu lại.
+                event.stopPropagation();
+                trunc.classList.toggle('is-expanded');
                 return;
             }
             const ackDevice = event.target.closest('[data-ov-ack-device]');
