@@ -37,6 +37,7 @@ builder.Services.AddSingleton<IMqttService, MqttPublisherService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccountInvitationService, AccountInvitationService>();
 builder.Services.AddScoped<IGMS.Application.Interfaces.IGardenStaffService, IGMS.Infrastructure.Services.GardenStaffService>();
+builder.Services.AddScoped<IGMS.Application.Interfaces.IStaffNotificationService, IGMS.Infrastructure.Services.StaffNotificationService>();
 builder.Services.AddScoped<IGMS.Application.Interfaces.IManagerReportService, IGMS.Infrastructure.Services.ManagerReportService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddAuthorization();
@@ -172,6 +173,10 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
+
+// Mã lỗi trả về không kèm nội dung (404, 400, 403...) hiện trang lỗi tiếng Việt của IGMS
+// thay cho trang trắng hoặc trang "HTTP ERROR" của trình duyệt. Phản hồi đã có nội dung (JSON) giữ nguyên.
+app.UseStatusCodePagesWithReExecute("/Home/StatusCode/{0}");
 
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
