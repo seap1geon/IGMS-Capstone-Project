@@ -195,16 +195,39 @@ public sealed class StaffNotificationService(
             await updates.PublishAsync(items.Select(i => i.UserId).Distinct().ToList());
         }
 
-        foreach (var item in items)
+        var mails = items
+            .Where(item => !string.IsNullOrWhiteSpace(item.Email))
+            .Select(item => (Email: item.Email!, item.Subject, item.Html))
+            .ToList();
+        if (mails.Count == 0) return;
+
+        // Gửi email qua SMTP mất vài giây mỗi thư: chạy nền trong scope riêng để nút "Lưu" của quản trị trả về ngay.
+        // Thông báo trong ứng dụng đã được lưu và đẩy realtime ở trên.
+        var scopeFactory = services.GetService<IServiceScopeFactory>();
+        if (scopeFactory == null)
         {
-            if (string.IsNullOrWhiteSpace(item.Email)) continue;
+            await SendMailsAsync(emailSender, mails);
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            using var scope = scopeFactory.CreateScope();
+            await SendMailsAsync(scope.ServiceProvider.GetRequiredService<IEmailSender>(), mails);
+        });
+    }
+
+    private async Task SendMailsAsync(IEmailSender sender, IReadOnlyList<(string Email, string Subject, string Html)> mails)
+    {
+        foreach (var (email, subject, html) in mails)
+        {
             try
             {
-                await emailSender.SendEmailAsync(item.Email, item.Subject, item.Html);
+                await sender.SendEmailAsync(email, subject, html);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Unable to send staff assignment email to {Email}", item.Email);
+                logger.LogWarning(ex, "Unable to send staff assignment email to {Email}", email);
             }
         }
     }
