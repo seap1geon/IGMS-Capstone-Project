@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Quản lý người dùng";
 }
+<link rel="stylesheet" href="~/css/user-garden-picker.css" asp-append-version="true" />
 
 <div class="container-fluid px-4">
     <h1 class="mt-4">Quản lý người dùng</h1>
@@ -170,6 +171,7 @@
 </dialog>
 
 @section Scripts {
+    <script src="~/js/user-garden-picker.js" asp-append-version="true"></script>
 <script>
 (() => {
     const input = document.getElementById('userSearch');
