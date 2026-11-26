@@ -70,22 +70,7 @@
         </div>
     </section>
 
-    @if (TempData["ErrorMessage"] is string pageError && !string.IsNullOrWhiteSpace(pageError))
-    {
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 mb-0 d-flex align-items-center gap-2" role="alert">
-            <i class="bi bi-exclamation-triangle-fill text-danger flex-shrink-0"></i>
-            <div class="flex-grow-1"><strong>Lỗi thao tác thiết bị:</strong> @pageError</div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
-        </div>
-    }
-    @if (TempData["SuccessMessage"] is string pageSuccess && !string.IsNullOrWhiteSpace(pageSuccess))
-    {
-        <div class="alert alert-success alert-dismissible fade show rounded-3 mb-0 d-flex align-items-center gap-2" role="alert">
-            <i class="bi bi-check-circle-fill text-success flex-shrink-0"></i>
-            <div class="flex-grow-1">@pageSuccess</div>
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
-        </div>
-    }
+    @* Thông báo thành công/lỗi chung hiện bằng toast của layout (_InteractionDialogs); lỗi của form thiết bị hiện ngay trong hộp thoại. *@
 
     @* ---------- KPI: 4 thẻ gọn trên một hàng (nd-kpi*, manager-analytics.css) ---------- *@
     <section class="nd-kpis" aria-label="Tổng quan thiết bị">
@@ -382,7 +367,8 @@
                                     <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body p-3">
-                                    @if (TempData["DeviceModalError"] is string editModalErr && (string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}")
+                                    @{ var editFormOpen = (string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}"; var editCodeError = editFormOpen && (string?)TempData["DeviceForm_CodeError"] == "1"; }
+                                    @if (TempData["DeviceModalError"] is string editModalErr && editFormOpen && !editCodeError)
                                     {
                                         <div class="alert alert-danger d-flex align-items-center mb-2.5 rounded-3 py-1.5 px-2.5 small border-0 shadow-sm" role="alert">
                                             <i class="bi bi-exclamation-triangle-fill text-danger me-2 fs-6 flex-shrink-0"></i>
@@ -392,8 +378,12 @@
 
                                     <div class="row g-2.5">
                                         <div class="col-sm-6">
-                                            <label class="form-label small fw-semibold text-secondary mb-1">Mã Thiết Bị (Device Code) <span class="text-danger">*</span></label>
-                                            <input type="text" class="form-control form-control-sm rounded-3 font-monospace @((string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}" ? "is-invalid border-danger" : "")" name="deviceCode" value="@((string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}" ? (TempData["DeviceForm_Code"] ?? node.DeviceCode) : node.DeviceCode)" required>
+                                            <label class="form-label small fw-semibold text-secondary mb-1">Mã thiết bị <span class="text-danger">*</span></label>
+                                            <input type="text" class="form-control form-control-sm rounded-3 font-monospace @(editCodeError ? "igms-invalid" : "")" name="deviceCode" value="@(editFormOpen ? (TempData["DeviceForm_Code"] ?? node.DeviceCode) : node.DeviceCode)" required aria-invalid="@(editCodeError ? "true" : null)">
+                                            @if (editCodeError)
+                                            {
+                                                <div class="igms-field-error" data-for="deviceCode"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>@TempData["DeviceModalError"]</span></div>
+                                            }
                                         </div>
                                         <div class="col-sm-6">
                                             <label class="form-label small fw-semibold text-secondary mb-1">Phiên Bản Firmware</label>
@@ -767,7 +757,8 @@
                     <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-3">
-                    @if (TempData["DeviceModalError"] is string addModalErr && (string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal")
+                    @{ var addFormOpen = (string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal"; var addCodeError = addFormOpen && (string?)TempData["DeviceForm_CodeError"] == "1"; }
+                    @if (TempData["DeviceModalError"] is string addModalErr && addFormOpen && !addCodeError)
                     {
                         <div class="alert alert-danger d-flex align-items-center mb-2.5 rounded-3 py-1.5 px-2.5 small border-0 shadow-sm" role="alert">
                             <i class="bi bi-exclamation-triangle-fill text-danger me-2 fs-6 flex-shrink-0"></i>
@@ -777,13 +768,11 @@
 
                     <div class="row g-2.5">
                         <div class="col-sm-6">
-                            <label class="form-label small fw-semibold text-secondary mb-1">Mã Thiết Bị (Device Code) <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control form-control-sm rounded-3 font-monospace @((string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal" ? "is-invalid border-danger" : "")" name="deviceCode" value="@(TempData["DeviceForm_Code"] ?? "")" placeholder="Ví dụ: ESP32_ZONE_A_03" required>
-                            @if ((string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal")
+                            <label class="form-label small fw-semibold text-secondary mb-1">Mã thiết bị <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm rounded-3 font-monospace @(addCodeError ? "igms-invalid" : "")" name="deviceCode" value="@(TempData["DeviceForm_Code"] ?? "")" placeholder="Ví dụ: ESP32_ZONE_A_03" required aria-invalid="@(addCodeError ? "true" : null)">
+                            @if (addCodeError)
                             {
-                                <div class="invalid-feedback d-block small" style="font-size: 0.75rem;">
-                                    Mã thiết bị bị trùng hoặc không hợp lệ. Vui lòng nhập mã thiết bị khác.
-                                </div>
+                                <div class="igms-field-error" data-for="deviceCode"><i class="bi bi-exclamation-circle" aria-hidden="true"></i><span>@TempData["DeviceModalError"]</span></div>
                             }
                         </div>
                         <div class="col-sm-6">

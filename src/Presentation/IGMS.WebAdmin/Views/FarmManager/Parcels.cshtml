@@ -1,7 +1,7 @@
 @model IEnumerable<IGMS.Domain.Entities.Parcel>
 @{
     Layout = "_LayoutManager";
-    ViewData["Title"] = "Quản lý Lô Canh Tác (Parcels)";
+    ViewData["Title"] = "Quản lý lô canh tác";
     var parcelsList = Model?.ToList() ?? new List<IGMS.Domain.Entities.Parcel>();
     var ownedGardens = (ViewBag.OwnedGardens as IEnumerable<IGMS.Domain.Entities.Garden>)?.ToList() ?? new List<IGMS.Domain.Entities.Garden>();
     var assignableDevices = (ViewBag.AssignableDevices as IEnumerable<IGMS.Application.DTOs.ParcelDeviceDto>)?.ToList() ?? new List<IGMS.Application.DTOs.ParcelDeviceDto>();
@@ -553,7 +553,7 @@
                             </div>
                             <div class="rule-notice-compact">
                                 <i class="bi bi-shield-check"></i>
-                                <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành (Automation Rules)</b> gắn với thiết bị trong lô.</p>
+                                <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành</b> gắn với thiết bị trong lô.</p>
                             </div>
                         </div>
                     </div>
@@ -823,7 +823,7 @@
                                 </div>
                                 <div class="rule-notice-compact">
                                     <i class="bi bi-shield-check"></i>
-                                    <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành (Automation Rules)</b> gắn với thiết bị trong lô.</p>
+                                    <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành</b> gắn với thiết bị trong lô.</p>
                                 </div>
                             </div>
                         </div>
@@ -1158,11 +1158,15 @@
     }
 
     assignSearch?.addEventListener('input', renderFarmers);
-    assignUnassign?.addEventListener('click', () => {
-        const message = assignContext.parcelIds.length > 1
-            ? `Bỏ giao ${assignContext.parcelIds.length} lô đã chọn?`
-            : `Bỏ giao lô ${assignContext.parcelName}? Lô sẽ không còn nông hộ phụ trách.`;
-        if (!window.confirm(message)) return;
+    assignUnassign?.addEventListener('click', async () => {
+        const bulk = assignContext.parcelIds.length > 1;
+        const confirmed = await window.igmsConfirm({
+            title: bulk ? `Bỏ giao ${assignContext.parcelIds.length} lô đã chọn?` : `Bỏ giao lô ${assignContext.parcelName}?`,
+            message: bulk ? 'Các lô này sẽ không còn nông hộ phụ trách.' : 'Lô sẽ không còn nông hộ phụ trách. Nông hộ sẽ không thấy lô này trên ứng dụng nữa.',
+            confirmText: 'Bỏ giao lô',
+            tone: 'danger'
+        });
+        if (!confirmed) return;
         assignList.querySelectorAll('input[name="farmerId"]').forEach(radio => { radio.checked = false; radio.disabled = true; });
         const empty = Object.assign(document.createElement('input'), { type: 'hidden', name: 'farmerId', value: '' });
         assignForm.append(empty);
@@ -1219,7 +1223,10 @@
         const selected = selectedBoxes();
         const gardens = new Set(selected.map(box => box.dataset.gardenId));
         if (gardens.size > 1) {
-            window.alert('Chỉ giao nhiều lô cùng lúc khi các lô thuộc cùng một vườn.');
+            window.igmsAlert({
+                title: 'Các lô thuộc nhiều vườn khác nhau',
+                message: 'Chỉ giao nhiều lô cùng lúc khi các lô thuộc cùng một vườn. Hãy bỏ chọn các lô của vườn khác rồi thử lại.'
+            });
             return;
         }
         const gardenId = selected[0].dataset.gardenId;

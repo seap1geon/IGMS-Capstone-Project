@@ -648,7 +648,7 @@
                             </div>
                             <div class="rule-notice-compact">
                                 <i class="bi bi-shield-check"></i>
-                                <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành (Automation Rules)</b> gắn với thiết bị trong lô.</p>
+                                <p>Ngưỡng tưới và điều kiện vi khí hậu được quản lý tự động bởi <b>Quy tắc vận hành</b> gắn với thiết bị trong lô.</p>
                             </div>
                         </div>
                     </div>
@@ -811,12 +811,21 @@
             return;
         }
 
-        if (!parsed.empty && (parsed.value < 1200 || parsed.value > 2300)) {
-            const confirmed = window.confirm(`Độ cao ${gardenElevation.value} m nằm ngoài vùng phân bố thường gặp của sâm Ngọc Linh (1.200–2.300 m). Bạn đã kiểm tra số liệu và vẫn muốn lưu chứ?`);
-            if (!confirmed) {
-                event.preventDefault();
-                gardenElevation.focus();
-            }
+        if (!parsed.empty && (parsed.value < 1200 || parsed.value > 2300) && gardenForm.dataset.elevationConfirmed !== '1') {
+            // Hỏi bằng hộp xác nhận của IGMS; nếu đồng ý thì gửi lại form (bước kiểm tra địa chỉ vẫn chạy).
+            event.preventDefault();
+            const submitter = event.submitter;
+            window.igmsConfirm({
+                title: 'Độ cao nằm ngoài vùng trồng sâm',
+                message: `Độ cao ${gardenElevation.value} m nằm ngoài vùng phân bố thường gặp của sâm Ngọc Linh (1.200–2.300 m). Bạn đã kiểm tra số liệu và vẫn muốn lưu?`,
+                confirmText: 'Vẫn lưu vườn',
+                cancelText: 'Sửa độ cao'
+            }).then(confirmed => {
+                if (!confirmed) { gardenElevation.focus(); return; }
+                gardenForm.dataset.elevationConfirmed = '1';
+                try { gardenForm.requestSubmit(submitter || undefined); }
+                finally { delete gardenForm.dataset.elevationConfirmed; }
+            });
         }
     });
 

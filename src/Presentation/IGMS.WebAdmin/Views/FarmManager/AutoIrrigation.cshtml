@@ -181,7 +181,7 @@
                         </span>
                     </div>
                     <div class="gi-guard-line">Dừng khi không khí ≥ <input class="gi-in" type="number" name="RootRotHumidity" value="@rootRot.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="50" max="100" step="0.5" aria-label="Ẩm không khí dừng tưới">% trong <input class="gi-in" type="number" name="RootRotMinutes" value="@rootRot.SustainMinutes" min="5" max="720" aria-label="Số phút liên tục"> phút, hoặc đất ≥ <input class="gi-in" type="number" name="RootRotSoil" value="@((rootRot.SecondaryValue ?? 80).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" min="30" max="100" step="0.5" aria-label="Độ ẩm đất gây úng">%</div>
-                    <div class="gi-guard-line">Mở lại khi không khí &lt; <input class="gi-in" type="number" name="RootRotRelease" value="@rootRot.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại">%</div>
+                    <div class="gi-guard-line">Mở lại khi không khí &lt; <input class="gi-in" type="number" name="RootRotRelease" data-igms-less-than="RootRotHumidity" data-igms-less-than-msg="Độ ẩm mở lại phải thấp hơn độ ẩm dừng tưới." value="@rootRot.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại">%</div>
                     <div class="gi-sub">Vì sao: đất úng là điều kiện nấm thối rễ, thối củ phát triển.</div>
                     <div class="gi-sub">Cần làm: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot).</div>
                     @{ var rootHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot); }
@@ -196,7 +196,7 @@
                         </span>
                     </div>
                     <div class="gi-guard-line">Không tưới từ <input class="gi-in" type="number" name="LeafStartHour" value="@(leaf.StartHour ?? 18)" min="0" max="23" aria-label="Giờ bắt đầu">h đến <input class="gi-in" type="number" name="LeafEndHour" value="@(leaf.EndHour ?? 6)" min="0" max="23" aria-label="Giờ kết thúc">h</div>
-                    <div class="gi-guard-line">hoặc không khí ≥ <input class="gi-in" type="number" name="LeafHumidity" value="@leaf.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="50" max="100" step="0.5" aria-label="Ẩm không khí dừng tưới">%, mở lại khi &lt; <input class="gi-in" type="number" name="LeafRelease" value="@leaf.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại">%</div>
+                    <div class="gi-guard-line">hoặc không khí ≥ <input class="gi-in" type="number" name="LeafHumidity" value="@leaf.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="50" max="100" step="0.5" aria-label="Ẩm không khí dừng tưới">%, mở lại khi &lt; <input class="gi-in" type="number" name="LeafRelease" data-igms-less-than="LeafHumidity" data-igms-less-than-msg="Độ ẩm mở lại phải thấp hơn độ ẩm dừng tưới." value="@leaf.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại">%</div>
                     <div class="gi-sub">Vì sao: lá ướt qua đêm làm đốm lá, thán thư lây lan.</div>
                     <div class="gi-sub">Cần làm: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease).</div>
                     @{ var leafHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease); }
@@ -210,7 +210,7 @@
                             <input type="hidden" name="FrostEnabled" value="false">
                         </span>
                     </div>
-                    <div class="gi-guard-line">Dừng khi nhiệt độ &lt; <input class="gi-in" type="number" name="FrostTemperature" value="@frost.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="-10" max="20" step="0.5" aria-label="Nhiệt độ dừng tưới">°C</div>
+                    <div class="gi-guard-line">Dừng khi nhiệt độ &lt; <input class="gi-in" type="number" name="FrostTemperature" data-igms-less-than="FrostRelease" data-igms-less-than-msg="Nhiệt độ dừng tưới phải thấp hơn nhiệt độ mở lại." value="@frost.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="-10" max="20" step="0.5" aria-label="Nhiệt độ dừng tưới">°C</div>
                     <div class="gi-guard-line">Mở lại khi ≥ <input class="gi-in" type="number" name="FrostRelease" value="@frost.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="-10" max="25" step="0.5" aria-label="Nhiệt độ mở lại">°C</div>
                     <div class="gi-sub">Vì sao: tưới lúc rét làm cây lạnh thêm, dễ chết mầm.</div>
                     <div class="gi-sub">Cần làm: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.Frost).</div>
@@ -480,7 +480,7 @@
                                     </div>
                                     <input type="hidden" name="ActuatorTypeId" value="@rule.ActuatorTypeId" />
                                     <div class="row g-2">
-                                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" value="@rule.DryThreshold" required /></div>
+                                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" data-igms-less-than="WetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="@rule.DryThreshold" required /></div>
                                         <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="@rule.WetThreshold" required /></div>
                                         <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="@rule.PumpDurationSeconds" required /></div>
                                         <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="@rule.CooldownSeconds" required /></div>
@@ -624,7 +624,7 @@
                     </div>
                     <div class="modal-body px-4 py-3">
                         <div class="row g-3">
-                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="dryThreshold" value="@stageRule.DryThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
+                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="dryThreshold" data-igms-less-than="wetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="@stageRule.DryThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="30" max="95" class="form-control" name="wetThreshold" value="@stageRule.WetThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="pumpDurationSeconds" value="@stageRule.PumpDurationSeconds" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="cooldownSeconds" value="@stageRule.CooldownSeconds" required /></div>
@@ -673,7 +673,7 @@
                     <input type="hidden" name="ActuatorTypeId" value="@(actuatorTypes.FirstOrDefault()?.Id ?? 1)" />
                     <div class="rule-actuator-note"><i class="bi bi-water me-2"></i>Cơ cấu chấp hành: @(actuatorTypes.FirstOrDefault()?.Name ?? "Van/relay đã cấu hình cho thiết bị")</div>
                     <div class="row g-2 mt-1">
-                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" value="50" required /></div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" data-igms-less-than="WetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="50" required /></div>
                         <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="75" required /></div>
                         <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="15" required /></div>
                         <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="60" required /></div>
@@ -696,12 +696,21 @@ document.querySelectorAll('form[data-rule-save]').forEach(form => {
         confirmation.value = 'false';
         if (conflicts.length === 0) return;
 
+        if (form.dataset.reassignConfirmed === '1') { confirmation.value = 'true'; return; }
         const codes = conflicts.map(input => input.closest('.rule-device-option')?.querySelector('strong')?.textContent?.trim()).filter(Boolean);
-        if (!window.confirm(`Thiết bị ${codes.join(', ')} đang dùng quy tắc khác. Chuyển các thiết bị này sang quy tắc đang lưu? Quy tắc cũ sẽ không còn áp dụng cho chúng.`)) {
-            event.preventDefault();
-            return;
-        }
-        confirmation.value = 'true';
+        // Hỏi bằng hộp xác nhận của IGMS; đồng ý thì gửi lại form với confirmReassignment = true.
+        event.preventDefault();
+        const submitter = event.submitter;
+        window.igmsConfirm({
+            title: 'Chuyển thiết bị sang quy tắc này?',
+            message: `Thiết bị ${codes.join(', ')} đang dùng quy tắc khác. Quy tắc cũ sẽ không còn áp dụng cho các thiết bị này.`,
+            confirmText: 'Chuyển và lưu'
+        }).then(confirmed => {
+            if (!confirmed) return;
+            form.dataset.reassignConfirmed = '1';
+            try { form.requestSubmit(submitter || undefined); }
+            finally { delete form.dataset.reassignConfirmed; }
+        });
     });
 });
 </script>
