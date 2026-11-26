@@ -200,6 +200,7 @@
         title.textContent = form.dataset.igmsEditor;
         content.replaceChildren(form);
         window.jQuery?.validator?.unobtrusive?.parse(form);
+        window.initChoices?.();
         setStatus('');
         const invalid = form.querySelector('.input-validation-error, .validation-summary-errors');
         if (invalid?.matches('.validation-summary-errors')) invalid.tabIndex = -1;
