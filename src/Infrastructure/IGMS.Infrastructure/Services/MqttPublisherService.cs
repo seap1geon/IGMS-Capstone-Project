@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
+using IGMS.Domain.Entities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MQTTnet;
@@ -49,6 +50,9 @@ public class MqttPublisherService : IMqttService
 
     public async Task PublishIrrigationCommandAsync(int gardenId, string deviceId, IrrigationCommandDto command, CancellationToken cancellationToken = default)
     {
+        if (DemoDevice.IsDemo(deviceId))
+            throw new InvalidOperationException("A demonstration device cannot receive irrigation commands.");
+
         await EnsureConnectedAsync(cancellationToken);
 
         var topic = $"igms/actuator/{gardenId}/{deviceId}/command";
@@ -69,6 +73,8 @@ public class MqttPublisherService : IMqttService
 
     public async Task PublishDeviceConfigAsync(int gardenId, string deviceId, object config, CancellationToken cancellationToken = default)
     {
+        if (DemoDevice.IsDemo(deviceId)) return;
+
         await EnsureConnectedAsync(cancellationToken);
 
         var topic = $"igms/actuator/{gardenId}/{deviceId}/config";

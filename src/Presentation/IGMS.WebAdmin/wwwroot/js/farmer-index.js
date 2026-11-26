@@ -278,6 +278,7 @@
             const online = isDeviceOnline(d);
             const soil = d.soilMoisture !== null && d.soilMoisture !== undefined ? Number(d.soilMoisture).toFixed(1) : null;
             const isIrrigating = d.isIrrigating;
+            const isDemo = d.deviceCode.toUpperCase().startsWith("SIM-");
 
             let soilBadgeClass = "bg-success-subtle text-success border border-success-subtle";
             if (soil !== null) {
@@ -305,6 +306,7 @@
                         <div>
                             <div class="d-flex align-items-center gap-2">
                                 <strong class="font-monospace text-dark fs-6">${d.deviceCode}</strong>
+                                ${isDemo ? '<span class="badge bg-info-subtle text-info-emphasis">Giả lập</span>' : ''}
                             </div>
                             <small class="text-muted d-block" style="font-size: 0.78rem;">
                                 <span>${parcelName}</span> • 
@@ -317,7 +319,7 @@
                             ${soil !== null ? soil + "%" : "--%"}
                         </span>
                         <span class="badge ${valveBadgeClass} rounded-pill px-2 py-1" id="dev-valve-badge-${d.deviceCode}">
-                            ${isIrrigating ? "Đang tưới" : "Van: Tắt"}
+                            ${isDemo ? "Chỉ giám sát" : isIrrigating ? "Đang tưới (ước tính)" : d.pumpStatus === "OFF" ? "Van: Tắt (ACK)" : d.pumpStatus === "PENDING" ? "Chờ phản hồi" : "Van: Chưa xác định"}
                         </span>
                     </div>
                     <div class="text-end ps-1">
@@ -610,7 +612,7 @@
 
         const valveBadge = document.getElementById(`dev-valve-badge-${deviceId}`);
         if (valveBadge) {
-            valveBadge.textContent = device.isIrrigating ? "Đang tưới" : "Van: Tắt";
+            valveBadge.textContent = device.isIrrigating ? "Đang tưới" : device.pumpStatus === "OFF" ? "Van: Tắt" : device.pumpStatus === "PENDING" ? "Chờ phản hồi" : "Van: Chưa xác định";
             valveBadge.className = device.isIrrigating
                 ? "badge bg-primary text-white rounded-pill px-2 py-1"
                 : "badge bg-light text-secondary border rounded-pill px-2 py-1";

@@ -119,7 +119,8 @@ public class MqttTelemetryConsumerService : BackgroundService
         var telemetryDto = JsonSerializer.Deserialize<TelemetryDto>(payload);
         if (telemetryDto == null) return;
 
-        if (!string.Equals(telemetryDto.DataSource, "Device", StringComparison.OrdinalIgnoreCase) ||
+        if (DemoDevice.IsDemo(telemetryDto.DeviceId) ||
+            !string.Equals(telemetryDto.DataSource, "Device", StringComparison.OrdinalIgnoreCase) ||
             topic != $"igms/telemetry/{telemetryDto.GardenId}/{telemetryDto.DeviceId}" ||
             telemetryDto.Timestamp.Kind != DateTimeKind.Utc ||
             !double.IsFinite(telemetryDto.SoilMoisture) || !double.IsFinite(telemetryDto.AirTemp) ||

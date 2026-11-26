@@ -9,8 +9,8 @@ namespace IGMS.Infrastructure.Services;
 
 /// <inheritdoc cref="IManagerReportService"/>
 /// <remarks>
-/// Uses the same agronomic rules as the farmer report (api/farmer/reports): optimal climate = 15–25 °C and soil moisture 60–75 %,
-/// a successful irrigation is a command with status SUCCESS or Acknowledged. Aggregation runs in SQL; day buckets follow Vietnam time (UTC+7).
+/// Uses historical climate profile thresholds and confirmed ON commands, with requested duration rather than measured runtime.
+/// Aggregation runs in SQL; day buckets follow Vietnam time (UTC+7).
 /// </remarks>
 public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportService
 {
@@ -71,10 +71,9 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
             avgHum = Round(await telemetry.AverageAsync(t => (double)t.AirHumidity, ct));
             avgLight = Round(await telemetry.AverageAsync(t => (double)t.LightLux, ct));
 
-            var optimal = await telemetry.CountAsync(t => t.AirTemp >= 15 && t.AirTemp <= 25 && t.SoilMoisture >= 60 && t.SoilMoisture <= 75, ct);
             var valid = await telemetry.CountAsync(t => t.SoilMoisture >= 0 && t.SoilMoisture <= 100
                 && t.AirHumidity >= 0 && t.AirHumidity <= 100 && t.AirTemp >= -40 && t.AirTemp <= 85, ct);
-            optimalPct = Round(optimal * 100.0 / count);
+            optimalPct = await db.ClimateComplianceAsync(telemetry, ct);
             quality = Round(valid * 100.0 / count);
         }
 
@@ -299,8 +298,7 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
     {
         var query = db.IrrigationCommandLogs.AsNoTracking()
             .Where(c => !c.IsDeleted && scope.GardenIds.Contains(c.GardenId)
-                && c.CommandSentAt >= start && c.CommandSentAt <= end
-                && (c.Status == "SUCCESS" || c.Status == "Acknowledged"));
+                && c.CommandSentAt >= start && c.CommandSentAt <= end).ConfirmedStarts();
         return scope.ParcelId is int parcelId ? query.Where(c => c.ParcelId == parcelId) : query;
     }
 

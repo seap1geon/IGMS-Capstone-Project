@@ -46,6 +46,7 @@ public sealed class GinsengIrrigationService : IGinsengIrrigationService
             .Include(device => device.Parcel)
             .Include(device => device.IrrigationRule)
             .Where(device => !device.IsDeleted && device.Status == "Active"
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix)
                 && (device.DeviceType == null || device.DeviceType != "Actuator")
                 && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.GrowthStage != null
                 && (parcelId == null || device.ParcelId == parcelId))
@@ -112,6 +113,7 @@ public sealed class GinsengIrrigationService : IGinsengIrrigationService
         var changed = new HashSet<int>();
         var devices = await _db.Devices.AsNoTracking()
             .Where(device => !device.IsDeleted && device.Status == "Active"
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix)
                 && (device.DeviceType == null || device.DeviceType != "Actuator")
                 && device.IrrigationRuleId != null && !device.IrrigationRule!.IsDeleted
                 && (parcelId == null || device.ParcelId == parcelId))
@@ -153,7 +155,8 @@ public sealed class GinsengIrrigationService : IGinsengIrrigationService
         var since = utcNow.AddMinutes(-longestWindow);
         var codes = devices.Select(device => device.DeviceCode).Distinct().ToList();
         var readings = (await _db.TelemetryLogs.AsNoTracking()
-                .Where(reading => reading.Timestamp >= since && reading.Timestamp <= utcNow.AddMinutes(5) && codes.Contains(reading.DeviceId))
+                .Where(reading => reading.DataSource != DemoDevice.DataSource && reading.Timestamp >= since
+                    && reading.Timestamp <= utcNow.AddMinutes(5) && codes.Contains(reading.DeviceId))
                 .Select(reading => new { reading.DeviceId, reading.GardenId, reading.Timestamp, reading.SoilMoisture, reading.AirTemp, reading.AirHumidity })
                 .ToListAsync(cancellationToken))
             .Select(reading => new GuardReading(reading.DeviceId, reading.GardenId, reading.Timestamp, reading.SoilMoisture, reading.AirTemp, reading.AirHumidity))

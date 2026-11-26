@@ -688,7 +688,7 @@
                 elements.kpiOptimalTrack.style.backgroundColor = '#fef3c7';
             }
             if (elements.kpiOptimalStatusHint) {
-                elements.kpiOptimalStatusHint.textContent = 'Cần chú ý';
+                elements.kpiOptimalStatusHint.textContent = summary.optimalClimatePercentage == null ? 'Chưa đủ dữ liệu' : 'Cần chú ý';
                 elements.kpiOptimalStatusHint.className = 'fw-medium text-warning-emphasis';
             }
         }

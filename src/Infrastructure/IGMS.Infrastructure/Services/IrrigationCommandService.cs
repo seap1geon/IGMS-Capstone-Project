@@ -51,6 +51,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
     {
         var gardens = Gardens(user, roles);
         var devices = db.Devices.AsNoTracking().Where(d => !d.IsDeleted && d.Status == "Active" &&
+            !d.DeviceCode.StartsWith(DemoDevice.CodePrefix) &&
             gardens.Any(g => g.Id == d.GardenId));
         if (!EnforceParcelAccess(roles)) return devices;
 
@@ -228,6 +229,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             ack.ExecutedAt > Now.AddMinutes(5) || ack.ExecutedAt < Now.AddMinutes(-5)) return false;
 
         var deviceId = parts[3];
+        if (DemoDevice.IsDemo(deviceId)) return false;
         var device = await db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.DeviceCode == deviceId &&
             d.GardenId == gardenId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status == "Active", ct);
         if (device is null) return false;
