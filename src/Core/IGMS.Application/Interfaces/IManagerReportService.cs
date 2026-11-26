@@ -20,4 +20,16 @@ public interface IManagerReportService
 
     /// <summary>Marks a parcel alert as handled (or reopens it). Returns false when the alert is not part of the parcel.</summary>
     Task<bool> SetParcelAlertAcknowledgedAsync(ManagerScopeActor actor, int parcelId, long alertId, bool acknowledged, CancellationToken ct);
+
+    /// <summary>
+    /// Overview page: every device of every managed parcel with its latest reading, connection, irrigation state and open alerts,
+    /// plus the parcel's disease and irrigation-hold flags. Built with a few grouped queries (no per-parcel calls).
+    /// </summary>
+    Task<ManagerMonitoringDto> GetMonitoringOverviewAsync(ManagerScopeActor actor, CancellationToken ct);
+
+    /// <summary>Latest alerts and disease records across the caller's scope. Filter: open (default), disease or all (last 30 days).</summary>
+    Task<MonitoringIncidentPageDto> GetRecentIncidentsAsync(ManagerScopeActor actor, string? filter, int take, CancellationToken ct);
+
+    /// <summary>Marks any alert in the caller's scope as handled (or reopens it). Returns false when the alert is outside the scope.</summary>
+    Task<bool> SetAlertAcknowledgedAsync(ManagerScopeActor actor, long alertId, bool acknowledged, CancellationToken ct);
 }
