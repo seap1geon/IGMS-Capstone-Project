@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Hosting;
+using static IGMS.WebAdmin.Controllers.BackendErrors;
 
 namespace IGMS.WebAdmin.Controllers;
 
@@ -180,12 +181,11 @@ public partial class FarmManagerController : Controller
             var configuration = HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>();
             ViewBag.WebApiHubBaseUrl = configuration["WebApi:HubBaseUrl"] ?? configuration["WebApi:BaseUrl"] ?? "http://localhost:5033";
             ViewBag.TelemetryTokenUrl = Url.Action("TelemetryToken", "FarmManager") ?? "/FarmManager/TelemetryToken";
-            ViewBag.ParcelHealth = (await TryGetParcelHealthMapAsync()).Values.ToList();
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to load FarmManager overview from IGMS WebApi");
-            TempData["ErrorMessage"] = "Không tải được số liệu tổng quan từ WebApi. Hãy kiểm tra WebApi và phiên đăng nhập.";
+            TempData["ErrorMessage"] = "Chưa tải được số liệu tổng quan vì máy chủ dữ liệu chưa phản hồi. Vui lòng tải lại trang sau ít phút.";
             ViewBag.GardenCount = ViewBag.ParcelCount = ViewBag.NodeCount = 0;
             ViewBag.TotalArea = 0d;
             ViewBag.FirstGardenId = 1;
@@ -254,10 +254,10 @@ public partial class FarmManagerController : Controller
             }
             model.AssignableDevices = devices;
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to load managed gardens and parcels from IGMS WebApi");
-            TempData["ErrorMessage"] = "Không tải được dữ liệu vườn/lô từ WebApi. Kiểm tra WebApi và đăng nhập lại nếu phiên đã hết hạn.";
+            TempData["ErrorMessage"] = "Chưa tải được danh sách vườn và lô vì máy chủ dữ liệu chưa phản hồi. Vui lòng tải lại trang; nếu vẫn lỗi, hãy đăng nhập lại.";
         }
 
         return View(model);
@@ -320,10 +320,10 @@ public partial class FarmManagerController : Controller
             ViewBag.ParcelHealth = await TryGetParcelHealthMapAsync();
             return View(parcels.Select(ToParcel).ToList());
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to load parcels from IGMS WebApi");
-            TempData["ErrorMessage"] = "Không tải được danh sách lô từ API. Hãy kiểm tra IGMS.WebApi.";
+            TempData["ErrorMessage"] = "Chưa tải được danh sách lô vì máy chủ dữ liệu chưa phản hồi. Vui lòng tải lại trang sau ít phút.";
             ViewBag.SelectedGardenId = gardenId;
             ViewBag.SelectedGardenName = null;
             ViewBag.OwnedGardens = Array.Empty<Garden>();
@@ -349,10 +349,10 @@ public partial class FarmManagerController : Controller
                     _ => "Không thể cập nhật phân công của lô này."
                 };
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogWarning(ex, "Unable to update assignment for parcel {ParcelId}", id);
-            TempData["ErrorMessage"] = "Không kết nối được API để lưu phân công.";
+            TempData["ErrorMessage"] = "Chưa lưu được phân công vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại.";
         }
         return RedirectToAction(nameof(Parcels), new { gardenId = returnGardenId, unassignedOnly, farmerId = filterFarmerId });
     }
@@ -408,10 +408,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["ErrorMessage"] = $"Đã cập nhật {succeeded} lô; chưa cập nhật được: {string.Join(", ", failed)}. Tải lại trang và thử lại.";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogWarning(ex, "Unable to bulk update parcel assignments");
-            TempData["ErrorMessage"] = "Không kết nối được API để lưu phân công.";
+            TempData["ErrorMessage"] = "Chưa lưu được phân công vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại.";
         }
         return back;
     }
@@ -467,13 +467,13 @@ public partial class FarmManagerController : Controller
             }
             else
             {
-                profileError = "WebApi không trả về hồ sơ ngưỡng khí hậu của lô này.";
+                profileError = "Chưa đọc được hồ sơ ngưỡng khí hậu của lô này. Vui lòng tải lại trang.";
             }
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogWarning(ex, "Unable to load climate profile for parcel {ParcelId}", parcelId);
-            profileError = "Không kết nối được WebApi để tải hồ sơ ngưỡng khí hậu.";
+            profileError = "Chưa tải được hồ sơ ngưỡng khí hậu vì máy chủ dữ liệu chưa phản hồi.";
         }
 
         return View(new ParcelClimateViewModel(parcelId, day, profiles, daily, header, activeTab, profileError,
@@ -499,10 +499,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["ErrorMessage"] = "Không lưu được hồ sơ. Kiểm tra nguồn HTTPS, thứ tự ngưỡng và khoảng mất mẫu.";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogWarning(ex, "Unable to save climate profile for parcel {ParcelId}", parcelId);
-            TempData["ErrorMessage"] = "Không kết nối được API để lưu hồ sơ.";
+            TempData["ErrorMessage"] = "Chưa lưu được hồ sơ ngưỡng vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại.";
         }
         return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "profile" });
     }
@@ -538,10 +538,10 @@ public partial class FarmManagerController : Controller
                     deviceRecords.TryAdd(device.Id, (device, garden.Name, null));
             }
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to load managed devices from IGMS WebApi");
-            TempData["ErrorMessage"] = "Không tải được thông tin thiết bị từ WebAPI. Hãy kiểm tra WebAPI và đăng nhập lại nếu phiên đã hết hạn.";
+            TempData["ErrorMessage"] = "Chưa tải được thông tin thiết bị vì máy chủ dữ liệu chưa phản hồi. Vui lòng tải lại trang; nếu vẫn lỗi, hãy đăng nhập lại.";
             return View(new List<DeviceNodeViewModel>());
         }
 
@@ -761,10 +761,11 @@ public partial class FarmManagerController : Controller
         var isEdit = id.HasValue && id.Value > 0;
         var targetModal = isEdit ? $"#editDeviceModal-{id!.Value}" : "#addDeviceModal";
 
-        void StoreFormState(string errorMessage)
+        // Lỗi của form thiết bị chỉ hiện trong hộp thoại (lỗi mã thiết bị: ngay dưới ô mã), không bật thêm toast hay khung đầu trang.
+        void StoreFormState(string errorMessage, bool isCodeError = false)
         {
-            TempData["ErrorMessage"] = errorMessage;
             TempData["DeviceModalError"] = errorMessage;
+            TempData["DeviceForm_CodeError"] = isCodeError ? "1" : "0";
             TempData["DeviceForm_OpenModal"] = targetModal;
             TempData["DeviceForm_Code"] = trimmedCode;
             TempData["DeviceForm_GardenId"] = gardenId;
@@ -777,7 +778,7 @@ public partial class FarmManagerController : Controller
 
         if (string.IsNullOrWhiteSpace(trimmedCode))
         {
-            StoreFormState("Mã thiết bị không được để trống. Vui lòng nhập mã thiết bị (ví dụ: ESP32_ZONE_A_01).");
+            StoreFormState("Vui lòng nhập mã thiết bị, ví dụ ESP32_ZONE_A_01.", isCodeError: true);
             return RedirectToAction(nameof(Nodes));
         }
 
@@ -787,7 +788,7 @@ public partial class FarmManagerController : Controller
 
         if (duplicateExists)
         {
-            StoreFormState($"Mã thiết bị '{trimmedCode}' đã tồn tại trong cơ sở dữ liệu. Vui lòng kiểm tra lại hoặc nhập mã thiết bị khác.");
+            StoreFormState($"Mã {trimmedCode} đã được dùng cho một thiết bị khác. Hãy nhập mã khác.", isCodeError: true);
             return RedirectToAction(nameof(Nodes));
         }
 
@@ -894,18 +895,18 @@ public partial class FarmManagerController : Controller
 
             if (isUniqueConstraint)
             {
-                StoreFormState($"Mã thiết bị '{trimmedCode}' đã tồn tại trong cơ sở dữ liệu. Vui lòng nhập mã thiết bị khác.");
+                StoreFormState($"Mã {trimmedCode} đã được dùng cho một thiết bị khác. Hãy nhập mã khác.", isCodeError: true);
             }
             else
             {
-                StoreFormState("Không thể lưu thiết bị do xung đột dữ liệu cơ sở dữ liệu. Vui lòng kiểm tra lại.");
+                StoreFormState("Chưa lưu được thiết bị vì dữ liệu vừa bị thay đổi ở nơi khác. Hãy tải lại trang rồi thử lại.");
             }
         }
         catch (Exception ex)
         {
             _context.ChangeTracker.Clear();
             _logger.LogError(ex, "Lỗi khi lưu thiết bị {DeviceCode}", trimmedCode);
-            StoreFormState($"Đã xảy ra lỗi khi lưu thiết bị: {ex.Message}");
+            StoreFormState("Chưa lưu được thiết bị do lỗi hệ thống. Dữ liệu chưa bị thay đổi; vui lòng thử lại, nếu vẫn lỗi hãy báo quản trị hệ thống.");
         }
 
         if (!savedSuccessfully)
@@ -981,7 +982,7 @@ public partial class FarmManagerController : Controller
         {
             _context.ChangeTracker.Clear();
             _logger.LogError(ex, "Lỗi khi xóa thiết bị IoT #{Id}", id);
-            TempData["ErrorMessage"] = $"Không thể xóa thiết bị: {ex.Message}";
+            TempData["ErrorMessage"] = "Chưa xóa được thiết bị do lỗi hệ thống. Vui lòng thử lại, nếu vẫn lỗi hãy báo quản trị hệ thống.";
         }
         return RedirectToAction(nameof(Nodes));
     }
@@ -1182,7 +1183,7 @@ public partial class FarmManagerController : Controller
             || input.PumpDurationSeconds is < 5 or > 300
             || input.CooldownSeconds is < 10 or > 600)
         {
-            TempData["ErrorMessage"] = "Kiểm tra tên quy tắc, ngưỡng độ ẩm (ngưỡng bật phải nhỏ hơn ngưỡng dừng) và thời lượng tưới/nghỉ.";
+            TempData["ErrorMessage"] = DescribeRuleInputError(ruleName, input.DryThreshold, input.WetThreshold, input.PumpDurationSeconds, input.CooldownSeconds);
             return RedirectToAction(nameof(AutoIrrigation));
         }
 
@@ -1431,7 +1432,11 @@ public partial class FarmManagerController : Controller
     public async Task<IActionResult> Reports(int? gardenId, int days = 30, CancellationToken cancellationToken = default)
     {
         if (!ModelState.IsValid || days is not (7 or 30 or 90))
-            return BadRequest("Khoảng báo cáo phải là 7, 30 hoặc 90 ngày.");
+        {
+            // Link cũ hoặc gõ tay sai tham số: đưa về báo cáo 30 ngày và báo nhẹ, không hiện trang lỗi thô.
+            TempData["WarningMessage"] = "Báo cáo chỉ hỗ trợ 7, 30 hoặc 90 ngày. Đã chuyển sang báo cáo 30 ngày.";
+            return RedirectToAction(nameof(Reports), new { gardenId = ModelState.IsValid ? gardenId : null, days = 30 });
+        }
 
         var gardens = await GetScopedGardens().AsNoTracking()
             .OrderBy(g => g.Name).ThenBy(g => g.Id)
@@ -1538,6 +1543,21 @@ public partial class FarmManagerController : Controller
         [FromServices] IManagerReportService reports, bool resolved = true, CancellationToken ct = default)
         => await reports.SetParcelAlertAcknowledgedAsync(ReportActor, parcelId, id, resolved, ct) ? NoContent() : NotFound();
 
+    /// <summary>Trang Tổng quan: mọi thiết bị của mọi lô trong phạm vi, kèm số đo mới nhất, kết nối, trạng thái tưới, cảnh báo, bệnh hại.</summary>
+    [HttpGet]
+    public async Task<IActionResult> MonitoringOverview([FromServices] IManagerReportService reports, CancellationToken ct)
+        => Json(await reports.GetMonitoringOverviewAsync(ReportActor, ct));
+
+    /// <summary>Cảnh báo và bệnh hại mới nhất của mọi lô. filter: open | disease | all.</summary>
+    [HttpGet]
+    public async Task<IActionResult> RecentIncidents(string? filter, [FromServices] IManagerReportService reports, int take = 5, CancellationToken ct = default)
+        => Json(await reports.GetRecentIncidentsAsync(ReportActor, filter, take, ct));
+
+    /// <summary>Đánh dấu đã xử lý (hoặc mở lại) một cảnh báo bất kỳ trong phạm vi quản lý.</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcknowledgeAlert(long id, [FromServices] IManagerReportService reports, bool resolved = true, CancellationToken ct = default)
+        => await reports.SetAlertAcknowledgedAsync(ReportActor, id, resolved, ct) ? NoContent() : NotFound();
+
     #endregion
 
     #region CRUD Actions with Tenant Enforcement
@@ -1627,10 +1647,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["SuccessMessage"] = id.HasValue ? "Đã cập nhật vườn sâm." : "Đã tạo vườn sâm.";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to save garden through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để lưu vườn.";
+            TempData["ErrorMessage"] = "Vườn chưa được lưu vì máy chủ dữ liệu chưa phản hồi. Kiểm tra mạng rồi thử lại sau ít phút.";
         }
 
         return RedirectToAction(nameof(Gardens));
@@ -1801,10 +1821,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["SuccessMessage"] = $"Đã tạo thành công vườn sâm: {garden.Name}";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to create garden through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để tạo vườn.";
+            TempData["ErrorMessage"] = "Vườn chưa được tạo vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
         return RedirectToAction(nameof(Gardens));
     }
@@ -1827,10 +1847,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["SuccessMessage"] = $"Đã cập nhật vườn sâm: {garden.Name}";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to update garden through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để cập nhật vườn.";
+            TempData["ErrorMessage"] = "Vườn chưa được cập nhật vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
         return RedirectToAction(nameof(Gardens));
     }
@@ -1847,10 +1867,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["SuccessMessage"] = "Đã xóa vườn cùng các lô và thiết bị trực thuộc.";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to delete garden through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để xóa vườn.";
+            TempData["ErrorMessage"] = "Vườn chưa được xóa vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
         return RedirectToAction(nameof(Gardens));
     }
@@ -1880,10 +1900,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["SuccessMessage"] = id.HasValue ? "Đã lưu thay đổi lô canh tác." : "Đã thêm lô vào vườn.";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to save parcel through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để lưu lô.";
+            TempData["ErrorMessage"] = "Lô chưa được lưu vì máy chủ dữ liệu chưa phản hồi. Kiểm tra mạng rồi thử lại sau ít phút.";
         }
 
         return ReturnToPage();
@@ -1901,10 +1921,10 @@ public partial class FarmManagerController : Controller
             else
                 TempData["SuccessMessage"] = "Đã xóa lô canh tác.";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to delete parcel through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để xóa lô.";
+            TempData["ErrorMessage"] = "Lô chưa được xóa vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
         return RedirectToAction(nameof(Gardens));
     }
@@ -1923,10 +1943,10 @@ public partial class FarmManagerController : Controller
             }
             TempData["SuccessMessage"] = $"Đã tạo thành công lô canh tác: {parcel.Name}";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to create parcel through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để tạo lô.";
+            TempData["ErrorMessage"] = "Lô chưa được tạo vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
         return RedirectToAction(nameof(Parcels));
     }
@@ -1945,10 +1965,10 @@ public partial class FarmManagerController : Controller
             }
             TempData["SuccessMessage"] = $"Đã cập nhật lô canh tác: {parcel.Name}";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to update parcel through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để cập nhật lô.";
+            TempData["ErrorMessage"] = "Lô chưa được cập nhật vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
         return RedirectToAction(nameof(Parcels));
     }
@@ -1971,10 +1991,10 @@ public partial class FarmManagerController : Controller
             }
             TempData["SuccessMessage"] = "Đã xóa lô canh tác.";
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to delete parcel through IGMS WebApi");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi để xóa lô.";
+            TempData["ErrorMessage"] = "Lô chưa được xóa vì máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
         return ReturnToPage();
     }
@@ -1988,10 +2008,10 @@ public partial class FarmManagerController : Controller
                 "api/telemetry/latest");
             return Ok(data ?? new List<TelemetryDto>());
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Failed to load latest telemetry from IGMS WebApi");
-            return StatusCode(503, new { message = "WebApi không khả dụng." });
+            return StatusCode(503, new { message = "Máy chủ dữ liệu chưa phản hồi." });
         }
     }
 
@@ -2079,18 +2099,53 @@ public partial class FarmManagerController : Controller
         }
     }
 
+    /// <summary>
+    /// Câu báo lỗi cho người dùng khi máy chủ dữ liệu từ chối thao tác. Không bao giờ hiện nguyên nội dung
+    /// phản hồi (JSON, HTML, câu tiếng Anh): chỉ dùng câu kiểm tra dữ liệu do API soạn, còn lại dùng câu của web.
+    /// </summary>
     private static async Task<string> GetApiErrorAsync(HttpResponseMessage response, string fallback)
     {
         var body = await response.Content.ReadAsStringAsync();
         return response.StatusCode switch
         {
-            System.Net.HttpStatusCode.Unauthorized => "Phiên đăng nhập hết hạn. Hãy đăng nhập lại.",
-            System.Net.HttpStatusCode.Forbidden => "Tài khoản không được phân công quản lý vườn này.",
-            System.Net.HttpStatusCode.NotFound => "Không tìm thấy lô canh tác.",
+            System.Net.HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử lại.",
+            System.Net.HttpStatusCode.Forbidden => "Tài khoản của bạn chưa được phân công quản lý mục này.",
+            System.Net.HttpStatusCode.NotFound => $"{fallback} Mục này có thể đã bị xóa; hãy tải lại trang.",
+            System.Net.HttpStatusCode.Conflict => $"{fallback} Dữ liệu vừa được thay đổi ở nơi khác; hãy tải lại trang rồi thử lại.",
             System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.UnprocessableEntity =>
-                ReadValidationMessages(body) ?? (string.IsNullOrWhiteSpace(body) ? fallback : body),
-            _ => fallback
+                ReadValidationMessages(body) ?? ReadApiMessage(body) ?? $"{fallback} Một số thông tin chưa hợp lệ, hãy kiểm tra lại các ô đã nhập.",
+            _ => $"{fallback} Máy chủ dữ liệu đang gặp sự cố, vui lòng thử lại sau ít phút."
         };
+    }
+
+    /// <summary>Đọc trường "message" tiếng Việt mà API tự soạn ({"message":"..."}); bỏ qua mọi dạng khác.</summary>
+    private static string? ReadApiMessage(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body) || !body.TrimStart().StartsWith('{')) return null;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(body);
+            return document.RootElement.TryGetProperty("message", out var message)
+                && message.ValueKind == System.Text.Json.JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(message.GetString())
+                ? message.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Nói rõ ô nào sai trong form quy tắc tưới (dự phòng khi trình duyệt bỏ qua kiểm tra phía giao diện).</summary>
+    private static string DescribeRuleInputError(string ruleName, double dry, double wet, int pumpSeconds, int cooldownSeconds)
+    {
+        if (ruleName.Length == 0) return "Chưa lưu được quy tắc: vui lòng nhập tên quy tắc.";
+        if (ruleName.Length > 200) return "Chưa lưu được quy tắc: tên quy tắc tối đa 200 ký tự.";
+        if (dry is < 0 or > 100 || wet is < 0 or > 100) return "Chưa lưu được quy tắc: ngưỡng độ ẩm phải từ 0 đến 100%.";
+        if (dry >= wet) return $"Chưa lưu được quy tắc: ngưỡng bật tưới ({dry:0.#}%) phải nhỏ hơn ngưỡng dừng ({wet:0.#}%).";
+        if (pumpSeconds is < 5 or > 300) return "Chưa lưu được quy tắc: thời gian tưới mỗi lần phải từ 5 đến 300 giây.";
+        return "Chưa lưu được quy tắc: thời gian nghỉ ngấm phải từ 10 đến 600 giây.";
     }
 
     #endregion

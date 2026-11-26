@@ -1,0 +1,195 @@
+/* ==========================================================================
+   IGMS · Trang Tổng quan FarmManager (Views/FarmManager/Index.cshtml) · ov-*
+   Dùng lại ig-* và ma-* trong manager-analytics.css; file này chỉ thêm ma trận thiết bị và danh sách sự cố.
+   ========================================================================== */
+.ov-page.is-refreshing [data-ov="refresh"] .bi { animation: ov-spin .8s linear infinite; }
+@keyframes ov-spin { to { transform: rotate(360deg); } }
+
+.ov-panel-head { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 16px 20px 12px; }
+.ov-toolbar { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 0 20px 14px; border-bottom: 1px solid #e2e8f0; }
+.ov-toolbar-note { font-size: 12.5px; color: #64748b; font-variant-numeric: tabular-nums; }
+.ov-muted { font-size: 12.5px; color: #64748b; }
+.ov-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font-size: 12.5px; font-weight: 600; color: var(--igms-primary, #059669); text-decoration: none; white-space: nowrap; }
+.ov-link:hover { color: var(--igms-primary-dark, #047857); }
+.ig-seg-count.is-green { background: #dcfce7; color: #047857; }
+
+/* ---------- Ô chọn vườn / lô có tìm kiếm (ov-combo) ---------- */
+.ov-page .ig-search input:focus, .ov-page .ig-search input:focus-visible { outline: none; box-shadow: none; }
+.ov-combo { position: relative; display: flex; flex-direction: row; align-items: center; width: 220px; max-width: 100%; height: 34px; padding: 0 30px 0 32px; border: 1px solid #e2e8f0; border-radius: 9px; background: #ffffff; }
+.ov-combo:focus-within, .ov-combo.is-open { border-color: var(--igms-primary, #059669); box-shadow: 0 0 0 3px rgba(5, 150, 105, .12); }
+.ov-combo-icon { position: absolute; left: 11px; font-size: 14px; color: #64748b; pointer-events: none; }
+.ov-combo.has-value .ov-combo-icon { color: var(--igms-primary, #059669); }
+.ov-combo-input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; font-size: 13px; color: #0f172a; text-overflow: ellipsis; }
+.ov-combo-input:focus, .ov-combo-input:focus-visible { outline: none; box-shadow: none; }
+.ov-combo-input::placeholder { color: #334155; }
+.ov-combo.is-open .ov-combo-input::placeholder { color: #94a3b8; }
+.ov-combo.has-value .ov-combo-input { font-weight: 600; }
+.ov-combo-caret { position: absolute; right: 10px; font-size: 13px; color: #64748b; cursor: pointer; transition: transform .15s ease; }
+.ov-combo.is-open .ov-combo-caret { transform: rotate(180deg); }
+.ov-combo-clear { position: absolute; right: 28px; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: #f1f5f9; color: #475569; font-size: 14px; }
+.ov-combo-clear:hover { background: #e2e8f0; color: #0f172a; }
+.ov-combo.has-value { padding-right: 52px; }
+.ov-combo-menu { display: none; position: absolute; left: -1px; top: calc(100% + 6px); z-index: 30; width: max(100%, 280px); max-height: 300px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
+.ov-combo.is-open .ov-combo-menu { display: block; }
+.ov-combo-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 13px; color: #0f172a; }
+.ov-combo-option:hover, .ov-combo-option.is-active { background: #f1f5f9; }
+.ov-combo-option.is-selected { background: #ecfdf5; color: #047857; font-weight: 600; }
+.ov-combo-option > .bi { grid-column: 2; grid-row: 1 / span 2; font-size: 15px; color: var(--igms-primary, #059669); }
+.ov-combo-label { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-combo-label mark { padding: 0; background: #fef3c7; color: inherit; border-radius: 2px; }
+.ov-combo-sub { grid-column: 1; font-size: 11.5px; font-weight: 400; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-combo-option.is-switch { border: 1px dashed #bae6fd; margin-top: 4px; }
+.ov-combo-option.is-switch > .bi { color: #0284c7; }
+.ov-combo-empty, .ov-combo-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px; font-size: 12.5px; color: #64748b; line-height: 1.45; }
+.ov-combo-note { background: #f0f9ff; color: #075985; border-radius: 8px; }
+.ov-combo-note strong { color: #0c4a6e; }
+.ov-combo-empty .bi, .ov-combo-note .bi { font-size: 14px; margin-top: 1px; }
+
+/* ---------- Group heads ("Cần chú ý", "Hoạt động bình thường") ---------- */
+.ov-group-head { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 12px 20px; font-size: 13.5px; font-weight: 700; color: #0f172a; }
+.ov-group-head + .ov-group-head, .ov-table-wrap + .ov-group-head, .ov-empty + .ov-group-head { border-top: 1px solid #e2e8f0; }
+.ov-group-head.is-collapsible { cursor: pointer; user-select: none; }
+.ov-group-head.is-collapsible:hover { background: #f8fafc; }
+.ov-group-head:focus-visible { outline: 2px solid var(--igms-primary, #059669); outline-offset: -2px; }
+.ov-chevron { color: #64748b; font-size: 14px; }
+.ov-group-icon { width: 26px; height: 26px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; font-size: 14px; }
+.ov-group-icon.is-critical { background: #fef2f2; color: #dc2626; }
+.ov-group-icon.is-ok { background: #ecfdf5; color: #059669; }
+.ov-group-hint { margin-left: auto; font-size: 12px; font-weight: 500; color: #64748b; }
+
+/* ---------- Matrix table ---------- */
+.ov-table-wrap { overflow-x: auto; }
+.ov-table { width: 100%; min-width: 980px; border-collapse: collapse; table-layout: fixed; }
+.ov-table col.c-device { width: 22%; }
+.ov-table col.c-val { width: 9%; }
+.ov-table col.c-issue { width: 15%; }
+.ov-table col.c-conn { width: 16%; }
+.ov-table col.c-water { width: 13%; }
+.ov-table col.c-act { width: 7%; }
+.ov-table th { padding: 9px 10px; background: #f8fafc; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #64748b; white-space: nowrap; text-align: left; }
+.ov-table td { padding: 9px 10px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #0f172a; vertical-align: middle; min-width: 0; }
+.ov-table th:first-child, .ov-table td:first-child { padding-left: 20px; }
+.ov-table th:last-child, .ov-table td:last-child { padding-right: 20px; }
+.ov-table td .ig-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+.ov-parcel td { background: #fbfcfd; padding-top: 9px; padding-bottom: 9px; }
+.ov-parcel-row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.ov-parcel-name, .ov-parcel-flags { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.ov-parcel-name strong { font-size: 14px; }
+.ov-crumb { font-size: 12.5px; color: #64748b; }
+.ov-note td { padding-left: 52px !important; font-size: 12.5px; color: #64748b; }
+
+.ov-device { cursor: pointer; }
+.ov-device:hover td { background: #f8fafc; }
+.ov-device:focus-visible { outline: 2px solid var(--igms-primary, #059669); outline-offset: -2px; }
+.ov-dev { position: relative; display: flex; flex-direction: row; align-items: center; gap: 10px; min-width: 0; padding-left: 22px; }
+.ov-dev::before { content: ""; position: absolute; left: 6px; top: -14px; bottom: 50%; width: 10px; border-left: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1; border-bottom-left-radius: 6px; }
+.ov-dev-icon { width: 30px; height: 30px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; font-size: 15px; }
+.ov-dev-icon.is-ok { background: #ecfdf5; color: #059669; }
+.ov-dev-icon.is-warning { background: #fffbeb; color: #d97706; }
+.ov-dev-icon.is-critical { background: #fef2f2; color: #dc2626; }
+.ov-dev-icon.is-nodata { background: #f1f5f9; color: #64748b; }
+.ov-code { font-family: var(--bs-font-monospace); font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-dev-type { font-size: 11.5px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ov-val { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-val i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ov-val.is-ok { background: #ecfdf5; color: #047857; }
+.ov-val.is-warning { background: #fffbeb; color: #b45309; }
+.ov-val.is-critical { background: #fef2f2; color: #b91c1c; }
+.ov-val.is-nodata { background: #f1f5f9; color: #64748b; }
+.ov-na { color: #94a3b8; font-size: 12.5px; white-space: nowrap; }
+.ov-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; display: inline-block; flex-shrink: 0; }
+
+/* ---------- Kebab menu ---------- */
+.ov-kebab { position: relative; display: inline-block; }
+.ov-kebab-btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; color: #64748b; font-size: 15px; }
+.ov-kebab-btn:hover, .ov-kebab.is-open .ov-kebab-btn { border-color: var(--igms-primary, #059669); color: var(--igms-primary, #059669); }
+.ov-kebab.is-open .ov-kebab-btn { box-shadow: 0 0 0 3px rgba(5, 150, 105, .12); }
+.ov-menu { display: none; position: absolute; right: 0; top: 36px; z-index: 20; width: 260px; padding: 6px; text-align: left; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .12); }
+.ov-kebab.is-open .ov-menu { display: block; }
+.ov-menu hr { margin: 4px 0; border: 0; border-top: 1px solid #e2e8f0; opacity: 1; }
+.ov-menu-item { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; font-size: 13px; font-weight: 600; color: #0f172a; text-align: left; text-decoration: none; }
+.ov-menu-item:hover { background: #f6f8fa; color: #0f172a; }
+.ov-menu-item .bi { font-size: 16px; color: #64748b; margin-top: 1px; }
+.ov-menu-item small { display: block; font-size: 11.5px; font-weight: 400; color: #64748b; }
+.ov-menu-item.is-good, .ov-menu-item.is-good .bi { color: #047857; }
+
+/* ---------- Empty state and footer ---------- */
+.ov-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 16px; text-align: center; border-top: 1px solid #e2e8f0; }
+.ov-empty-icon { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: #f1f5f9; color: #64748b; font-size: 20px; margin-bottom: 4px; }
+.ov-empty.is-good .ov-empty-icon { background: #ecfdf5; color: #059669; }
+.ov-empty-title { font-size: 14px; font-weight: 700; color: #0f172a; }
+.ov-matrix-foot { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 20px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; }
+.ov-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ov-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.ov-legend .ov-dot { width: 7px; height: 7px; }
+.ov-dot.is-ok { background: #059669; }
+.ov-dot.is-warning { background: #d97706; }
+.ov-dot.is-critical { background: #dc2626; }
+.ov-dot.is-water { background: #0284c7; }
+.ov-dot.is-nodata { background: #94a3b8; }
+
+/* ---------- Incident list (uses ig-list-*) ---------- */
+.ov-inc-cols { grid-template-columns: minmax(0, 1fr) 200px 130px 120px 130px; }
+.ov-inc-where { font-size: 13px; color: #0f172a; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ig-row-icon.sev-ok { background: #ecfdf5; color: #059669; }
+.ov-incidents .ig-list-foot { border-top: 1px solid #e2e8f0; }
+@media (max-width: 991.98px) {
+    .ov-inc-cols { grid-template-columns: minmax(0, 1fr) auto; }
+    .ov-inc-cols .ov-inc-where, .ov-inc-cols .ig-row-time { grid-column: 1; }
+}
+
+/* ---------- KPI split bars ---------- */
+.ma-split-bar .s-bad { background: #dc2626; }
+.ma-split-bar .s-warn { background: #d97706; }
+.ma-split-bar .s-ok { background: #059669; }
+.overview-status-pill.is-warn { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+
+@media (max-width: 767.98px) {
+    .ov-panel-head, .ov-group-head, .ov-matrix-foot { padding-left: 14px; padding-right: 14px; }
+    .ov-toolbar { padding: 0 14px 12px; }
+    .ov-toolbar .ig-search, .ov-toolbar .ov-combo { width: 100%; }
+    .ov-toolbar-note { margin-left: 0 !important; }
+    .ov-panel-head .ig-seg { max-width: 100%; overflow-x: auto; }
+}
+
+/* ---------- Dark theme ---------- */
+[data-theme="dark"] .ov-toolbar, [data-theme="dark"] .ov-group-head + .ov-group-head, [data-theme="dark"] .ov-table-wrap + .ov-group-head,
+[data-theme="dark"] .ov-empty + .ov-group-head, [data-theme="dark"] .ov-table th, [data-theme="dark"] .ov-table td, [data-theme="dark"] .ov-empty,
+[data-theme="dark"] .ov-matrix-foot, [data-theme="dark"] .ov-incidents .ig-list-foot, [data-theme="dark"] .ov-kebab-btn, [data-theme="dark"] .ov-menu,
+[data-theme="dark"] .ov-menu hr { border-color: var(--igms-night-line, #35434a) !important; }
+[data-theme="dark"] .ov-table th, [data-theme="dark"] .ov-parcel td { background: rgba(255, 255, 255, .04); }
+[data-theme="dark"] .ov-device:hover td, [data-theme="dark"] .ov-group-head.is-collapsible:hover, [data-theme="dark"] .ov-menu-item:hover { background: rgba(255, 255, 255, .06); }
+[data-theme="dark"] .ov-kebab-btn, [data-theme="dark"] .ov-menu { background: var(--igms-night-surface, #17242a); }
+[data-theme="dark"] .ov-group-head, [data-theme="dark"] .ov-table td, [data-theme="dark"] .ov-code, [data-theme="dark"] .ov-empty-title,
+[data-theme="dark"] .ov-menu-item, [data-theme="dark"] .ov-inc-where, [data-theme="dark"] .ov-parcel-name strong { color: var(--igms-night-text, #e5e7eb); }
+[data-theme="dark"] .ov-muted, [data-theme="dark"] .ov-crumb, [data-theme="dark"] .ov-dev-type, [data-theme="dark"] .ov-toolbar-note,
+[data-theme="dark"] .ov-matrix-foot, [data-theme="dark"] .ov-menu-item small, [data-theme="dark"] .ov-note td, [data-theme="dark"] .ov-group-hint { color: var(--igms-night-muted, #94a3b8); }
+[data-theme="dark"] .ov-val.is-ok, [data-theme="dark"] .ov-dev-icon.is-ok, [data-theme="dark"] .ov-group-icon.is-ok, [data-theme="dark"] .ig-row-icon.sev-ok,
+[data-theme="dark"] .ig-seg-count.is-green, [data-theme="dark"] .ov-empty.is-good .ov-empty-icon { background: rgba(5, 150, 105, .16); color: #34d399; }
+[data-theme="dark"] .ov-val.is-warning, [data-theme="dark"] .ov-dev-icon.is-warning { background: rgba(217, 119, 6, .16); color: #fbbf24; }
+[data-theme="dark"] .ov-val.is-critical, [data-theme="dark"] .ov-dev-icon.is-critical, [data-theme="dark"] .ov-group-icon.is-critical { background: rgba(220, 38, 38, .16); color: #f87171; }
+[data-theme="dark"] .ov-val.is-nodata, [data-theme="dark"] .ov-dev-icon.is-nodata, [data-theme="dark"] .ov-empty-icon { background: rgba(255, 255, 255, .06); color: #94a3b8; }
+[data-theme="dark"] .ov-page .ig-card-title, [data-theme="dark"] .ov-page .overview-title { color: var(--igms-night-text, #e5e7eb); }
+[data-theme="dark"] .ov-page .ig-btn-primary { background: var(--igms-primary, #059669); border-color: var(--igms-primary, #059669); color: #ffffff; }
+[data-theme="dark"] .ov-combo, [data-theme="dark"] .ov-combo-menu { background: var(--igms-night-surface, #17242a); border-color: var(--igms-night-line, #35434a); }
+[data-theme="dark"] .ov-combo-input, [data-theme="dark"] .ov-combo-option { color: var(--igms-night-text, #e5e7eb); }
+[data-theme="dark"] .ov-combo-input::placeholder { color: var(--igms-night-muted, #94a3b8); }
+[data-theme="dark"] .ov-combo-option:hover, [data-theme="dark"] .ov-combo-option.is-active, [data-theme="dark"] .ov-combo-clear { background: rgba(255, 255, 255, .08); color: var(--igms-night-text, #e5e7eb); }
+[data-theme="dark"] .ov-combo-option.is-selected { background: rgba(5, 150, 105, .16); color: #34d399; }
+[data-theme="dark"] .ov-combo-sub, [data-theme="dark"] .ov-combo-empty { color: var(--igms-night-muted, #94a3b8); }
+[data-theme="dark"] .ov-combo-note { background: rgba(2, 132, 199, .14); color: #bae6fd; }
+[data-theme="dark"] .ov-combo-note strong { color: #e0f2fe; }
+[data-theme="dark"] .ov-combo-label mark { background: rgba(251, 191, 36, .3); }
+[data-theme="dark"] .ov-dev::before { border-color: var(--igms-night-line, #35434a); }
+[data-theme="dark"] .overview-status-pill.is-warn { background: rgba(217, 119, 6, .16); color: #fbbf24; border-color: transparent; }
+
+/* ---------- Print ---------- */
+@media print {
+    .ov-table { min-width: 0; }
+    .ov-table th, .ov-table td { padding: 5px 6px; font-size: 9pt; }
+    .ov-matrix, .ov-incidents { break-inside: auto; }
+    .ov-device { break-inside: avoid; }
+    .ov-menu { display: none !important; }
+}
