@@ -18,26 +18,32 @@
     </div>
 
     <div class="mb-4">
-        <label asp-for="Role" class="form-label fw-medium">Vai trò</label>
-        <select asp-for="Role" asp-items="Model.Roles" class="form-select igms-choices" data-search-placeholder="Tìm vai trò...">
+        <label class="form-label fw-medium">Vai trò</label>
+        @* Thẻ vai trò do user-garden-picker.js vẽ; giá trị thật nằm trong select ẩn bên dưới. *@
+        <div class="ugp-roles" data-user-role-picker></div>
+        <select asp-for="Role" asp-items="Model.Roles" class="d-none" aria-hidden="true" tabindex="-1">
             <option value="">-- Chọn vai trò --</option>
         </select>
         <span asp-validation-for="Role" class="text-danger"></span>
     </div>
 
     <div class="mb-4" data-garden-assignment-section>
-        <label class="form-label fw-medium">Phân công vườn</label>
+        <div class="ugp-label-row">
+            <label class="form-label fw-medium">Phân công vườn</label>
+            <a asp-controller="GardenStaff" asp-action="Index">Nhân sự vườn <i class="bi bi-box-arrow-up-right"></i></a>
+        </div>
+        @* Ô chọn vườn có tìm kiếm (user-garden-picker.js). Hai select ẩn giữ giá trị gửi lên server. *@
+        <div data-garden-picker data-options="@(Json.Serialize(Model.GardenOptions).ToString())" data-original-id="@Model.OriginalAssignedGardenId"></div>
         <div data-garden-single-wrap>
-            <select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="form-select igms-choices" data-search-placeholder="Tìm kiếm vườn...">
+            <select asp-for="AssignedGardenId" asp-items="Model.Gardens" class="d-none" aria-hidden="true" tabindex="-1">
                 <option value="">-- Chưa phân công --</option>
             </select>
             <span asp-validation-for="AssignedGardenId" class="text-danger"></span>
         </div>
         <div data-garden-multi-wrap class="d-none">
-            <select asp-for="AssignedGardenIds" asp-items="Model.Gardens" multiple class="form-select igms-choices" data-search-placeholder="Tìm và chọn nhiều vườn..." data-placeholder="Chọn một hoặc nhiều vườn..."></select>
+            <select asp-for="AssignedGardenIds" asp-items="Model.Gardens" multiple class="d-none" aria-hidden="true" tabindex="-1"></select>
             <span asp-validation-for="AssignedGardenIds" class="text-danger"></span>
         </div>
-        <div class="form-text text-muted">Đi đến trang <a asp-controller="GardenStaff" asp-action="Index">Nhân sự vườn</a> để quản lý chi tiết theo từng vườn.</div>
     </div>
 
     <div class="mb-4 form-check form-switch pt-2">
