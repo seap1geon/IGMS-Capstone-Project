@@ -81,7 +81,7 @@ public sealed class IrrigationController(IHttpClientFactory clients, IServicePro
         }
         catch (HttpRequestException)
         {
-            return StatusCode(503, new { message = "Không xác định được kết quả kết nối API. Không tự gửi lại lệnh; hãy kiểm tra trạng thái." });
+            return StatusCode(503, new { message = "Chưa rõ lệnh đã tới thiết bị hay chưa vì máy chủ dữ liệu không phản hồi. Hệ thống không tự gửi lại; hãy kiểm tra trạng thái thiết bị trước khi bấm lại." });
         }
     }
 }

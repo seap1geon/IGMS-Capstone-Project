@@ -336,7 +336,9 @@ public class AccountController : Controller
     [HttpGet]
     public IActionResult AccessDenied()
     {
-        return View();
+        // Dùng chung trang lỗi của IGMS (tiếng Việt, giữ layout theo vai trò) thay cho trang tiếng Anh cũ.
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return View("~/Views/Shared/Error.cshtml", ErrorViewModel.For(403, HttpContext.TraceIdentifier));
     }
 
     // ========================

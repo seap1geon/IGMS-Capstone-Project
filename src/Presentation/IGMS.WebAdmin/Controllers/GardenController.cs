@@ -4,6 +4,7 @@ using IGMS.Application.DTOs;
 using IGMS.WebAdmin.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using static IGMS.WebAdmin.Controllers.BackendErrors;
 
 namespace IGMS.WebAdmin.Controllers;
 
@@ -27,10 +28,10 @@ public class GardenController : Controller
             var gardens = await Api().GetFromJsonAsync<List<GardenResponseDto>>("api/gardens") ?? new();
             return View(new GardenPageViewModel { Gardens = gardens });
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Unable to load gardens from WebApi");
-            TempData["ErrorMessage"] = "Không tải được danh sách vườn từ WebApi.";
+            TempData["ErrorMessage"] = "Chưa tải được danh sách vườn vì máy chủ dữ liệu chưa phản hồi. Vui lòng tải lại trang.";
             return View(new GardenPageViewModel());
         }
     }
@@ -99,10 +100,10 @@ public class GardenController : Controller
                 _ => failure
             };
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Garden mutation failed because WebApi is unavailable");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi.";
+            TempData["ErrorMessage"] = "Máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
     }
 }

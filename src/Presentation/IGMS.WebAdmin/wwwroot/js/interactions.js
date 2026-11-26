@@ -5,8 +5,10 @@
     if (!notice?.showModal || !confirmation || !editor) return;
 
     // Toast Notification System (Modern Non-blocking UX)
-    window.igmsToast = (message, type = 'success', duration = 3500) => {
+    window.igmsToast = (message, type = 'success', duration) => {
         if (!message) return;
+        // Lỗi và cảnh báo hiện lâu hơn để người dùng kịp đọc.
+        if (duration === undefined) duration = type === 'danger' || type === 'warning' ? 6000 : 3500;
         const container = document.getElementById('igms-toast-container') || document.body;
         
         const toast = document.createElement('div');
@@ -26,13 +28,14 @@
         toast.innerHTML = `
             <div class="d-flex p-3 align-items-center">
                 <i class="bi ${iconClass} fs-5 me-3 flex-shrink-0" aria-hidden="true"></i>
-                <div class="toast-body p-0 flex-grow-1 text-break lh-sm">
-                    ${message}
-                </div>
+                <div class="toast-body p-0 flex-grow-1 text-break lh-sm"></div>
                 <button type="button" class="btn-close ms-2 me-0 p-1 flex-shrink-0" aria-label="Đóng"></button>
             </div>
             <div class="igms-toast-progress"><div class="igms-toast-progress-bar"></div></div>
         `;
+
+        // Nội dung có thể chứa dữ liệu người dùng nhập (mã thiết bị, tên vườn): luôn gán dạng chữ, không dạng HTML.
+        toast.querySelector('.toast-body').textContent = String(message);
 
         const progressBar = toast.querySelector('.igms-toast-progress-bar');
         if (progressBar && duration > 0) {
@@ -104,8 +107,56 @@
     const flash = document.getElementById('igms-flash');
     if (flash) {
         if (flash.dataset.error) window.igmsNotify(flash.dataset.error, true);
+        if (flash.dataset.warning) window.igmsToast(flash.dataset.warning, 'warning');
         if (flash.dataset.success) window.igmsNotify(flash.dataset.success);
     }
+
+    const confirmSymbol = confirmation.querySelector('.igms-dialog-symbol');
+    const confirmCancel = confirmation.querySelector('button[value="cancel"]');
+    function setConfirmTone(tone) {
+        if (!confirmSymbol) return;
+        confirmSymbol.className = 'igms-dialog-symbol ' + (tone === 'danger' ? 'igms-dialog-danger' : tone === 'info' ? 'igms-dialog-info' : 'igms-dialog-warning');
+        confirmSymbol.textContent = tone === 'info' ? 'i' : '!';
+    }
+
+    /**
+     * Hộp xác nhận của IGMS thay cho window.confirm của trình duyệt.
+     * Trả về Promise<boolean>: true khi người dùng bấm nút xác nhận.
+     * tone: 'warning' (mặc định), 'danger' (thao tác mất dữ liệu, nút đỏ), 'info'.
+     * Đặt confirmText rỗng ('') để hiện dạng thông báo một nút.
+     */
+    window.igmsConfirm = ({ title, message, confirmText = 'Xác nhận', cancelText = 'Hủy', tone = 'warning' } = {}) =>
+        new Promise(resolve => {
+            if (confirmation.open) { resolve(false); return; }
+            confirmation.querySelector('h2').textContent = title || 'Xác nhận thao tác';
+            confirmation.querySelector('p').textContent = message || '';
+            const button = document.getElementById('igms-confirm-submit');
+            const singleButton = confirmText === '';
+            button.hidden = singleButton;
+            button.textContent = confirmText || 'Xác nhận';
+            button.className = 'btn ' + (tone === 'danger' ? 'igms-btn-danger' : 'igms-btn-primary');
+            if (confirmCancel) {
+                confirmCancel.textContent = singleButton ? 'Đã hiểu' : cancelText;
+                confirmCancel.className = 'btn ' + (singleButton ? 'igms-btn-primary' : 'igms-btn-secondary');
+            }
+            setConfirmTone(tone);
+            // Khi mở trên một modal Bootstrap, tạm tắt bẫy focus của modal để bấm được nút trong hộp xác nhận.
+            const traps = [...document.querySelectorAll('.modal.show')]
+                .map(el => window.bootstrap?.Modal?.getInstance(el)?._focustrap)
+                .filter(trap => trap?.deactivate);
+            traps.forEach(trap => trap.deactivate());
+            confirmation.returnValue = '';
+            confirmation.addEventListener('close', () => {
+                traps.forEach(trap => trap.activate());
+                button.hidden = false;
+                if (confirmCancel) { confirmCancel.textContent = 'Hủy'; confirmCancel.className = 'btn igms-btn-secondary'; }
+                resolve(confirmation.returnValue === 'confirm');
+            }, { once: true });
+            confirmation.showModal();
+        });
+    /** Thông báo một nút của IGMS thay cho window.alert. */
+    window.igmsAlert = ({ title = 'Cần kiểm tra lại', message, tone = 'warning' } = {}) =>
+        window.igmsConfirm({ title, message, confirmText: '', tone }).then(() => undefined);
 
     const confirmed = new WeakSet();
     document.addEventListener('submit', event => {
@@ -119,6 +170,7 @@
         const button = document.getElementById('igms-confirm-submit');
         button.textContent = form.dataset.confirmAction || 'Xác nhận';
         button.className = 'btn ' + (form.dataset.confirmDanger === 'true' ? 'igms-btn-danger' : 'igms-btn-primary');
+        setConfirmTone(form.dataset.confirmDanger === 'true' ? 'danger' : 'warning');
         confirmation.returnValue = '';
         const submitter = event.submitter;
         confirmation.addEventListener('close', () => {
