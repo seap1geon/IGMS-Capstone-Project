@@ -52,7 +52,7 @@ public sealed class FarmManagerWorkspacePage : ContentPage
         _devicesView = new FarmDevicesPage(_management);
         _telemetryView = new FarmTelemetryPage(_management, _telemetryHub);
         _irrigationView = new FarmIrrigationPage(_api);
-        _moreView = new FarmMorePage(_api, _management);
+        _moreView = new FarmMorePage(_api, _management, _telemetryHub);
 
         _bodyContainer = new ContentView
         {
@@ -133,7 +133,7 @@ public sealed class FarmManagerWorkspacePage : ContentPage
             }
         };
 
-        Grid.SetColumn((IView)topBar.Content, 0);
+        Grid.SetColumn((BindableObject)topBar.Content!, 0);
 
         var bottomNav = CreateBottomNavBar();
 

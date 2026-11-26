@@ -8,14 +8,16 @@ public sealed class FarmMorePage : ContentView
 {
     private readonly FarmManagerApi _api;
     private readonly ManagementService _management;
+    private readonly TelemetryHubService _telemetryHub;
     private readonly Label _unreadBadge = new() { FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White };
     private readonly Border _unreadChip;
     private readonly Label _serverLabel = ManagerUi.Caption("", 12);
 
-    public FarmMorePage(FarmManagerApi api, ManagementService management)
+    public FarmMorePage(FarmManagerApi api, ManagementService management, TelemetryHubService telemetryHub)
     {
         _api = api;
         _management = management;
+        _telemetryHub = telemetryHub;
         BackgroundColor = ManagerUi.PageBackground;
 
         _unreadChip = new Border
@@ -41,7 +43,7 @@ public sealed class FarmMorePage : ContentView
                 Item("Báo cáo vi khí hậu", "Độ ẩm đất, nhiệt độ, tưới và cảnh báo theo vườn, lô và kỳ báo cáo.",
                     () => ManagerUi.PushAsync(new FarmReportsPage(_api))),
                 Item("Số đo trực tiếp", "Số đo mới nhất của từng thiết bị, tự làm mới.",
-                    () => ManagerUi.PushAsync(new FarmTelemetryHostPage(_management))),
+                    () => ManagerUi.PushAsync(new FarmTelemetryHostPage(_management, _telemetryHub))),
                 ManagerUi.SectionLabel("Quản lý"),
                 Item("Bệnh hại theo lô", "Ghi nhận bệnh, đánh dấu đã xử lý; bệnh rễ/củ tự đổi quy tắc tưới.",
                     () => ManagerUi.PushAsync(new FarmDiseasePage(_api))),
@@ -104,11 +106,11 @@ public sealed class FarmTelemetryHostPage : ContentPage
 {
     private readonly FarmTelemetryPage _telemetry;
 
-    public FarmTelemetryHostPage(ManagementService management)
+    public FarmTelemetryHostPage(ManagementService management, TelemetryHubService telemetryHub)
     {
         Title = "Số đo trực tiếp";
         BackgroundColor = ManagerUi.PageBackground;
-        _telemetry = new FarmTelemetryPage(management);
+        _telemetry = new FarmTelemetryPage(management, telemetryHub);
 
         var back = ManagerUi.SecondaryBtn("‹ Quay lại", () => Navigation.PopAsync());
         back.HorizontalOptions = LayoutOptions.Start;

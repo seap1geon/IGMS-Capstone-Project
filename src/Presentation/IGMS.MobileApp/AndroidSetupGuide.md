@@ -49,13 +49,13 @@ Nếu `adb` chưa nằm trong `PATH`, mở **Tools → Android → Android Adb C
 Từ thư mục gốc repository:
 
 ```powershell
-dotnet build .\src\Presentation\IGMS.MobileApp\IGMS.MobileApp.csproj -f net10.0-android
+dotnet build .\src\Presentation\IGMS.MobileApp\IGMS.MobileApp.csproj -f net8.0-android
 ```
 
 Để build và triển khai lên thiết bị/emulator đang kết nối:
 
 ```powershell
-dotnet build .\src\Presentation\IGMS.MobileApp\IGMS.MobileApp.csproj -t:Run -f net10.0-android
+dotnet build .\src\Presentation\IGMS.MobileApp\IGMS.MobileApp.csproj -t:Run -f net8.0-android
 ```
 
 ## 5. Thiết bị Android thật

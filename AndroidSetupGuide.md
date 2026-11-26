@@ -8,13 +8,13 @@ Tài liệu này hướng dẫn cài đặt môi trường, build và chạy ứ
 
 Máy Windows cần có các thành phần sau:
 
-1. **.NET 10 SDK**. Kiểm tra bằng PowerShell:
+1. **.NET 8 SDK**. Kiểm tra bằng PowerShell:
 
    ```powershell
    dotnet --list-sdks
    ```
 
-   Kết quả cần có một dòng bắt đầu bằng `10.0`, ví dụ `10.0.402`.
+   Kết quả cần có một dòng bắt đầu bằng `8.0`, ví dụ `8.0.404`.
 
 2. **Visual Studio 2022** với workload **.NET Multi-platform App UI development**. Workload này cài .NET MAUI, Android SDK, Android emulator và Android Device Manager.
 
@@ -34,7 +34,7 @@ Máy Windows cần có các thành phần sau:
 
 4. Một **Android emulator** hoặc điện thoại Android có bật **Developer options** và **USB debugging**.
 
-> Ứng dụng hiện target `net10.0-android`, do đó .NET 8 hoặc .NET 9 không thể build ứng dụng này.
+> Ứng dụng hiện target `net8.0-android` (.NET 8, Visual Studio 2022).
 
 ---
 
@@ -60,7 +60,7 @@ Thực hiện bước này khi máy báo thiếu Android SDK components hoặc y
    ```powershell
    cd C:\Users\ADMIN\Desktop\IGMS-Capstone-Project\src\Presentation\IGMS.MobileApp
 
-   dotnet build -t:InstallAndroidDependencies -f net10.0-android `
+   dotnet build -t:InstallAndroidDependencies -f net8.0-android `
      "-p:AndroidSdkDirectory=C:\Program Files (x86)\Android\android-sdk" `
      -p:AcceptAndroidSDKLicenses=true
    ```
@@ -97,13 +97,13 @@ cd C:\Users\ADMIN\Desktop\IGMS-Capstone-Project\src\Presentation\IGMS.MobileApp
 Build riêng Android:
 
 ```powershell
-dotnet build .\IGMS.MobileApp.csproj -f net10.0-android
+dotnet build .\IGMS.MobileApp.csproj -f net8.0-android
 ```
 
 Build, cài và chạy trên Android device/emulator đang kết nối:
 
 ```powershell
-dotnet build .\IGMS.MobileApp.csproj -t:Run -f net10.0-android
+dotnet build .\IGMS.MobileApp.csproj -t:Run -f net8.0-android
 ```
 
 ---

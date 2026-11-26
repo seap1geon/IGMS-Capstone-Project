@@ -228,7 +228,7 @@ public sealed class ReportsPage : WorkspaceTabView
         {
             0 => (now.AddHours(-24), now),
             1 => (now.AddDays(-7), now),
-            3 => (_fromPicker.Date ?? DateTime.Today, (_toPicker.Date ?? DateTime.Today).AddDays(1).AddTicks(-1)),
+            3 => (_fromPicker.Date, _toPicker.Date.AddDays(1).AddTicks(-1)),
             _ => (now.AddDays(-30), now)
         };
     }
