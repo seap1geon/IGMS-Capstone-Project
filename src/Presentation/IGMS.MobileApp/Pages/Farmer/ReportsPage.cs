@@ -39,6 +39,8 @@ public sealed class ReportsPage : WorkspaceTabView
     private readonly List<FarmerEnvironmentPoint> _points = [];
     private FarmerReportSummary? _summary;
     private bool _loading;
+    private bool _reloadRequested;
+    private bool _isPopulatingScopes;
 
     public ReportsPage(FarmerService farmerService)
     {
@@ -87,7 +89,10 @@ public sealed class ReportsPage : WorkspaceTabView
         _toPicker.DateSelected += (_, _) => { if (_periodPicker.SelectedIndex == 3) _ = LoadAsync(); };
 
         _scopePicker = new Picker { Title = "Toàn bộ vườn", FontSize = 13, BackgroundColor = Colors.White };
-        _scopePicker.SelectedIndexChanged += (_, _) => _ = LoadAsync();
+        _scopePicker.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_isPopulatingScopes) _ = LoadAsync();
+        };
 
         var exportButton = new Button { Text = "Xuất CSV", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark, BackgroundColor = FarmerUi.GreenSoft, CornerRadius = 18, Padding = new Thickness(14, 8) };
         exportButton.Clicked += OnExportClicked;
@@ -196,29 +201,44 @@ public sealed class ReportsPage : WorkspaceTabView
 
     private async Task LoadAsync()
     {
-        if (_loading) return;
+        if (_loading)
+        {
+            _reloadRequested = true;
+            return;
+        }
         _loading = true;
+        _refresh.IsRefreshing = true;
         try
         {
-            var (from, to) = GetRange();
-            if (to < from) throw new InvalidOperationException("Ngày kết thúc phải sau ngày bắt đầu.");
-            if (to - from > TimeSpan.FromDays(92)) throw new InvalidOperationException("Khoảng báo cáo không được vượt quá 92 ngày.");
-
-            var dashboard = await _farmerService.GetDashboardAsync();
-            _gardenName.Text = dashboard.GardenName;
-            PopulateScopes(dashboard);
-            var scope = _scopePicker.SelectedIndex >= 0 && _scopePicker.SelectedIndex < _scopes.Count
-                ? _scopes[_scopePicker.SelectedIndex]
-                : _scopes.FirstOrDefault();
-            var summaryTask = _farmerService.GetReportSummaryAsync(from, to, scope.ParcelId, scope.DeviceId);
-            var pointsTask = _farmerService.GetEnvironmentReportAsync(from, to, scope.ParcelId, scope.DeviceId);
-            await Task.WhenAll(summaryTask, pointsTask);
-            _summary = await summaryTask;
-            _points.Clear(); _points.AddRange(await pointsTask);
-            Render();
+            do
+            {
+                _reloadRequested = false;
+                await LoadSnapshotAsync();
+            } while (_reloadRequested);
         }
         catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Báo cáo", ex.Message, "Đóng"); }
         finally { _refresh.IsRefreshing = false; _loading = false; }
+    }
+
+    private async Task LoadSnapshotAsync()
+    {
+        var (from, to) = GetRange();
+        if (to < from) throw new InvalidOperationException("Ngày kết thúc phải sau ngày bắt đầu.");
+        if (to - from > TimeSpan.FromDays(92)) throw new InvalidOperationException("Khoảng báo cáo không được vượt quá 92 ngày.");
+
+        var dashboard = await _farmerService.GetDashboardAsync();
+        _gardenName.Text = dashboard.GardenName;
+        PopulateScopes(dashboard);
+        var scope = _scopePicker.SelectedIndex >= 0 && _scopePicker.SelectedIndex < _scopes.Count
+            ? _scopes[_scopePicker.SelectedIndex]
+            : _scopes.FirstOrDefault();
+        var summaryTask = _farmerService.GetReportSummaryAsync(from, to, scope.ParcelId, scope.DeviceId);
+        var pointsTask = _farmerService.GetEnvironmentReportAsync(from, to, scope.ParcelId, scope.DeviceId);
+        await Task.WhenAll(summaryTask, pointsTask);
+        _summary = await summaryTask;
+        _points.Clear();
+        _points.AddRange(await pointsTask);
+        Render();
     }
 
     private (DateTime From, DateTime To) GetRange()
@@ -236,16 +256,24 @@ public sealed class ReportsPage : WorkspaceTabView
     private void PopulateScopes(FarmerDashboard dashboard)
     {
         var selected = _scopePicker.SelectedIndex >= 0 && _scopePicker.SelectedIndex < _scopes.Count ? _scopes[_scopePicker.SelectedIndex] : default;
-        _scopes.Clear();
-        _scopes.Add((null, null, "Toàn bộ vườn"));
-        foreach (var parcel in dashboard.Parcels ?? [])
-            _scopes.Add((parcel.Id, null, $"Lô · {parcel.Name}"));
-        foreach (var device in dashboard.Devices)
-            _scopes.Add((null, device.DeviceCode, $"Trạm · {device.DeviceCode}"));
-        _scopePicker.Items.Clear();
-        foreach (var scope in _scopes) _scopePicker.Items.Add(scope.Name);
-        var index = _scopes.FindIndex(scope => scope.ParcelId == selected.ParcelId && scope.DeviceId == selected.DeviceId && selected.Name is not null);
-        _scopePicker.SelectedIndex = index < 0 ? 0 : index;
+        _isPopulatingScopes = true;
+        try
+        {
+            _scopes.Clear();
+            _scopes.Add((null, null, "Toàn bộ vườn"));
+            foreach (var parcel in dashboard.Parcels ?? [])
+                _scopes.Add((parcel.Id, null, $"Lô · {parcel.Name}"));
+            foreach (var device in dashboard.Devices)
+                _scopes.Add((null, device.DeviceCode, $"Trạm · {device.DeviceCode}"));
+            _scopePicker.Items.Clear();
+            foreach (var scope in _scopes) _scopePicker.Items.Add(scope.Name);
+            var index = _scopes.FindIndex(scope => scope.ParcelId == selected.ParcelId && scope.DeviceId == selected.DeviceId && selected.Name is not null);
+            _scopePicker.SelectedIndex = index < 0 ? 0 : index;
+        }
+        finally
+        {
+            _isPopulatingScopes = false;
+        }
     }
 
     private void Render()

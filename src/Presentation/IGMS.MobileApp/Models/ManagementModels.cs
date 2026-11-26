@@ -68,6 +68,89 @@ public sealed class ManagedDevice
     public DateTime? InstallDate { get; set; }
 }
 
+public sealed class DeviceMutationRequest
+{
+    public string? DeviceCode { get; set; }
+    public string? DeviceType { get; set; }
+    public int GardenId { get; set; }
+    public int? ParcelId { get; set; }
+    public DateTime? InstallDate { get; set; }
+    public string? Description { get; set; }
+    public string? FirmwareVersion { get; set; }
+    public string? Status { get; set; }
+}
+
+public sealed class GardenStaffSummary
+{
+    public int GardenId { get; set; }
+    public string GardenName { get; set; } = string.Empty;
+    public string? Location { get; set; }
+    public int ManagerCount { get; set; }
+    public int FarmerCount { get; set; }
+    public List<string> ManagerNames { get; set; } = [];
+}
+
+public sealed class GardenStaffDetail
+{
+    public int GardenId { get; set; }
+    public string GardenName { get; set; } = string.Empty;
+    public string? Location { get; set; }
+    public bool CanManageManagers { get; set; }
+    public List<GardenManagerInfo> Managers { get; set; } = [];
+    public List<GardenFarmerInfo> Farmers { get; set; } = [];
+}
+
+public sealed class GardenManagerInfo
+{
+    public string UserId { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Source { get; set; } = string.Empty;
+    public DateTime StartedAt { get; set; }
+    public string? AssignedByName { get; set; }
+}
+
+public sealed class GardenFarmerInfo
+{
+    public string UserId { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public bool PendingActivation { get; set; }
+    public List<GardenFarmerParcelInfo> Parcels { get; set; } = [];
+}
+
+public sealed class GardenFarmerParcelInfo
+{
+    public int ParcelId { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public sealed class StaffCandidate
+{
+    public string UserId { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public int? CurrentGardenId { get; set; }
+    public string? CurrentGardenName { get; set; }
+    public bool Available { get; set; }
+}
+
+public sealed class StaffMemberRequest
+{
+    public string UserId { get; set; } = string.Empty;
+}
+
+public sealed class StaffActionResponse
+{
+    public string Message { get; set; } = string.Empty;
+}
+
+public sealed class InviteFarmerRequest
+{
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+}
+
 public sealed class DeviceHistoryItem
 {
     public long Id { get; set; }
@@ -110,3 +193,9 @@ public sealed class AutoIrrigationRuleModel
 }
 
 public sealed record RegisterUserRequest(string Email, string FullName, string Role, int? AssignedGardenId);
+public sealed class InvitationResponse
+{
+    public string UserId { get; set; } = string.Empty;
+    public bool EmailSent { get; set; }
+    public string Message { get; set; } = string.Empty;
+}

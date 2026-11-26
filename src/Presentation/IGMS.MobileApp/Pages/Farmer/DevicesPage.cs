@@ -28,7 +28,6 @@ public sealed class DevicesPage : WorkspaceTabView
     private string _searchQuery = string.Empty;
     private bool _manualEnabled = true;
     private bool _isVisible;
-    private bool _isBusy;
 
     public DevicesPage(FarmerService farmerService, TelemetryHubService telemetryHub)
     {
@@ -108,6 +107,43 @@ public sealed class DevicesPage : WorkspaceTabView
             ApplyFilters();
         };
 
+        var zoneStatusGrid = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+            ColumnSpacing = 10,
+            Children = { ZonePicker, StatusPicker }
+        };
+        zoneStatusGrid.SetColumn(StatusPicker, 1);
+        var filterPanel = FarmerUi.Card(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                zoneStatusGrid,
+                DeviceSearch,
+                resetButton
+            }
+        }, padding: 12);
+        filterPanel.IsVisible = false;
+        var filterButton = new Button
+        {
+            Text = "Bộ lọc  ▾",
+            FontSize = 12,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = FarmerUi.GreenDark,
+            BackgroundColor = Colors.White,
+            BorderColor = Color.FromArgb("#D7E3D8"),
+            BorderWidth = 1,
+            CornerRadius = 10,
+            Padding = new Thickness(12, 8),
+            HorizontalOptions = LayoutOptions.Start
+        };
+        filterButton.Clicked += (_, _) =>
+        {
+            filterPanel.IsVisible = !filterPanel.IsVisible;
+            filterButton.Text = filterPanel.IsVisible ? "Bộ lọc  ▴" : "Bộ lọc  ▾";
+        };
+
         var controlHeader = new VerticalStackLayout
         {
             Spacing = 12,
@@ -142,18 +178,10 @@ public sealed class DevicesPage : WorkspaceTabView
                         }
                     }
                 }, padding: 12),
-                new Grid
-                {
-                    ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
-                    ColumnSpacing = 10,
-                    Children = { ZonePicker, StatusPicker }
-                },
-                DeviceSearch,
-                resetButton
+                filterButton,
+                filterPanel
             }
         };
-
-        Grid.SetColumn(StatusPicker, 1);
         DevicesList = new CollectionView
         {
             SelectionMode = SelectionMode.None,
@@ -532,9 +560,10 @@ public sealed class DevicesPage : WorkspaceTabView
                 _ => true
             };
             var matchesSearch = string.IsNullOrWhiteSpace(query) ||
-                device.DeviceCode.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                (device.ParcelName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (device.DeviceType?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false);
+                FarmerUi.ContainsVietnamese(device.DeviceCode, query) ||
+                FarmerUi.ContainsVietnamese(device.ParcelName, query) ||
+                FarmerUi.ContainsVietnamese(device.DeviceType, query) ||
+                FarmerUi.ContainsVietnamese(LocalizeDeviceType(device.DeviceType), query);
             return matchesZone && matchesStatus && matchesSearch;
         }).ToList();
 
@@ -573,7 +602,7 @@ public sealed class DevicesPage : WorkspaceTabView
         var onlineCount = _allDevices.Count(device => device.IsOnline);
         var irrigatingCount = _allDevices.Count(device => device.IsIrrigating);
         SummaryLabel.Text = $"{onlineCount}/{_allDevices.Count} thiết bị trực tuyến · {irrigatingCount} đang tưới · Cập nhật {DateTime.Now:HH:mm:ss}";
-        EmergencyStopButton.IsEnabled = !_isBusy && irrigatingCount > 0;
+        EmergencyStopButton.IsEnabled = irrigatingCount > 0;
     }
 
     private async void OnManualSwitchToggled(object? sender, ToggledEventArgs e)
@@ -589,126 +618,28 @@ public sealed class DevicesPage : WorkspaceTabView
         var deviceCode = (sender as Button)?.CommandParameter as string;
         var device = _allDevices.FirstOrDefault(item => item.DeviceCode == deviceCode);
         if (device is null) return;
-
-        var actions = new List<string> { "Xem chỉ số cảm biến", "Tưới 5 phút", "Tưới 10 phút", "Tưới 15 phút", "Tưới 20 phút", "Tưới 30 phút", "Tưới 45 phút", "Tùy chỉnh thời lượng" };
-        if (device.IsIrrigating) actions.Add("Dừng tưới");
-        var action = await WorkspaceDialogs.DisplayActionSheetAsync($"Điều khiển · {device.DeviceCode}", "Đóng", null, [.. actions]);
-
-        if (action == "Xem chỉ số cảm biến")
-        {
-            await ShowDeviceDetailsAsync(device);
-            return;
-        }
-        if (action == "Dừng tưới")
-        {
-            if (await WorkspaceDialogs.DisplayAlertAsync("Xác nhận dừng tưới", $"Gửi lệnh tắt tưới đến {device.DeviceCode}?", "Dừng tưới", "Hủy"))
-                await SendAsync(device, "OFF", 1);
-            return;
-        }
-
-        var duration = action switch
-        {
-            "Tưới 5 phút" => 300,
-            "Tưới 10 phút" => 600,
-            "Tưới 15 phút" => 900,
-            "Tưới 20 phút" => 1200,
-            "Tưới 30 phút" => 1800,
-            "Tưới 45 phút" => 2700,
-            "Tùy chỉnh thời lượng" => await PromptForDurationAsync(),
-            _ => 0
-        };
-        if (duration <= 0) return;
-        if (!_manualEnabled)
-        {
-            await WorkspaceDialogs.DisplayAlertAsync("Đang khóa tưới thủ công", "Bật công tắc ‘Cho phép bật tưới thủ công’ để mở khóa lệnh tưới.", "Đóng");
-            return;
-        }
-        if (await WorkspaceDialogs.DisplayAlertAsync("Xác nhận tưới", $"Gửi yêu cầu tưới {FormatDuration(duration)} đến {device.DeviceCode}?", "Gửi yêu cầu", "Hủy"))
-            await SendAsync(device, "ON", duration);
-    }
-
-    private static async Task<int> PromptForDurationAsync()
-    {
-        var input = await WorkspaceDialogs.DisplayPromptAsync("Thời lượng tưới", "Nhập số phút (1–45).", "10", "Tiếp tục", "Hủy", 2);
-        if (int.TryParse(input, out var minutes) && minutes is >= 1 and <= 45) return minutes * 60;
-        if (!string.IsNullOrWhiteSpace(input))
-            await WorkspaceDialogs.DisplayAlertAsync("Thời lượng không hợp lệ", "Hãy nhập số phút từ 1 đến 45.", "Đóng");
-        return 0;
-    }
-
-    private static async Task ShowDeviceDetailsAsync(FarmerDevice device)
-    {
-        var message = string.Join("\n", new[]
-        {
-            $"Lô: {device.ParcelDisplayName}",
-            $"Trạng thái: {device.DeviceStatusText}",
-            $"Độ ẩm đất: {FormatMetric(device.SoilMoisture, "%")} · {AssessSoil(device.SoilMoisture)}",
-            $"Nhiệt độ: {FormatMetric(device.AirTemperature, "°C")} · {AssessTemperature(device.AirTemperature)}",
-            $"Độ ẩm không khí: {FormatMetric(device.AirHumidity, "%")}",
-            $"Ánh sáng: {(device.LightLux is null ? "--" : $"{device.LightLux:N0} lx")}",
-            $"Pin: {(device.BatteryPct is null ? "--" : $"{device.BatteryPct}%")}",
-            $"Tín hiệu: {(device.RssiDbm is null ? "--" : $"{device.RssiDbm} dBm")}",
-            $"Cập nhật lần cuối: {device.LastReadingAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss") ?? "Chưa có số đo"}",
-            "Hệ thống bơm và van liên động qua Relay 1."
-        });
-        await WorkspaceDialogs.DisplayAlertAsync($"Chi tiết thiết bị · {device.DeviceCode}", message, "Đóng");
+        await WorkspaceDialogs.PushPageAsync(new FarmerDeviceControlPage(_farmerService, device, _manualEnabled, () => LoadAsync(showError: false)));
     }
 
     private async void OnStopIrrigationClicked(object? sender, EventArgs e)
     {
         var deviceCode = (sender as Button)?.CommandParameter as string;
         var device = _allDevices.FirstOrDefault(item => item.DeviceCode == deviceCode);
-        if (device is not null && await WorkspaceDialogs.DisplayAlertAsync("Xác nhận dừng tưới", $"Gửi lệnh tắt tưới đến {device.DeviceCode}?", "Dừng tưới", "Hủy"))
-            await SendAsync(device, "OFF", 1);
+        if (device is not null)
+            await WorkspaceDialogs.PushPageAsync(new FarmerDeviceControlPage(_farmerService, device, _manualEnabled, () => LoadAsync(showError: false)));
     }
 
     private async void OnEmergencyStopClicked(object? sender, EventArgs e)
     {
         var activeDevices = _allDevices.Where(device => device.IsIrrigating).ToList();
         if (activeDevices.Count == 0) return;
-        if (!await WorkspaceDialogs.DisplayAlertAsync("Tắt tưới khẩn cấp", $"Gửi lệnh tắt tưới đến {activeDevices.Count} thiết bị đang hoạt động?", "Tắt tất cả", "Hủy")) return;
-
-        EmergencyStopButton.IsEnabled = false;
-        var sentCount = 0;
-        foreach (var device in activeDevices)
-            if (await SendAsync(device, "OFF", 1, showMessage: false)) sentCount++;
-        var failedCount = activeDevices.Count - sentCount;
-        await WorkspaceDialogs.DisplayAlertAsync(failedCount == 0 ? "Đã gửi lệnh" : "Một số lệnh chưa gửi được",
-            $"Gửi thành công {sentCount}/{activeDevices.Count} yêu cầu dừng tưới. Kiểm tra trạng thái thiết bị để xác nhận thực thi.", "Đóng");
-        await LoadAsync(showError: false);
+        await WorkspaceDialogs.PushPageAsync(new FarmerEmergencyStopPage(_farmerService, activeDevices, () => LoadAsync(showError: false)));
     }
 
-    private async Task<bool> SendAsync(FarmerDevice device, string action, int seconds, bool showMessage = true)
+    private static string LocalizeDeviceType(string? type) => type?.Trim().ToLowerInvariant() switch
     {
-        if (_isBusy) return false;
-        _isBusy = true;
-        UpdateSummary();
-        try
-        {
-            await _farmerService.SendIrrigationCommandAsync(new IrrigationRequest(device.DeviceCode, 1, action, seconds));
-            device.IsIrrigating = action == "ON";
-            device.RemainingDurationSec = action == "ON" ? seconds : 0;
-            if (showMessage)
-                await WorkspaceDialogs.DisplayAlertAsync("Yêu cầu đã gửi", action == "ON"
-                    ? $"Đã gửi lệnh tưới {FormatDuration(seconds)} đến {device.DeviceCode}. Hãy theo dõi trạng thái thiết bị để xác nhận thực thi."
-                    : $"Đã gửi yêu cầu dừng tưới đến {device.DeviceCode}. Hãy kiểm tra trạng thái để xác nhận thực thi.", "Đóng");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            if (showMessage) await WorkspaceDialogs.DisplayAlertAsync("Không thể gửi lệnh", ex.Message, "Đóng");
-            return false;
-        }
-        finally
-        {
-            _isBusy = false;
-            ApplyFilters();
-            UpdateSummary();
-        }
-    }
-
-    private static string FormatDuration(int seconds) => seconds < 60 ? $"{seconds} giây" : $"{seconds / 60} phút";
-    private static string FormatMetric(double? value, string unit) => value is null ? "--" : $"{value:0.0}{unit}";
-    private static string AssessSoil(double? value) => value is null ? "Chưa có dữ liệu" : value < 50 ? "Rất khô" : value < 65 ? "Hơi khô" : value <= 85 ? "Lý tưởng" : "Quá ẩm";
-    private static string AssessTemperature(double? value) => value is null ? "Chưa có dữ liệu" : value < 15 ? "Lạnh" : value <= 28 ? "Lý tưởng" : value <= 32 ? "Hơi cao" : "Rất nóng";
+        "sensornode" or "sensor" => "Trạm cảm biến",
+        "actuatornode" or "actuator" => "Bộ điều khiển tưới",
+        _ => type ?? string.Empty
+    };
 }

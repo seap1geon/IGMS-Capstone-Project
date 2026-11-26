@@ -68,19 +68,8 @@ public sealed class JournalsPage : WorkspaceTabView
     private async void OnRefreshing(object? sender, EventArgs e) => await LoadAsync();
     private async void OnCreateClicked(object? sender, EventArgs e) => await EditAsync(null);
     private async void OnEditClicked(object? sender, EventArgs e) => await EditAsync(_journals.FirstOrDefault(j => j.Id == Convert.ToInt64(((Button)sender!).CommandParameter)));
-    private async Task EditAsync(FarmerJournal? existing)
-    {
-        var activity = await WorkspaceDialogs.DisplayPromptAsync("Nhật ký canh tác", "Hoạt động", initialValue: existing?.ActivityType, accept: "Tiếp tục", cancel: "Hủy", maxLength: 100);
-        if (string.IsNullOrWhiteSpace(activity)) return;
-        var notes = await WorkspaceDialogs.DisplayPromptAsync("Nhật ký canh tác", "Ghi chú", initialValue: existing?.Notes, accept: "Lưu", cancel: "Hủy");
-        try
-        {
-            var request = new JournalRequest(existing?.EntryDate ?? DateTime.Now, activity.Trim(), notes, existing?.PhotoUrl);
-            if (existing is null) await _farmerService.CreateJournalAsync(request); else await _farmerService.UpdateJournalAsync(existing.Id, request);
-            await LoadAsync();
-        }
-        catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Không thể lưu", ex.Message, "Đóng"); }
-    }
+    private Task EditAsync(FarmerJournal? existing) =>
+        WorkspaceDialogs.PushPageAsync(new FarmerJournalEditPage(_farmerService, existing, LoadAsync));
     private async void OnDeleteClicked(object? sender, EventArgs e)
     {
         var id = Convert.ToInt64(((Button)sender!).CommandParameter);

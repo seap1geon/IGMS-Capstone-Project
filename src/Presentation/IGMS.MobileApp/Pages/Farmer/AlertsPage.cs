@@ -63,6 +63,33 @@ public sealed class AlertsPage : WorkspaceTabView
         };
         filters.SetColumn(filters.Children[1], 1);
 
+        var resetFilters = ActionButton("Xóa bộ lọc", Colors.White, FarmerUi.GreenDark);
+        resetFilters.BorderColor = Color.FromArgb("#D7E3D8");
+        resetFilters.BorderWidth = 1;
+        resetFilters.Clicked += (_, _) =>
+        {
+            _filter.SelectedIndex = 0;
+            _search.Text = string.Empty;
+            _grouping.IsToggled = true;
+            _page = 1;
+            Render();
+        };
+        var filterPanel = FarmerUi.Card(new VerticalStackLayout
+        {
+            Spacing = 9,
+            Children = { filters, _search, resetFilters }
+        }, padding: 12);
+        filterPanel.IsVisible = false;
+        var filterButton = ActionButton("Bộ lọc  ▾", Colors.White, FarmerUi.GreenDark);
+        filterButton.BorderColor = Color.FromArgb("#D7E3D8");
+        filterButton.BorderWidth = 1;
+        filterButton.HorizontalOptions = LayoutOptions.Start;
+        filterButton.Clicked += (_, _) =>
+        {
+            filterPanel.IsVisible = !filterPanel.IsVisible;
+            filterButton.Text = filterPanel.IsVisible ? "Bộ lọc  ▴" : "Bộ lọc  ▾";
+        };
+
         _previous = ActionButton("‹", Colors.White, FarmerUi.Text);
         _previous.Clicked += (_, _) => { _page = Math.Max(1, _page - 1); Render(); };
         _next = ActionButton("›", Colors.White, FarmerUi.Text);
@@ -112,8 +139,8 @@ public sealed class AlertsPage : WorkspaceTabView
                         FilterChip("Đã xử lý", _resolvedCount)
                     }
                 },
-                filters,
-                _search,
+                filterButton,
+                filterPanel,
                 new HorizontalStackLayout { Spacing = 8, Children = { _resolveAll, _cleanup, reload } },
                 FarmerUi.Card(FarmerUi.Label("Xác nhận cảnh báo sau khi đã kiểm tra. Thao tác này không tự gửi lệnh đến thiết bị.", 12, Color.FromArgb("#7A271A")), Color.FromArgb("#F6C5BF"), 12)
             }
@@ -243,9 +270,9 @@ public sealed class AlertsPage : WorkspaceTabView
             2 => alert.IsAcknowledged,
             _ => true
         }).Where(alert => string.IsNullOrWhiteSpace(_searchText) ||
-            AlertLocalization.TranslateTitle(alert.AlertType).Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-            AlertLocalization.TranslateMessage(alert.Message).Contains(_searchText, StringComparison.OrdinalIgnoreCase) ||
-            (alert.DeviceId?.Contains(_searchText, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+              FarmerUi.ContainsVietnamese(AlertLocalization.TranslateTitle(alert.AlertType), _searchText) ||
+              FarmerUi.ContainsVietnamese(AlertLocalization.TranslateMessage(alert.Message), _searchText) ||
+              FarmerUi.ContainsVietnamese(alert.DeviceId, _searchText)).ToList();
         var incidents = BuildIncidents(filtered, _grouping.IsToggled);
         var pageCount = Math.Max(1, (int)Math.Ceiling(incidents.Count / (double)PageSize));
         _page = Math.Clamp(_page, 1, pageCount);
@@ -277,93 +304,26 @@ public sealed class AlertsPage : WorkspaceTabView
             : $"Phát sinh: {incident.Latest.TriggeredAt.ToLocalTime():dd/MM/yyyy HH:mm:ss}";
         var autoResolved = incident.Latest.AcknowledgedByUserId?.Contains("AutoResolve", StringComparison.OrdinalIgnoreCase) == true;
         var tip = GetTroubleshootingTip(incident.Latest.AlertType);
-        var stateText = incident.IsResolved ? autoResolved ? "Tự động xử lý" : "Đã xử lý" : "Chưa xử lý";
-        var severityGrid = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-            ColumnSpacing = 10,
-            Children =
-            {
-                FarmerUi.Label(AlertLocalization.TranslateSeverity(incident.Severity), 13, incident.SeverityColor, FontAttributes.Bold),
-                FarmerUi.Label(stateText, 12, incident.IsOpen ? Color.FromArgb("#A04B00") : FarmerUi.GreenDark, FontAttributes.Bold)
-            }
-        };
-        severityGrid.SetColumn(severityGrid.Children[1], 1);
-        var severity = FarmerUi.Card(severityGrid, incident.SeverityBackground, 12);
-
-        var history = new VerticalStackLayout { Spacing = 5 };
-        foreach (var alert in incident.Items.OrderByDescending(a => a.TriggeredAt).Take(6))
-            history.Children.Add(FarmerUi.Label(
-                $"• {alert.TriggeredAt.ToLocalTime():dd/MM HH:mm} · {AlertLocalization.TranslateSeverity(alert.Severity)}",
-                12, FarmerUi.Muted));
-        var dateField = AlertDetailField("THỜI GIAN", dateText);
-        var deviceField = AlertDetailField("THIẾT BỊ", incident.Latest.DeviceId ?? "ESP32");
-        var countField = AlertDetailField("SỐ LẦN", incident.Items.Count.ToString());
-        var alertFacts = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
-            ColumnSpacing = 9,
-            Children = { deviceField, countField }
-        };
-        alertFacts.SetColumn(countField, 1);
-        var body = new VerticalStackLayout
-        {
-            Spacing = 12,
-            Children =
-            {
-                FarmerUi.Card(new VerticalStackLayout
-                {
-                    Spacing = 7,
-                    Children =
-                    {
-                        FarmerUi.Label(incident.Title, 16, FarmerUi.Text, FontAttributes.Bold),
-                        FarmerUi.Label(AlertLocalization.TranslateMessage(incident.Latest.Message), 13, FarmerUi.Muted)
-                    }
-                }, Color.FromArgb("#E7EEE8"), 12),
-                severity,
-                alertFacts,
-                dateField,
-                FarmerUi.Card(new VerticalStackLayout
-                {
-                    Spacing = 8,
-                    Children = { FarmerUi.Label("LỊCH SỬ", 11, FarmerUi.Muted, FontAttributes.Bold), history }
-                }, Color.FromArgb("#E7EEE8"), 12),
-                FarmerUi.Card(new VerticalStackLayout
-                {
-                    Spacing = 6,
-                    Children =
-                    {
-                        FarmerUi.Label("GỢI Ý KHẮC PHỤC", 11, FarmerUi.GreenDark, FontAttributes.Bold),
-                        FarmerUi.Label(tip, 13, FarmerUi.Text)
-                    }
-                }, FarmerUi.GreenSoft, 12)
-            }
-        };
-        var actions = new List<WorkspaceDialogAction>();
-        if (incident.IsOpen)
-        {
-            actions.Add(new WorkspaceDialogAction("Xác nhận đã xử lý", FarmerUi.Green, Colors.White));
-            actions.Add(new WorkspaceDialogAction("Tạm ẩn 15 phút", FarmerUi.GreenSoft, FarmerUi.GreenDark));
-        }
-        else
-        {
-            actions.Add(new WorkspaceDialogAction("Mở lại cảnh báo", Color.FromArgb("#F2F4F7"), FarmerUi.Text));
-        }
-        var action = await WorkspaceDialogs.ShowCardAsync(this, "Chi tiết cảnh báo", body, actions, "Thao tác cảnh báo", inlineActions: true);
-        if (action == "Xác nhận đã xử lý") await UpdateIncidentAsync(incident, true);
-        else if (action == "Mở lại cảnh báo") await UpdateIncidentAsync(incident, false);
-        else if (action == "Tạm ẩn 15 phút") { ToggleSnooze(incident); Render(); }
+        var history = incident.Items.OrderByDescending(a => a.TriggeredAt).Take(6)
+            .Select(alert => $"• {alert.TriggeredAt.ToLocalTime():dd/MM HH:mm} · {AlertLocalization.TranslateSeverity(alert.Severity)}")
+            .ToList();
+        var status = incident.IsResolved ? autoResolved ? "Tự động xử lý" : "Đã xử lý" : "Chưa xử lý";
+        await WorkspaceDialogs.PushPageAsync(new FarmerAlertDetailsPage(
+            incident.Title,
+            AlertLocalization.TranslateMessage(incident.Latest.Message),
+            AlertLocalization.TranslateSeverity(incident.Severity),
+            incident.SeverityColor,
+            incident.SeverityBackground,
+            status,
+            incident.Latest.DeviceId ?? "ESP32",
+            dateText,
+            history,
+            tip,
+            incident.IsOpen,
+            resolve: incident.IsOpen ? async () => await UpdateIncidentAsync(incident, true) : null,
+            snooze: incident.IsOpen ? () => { ToggleSnooze(incident); Render(); return Task.CompletedTask; } : null,
+            reopen: incident.IsResolved ? async () => await UpdateIncidentAsync(incident, false) : null));
     }
-
-    private static View AlertDetailField(string label, string value) => FarmerUi.Card(new VerticalStackLayout
-    {
-        Spacing = 4,
-        Children =
-        {
-            FarmerUi.Label(label, 9, FarmerUi.Muted, FontAttributes.Bold),
-            FarmerUi.Label(value, 12, FarmerUi.Text, FontAttributes.Bold)
-        }
-    }, Color.FromArgb("#E7EEE8"), 10);
 
     private async void OnIncidentResolveClicked(object? sender, EventArgs e)
     {
