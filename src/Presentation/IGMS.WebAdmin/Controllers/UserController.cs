@@ -188,6 +188,10 @@ public class UserController : Controller
                 .ToListAsync()
             : new List<int>();
 
+        var originalGardenName = user.AssignedGardenId is int origId
+            ? await _context.Gardens.AsNoTracking().Where(g => g.Id == origId && !g.IsDeleted).Select(g => g.Name).FirstOrDefaultAsync()
+            : null;
+
         var model = new EditUserViewModel
         {
             Id = user.Id,
@@ -196,6 +200,8 @@ public class UserController : Controller
             IsActive = user.IsActive,
             AssignedGardenId = user.AssignedGardenId,
             AssignedGardenIds = assignedGardenIds,
+            OriginalAssignedGardenId = user.AssignedGardenId,
+            OriginalAssignedGardenName = originalGardenName,
             Role = role
         };
 
@@ -211,9 +217,13 @@ public class UserController : Controller
         if (user == null) return NotFound();
 
         model.Email = user.Email ?? string.Empty;
+        model.OriginalAssignedGardenId = user.AssignedGardenId;
+        model.OriginalAssignedGardenName = user.AssignedGardenId is int origId
+            ? await _context.Gardens.AsNoTracking().Where(g => g.Id == origId && !g.IsDeleted).Select(g => g.Name).FirstOrDefaultAsync()
+            : null;
         model.AssignedGardenIds = model.AssignedGardenIds.Distinct().ToList();
         var effectiveFarmerGardenId = model.Role == "Farmer" ? model.AssignedGardenId : null;
-        await ValidateAssignmentAsync(model.Role, effectiveFarmerGardenId, model.AssignedGardenIds, user);
+        await ValidateAssignmentAsync(model.Role, effectiveFarmerGardenId, model.AssignedGardenIds, user, model.ConfirmGardenTransfer);
         if (user.Id == _userManager.GetUserId(User) && (!model.IsActive || model.Role != "SystemAdmin"))
             ModelState.AddModelError(string.Empty, "Bạn không thể tự khóa hoặc gỡ quyền quản trị của mình.");
 
@@ -405,7 +415,7 @@ public class UserController : Controller
     /// Farmer belongs to at most one garden (AssignedGardenId) and must leave it before joining another.
     /// FarmManager can manage multiple gardens via GardenManagerAssignments.
     /// </summary>
-    private async Task ValidateAssignmentAsync(string role, int? gardenId, IReadOnlyCollection<int>? gardenIds, ApplicationUser? existing = null)
+    private async Task ValidateAssignmentAsync(string role, int? gardenId, IReadOnlyCollection<int>? gardenIds, ApplicationUser? existing = null, bool confirmGardenTransfer = false)
     {
         if (string.IsNullOrWhiteSpace(role) || !await _roleManager.RoleExistsAsync(role))
             ModelState.AddModelError("Role", "Vai trò không hợp lệ.");
@@ -415,12 +425,12 @@ public class UserController : Controller
             if (gardenId.HasValue && !await _context.Gardens.AnyAsync(g => g.Id == gardenId && !g.IsDeleted))
                 ModelState.AddModelError("AssignedGardenId", "Vườn được chọn không tồn tại.");
 
-            if (existing?.AssignedGardenId is int currentGardenId && gardenId.HasValue && gardenId != currentGardenId)
+            if (!confirmGardenTransfer && existing?.AssignedGardenId is int currentGardenId && gardenId.HasValue && gardenId != currentGardenId)
             {
                 var currentGarden = await _context.Gardens.Where(g => g.Id == currentGardenId && !g.IsDeleted).Select(g => g.Name).FirstOrDefaultAsync();
                 if (currentGarden != null)
                     ModelState.AddModelError("AssignedGardenId",
-                        $"Nông hộ đang thuộc vườn “{currentGarden}”. Hãy chọn “Chưa phân công” và lưu trước, sau đó mới gán vào vườn khác.");
+                        $"Nông hộ đang thuộc vườn “{currentGarden}”. Vui lòng xác nhận bỏ vườn cũ trước khi chuyển sang vườn khác.");
             }
         }
         else if (role == "FarmManager" && gardenIds is { Count: > 0 })

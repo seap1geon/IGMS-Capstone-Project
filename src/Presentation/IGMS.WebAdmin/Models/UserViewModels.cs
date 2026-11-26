@@ -32,6 +32,9 @@ public class CreateUserViewModel
 
     public int? AssignedGardenId { get; set; }
     public List<int> AssignedGardenIds { get; set; } = new List<int>();
+    public int? OriginalAssignedGardenId { get; set; }
+    public string? OriginalAssignedGardenName { get; set; }
+    public bool ConfirmGardenTransfer { get; set; }
 
     public List<SelectListItem> Roles { get; set; } = new List<SelectListItem>();
     public List<SelectListItem> Gardens { get; set; } = new List<SelectListItem>();
@@ -54,6 +57,9 @@ public class EditUserViewModel
 
     public int? AssignedGardenId { get; set; }
     public List<int> AssignedGardenIds { get; set; } = new List<int>();
+    public int? OriginalAssignedGardenId { get; set; }
+    public string? OriginalAssignedGardenName { get; set; }
+    public bool ConfirmGardenTransfer { get; set; }
 
     public List<SelectListItem> Roles { get; set; } = new List<SelectListItem>();
     public List<SelectListItem> Gardens { get; set; } = new List<SelectListItem>();

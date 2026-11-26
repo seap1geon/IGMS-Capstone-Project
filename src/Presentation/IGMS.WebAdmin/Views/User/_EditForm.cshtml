@@ -1,6 +1,9 @@
 @model IGMS.WebAdmin.Models.EditUserViewModel
 <form data-igms-editor="Chỉnh sửa tài khoản" asp-action="Edit" method="post">
     <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="OriginalAssignedGardenId" />
+    <input type="hidden" asp-for="OriginalAssignedGardenName" />
+    <input type="hidden" asp-for="ConfirmGardenTransfer" value="false" />
     <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
 
     <div class="mb-3">
