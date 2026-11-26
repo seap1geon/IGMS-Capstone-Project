@@ -13,6 +13,14 @@ function initChoices() {
             noResultsText: 'Không tìm thấy kết quả phù hợp',
             itemSelectText: '',
             shouldSort: false,
+            searchResultLimit: 100,
+            searchFloor: 1,
+            fuseOptions: {
+                includeScore: false,
+                ignoreLocation: true,
+                threshold: 0.25,
+                isCaseSensitive: false
+            },
             placeholder: hasPlaceholder,
             removeItemButton: isMultiple,
             allowHTML: false
@@ -52,6 +60,37 @@ function initUserGardenAssignmentToggle() {
         section.dataset.gardenToggleBound = '1';
         roleSelect.addEventListener('change', sync);
         sync();
+
+        const origIdInput = form.querySelector('input[name="OriginalAssignedGardenId"]');
+        const origNameInput = form.querySelector('input[name="OriginalAssignedGardenName"]');
+        const confirmInput = form.querySelector('input[name="ConfirmGardenTransfer"]');
+        const singleSelect = singleWrap.querySelector('select[name="AssignedGardenId"]');
+        if (origIdInput && confirmInput && singleSelect && form.dataset.transferConfirmBound !== '1') {
+            form.dataset.transferConfirmBound = '1';
+            form.addEventListener('submit', async event => {
+                if (event.defaultPrevented) return;
+                if ((roleSelect.value || '').trim() !== 'Farmer') return;
+                const origId = (origIdInput.value || '').trim();
+                const nextId = (singleSelect.value || '').trim();
+                if (!origId || !nextId || origId === nextId || confirmInput.value === 'true') return;
+
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                const origName = (origNameInput?.value || '').trim() || 'vườn hiện tại';
+                const nextName = singleSelect.options[singleSelect.selectedIndex]?.textContent?.trim() || 'vườn đã chọn';
+                const ok = typeof window.igmsConfirm === 'function'
+                    ? await window.igmsConfirm({
+                        title: 'Chuyển vườn cho nông hộ',
+                        message: `Nông hộ này đã được phân vào vườn “${origName}”. Bạn có muốn bỏ phân vườn cũ (và kết thúc các lô đang giao) để chuyển sang vườn “${nextName}” không?`,
+                        confirmText: 'Đồng ý chuyển',
+                        tone: 'warning'
+                    })
+                    : window.confirm(`Nông hộ này đã được phân vào vườn “${origName}”. Bạn có muốn bỏ phân vườn cũ để chuyển sang vườn “${nextName}” không?`);
+                if (!ok) return;
+                confirmInput.value = 'true';
+                form.requestSubmit(event.submitter || undefined);
+            });
+        }
     });
 }
 
