@@ -63,6 +63,7 @@
             parcel: '',
             search: '',
             normalOpen: false,
+            unassignedOpen: false,
             incidentFilter: 'open',
             incidentTake: 5,
             loading: false,
@@ -90,6 +91,10 @@
             return `${root.dataset.climateUrl}?${params}`;
         };
         const nodesUrl = deviceId => `${root.dataset.nodesUrl}?deviceId=${encodeURIComponent(deviceId)}`;
+        const parcelsUrl = gardenId => {
+            const base = root.dataset.parcelsUrl || '/FarmManager/Parcels';
+            return gardenId ? `${base}?gardenId=${encodeURIComponent(gardenId)}` : base;
+        };
 
         async function getJson(url) {
             const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -203,6 +208,7 @@
 
             const attention = [];
             const normal = [];
+            const unassigned = [];
             let attentionCount = 0;
             let normalCount = 0;
             for (const parcel of parcels) {
@@ -212,8 +218,14 @@
                 const parcelHit = !state.search || [parcel.parcelName, parcel.gardenName].some(v => fold(v).includes(state.search));
                 attentionCount += bad.length;
                 normalCount += good.length;
+
+                if (!parcel.devices.length) {
+                    if (flagged && parcelHit) attention.push({ parcel, devices: [], normalCount: 0 });
+                    else if (parcelHit) unassigned.push({ parcel, devices: [] });
+                    continue;
+                }
                 if (bad.length || (flagged && parcelHit)) attention.push({ parcel, devices: bad, normalCount: parcel.devices.length - parcel.devices.filter(needs).length });
-                if (good.length || (!parcel.devices.length && !flagged && parcelHit)) normal.push({ parcel, devices: good });
+                if (good.length) normal.push({ parcel, devices: good });
             }
 
             setText('count-all', attentionCount + normalCount);
@@ -222,19 +234,25 @@
 
             const attentionGroups = groupByGarden(attention, true);
             const normalGroups = groupByGarden(normal, false);
+            const unassignedGroups = groupByGarden(unassigned, false);
             const parts = [];
             if (state.view !== 'normal') {
                 const body = attention.length
-                    ? table(attentionGroups.map(g => gardenBlock(g, true)).join(''))
+                    ? table(attentionGroups.map(g => gardenBlock(g, 'attention')).join(''))
                     : emptyState('bi-check2-circle', 'Không có thiết bị cần chú ý', 'Mọi thiết bị trong phạm vi lọc đang hoạt động trong ngưỡng.', 'is-good');
                 parts.push(section('attention', 'Cần chú ý', `${attentionCount} thiết bị · ${attention.length} lô · ${attentionGroups.length} vườn`, true, false, body));
             }
             if (state.view !== 'attention') {
                 const open = state.view === 'normal' || state.normalOpen;
                 const body = normal.length
-                    ? table(normalGroups.map(g => gardenBlock(g, false)).join(''))
-                    : emptyState('bi-cpu', 'Không có thiết bị bình thường', 'Không có thiết bị nào khớp với bộ lọc hiện tại.');
+                    ? table(normalGroups.map(g => gardenBlock(g, 'normal')).join(''))
+                    : emptyState('bi-cpu', 'Không có thiết bị bình thường', 'Không có thiết bị nào hoạt động trong ngưỡng ở phạm vi lọc hiện tại.');
                 parts.push(section('normal', 'Hoạt động bình thường', `${normalCount} thiết bị · ${normal.length} lô · ${normalGroups.length} vườn`, open, state.view !== 'normal', body));
+            }
+            if (state.view === 'all' && unassigned.length) {
+                const open = state.unassignedOpen;
+                const body = table(unassignedGroups.map(g => gardenBlock(g, 'unassigned')).join(''));
+                parts.push(section('unassigned', 'Chưa gắn thiết bị', `${unassigned.length} lô · ${unassignedGroups.length} vườn`, open, true, body));
             }
             q('matrix').innerHTML = `<div class="ov-sections">${parts.join('')}</div>`;
             rebuildDeadlines();
@@ -262,10 +280,10 @@
         }
 
         function section(kind, title, meta, open, collapsible, body) {
-            const icon = kind === 'attention' ? 'bi-exclamation-octagon-fill' : 'bi-check-circle-fill';
+            const icon = kind === 'attention' ? 'bi-exclamation-octagon-fill' : kind === 'unassigned' ? 'bi-plug' : 'bi-check-circle-fill';
             const chevron = collapsible ? `<i class="bi ${open ? 'bi-chevron-down' : 'bi-chevron-right'} ov-chevron"></i>` : '';
             const hint = collapsible ? `<span class="ov-section-hint">${open ? 'Thu gọn' : 'Bấm để mở'}</span>` : '';
-            const attrs = collapsible ? ` role="button" tabindex="0" aria-expanded="${open}" data-ov-toggle-normal` : '';
+            const attrs = collapsible ? ` role="button" tabindex="0" aria-expanded="${open}" data-ov-toggle="${kind}"` : '';
             return `<section class="ov-section is-${kind}${open ? '' : ' is-collapsed'}">
                 <div class="ov-section-head${collapsible ? ' is-collapsible' : ''}"${attrs}>${chevron}<span class="ov-section-icon"><i class="bi ${icon}"></i></span>
                     <span class="ov-section-title">${title}</span><span class="ov-section-meta">${esc(meta)}</span>${hint}</div>
@@ -282,13 +300,15 @@
                 <th>Cảnh báo</th><th>Kết nối</th><th>Tưới tiêu</th><th aria-label="Thao tác"></th></tr></thead></table>
             <div class="ov-gardens">${gardens}</div></div></div>`;
 
-        function gardenBlock(group, attention) {
+        function gardenBlock(group, kind) {
             const parcels = group.items.filter(i => i.parcel.parcelId != null).length;
-            const meta = `${parcels} lô · ${group.deviceCount} thiết bị ${attention ? 'cần chú ý' : 'bình thường'}`;
+            const meta = kind === 'unassigned'
+                ? `${parcels} lô chưa gắn thiết bị`
+                : `${parcels} lô · ${group.deviceCount} thiết bị ${kind === 'attention' ? 'cần chú ý' : 'bình thường'}`;
             return `<div class="ov-garden-card">
                 <div class="ov-garden-head"><div class="ov-garden-title"><span class="ov-garden-icon"><i class="bi bi-tree-fill"></i></span>
                     <strong class="ov-garden-name ov-trunc" title="${esc(group.name)}">${esc(group.name)}</strong></div><span class="ov-garden-meta">${meta}</span></div>
-                <table class="ov-table">${COLS}<tbody>${group.items.map(item => parcelBlock(item, attention)).join('')}</tbody></table>
+                <table class="ov-table">${COLS}<tbody>${group.items.map(item => parcelBlock(item, kind === 'attention')).join('')}</tbody></table>
             </div>`;
         }
 
@@ -312,22 +332,27 @@
                 ${hasParcel ? `<a class="ov-link ov-lo-link d-print-none" href="${climateUrl(parcel.parcelId)}">Khí hậu lô <i class="bi bi-arrow-right"></i></a>` : ''}</td>`;
 
             if (!devices.length) {
-                // Chỉ ghi ngắn trong cột Thiết bị, không kéo dài sang các cột khác.
+                // Chỉ ghi ngắn trong cột Thiết bị; lô chưa gắn thiết bị có nút nhanh dẫn sang trang Quản lý lô.
                 const label = !total ? 'Chưa gắn' : 'Thiết bị bình thường';
                 const tone = !total ? 'ig-chip-gray' : 'ig-chip-green';
+                const quickAction = !total
+                    ? `<td colspan="2" class="text-end"><a class="ig-btn ig-btn-sm ig-btn-primary d-print-none" href="${parcelsUrl(parcel.gardenId)}">Gắn thiết bị <i class="bi bi-arrow-right"></i></a></td>`
+                    : '<td></td><td></td>';
                 return `<tr class="ov-lo-start ov-lo-only">${cell}<td><span class="ig-chip ${tone}" title="${!total ? 'Lô chưa gắn thiết bị giám sát' : 'Các thiết bị của lô đều hoạt động bình thường'}">${label}</span></td>
-                    <td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td></td><td></td><td></td><td></td></tr>`;
+                    <td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td></td><td></td>${quickAction}</tr>`;
             }
             return devices.map((device, index) => deviceRow(parcel, device, index === 0 ? cell : '')).join('');
         }
 
-        function valueChip(value, level, unit, digits = 1) {
+        function valueChip(value, level, unit, digits = 1, isOffline = false) {
             if (value == null) return '<span class="ov-na">—</span>';
+            if (isOffline) return `<span class="ov-val is-stale text-body-tertiary opacity-50" title="Số đo cuối trước khi mất kết nối">${num(value, digits)}${unit}</span>`;
             return `<span class="ov-val is-${level}"><i></i>${num(value, digits)}${unit}</span>`;
         }
 
         function deviceRow(parcel, d, loCell = '') {
             const lastSeen = parcelLastSeen(d);
+            const isOfflineReading = !!d.lastSeenAtUtc && !d.isOnline;
             const iconTone = d.level === 'ok' ? 'is-ok' : d.level === 'nodata' ? 'is-nodata' : `is-${d.level}`;
             const icon = !d.lastSeenAtUtc || !d.isOnline ? 'bi-wifi-off' : 'bi-cpu';
             const issue = d.issue
@@ -340,8 +365,8 @@
                 data-ov-seen="${lastSeen.toISOString()}" data-ov-online="${d.isOnline ? 1 : 0}"><i class="ov-dot"></i>${d.isOnline ? 'Online' : 'Offline'} · ${ago(lastSeen)}</span>`;
 
             let water;
-            if (!d.hasValve) water = '<span class="ov-na" title="Thiết bị không có van tưới">— không có van</span>';
-            else if (!d.isOnline && !d.isIrrigating) water = '<span class="ov-na">—</span>';
+            if (!d.isOnline && !d.isIrrigating) water = '<span class="ov-na" title="Thiết bị đang mất kết nối">— Mất kết nối</span>';
+            else if (!d.hasValve) water = '<span class="ov-na" title="Thiết bị không có van tưới">— không có van</span>';
             else if (d.isIrrigating) water = `<span class="ig-chip ig-chip-blue" data-ov-water="${d.id}"><i class="bi bi-droplet-fill"></i>Đang tưới · ${countdown(d.irrigationRemainingSec)}</span>`;
             else water = '<span class="ig-chip ig-chip-gray">Tắt</span>';
 
@@ -349,9 +374,9 @@
             return `<tr class="ov-device${loCell ? ' ov-lo-start' : ''}" data-ov-row="${esc(rowLink)}" tabindex="0">${loCell}
                 <td><div class="ov-dev"><span class="ov-dev-icon ${iconTone}"><i class="bi ${icon}"></i></span>
                     <div class="min-w-0"><div class="ov-code">${esc(d.deviceCode)}</div><div class="ov-dev-type">${esc(d.deviceTypeLabel)}</div></div></div></td>
-                <td>${valueChip(d.soilMoisture, d.soilLevel, '%', 0)}</td>
-                <td>${valueChip(d.airTemperature, d.temperatureLevel, '°')}</td>
-                <td>${valueChip(d.airHumidity, d.humidityLevel, '%', 0)}</td>
+                <td>${valueChip(d.soilMoisture, d.soilLevel, '%', 0, isOfflineReading)}</td>
+                <td>${valueChip(d.airTemperature, d.temperatureLevel, '°', 1, isOfflineReading)}</td>
+                <td>${valueChip(d.airHumidity, d.humidityLevel, '%', 0, isOfflineReading)}</td>
                 <td>${issue}</td>
                 <td>${connection}</td>
                 <td>${water}</td>
@@ -571,12 +596,8 @@
             if (event.target.closest('.ov-menu')) return;
             closeMenus();
 
-            const toggle = event.target.closest('[data-ov-toggle-normal]');
-            if (toggle) {
-                state.normalOpen = !state.normalOpen;
-                renderMatrix();
-                return;
-            }
+            const toggle = event.target.closest('[data-ov-toggle]');
+            if (toggle) { toggleSection(toggle.dataset.ovToggle); return; }
             const viewButton = event.target.closest('[data-ov-view]');
             if (viewButton) {
                 state.view = viewButton.dataset.ovView;
@@ -604,11 +625,17 @@
             if (row && !event.target.closest('a, button')) window.location.href = row.dataset.ovRow;
         });
 
+        function toggleSection(kind) {
+            if (kind === 'normal') state.normalOpen = !state.normalOpen;
+            else if (kind === 'unassigned') state.unassignedOpen = !state.unassignedOpen;
+            renderMatrix();
+        }
+
         root.addEventListener('keydown', event => {
             if (event.key === 'Escape') closeMenus();
             if (event.key !== 'Enter' && event.key !== ' ') return;
-            const toggle = event.target.closest('[data-ov-toggle-normal]');
-            if (toggle) { event.preventDefault(); state.normalOpen = !state.normalOpen; renderMatrix(); return; }
+            const toggle = event.target.closest('[data-ov-toggle]');
+            if (toggle) { event.preventDefault(); toggleSection(toggle.dataset.ovToggle); return; }
             const row = event.target.closest('[data-ov-row]');
             if (row && event.target === row) { event.preventDefault(); window.location.href = row.dataset.ovRow; }
         });

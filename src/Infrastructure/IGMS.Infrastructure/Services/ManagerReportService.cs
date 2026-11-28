@@ -272,7 +272,17 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
 
         var devices = await db.Devices.AsNoTracking()
             .Where(d => !d.IsDeleted && gardenIds.Contains(d.GardenId))
-            .Select(d => new { d.Id, d.DeviceCode, d.DeviceType, d.GardenId, d.ParcelId })
+            .Select(d => new
+            {
+                d.Id,
+                d.DeviceCode,
+                d.DeviceType,
+                d.GardenId,
+                d.ParcelId,
+                RuleEnabled = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted && d.IrrigationRule.IsEnabled,
+                RuleDryThreshold = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted ? (double?)d.IrrigationRule.DryThreshold : null,
+                RuleWetThreshold = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted ? (double?)d.IrrigationRule.WetThreshold : null
+            })
             .ToListAsync(ct);
 
         // Latest reading and latest irrigation command of each device code (one grouped query each).
@@ -313,40 +323,56 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
             .Select(h => new { ParcelId = h.ParcelId!.Value, h.GuardType, h.Reason })
             .ToListAsync(ct);
 
-        // Climate limits per parcel: newest profile already in effect (approved first), otherwise the ginseng defaults.
+        // Climate limits & soil band per parcel: newest in-effect climate profile (approved first), overridden by active parcel/device irrigation rules.
         var profiles = await db.ParcelClimateProfiles.AsNoTracking()
             .Where(p => parcelIds.Contains(p.ParcelId) && p.EffectiveAt <= nowUtc)
-            .Select(p => new { p.ParcelId, p.Approved, p.EffectiveAt, p.HighTemperatureC, p.CriticalTemperatureC, p.LowHumidityRh, p.CriticalHumidityRh })
+            .Select(p => new { p.ParcelId, p.GrowthStage, p.Approved, p.EffectiveAt, p.HighTemperatureC, p.CriticalTemperatureC, p.LowHumidityRh, p.CriticalHumidityRh })
             .ToListAsync(ct);
         var limitsByParcel = profiles
             .GroupBy(p => p.ParcelId)
             .ToDictionary(g => g.Key, g =>
             {
                 var p = g.OrderByDescending(x => x.Approved).ThenByDescending(x => x.EffectiveAt).First();
-                var d = MonitoringClimateLimits.Default;
-                return d with
+                var d = MonitoringClimateLimits.Default with
                 {
                     TemperatureHighWarning = p.HighTemperatureC,
                     TemperatureHighCritical = Math.Max(p.HighTemperatureC, p.CriticalTemperatureC),
                     HumidityLowWarning = p.LowHumidityRh,
                     HumidityLowCritical = Math.Min(p.LowHumidityRh, p.CriticalHumidityRh)
                 };
+                var stage = FindGrowthStage(p.GrowthStage);
+                return stage != null ? MonitoringRules.WithSoilBand(d, stage.DryThreshold, stage.WetThreshold) : d;
             });
 
-        MonitoringDeviceDto BuildDevice(int id, string code, string? type, int gardenId, int? parcelId)
+        var activeParcelSoilRule = devices
+            .Where(d => d.ParcelId != null && d.RuleEnabled && d.RuleDryThreshold is double dry && d.RuleWetThreshold is double wet && wet > dry)
+            .GroupBy(d => d.ParcelId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.Id).First());
+
+        var deviceSoilLow = new Dictionary<int, double>();
+
+        MonitoringDeviceDto BuildDevice(int id, string code, string? type, int gardenId, int? parcelId,
+            bool ruleEnabled, double? ruleDryThreshold, double? ruleWetThreshold)
         {
             var limits = parcelId is int pid && limitsByParcel.TryGetValue(pid, out var found) ? found : MonitoringClimateLimits.Default;
+            if (ruleEnabled && ruleDryThreshold is double devDry && ruleWetThreshold is double devWet && devWet > devDry)
+                limits = MonitoringRules.WithSoilBand(limits, devDry, devWet);
+            else if (parcelId is int parcelKey && activeParcelSoilRule.TryGetValue(parcelKey, out var parcelRule))
+                limits = MonitoringRules.WithSoilBand(limits, parcelRule.RuleDryThreshold!.Value, parcelRule.RuleWetThreshold!.Value);
+
+            deviceSoilLow[id] = limits.SoilOptimalLow;
             readings.TryGetValue((gardenId, code), out var reading);
             DateTime? lastSeen = reading != null ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc) : null;
             var online = MonitoringRules.IsOnline(lastSeen, nowUtc);
 
-            // Offline devices show no values: an old reading must not look like the current state.
-            double? soil = online ? Round(reading!.SoilMoisture) : null;
-            double? temperature = online && reading!.AirTemperatureMeasured ? Round(reading.AirTemp) : null;
-            double? humidity = online && reading!.AirHumidityMeasured ? Round(reading.AirHumidity) : null;
-            var soilLevel = MonitoringRules.SoilLevel(soil);
-            var temperatureLevel = MonitoringRules.TemperatureLevel(temperature, limits);
-            var humidityLevel = MonitoringRules.HumidityLevel(humidity, limits);
+            // Preserve last recorded readings so offline rows can display muted telemetry, while keeping metric levels NoData when offline.
+            var hasReading = reading != null;
+            double? soil = hasReading ? Round(reading!.SoilMoisture) : null;
+            double? temperature = hasReading && reading!.AirTemperatureMeasured ? Round(reading.AirTemp) : null;
+            double? humidity = hasReading && reading!.AirHumidityMeasured ? Round(reading.AirHumidity) : null;
+            var soilLevel = online ? MonitoringRules.SoilLevel(soil, limits) : MonitoringLevels.NoData;
+            var temperatureLevel = online ? MonitoringRules.TemperatureLevel(temperature, limits) : MonitoringLevels.NoData;
+            var humidityLevel = online ? MonitoringRules.HumidityLevel(humidity, limits) : MonitoringLevels.NoData;
 
             alertsByDevice.TryGetValue((gardenId, code), out var deviceAlerts);
             var openCount = deviceAlerts?.Count ?? 0;
@@ -377,7 +403,7 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
         foreach (var parcel in parcels)
         {
             var parcelDevices = Sort(devices.Where(d => d.ParcelId == parcel.Id)
-                .Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, d.ParcelId)));
+                .Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, d.ParcelId, d.RuleEnabled, d.RuleDryThreshold, d.RuleWetThreshold)));
             var parcelDiseases = diseases.Where(r => r.ParcelId == parcel.Id)
                 .Select(r => GinsengDiseases.Label(r.DiseaseCode)).Distinct().ToList();
             var parcelHolds = holds.Where(h => h.ParcelId == parcel.Id)
@@ -390,7 +416,7 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
         // Devices installed in a garden but not yet assigned to a parcel get one group per garden.
         foreach (var group in devices.Where(d => d.ParcelId == null || !parcelIds.Contains(d.ParcelId.Value)).GroupBy(d => d.GardenId))
         {
-            var unassigned = Sort(group.Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, null)));
+            var unassigned = Sort(group.Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, null, d.RuleEnabled, d.RuleDryThreshold, d.RuleWetThreshold)));
             parcelDtos.Add(new MonitoringParcelDto(null, "Chưa gán lô", group.Key, gardenNames.GetValueOrDefault(group.Key, ""),
                 "", [], [], MonitoringRules.ParcelLevel(unassigned.Select(d => d.Level), false, false), unassigned));
         }
@@ -419,7 +445,7 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
             allDevices.Count(d => !MonitoringRules.NeedsAttention(d.Level)),
             outOfRange.Count,
             outOfRange.Count(p => p.Devices.Any(d => d.SoilLevel == MonitoringLevels.Critical || d.TemperatureLevel == MonitoringLevels.Critical || d.HumidityLevel == MonitoringLevels.Critical)),
-            outOfRange.Count(p => p.Devices.Any(d => d.SoilLevel is MonitoringLevels.Warning or MonitoringLevels.Critical && d.SoilMoisture < MonitoringRules.SoilOptimalLow)),
+            outOfRange.Count(p => p.Devices.Any(d => d.SoilLevel is MonitoringLevels.Warning or MonitoringLevels.Critical && d.SoilMoisture < deviceSoilLow.GetValueOrDefault(d.Id, MonitoringRules.SoilOptimalLow))),
             outOfRange.Count(p => p.Devices.Any(d => d.TemperatureLevel is MonitoringLevels.Warning or MonitoringLevels.Critical)),
             outOfRange.Count(p => p.Devices.Any(d => d.HumidityLevel is MonitoringLevels.Warning or MonitoringLevels.Critical)),
             openAlerts.Count,
@@ -582,6 +608,15 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
         if (scope.ParcelId is not int parcelId) return query;
         var codes = scope.DeviceCodes;
         return query.Where(a => a.ParcelId == parcelId || (a.DeviceId != null && codes.Contains(a.DeviceId)));
+    }
+
+    private static GinsengStageDefinition? FindGrowthStage(string? stage)
+    {
+        var key = stage?.Trim();
+        if (string.IsNullOrEmpty(key)) return null;
+        return GinsengGrowthStages.All.FirstOrDefault(item =>
+            string.Equals(item.Code, key, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(item.Name, key, StringComparison.OrdinalIgnoreCase));
     }
 
     private static double Round(double value) => Math.Round(value, 1);
