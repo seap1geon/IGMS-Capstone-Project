@@ -11,9 +11,9 @@
     --assistant-error-bg: #fff4ed;
     --assistant-chart-grid: #a6b9b0;
     --assistant-chart-alert: #985023;
-    --assistant-bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+    --assistant-bottom: max(56px, calc(56px + env(safe-area-inset-bottom, 0px)));
     position: fixed;
-    right: max(1.25rem, env(safe-area-inset-right, 0px));
+    right: max(20px, env(safe-area-inset-right, 0px));
     bottom: var(--assistant-bottom);
     z-index: 1035;
     color: var(--assistant-ink);
@@ -52,7 +52,7 @@ body:has(dialog[open], .modal.show, .offcanvas.show) .farm-assistant { visibilit
     right: 0;
     bottom: calc(100% + .65rem);
     width: min(26rem, calc(100vw - 2.5rem));
-    height: min(36rem, calc(100dvh - 7rem));
+    height: min(34rem, calc(100dvh - 9.5rem));
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -63,7 +63,7 @@ body:has(dialog[open], .modal.show, .offcanvas.show) .farm-assistant { visibilit
 }
 .farm-assistant-panel[data-expanded] {
     width: min(48rem, calc(100vw - 2.5rem));
-    height: min(48rem, calc(100dvh - 7rem));
+    height: min(48rem, calc(100dvh - 9.5rem));
 }
 .farm-assistant-header {
     display: flex;

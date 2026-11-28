@@ -3,8 +3,36 @@
 
 <style>
     /* =========================================================================
-       IGMS Actuator Modal: Compact Bento Redesign
+       IGMS Actuator Modal: Compact Bento Redesign & Pixel-Aligned Micro-UI
        ========================================================================= */
+    #manualControlModal .modal-icon-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    #manualControlModal .modal-icon-label > i,
+    #manualControlModal .modal-icon-label > .pulse-badge-dot {
+        flex-shrink: 0;
+        line-height: 1;
+        margin: 0 !important;
+    }
+    /* Bảo đảm các chuỗi HTML do JS chèn động (me-1.5 / gap-1.5 / badge icon) luôn cách ít nhất 6px */
+    #manualControlModal .me-1\.5,
+    #manualControlModal #modal-light-status-badge > i,
+    #manualControlModal #modal-irrigation-status-badge > .pulse-badge-dot,
+    #manualControlModal #modal-switch-mode-badge > i {
+        margin-inline-end: 6px !important;
+    }
+    #manualControlModal .gap-1\.5 {
+        gap: 6px !important;
+    }
+    #manualControlModal .px-2\.5 {
+        padding-inline: 0.625rem !important;
+    }
+    #manualControlModal #modal-safety-alert:not(.d-none) {
+        display: flex;
+    }
+
     .actuator-tab-card {
         background-color: var(--bs-body-bg, #ffffff);
         border: 2px solid var(--bs-border-color, #e2e8f0) !important;
@@ -34,7 +62,7 @@
     .actuator-tab-card:hover {
         border-color: #cbd5e1 !important;
         transform: translateY(-1px);
-        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06);
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.06);
     }
     .actuator-tab-card.active {
         border-color: var(--igms-primary, #059669) !important;
@@ -55,6 +83,7 @@
         color: var(--bs-body-color, #334155);
         border-radius: 8px;
         font-size: 0.8rem;
+        min-height: 38px !important;
         transition: all 0.15s ease-in-out;
     }
     .duration-preset-btn:hover, .light-preset-btn:hover {
@@ -70,24 +99,98 @@
         box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);
     }
 
-    .custom-duration-box {
-        border: 1.5px solid var(--bs-border-color, #e2e8f0) !important;
+    /* Khối nhập "Tùy chỉnh" liền mạch 4 cạnh viền, giãn đều lấp đầy không gian */
+    #manualControlModal .custom-duration-box {
+        display: flex;
+        align-items: stretch;
+        width: 100%;
+        min-height: 44px;
+        border-color: var(--bs-border-color, #dee2e6) !important;
         background-color: var(--bs-body-bg, #ffffff);
         transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
-    .custom-duration-box:focus-within {
+    #manualControlModal .custom-duration-box:focus-within {
         border-color: var(--igms-primary, #059669) !important;
         box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15) !important;
     }
+    #manualControlModal .custom-duration-box > .input-group-text,
+    #manualControlModal .custom-duration-box > .form-control,
+    #manualControlModal .custom-duration-box > .dropdown-toggle {
+        min-height: 42px !important;
+        height: auto !important;
+        border-radius: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+    #manualControlModal .custom-duration-box > .form-control {
+        width: 1% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        border-color: var(--bs-border-color, #dee2e6) !important;
+    }
+    #manualControlModal .custom-duration-box > .form-control:focus,
+    #manualControlModal .custom-duration-box > .form-control:focus-visible {
+        border-color: var(--bs-border-color, #dee2e6) !important;
+        background-color: var(--bs-body-bg, #ffffff) !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }
+    #manualControlModal .custom-duration-box > .dropdown-toggle {
+        width: 110px;
+        flex: 0 0 110px;
+        justify-content: space-between;
+        gap: 6px;
+    }
+    #manualControlModal .custom-duration-box > .dropdown-toggle:hover,
+    #manualControlModal .custom-duration-box > .dropdown-toggle:focus,
+    #manualControlModal .custom-duration-box > .dropdown-toggle:active {
+        background-color: var(--bs-secondary-bg, #e9ecef) !important;
+        color: var(--bs-body-color, #1e293b) !important;
+    }
 
+    /* Đồng bộ chiều cao & khớp góc input-group Lux trong Tab Đèn */
+    #manualControlModal .lux-threshold-group .form-control {
+        min-height: 36px !important;
+        border-top-right-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+        border-color: var(--bs-border-color, #dee2e6) !important;
+    }
+    #manualControlModal .lux-threshold-group .input-group-text {
+        min-height: 36px !important;
+        border-color: var(--bs-border-color, #dee2e6) !important;
+    }
+
+    /* Nút cảnh báo nhấn nhá sắc nét cho Tab Đèn (.btn-warning-subtle) */
+    #manualControlModal .btn-warning-subtle {
+        background-color: var(--bs-warning-bg-subtle, #fff3cd);
+        border-color: var(--bs-warning-border-subtle, #ffe69c);
+        color: var(--bs-warning-text-emphasis, #664d03);
+        transition: all 0.15s ease-in-out;
+    }
+    #manualControlModal .btn-warning-subtle:hover,
+    #manualControlModal .btn-warning-subtle:focus-visible {
+        background-color: #ffe69c;
+        border-color: #f59e0b;
+        color: #4d3800;
+    }
+
+    /* Cụm công tắc 3 chiều bên phải */
     .switch-seg-pill {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 6px;
         background-color: var(--bs-body-bg, #ffffff);
         color: #64748b;
-        padding: 0.25rem 0.65rem;
+        padding: 0.3rem 0.65rem;
         border-radius: 6px;
         font-weight: 500;
         transition: all 0.2s ease;
         border: 1px solid var(--bs-border-color, #e2e8f0);
+    }
+    .switch-seg-pill > i {
+        margin: 0 !important;
+        line-height: 1;
     }
     .switch-seg-pill.active[data-mode="AUTO"] {
         background-color: var(--igms-primary, #059669) !important;
@@ -110,13 +213,104 @@
         font-weight: 700;
         box-shadow: 0 1px 3px rgba(220, 38, 38, 0.3);
     }
+
+    /* Thanh Footer: Nút Tắt trung tính khi thiết bị đang TẮT (disabled), đỏ chỉ khi đang chạy */
+    #manualControlModal .modal-footer .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+    }
+    #manualControlModal .modal-footer .btn > i,
+    #manualControlModal .modal-footer .btn > .spinner-border {
+        margin: 0 !important;
+        line-height: 1;
+    }
+    #manualControlModal #modal-btn-stop-irrigation:disabled,
+    #manualControlModal #modal-btn-stop-irrigation.disabled {
+        --bs-btn-color: var(--bs-tertiary-color, rgba(33, 37, 41, 0.5));
+        --bs-btn-bg: var(--bs-light, #f8f9fa);
+        --bs-btn-border-color: var(--bs-border-color, #dee2e6);
+        --bs-btn-disabled-color: var(--bs-tertiary-color, rgba(33, 37, 41, 0.5));
+        --bs-btn-disabled-bg: var(--bs-light, #f8f9fa);
+        --bs-btn-disabled-border-color: var(--bs-border-color, #dee2e6);
+        --bs-btn-disabled-opacity: 0.9;
+        color: var(--bs-tertiary-color, rgba(33, 37, 41, 0.5)) !important;
+        background-color: var(--bs-light, #f8f9fa) !important;
+        border-color: var(--bs-border-color, #dee2e6) !important;
+        opacity: 0.9;
+        box-shadow: none !important;
+        cursor: not-allowed;
+    }
+
+    /* Tương thích Dark Mode ([data-theme="dark"]) */
+    [data-theme="dark"] #manualControlModal {
+        --bs-body-bg: var(--igms-night-surface, #1a2226);
+        --bs-body-color: var(--igms-night-text, #e8efef);
+        --bs-tertiary-bg: var(--igms-night-soft, #232e32);
+        --bs-tertiary-color: var(--igms-night-muted, #adbcc1);
+        --bs-border-color: var(--igms-night-line, #35434a);
+        --bs-light: var(--igms-night-soft, #232e32);
+        --bs-light-bg-subtle: var(--igms-night-canvas, #111719);
+        --bs-secondary-bg: #2c383d;
+    }
+    [data-theme="dark"] #manualControlModal .modal-body {
+        background-color: var(--igms-night-canvas, #111719) !important;
+    }
+    [data-theme="dark"] #manualControlModal .bg-body-tertiary {
+        background-color: var(--igms-night-soft, #232e32) !important;
+        color: var(--igms-night-text, #e8efef) !important;
+    }
+    [data-theme="dark"] #manualControlModal .actuator-tab-card,
+    [data-theme="dark"] #manualControlModal .duration-preset-btn,
+    [data-theme="dark"] #manualControlModal .light-preset-btn,
+    [data-theme="dark"] #manualControlModal .switch-seg-pill,
+    [data-theme="dark"] #manualControlModal .custom-duration-box {
+        background-color: var(--igms-night-surface, #1a2226);
+        border-color: var(--igms-night-line, #35434a) !important;
+        color: var(--igms-night-text, #e8efef) !important;
+    }
+    [data-theme="dark"] #manualControlModal .custom-duration-box > .form-control,
+    [data-theme="dark"] #manualControlModal .custom-duration-box > .form-control:focus {
+        background-color: var(--igms-night-canvas, #111719) !important;
+        border-color: var(--igms-night-line, #35434a) !important;
+        color: var(--igms-night-text, #e8efef) !important;
+    }
+    [data-theme="dark"] #manualControlModal .tab-card-title {
+        color: var(--igms-night-text, #e8efef) !important;
+    }
+    [data-theme="dark"] #manualControlModal .actuator-tab-card#tab-irrigation .tab-card-icon {
+        background-color: rgba(14, 165, 233, 0.16);
+    }
+    [data-theme="dark"] #manualControlModal .actuator-tab-card#tab-light .tab-card-icon {
+        background-color: rgba(245, 158, 11, 0.18);
+    }
+    [data-theme="dark"] #manualControlModal .btn-warning-subtle {
+        background-color: rgba(245, 158, 11, 0.18) !important;
+        border-color: rgba(245, 158, 11, 0.35) !important;
+        color: #fcd34d !important;
+    }
+    [data-theme="dark"] #manualControlModal .btn-warning-subtle:hover {
+        background-color: rgba(245, 158, 11, 0.28) !important;
+        border-color: rgba(245, 158, 11, 0.55) !important;
+        color: #fde68a !important;
+    }
+    [data-theme="dark"] #manualControlModal #modal-btn-stop-irrigation:disabled,
+    [data-theme="dark"] #manualControlModal #modal-btn-stop-irrigation.disabled {
+        --bs-btn-disabled-color: var(--igms-night-muted, #adbcc1);
+        --bs-btn-disabled-bg: var(--igms-night-soft, #232e32);
+        --bs-btn-disabled-border-color: var(--igms-night-line, #35434a);
+        color: var(--igms-night-muted, #adbcc1) !important;
+        background-color: var(--igms-night-soft, #232e32) !important;
+        border-color: var(--igms-night-line, #35434a) !important;
+    }
 </style>
 
 <!-- Popup (Modal) Điều Khiển Thiết Bị Thủ Công (Tưới Nước & Đèn LED Quang Hợp) -->
 <div class="modal fade" id="manualControlModal" tabindex="-1" aria-labelledby="manualControlModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 580px;">
         <div class="modal-content bento-modal border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header bento-modal-header border-bottom py-2.5 px-4 bg-white">
+            <div class="modal-header bento-modal-header border-bottom py-3 px-4 bg-white">
                 <div class="d-flex align-items-center gap-3">
                     <div class="rounded-circle p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center" id="modal-header-icon" style="width: 40px; height: 40px;">
                         <i class="bi bi-sliders fs-5"></i>
@@ -128,9 +322,9 @@
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-            <div class="modal-body p-3.5 bg-light-subtle">
+            <div class="modal-body p-3 bg-light-subtle">
                 <!-- Cảnh báo khóa an toàn khi công tắc tổng đang Tắt -->
-                <div id="modal-safety-alert" class="alert alert-warning border-warning-subtle align-items-center gap-2 rounded-3 mb-2.5 p-2 small d-none">
+                <div id="modal-safety-alert" class="alert alert-warning border-warning-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small d-none">
                     <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
                     <div>
                         <strong>Khóa an toàn:</strong> Gạt công tắc <em>"Cho phép bật tưới thủ công"</em> ở thanh điều khiển tổng để mở khóa gửi lệnh.
@@ -138,8 +332,11 @@
                 </div>
 
                 <!-- Thông báo lô đang tạm dừng tưới để phòng bệnh (chỉ trang FarmManager dùng; mặc định ẩn) -->
-                <div id="modal-hold-alert" class="alert alert-warning border-warning-subtle rounded-3 mb-2.5 p-2.5 small d-none" role="alert">
-                    <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation me-1"></i>Lô đang tạm dừng tưới để phòng bệnh</div>
+                <div id="modal-hold-alert" class="alert alert-warning border-warning-subtle rounded-3 mb-3 p-3 small d-none" role="alert">
+                    <div class="fw-semibold mb-1 modal-icon-label">
+                        <i class="bi bi-shield-exclamation"></i>
+                        <span>Lô đang tạm dừng tưới để phòng bệnh</span>
+                    </div>
                     <div id="modal-hold-text"></div>
                     <label class="form-check mt-2 mb-0">
                         <input class="form-check-input" type="checkbox" id="modal-hold-confirm">
@@ -148,42 +345,46 @@
                 </div>
 
                 <!-- 1. Chỉ số tham chiếu thực địa hiện tại (3 Cột: Độ ẩm đất, Nhiệt độ, Ánh sáng) -->
-                <div class="mb-2.5">
-                    <div class="d-flex align-items-center justify-content-between mb-1.5">
-                        <span class="small text-muted fw-semibold d-flex align-items-center gap-1.5" style="font-size: 0.76rem;">
-                            <i class="bi bi-activity text-success"></i>Chỉ số tham chiếu hiện tại
+                <div class="mb-3">
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="small text-muted fw-semibold modal-icon-label" style="font-size: 0.76rem;">
+                            <i class="bi bi-activity text-success"></i>
+                            <span>Chỉ số tham chiếu hiện tại</span>
                         </span>
                         <span id="modal-ref-time" class="text-muted small" style="font-size: 0.72rem;">Đo lúc --:--</span>
                     </div>
                     <div class="row g-2">
                         <div class="col-4">
-                            <div class="p-2 rounded-3 border bg-white shadow-xs text-center h-100 position-relative">
-                                <span class="small text-muted d-block mb-1" style="font-size: 0.72rem;">
-                                    <i class="bi bi-moisture text-primary me-1.5"></i>Độ ẩm đất
+                            <div class="p-2 rounded-3 border bg-white shadow-xs text-center h-100 position-relative d-flex flex-column justify-content-center">
+                                <span class="small text-muted modal-icon-label justify-content-center mb-1" style="font-size: 0.72rem;">
+                                    <i class="bi bi-moisture text-primary"></i>
+                                    <span>Độ ẩm đất</span>
                                 </span>
-                                <strong class="fs-5 text-dark tabular-nums d-block my-0.5" id="modal-ref-soil">--%</strong>
-                                <span class="badge rounded-pill small px-2 py-0.5 text-truncate d-block" id="modal-ref-soil-badge" style="font-size: 0.68rem;">--</span>
+                                <strong class="fs-5 text-dark tabular-nums d-block my-1" id="modal-ref-soil">--%</strong>
+                                <span class="badge rounded-pill small px-2 py-1 text-truncate d-block" id="modal-ref-soil-badge" style="font-size: 0.68rem;">--</span>
                             </div>
                         </div>
                         <div class="col-4">
-                            <div class="p-2 rounded-3 border bg-white shadow-xs text-center h-100 position-relative">
-                                <span class="small text-muted d-block mb-1" style="font-size: 0.72rem;">
-                                    <i class="bi bi-thermometer-half text-warning me-1.5"></i>Nhiệt độ
+                            <div class="p-2 rounded-3 border bg-white shadow-xs text-center h-100 position-relative d-flex flex-column justify-content-center">
+                                <span class="small text-muted modal-icon-label justify-content-center mb-1" style="font-size: 0.72rem;">
+                                    <i class="bi bi-thermometer-half text-warning"></i>
+                                    <span>Nhiệt độ</span>
                                 </span>
-                                <strong class="fs-5 text-dark tabular-nums d-block my-0.5" id="modal-ref-temp">--°C</strong>
-                                <span class="badge rounded-pill small px-2 py-0.5 text-truncate d-block" id="modal-ref-temp-badge" style="font-size: 0.68rem;">--</span>
+                                <strong class="fs-5 text-dark tabular-nums d-block my-1" id="modal-ref-temp">--°C</strong>
+                                <span class="badge rounded-pill small px-2 py-1 text-truncate d-block" id="modal-ref-temp-badge" style="font-size: 0.68rem;">--</span>
                             </div>
                         </div>
                         <div class="col-4">
-                            <div class="p-2 rounded-3 border bg-white shadow-xs text-center h-100 position-relative">
-                                <span class="small text-muted d-block mb-1" style="font-size: 0.72rem;">
-                                    <i class="bi bi-brightness-high text-warning me-1.5"></i>Ánh sáng
+                            <div class="p-2 rounded-3 border bg-white shadow-xs text-center h-100 position-relative d-flex flex-column justify-content-center">
+                                <span class="small text-muted modal-icon-label justify-content-center mb-1" style="font-size: 0.72rem;">
+                                    <i class="bi bi-brightness-high text-warning"></i>
+                                    <span>Ánh sáng</span>
                                 </span>
-                                <strong class="fs-5 text-dark tabular-nums d-block my-0.5" id="modal-ref-light">-- lx</strong>
+                                <strong class="fs-5 text-dark tabular-nums d-block my-1" id="modal-ref-light">-- lx</strong>
                                 <div class="d-flex flex-column gap-1">
-                                    <span class="badge rounded-pill small px-2 py-0.5 text-truncate d-block" id="modal-ref-light-badge" style="font-size: 0.68rem;">--</span>
-                                    <span class="badge rounded-pill small px-2 py-0.5 text-truncate d-block" id="modal-light-status-badge" style="font-size: 0.68rem;">
-                                        <i class="bi bi-lightbulb me-1 text-muted"></i>Đèn: TẮT (D25)
+                                    <span class="badge rounded-pill small px-2 py-1 text-truncate d-block" id="modal-ref-light-badge" style="font-size: 0.68rem;">--</span>
+                                    <span class="badge rounded-pill small px-2 py-1 text-truncate d-block" id="modal-light-status-badge" style="font-size: 0.68rem;">
+                                        <i class="bi bi-lightbulb text-muted"></i>Đèn: TẮT (D25)
                                     </span>
                                 </div>
                             </div>
@@ -192,9 +393,9 @@
                 </div>
 
                 <!-- 2. Thẻ Lựa Chọn Cơ Cấu Chấp Hành Độc Lập (Tưới Nước vs Đèn LED) -->
-                <div class="row g-2 mb-2.5" id="modalActuatorTabs" role="tablist">
+                <div class="row g-2 mb-3" id="modalActuatorTabs" role="tablist">
                     <div class="col-6" role="presentation">
-                        <button class="nav-link active actuator-tab-card w-100 p-2.5 rounded-3 text-start position-relative d-flex align-items-center justify-content-between" 
+                        <button class="nav-link active actuator-tab-card w-100 p-2 rounded-3 text-start position-relative d-flex align-items-center justify-content-between"
                                 id="tab-irrigation" data-bs-toggle="pill" data-bs-target="#panel-irrigation" type="button" role="tab" aria-controls="panel-irrigation" aria-selected="true" data-relay="1">
                             <div class="d-flex align-items-center gap-2">
                                 <div class="tab-card-icon rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
@@ -209,7 +410,7 @@
                         </button>
                     </div>
                     <div class="col-6" role="presentation">
-                        <button class="nav-link actuator-tab-card w-100 p-2.5 rounded-3 text-start position-relative d-flex align-items-center justify-content-between" 
+                        <button class="nav-link actuator-tab-card w-100 p-2 rounded-3 text-start position-relative d-flex align-items-center justify-content-between"
                                 id="tab-light" data-bs-toggle="pill" data-bs-target="#panel-light" type="button" role="tab" aria-controls="panel-light" aria-selected="false" data-relay="3">
                             <div class="d-flex align-items-center gap-2">
                                 <div class="tab-card-icon rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
@@ -229,61 +430,63 @@
                 <div class="tab-content" id="actuatorTabContent">
                     <!-- Tab Panel 1: Hệ Thống Tưới (Relay 1 & 2) -->
                     <div class="tab-pane fade show active" id="panel-irrigation" role="tabpanel" aria-labelledby="tab-irrigation">
-                        <div class="p-2 rounded-3 border bg-white shadow-xs mb-2.5 d-flex align-items-center justify-content-between">
+                        <div class="p-2 rounded-3 border bg-white shadow-xs mb-3 d-flex align-items-center justify-content-between gap-2">
                             <div class="d-flex align-items-center gap-2">
-                                <div class="rounded-circle p-1.5 bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                                <div class="rounded-circle p-1 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px;">
                                     <i class="bi bi-link-45deg fs-5"></i>
                                 </div>
                                 <div>
-                                    <strong class="text-dark d-block small" style="font-size: 0.8rem;">Cơ cấu: Van 12V (D26) & Bơm áp lực (D27)</strong>
-                                    <span class="text-muted small" style="font-size: 0.7rem;">Liên động đóng mở tự động & thủ công tại thực địa</span>
+                                    <strong class="text-dark d-block small" style="font-size: 0.8rem;">Cơ cấu: Van 12V (D26) &amp; Bơm áp lực (D27)</strong>
+                                    <span class="text-muted small" style="font-size: 0.7rem;">Liên động đóng mở tự động &amp; thủ công tại thực địa</span>
                                 </div>
                             </div>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 small" style="font-size: 0.7rem;">Liên động</span>
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small flex-shrink-0" style="font-size: 0.7rem;">Liên động</span>
                         </div>
 
                         <!-- Chọn thời lượng tưới -->
                         <div class="mb-2">
-                            <div class="d-flex align-items-center justify-content-between mb-1.5">
-                                <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-1.5" style="font-size: 0.76rem;">
-                                    <i class="bi bi-stopwatch text-success"></i>Thời lượng tưới:
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <label for="modal-custom-duration-input" class="form-label text-muted small fw-semibold mb-0 modal-icon-label" style="font-size: 0.76rem;">
+                                    <i class="bi bi-stopwatch text-success"></i>
+                                    <span>Thời lượng tưới:</span>
                                 </label>
                                 <span class="text-muted small" style="font-size: 0.7rem;">(1 - 45 phút)</span>
                             </div>
                             <div class="row row-cols-4 g-2 mb-2">
                                 <div class="col">
-                                    <button type="button" class="btn duration-preset-btn w-100 py-1.5 small fw-semibold" data-val="30" data-unit="sec">30 giây</button>
+                                    <button type="button" class="btn duration-preset-btn w-100 py-1 small fw-semibold" data-val="30" data-unit="sec">30 giây</button>
                                 </div>
                                 <div class="col">
-                                    <button type="button" class="btn duration-preset-btn w-100 py-1.5 small fw-semibold" data-val="5" data-unit="min">5 phút</button>
+                                    <button type="button" class="btn duration-preset-btn w-100 py-1 small fw-semibold" data-val="5" data-unit="min">5 phút</button>
                                 </div>
                                 <div class="col">
-                                    <button type="button" class="btn duration-preset-btn active w-100 py-1.5 small fw-semibold" data-val="10" data-unit="min">10 phút</button>
+                                    <button type="button" class="btn duration-preset-btn active w-100 py-1 small fw-semibold" data-val="10" data-unit="min">10 phút</button>
                                 </div>
                                 <div class="col">
-                                    <button type="button" class="btn duration-preset-btn w-100 py-1.5 small fw-semibold" data-val="15" data-unit="min">15 phút</button>
+                                    <button type="button" class="btn duration-preset-btn w-100 py-1 small fw-semibold" data-val="15" data-unit="min">15 phút</button>
                                 </div>
                             </div>
 
-                            <!-- Ô tùy chỉnh liền mạch 4 cạnh border -->
-                            <div class="input-group input-group-sm rounded-3 overflow-hidden shadow-xs custom-duration-box">
-                                <span class="input-group-text bg-light text-muted border-0 px-3 fw-semibold" style="font-size: 0.82rem;">
-                                    <i class="bi bi-sliders me-1.5 text-success"></i>Tùy chỉnh:
+                            <!-- Ô tùy chỉnh toàn chiều rộng liền mạch 4 cạnh viền -->
+                            <div class="input-group w-100 rounded-3 overflow-hidden border shadow-xs custom-duration-box">
+                                <span class="input-group-text px-3 bg-body-tertiary text-muted border-0 fw-semibold modal-icon-label" style="font-size: 0.82rem;">
+                                    <i class="bi bi-sliders text-success"></i>
+                                    <span>Tùy chỉnh</span>
                                 </span>
-                                <input type="number" class="form-control text-center fw-bold text-dark border-0 bg-white" id="modal-custom-duration-input" value="10" min="1" max="45" step="1" style="max-width: 90px; font-size: 0.9rem;">
-                                <button class="btn btn-light border-0 border-start dropdown-toggle px-3 fw-semibold text-dark d-flex align-items-center gap-1.5" type="button" id="modal-unit-dropdown-btn" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.82rem;">
+                                <input type="number" inputmode="numeric" class="form-control flex-grow-1 text-center fw-bold text-dark border-0 border-start border-end bg-white" id="modal-custom-duration-input" value="10" min="1" max="45" step="1" aria-label="Thời lượng tưới tùy chỉnh" style="font-size: 0.9rem;">
+                                <button class="btn bg-body-tertiary border-0 dropdown-toggle px-3 fw-semibold text-dark d-inline-flex align-items-center" type="button" id="modal-unit-dropdown-btn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" style="font-size: 0.82rem;">
                                     <span id="modal-unit-label">Phút</span>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm rounded-3 border p-1" aria-labelledby="modal-unit-dropdown-btn" id="modal-unit-menu" style="min-width: 120px; font-size: 0.8rem;">
                                     <li>
-                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2.5 small fw-semibold active d-flex align-items-center justify-content-between btn-unit-choice" data-unit="min">
-                                            <span><i class="bi bi-clock me-2 text-success"></i>Phút</span>
+                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2 small fw-semibold active d-flex align-items-center justify-content-between btn-unit-choice" data-unit="min">
+                                            <span class="modal-icon-label"><i class="bi bi-clock text-success"></i><span>Phút</span></span>
                                             <i class="bi bi-check2 text-success unit-check-icon"></i>
                                         </button>
                                     </li>
                                     <li>
-                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2.5 small fw-semibold d-flex align-items-center justify-content-between btn-unit-choice" data-unit="sec">
-                                            <span><i class="bi bi-stopwatch me-2 text-secondary"></i>Giây</span>
+                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2 small fw-semibold d-flex align-items-center justify-content-between btn-unit-choice" data-unit="sec">
+                                            <span class="modal-icon-label"><i class="bi bi-stopwatch text-secondary"></i><span>Giây</span></span>
                                             <i class="bi bi-check2 text-success unit-check-icon d-none"></i>
                                         </button>
                                     </li>
@@ -292,10 +495,11 @@
                         </div>
 
                         <!-- Tiến trình đếm ngược tưới -->
-                        <div id="modal-irrigating-progress" class="mt-2.5 p-2 rounded-3 border bg-white shadow-xs" style="display: none;">
+                        <div id="modal-irrigating-progress" class="mt-3 p-2 rounded-3 border bg-white shadow-xs" style="display: none;">
                             <div class="d-flex justify-content-between align-items-center mb-1">
-                                <span class="small fw-semibold text-success d-inline-flex align-items-center gap-1.5" style="font-size: 0.75rem;">
-                                    <span class="pulse-badge-dot bg-success"></span> Đang chạy phiên tưới:
+                                <span class="small fw-semibold text-success modal-icon-label" style="font-size: 0.75rem;">
+                                    <span class="pulse-badge-dot bg-success"></span>
+                                    <span>Đang chạy phiên tưới:</span>
                                 </span>
                                 <span id="modal-countdown-val" class="fs-6 font-monospace fw-bold text-success">--:--</span>
                             </div>
@@ -309,46 +513,48 @@
                     <div class="tab-pane fade" id="panel-light" role="tabpanel" aria-labelledby="tab-light">
                         <!-- Chọn thời lượng bật đèn -->
                         <div class="mb-2">
-                            <div class="d-flex align-items-center justify-content-between mb-1.5">
-                                <label class="form-label text-muted small fw-semibold mb-0 d-flex align-items-center gap-1.5" style="font-size: 0.76rem;">
-                                    <i class="bi bi-clock-history text-warning"></i>Thời lượng bật đèn:
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <label for="modal-custom-light-input" class="form-label text-muted small fw-semibold mb-0 modal-icon-label" style="font-size: 0.76rem;">
+                                    <i class="bi bi-clock-history text-warning"></i>
+                                    <span>Thời lượng bật đèn:</span>
                                 </label>
                                 <span class="text-muted small" style="font-size: 0.7rem;">(1 - 60 phút)</span>
                             </div>
                             <div class="row row-cols-4 g-2 mb-2">
                                 <div class="col">
-                                    <button type="button" class="btn light-preset-btn active w-100 py-1.5 small fw-semibold" data-val="30" data-unit="sec">30 giây</button>
+                                    <button type="button" class="btn light-preset-btn active w-100 py-1 small fw-semibold" data-val="30" data-unit="sec">30 giây</button>
                                 </div>
                                 <div class="col">
-                                    <button type="button" class="btn light-preset-btn w-100 py-1.5 small fw-semibold" data-val="15" data-unit="min">15 phút</button>
+                                    <button type="button" class="btn light-preset-btn w-100 py-1 small fw-semibold" data-val="15" data-unit="min">15 phút</button>
                                 </div>
                                 <div class="col">
-                                    <button type="button" class="btn light-preset-btn w-100 py-1.5 small fw-semibold" data-val="30" data-unit="min">30 phút</button>
+                                    <button type="button" class="btn light-preset-btn w-100 py-1 small fw-semibold" data-val="30" data-unit="min">30 phút</button>
                                 </div>
                                 <div class="col">
-                                    <button type="button" class="btn light-preset-btn w-100 py-1.5 small fw-semibold" data-val="60" data-unit="min">1 giờ</button>
+                                    <button type="button" class="btn light-preset-btn w-100 py-1 small fw-semibold" data-val="60" data-unit="min">1 giờ</button>
                                 </div>
                             </div>
 
-                            <!-- Ô tùy chỉnh thời lượng đèn đồng bộ -->
-                            <div class="input-group input-group-sm rounded-3 overflow-hidden shadow-xs custom-duration-box">
-                                <span class="input-group-text bg-light text-muted border-0 px-3 fw-semibold" style="font-size: 0.82rem;">
-                                    <i class="bi bi-sliders me-1.5 text-warning"></i>Tùy chỉnh:
+                            <!-- Ô tùy chỉnh thời lượng đèn đồng bộ toàn chiều rộng -->
+                            <div class="input-group w-100 rounded-3 overflow-hidden border shadow-xs custom-duration-box">
+                                <span class="input-group-text px-3 bg-body-tertiary text-muted border-0 fw-semibold modal-icon-label" style="font-size: 0.82rem;">
+                                    <i class="bi bi-sliders text-warning"></i>
+                                    <span>Tùy chỉnh</span>
                                 </span>
-                                <input type="number" class="form-control text-center fw-bold text-dark border-0 bg-white" id="modal-custom-light-input" value="30" min="1" max="60" step="1" style="max-width: 90px; font-size: 0.9rem;">
-                                <button class="btn btn-light border-0 border-start dropdown-toggle px-3 fw-semibold text-dark d-flex align-items-center gap-1.5" type="button" id="modal-light-unit-dropdown-btn" data-bs-toggle="dropdown" aria-expanded="false" style="font-size: 0.82rem;">
+                                <input type="number" inputmode="numeric" class="form-control flex-grow-1 text-center fw-bold text-dark border-0 border-start border-end bg-white" id="modal-custom-light-input" value="30" min="1" max="60" step="1" aria-label="Thời lượng bật đèn tùy chỉnh" style="font-size: 0.9rem;">
+                                <button class="btn bg-body-tertiary border-0 dropdown-toggle px-3 fw-semibold text-dark d-inline-flex align-items-center" type="button" id="modal-light-unit-dropdown-btn" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" style="font-size: 0.82rem;">
                                     <span id="modal-light-unit-label">Giây</span>
                                 </button>
                                 <ul class="dropdown-menu dropdown-menu-end shadow-sm rounded-3 border p-1" aria-labelledby="modal-light-unit-dropdown-btn" id="modal-light-unit-menu" style="min-width: 120px; font-size: 0.8rem;">
                                     <li>
-                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2.5 small fw-semibold active d-flex align-items-center justify-content-between btn-light-unit-choice" data-unit="sec">
-                                            <span><i class="bi bi-stopwatch me-2 text-warning"></i>Giây</span>
+                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2 small fw-semibold active d-flex align-items-center justify-content-between btn-light-unit-choice" data-unit="sec">
+                                            <span class="modal-icon-label"><i class="bi bi-stopwatch text-warning"></i><span>Giây</span></span>
                                             <i class="bi bi-check2 text-warning light-unit-check-icon"></i>
                                         </button>
                                     </li>
                                     <li>
-                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2.5 small fw-semibold d-flex align-items-center justify-content-between btn-light-unit-choice" data-unit="min">
-                                            <span><i class="bi bi-clock me-2 text-warning"></i>Phút</span>
+                                        <button type="button" class="dropdown-item rounded-2 py-1 px-2 small fw-semibold d-flex align-items-center justify-content-between btn-light-unit-choice" data-unit="min">
+                                            <span class="modal-icon-label"><i class="bi bi-clock text-warning"></i><span>Phút</span></span>
                                             <i class="bi bi-check2 text-warning light-unit-check-icon d-none"></i>
                                         </button>
                                     </li>
@@ -357,67 +563,70 @@
                         </div>
 
                         <!-- Cấu hình ngưỡng cảm biến tự động (BH1750) -->
-                        <div class="p-2.5 rounded-3 border bg-white shadow-xs mt-2.5">
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="small fw-semibold text-dark d-flex align-items-center gap-1.5" style="font-size: 0.78rem;">
-                                    <i class="bi bi-sliders text-warning"></i>Cài đặt ngưỡng tự động bật/tắt đèn (BH1750):
+                        <div class="p-3 rounded-3 border bg-white shadow-xs mt-3">
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                <span class="small fw-semibold text-dark modal-icon-label" style="font-size: 0.78rem;">
+                                    <i class="bi bi-sliders text-warning"></i>
+                                    <span>Cài đặt ngưỡng tự động bật/tắt đèn (BH1750):</span>
                                 </span>
-                                <span class="badge bg-light text-secondary border rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">Lưu Flash NVS</span>
+                                <span class="badge bg-light text-secondary border rounded-pill px-2 py-1 flex-shrink-0" style="font-size: 0.68rem;">Lưu Flash NVS</span>
                             </div>
-                            <div class="row g-2 mb-2">
+                            <div class="row g-2 mb-3">
                                 <div class="col-6">
-                                    <label class="form-label small text-muted mb-1" style="font-size: 0.72rem;">Bật đèn khi &lt; (Lux):</label>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" class="form-control text-center fw-bold" id="input-cfg-lux-low" value="200" min="10" max="10000" step="10">
-                                        <span class="input-group-text bg-light text-muted">lx</span>
+                                    <label for="input-cfg-lux-low" class="form-label small text-muted mb-1" style="font-size: 0.72rem;">Bật đèn khi &lt; (Lux):</label>
+                                    <div class="input-group input-group-sm lux-threshold-group">
+                                        <input type="number" inputmode="numeric" class="form-control text-center fw-bold" id="input-cfg-lux-low" value="200" min="10" max="10000" step="10">
+                                        <span class="input-group-text bg-body-tertiary text-muted px-2">lx</span>
                                     </div>
                                 </div>
                                 <div class="col-6">
-                                    <label class="form-label small text-muted mb-1" style="font-size: 0.72rem;">Tắt đèn khi &ge; (Lux):</label>
-                                    <div class="input-group input-group-sm">
-                                        <input type="number" class="form-control text-center fw-bold" id="input-cfg-lux-high" value="500" min="50" max="50000" step="50">
-                                        <span class="input-group-text bg-light text-muted">lx</span>
+                                    <label for="input-cfg-lux-high" class="form-label small text-muted mb-1" style="font-size: 0.72rem;">Tắt đèn khi &ge; (Lux):</label>
+                                    <div class="input-group input-group-sm lux-threshold-group">
+                                        <input type="number" inputmode="numeric" class="form-control text-center fw-bold" id="input-cfg-lux-high" value="500" min="50" max="50000" step="50">
+                                        <span class="input-group-text bg-body-tertiary text-muted px-2">lx</span>
                                     </div>
                                 </div>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-warning text-dark w-100 rounded-pill fw-semibold py-1.5 d-flex align-items-center justify-content-center gap-1.5 shadow-xs" id="btn-save-light-threshold">
-                                <i class="bi bi-cloud-arrow-up-fill text-warning"></i>
-                                <span>Lưu & Đồng bộ xuống ESP32</span>
+                            <button type="button" class="btn btn-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold w-100 rounded-pill py-2 shadow-xs modal-icon-label justify-content-center" id="btn-save-light-threshold" style="font-size: 0.85rem;">
+                                <i class="bi bi-cloud-arrow-up-fill"></i>
+                                <span>Lưu &amp; Đồng bộ xuống ESP32</span>
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- 4. Thanh chỉ báo công tắc 3 chiều tại tủ điện (Gọn 1 dòng, không tràn cuộn) -->
-                <div class="mt-2.5 pt-2 border-top">
+                <!-- 4. Thanh chỉ báo công tắc 3 chiều tại tủ điện -->
+                <div class="mt-3 pt-2 border-top">
                     <div class="py-2 px-3 rounded-3 bg-light border d-flex align-items-center justify-content-between flex-wrap gap-2">
-                        <div class="d-flex align-items-center gap-1.5">
-                            <i class="bi bi-toggle2-on text-success fs-6"></i>
-                            <span class="small fw-semibold text-dark" style="font-size: 0.76rem;">Công tắc tủ điện:</span>
-                            <span class="text-muted" style="font-size: 0.7rem;">(Nấc AUTO để bật từ xa)</span>
+                        <div class="d-flex flex-column">
+                            <span class="fw-bold text-dark modal-icon-label" style="font-size: 0.78rem;">
+                                <i class="bi bi-toggle2-on text-success fs-6"></i>
+                                <span>Công tắc tủ điện</span>
+                            </span>
+                            <span class="text-muted" style="font-size: 0.7rem;">Nấc AUTO cho phép điều khiển từ xa</span>
                         </div>
                         <div class="d-flex align-items-center gap-1 switch-segmented-bar" id="modal-switch-mode-bar">
                             <span class="badge switch-seg-pill" id="switch-mode-manual-card" data-mode="MANUAL" style="font-size: 0.72rem;">
-                                <i class="bi bi-arrow-left-circle me-1"></i>MANUAL
+                                <i class="bi bi-arrow-left-circle"></i><span>MANUAL</span>
                             </span>
                             <span class="badge switch-seg-pill" id="switch-mode-off-card" data-mode="OFF" style="font-size: 0.72rem;">
-                                <i class="bi bi-dash-circle me-1"></i>OFF
+                                <i class="bi bi-dash-circle"></i><span>OFF</span>
                             </span>
                             <span class="badge switch-seg-pill active" id="switch-mode-auto-card" data-mode="AUTO" style="font-size: 0.72rem;">
-                                <i class="bi bi-arrow-right-circle me-1"></i>AUTO
+                                <i class="bi bi-arrow-right-circle"></i><span>AUTO</span>
                             </span>
                         </div>
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bento-modal-footer d-flex justify-content-between align-items-center py-2.5 px-4 border-top bg-light">
+            <div class="modal-footer bento-modal-footer d-flex justify-content-between align-items-center py-3 px-4 border-top bg-light">
                 <button type="button" class="btn btn-light border rounded-pill px-4 py-2 fw-semibold small text-secondary" data-bs-dismiss="modal">Đóng</button>
                 <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="btn btn-outline-danger rounded-pill px-3.5 py-2 fw-semibold small" id="modal-btn-stop-irrigation" disabled>
-                        <i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới
+                    <button type="button" class="btn btn-outline-danger rounded-pill px-4 py-2 fw-semibold small modal-icon-label" id="modal-btn-stop-irrigation" disabled>
+                        <i class="bi bi-x-octagon-fill"></i><span>Tắt Tưới</span>
                     </button>
-                    <button type="button" class="btn btn-primary-igms rounded-pill px-4 py-2 fw-semibold small shadow-sm" id="modal-btn-start-irrigation">
-                        <i class="bi bi-droplet-fill me-1.5"></i>Bắt đầu tưới (10p)
+                    <button type="button" class="btn btn-primary-igms rounded-pill px-4 py-2 fw-semibold small shadow-sm modal-icon-label" id="modal-btn-start-irrigation">
+                        <i class="bi bi-droplet-fill"></i><span>Bắt đầu tưới (10p)</span>
                     </button>
                 </div>
             </div>

@@ -1,44 +1,62 @@
-@* Ma trận giám sát thiết bị theo vườn và lô (trang Tổng quan). Nội dung do wwwroot/js/manager-overview.js vẽ từ FarmManager/MonitoringOverview. *@
+@* Ma trận giám sát thiết bị theo vườn và lô (trang Tổng quan): 1 bảng thống nhất kèm tab trạng thái và phân trang 5 lô/trang. *@
 <section class="ig-card ov-matrix" aria-label="Giám sát thiết bị theo lô">
     <div class="ov-panel-head">
         <div class="min-w-0">
             <h3 class="ig-card-title">Giám sát thiết bị theo lô</h3>
         </div>
+        <div class="ov-head-controls d-print-none">
+            @* Ô chọn vườn và lô có tìm kiếm (không phân biệt hoa thường, có dấu hay không dấu). *@
+            <div class="ov-combo" data-ov-combo="garden">
+                <i class="bi bi-tree ov-combo-icon" aria-hidden="true"></i>
+                <input type="text" class="ov-combo-input" placeholder="Tất cả vườn" autocomplete="off" spellcheck="false"
+                       role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="ov-garden-list" aria-label="Chọn hoặc tìm vườn" />
+                <button type="button" class="ov-combo-clear d-none" data-ov-combo-clear aria-label="Bỏ chọn vườn"><i class="bi bi-x"></i></button>
+                <i class="bi bi-chevron-down ov-combo-caret" aria-hidden="true"></i>
+                <div class="ov-combo-menu" id="ov-garden-list" role="listbox"></div>
+            </div>
+            <div class="ov-combo" data-ov-combo="parcel">
+                <i class="bi bi-bounding-box ov-combo-icon" aria-hidden="true"></i>
+                <input type="text" class="ov-combo-input" placeholder="Tất cả lô" autocomplete="off" spellcheck="false"
+                       role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="ov-parcel-list" aria-label="Chọn hoặc tìm lô" />
+                <button type="button" class="ov-combo-clear d-none" data-ov-combo-clear aria-label="Bỏ chọn lô"><i class="bi bi-x"></i></button>
+                <i class="bi bi-chevron-down ov-combo-caret" aria-hidden="true"></i>
+                <div class="ov-combo-menu" id="ov-parcel-list" role="listbox"></div>
+            </div>
+            <span class="ov-toolbar-note" data-ov="refreshed">--</span>
+            <button type="button" class="ig-btn" data-ov="refresh"><i class="bi bi-arrow-clockwise"></i>Làm mới</button>
+        </div>
     </div>
 
-    <div class="ov-toolbar d-print-none">
-        <div class="ig-seg" role="group" aria-label="Lọc theo trạng thái">
-            <button type="button" class="is-active" data-ov-view="all">Tất cả <span class="ig-seg-count" data-ov="count-all">0</span></button>
-            <button type="button" data-ov-view="attention">Cần chú ý <span class="ig-seg-count is-red" data-ov="count-attention">0</span></button>
-            <button type="button" data-ov-view="normal">Bình thường <span class="ig-seg-count is-green" data-ov="count-normal">0</span></button>
+    <div class="ov-tab-bar d-print-none">
+        <div class="ig-seg ov-tab-list" role="tablist" focusgroup="tablist nomemory" aria-label="Lọc lô theo trạng thái">
+            <button type="button" role="tab" id="ov-tab-attention" aria-selected="false" data-ov-view="attention">
+                Cần chú ý <span class="ig-seg-count is-red" data-ov="count-attention">0</span>
+            </button>
+            <button type="button" role="tab" id="ov-tab-normal" aria-selected="false" data-ov-view="normal">
+                Hoạt động bình thường <span class="ig-seg-count is-green" data-ov="count-normal">0</span>
+            </button>
+            <button type="button" role="tab" id="ov-tab-unassigned" aria-selected="false" data-ov-view="unassigned">
+                Chưa gắn thiết bị <span class="ig-seg-count" data-ov="count-unassigned">0</span>
+            </button>
+            <button type="button" role="tab" id="ov-tab-all" aria-selected="true" focusgroupstart class="is-active" data-ov-view="all">
+                Tất cả <span class="ig-seg-count" data-ov="count-all">0</span>
+            </button>
         </div>
-        @* Ô chọn vườn và lô có tìm kiếm (không phân biệt hoa thường, có dấu hay không dấu); danh sách cuộn khi dài. *@
-        <div class="ov-combo" data-ov-combo="garden">
-            <i class="bi bi-tree ov-combo-icon" aria-hidden="true"></i>
-            <input type="text" class="ov-combo-input" placeholder="Tất cả vườn" autocomplete="off" spellcheck="false"
-                   role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="ov-garden-list" aria-label="Chọn hoặc tìm vườn" />
-            <button type="button" class="ov-combo-clear d-none" data-ov-combo-clear aria-label="Bỏ chọn vườn"><i class="bi bi-x"></i></button>
-            <i class="bi bi-chevron-down ov-combo-caret" aria-hidden="true"></i>
-            <div class="ov-combo-menu" id="ov-garden-list" role="listbox"></div>
-        </div>
-        <div class="ov-combo" data-ov-combo="parcel">
-            <i class="bi bi-bounding-box ov-combo-icon" aria-hidden="true"></i>
-            <input type="text" class="ov-combo-input" placeholder="Tất cả lô" autocomplete="off" spellcheck="false"
-                   role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="ov-parcel-list" aria-label="Chọn hoặc tìm lô" />
-            <button type="button" class="ov-combo-clear d-none" data-ov-combo-clear aria-label="Bỏ chọn lô"><i class="bi bi-x"></i></button>
-            <i class="bi bi-chevron-down ov-combo-caret" aria-hidden="true"></i>
-            <div class="ov-combo-menu" id="ov-parcel-list" role="listbox"></div>
-        </div>
-        <label class="ig-search">
-            <i class="bi bi-search"></i>
-            <input type="search" data-ov="search" placeholder="Tìm mã thiết bị, tên lô..." aria-label="Tìm thiết bị hoặc lô" />
+        <label class="ig-search ov-tab-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input type="search" data-ov="search" placeholder="Tìm lô, mã ESP32..." aria-label="Tìm lô hoặc mã thiết bị ESP32" />
         </label>
-        <span class="ov-toolbar-note ms-auto" data-ov="refreshed">--</span>
-        <button type="button" class="ig-btn" data-ov="refresh"><i class="bi bi-arrow-clockwise"></i>Làm mới</button>
     </div>
 
-    <div data-ov="matrix">
+    <div role="tabpanel" id="ov-matrix-panel" aria-labelledby="ov-tab-all" data-ov="matrix">
         <div class="ig-list-empty"><span class="spinner-border spinner-border-sm text-success" role="status"></span></div>
+    </div>
+
+    <div class="gi-table-footer d-print-none" data-ov="pagination" hidden>
+        <span class="small text-body-secondary" data-ov="page-info"></span>
+        <nav aria-label="Phân trang danh sách lô">
+            <ul class="pagination pagination-sm gi-pagination mb-0" data-ov="page-list"></ul>
+        </nav>
     </div>
 
     <div class="ov-matrix-foot">

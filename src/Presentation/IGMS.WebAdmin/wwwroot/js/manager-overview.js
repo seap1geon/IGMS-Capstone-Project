@@ -53,16 +53,18 @@
     /** So khớp không phân biệt hoa thường và dấu tiếng Việt: "tu mo rong" khớp "Tu Mơ Rông". */
     const fold = text => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
+    const PAGE_SIZE = 5;
+
     function init(root) {
         const q = name => root.querySelector(`[data-ov="${name}"]`);
         const token = root.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
         const state = {
             data: null,
-            view: 'all',
+            view: null,
+            page: 1,
             garden: '',
             parcel: '',
             search: '',
-            normalOpen: false,
             incidentFilter: 'open',
             incidentTake: 5,
             loading: false,
@@ -90,6 +92,10 @@
             return `${root.dataset.climateUrl}?${params}`;
         };
         const nodesUrl = deviceId => `${root.dataset.nodesUrl}?deviceId=${encodeURIComponent(deviceId)}`;
+        const parcelsUrl = gardenId => {
+            const base = root.dataset.parcelsUrl || '/FarmManager/Parcels';
+            return gardenId ? `${base}?gardenId=${encodeURIComponent(gardenId)}` : base;
+        };
 
         async function getJson(url) {
             const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -187,123 +193,215 @@
             setText('live-text', t.deviceCount && t.offlineCount === t.deviceCount ? 'Chưa nhận được dữ liệu từ thiết bị' : 'Hệ thống trạm IoT & EMQX trực tuyến');
         }
 
-        // ---------------- Matrix ----------------
-        const deviceMatches = (parcel, device) => {
+        // ---------------- Matrix (1 bảng thống nhất + tab lọc trạng thái + phân trang 5 lô/trang) ----------------
+        function filterDevicesForSearch(parcel) {
             const term = state.search;
-            if (!term) return true;
-            return [device.deviceCode, parcel.parcelName, parcel.gardenName].some(v => fold(v).includes(term));
-        };
+            if (!term) return parcel.devices;
+            if ([parcel.parcelName, parcel.gardenName].some(v => fold(v).includes(term))) return parcel.devices;
+            return parcel.devices.filter(d => fold(d.deviceCode).includes(term));
+        }
+
+        function parcelCategory(parcel) {
+            const flagged = parcel.diseases.length > 0 || parcel.holdReasons.length > 0;
+            if (!parcel.devices.length) return flagged ? 'attention' : 'unassigned';
+            return flagged || parcel.devices.some(d => d.level !== 'ok') ? 'attention' : 'normal';
+        }
+
+        function parcelSeverityRank(parcel) {
+            // Thứ tự ưu tiên: critical / offline (0) -> warning (1) -> nodata (2) -> ok (3)
+            if (!parcel.devices.length) {
+                if (parcel.diseases.length) return RANK.critical;
+                if (parcel.holdReasons.length) return RANK.warning;
+                return RANK.nodata;
+            }
+            let worst = Math.min(...parcel.devices.map(d => RANK[d.isOnline ? d.level : 'critical']));
+            if (parcel.diseases.length) worst = Math.min(worst, RANK.critical);
+            if (parcel.holdReasons.length) worst = Math.min(worst, RANK.warning);
+            return worst;
+        }
+
+        function syncTabs() {
+            const tabs = [...root.querySelectorAll('[data-ov-view]')];
+            const panel = q('matrix');
+            let activeTab = null;
+            for (const tab of tabs) {
+                const selected = tab.dataset.ovView === state.view;
+                tab.classList.toggle('is-active', selected);
+                tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+                tab.toggleAttribute('focusgroupstart', selected);
+                if (selected) activeTab = tab;
+            }
+            if (panel && activeTab?.id) panel.setAttribute('aria-labelledby', activeTab.id);
+        }
+
+        function buildPageItems(totalPages, activePage) {
+            if (totalPages <= 7) return Array.from({ length: totalPages }, (_, idx) => idx + 1);
+            if (activePage <= 4) return [1, 2, 3, 4, 5, '...', totalPages];
+            if (activePage >= totalPages - 3) return [1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+            return [1, '...', activePage - 1, activePage, activePage + 1, '...', totalPages];
+        }
+
+        function renderPagination(totalParcels, totalPages, startIdx, shownCount) {
+            const bar = q('pagination');
+            const info = q('page-info');
+            const list = q('page-list');
+            if (!bar || !info || !list) return;
+            if (totalParcels <= PAGE_SIZE) {
+                bar.hidden = true;
+                info.textContent = '';
+                list.innerHTML = '';
+                return;
+            }
+            bar.hidden = false;
+            info.textContent = `Hiển thị ${startIdx + 1}–${startIdx + shownCount} / ${totalParcels} lô`;
+
+            const prevDisabled = state.page <= 1;
+            const nextDisabled = state.page >= totalPages;
+            const parts = [
+                `<li class="page-item${prevDisabled ? ' disabled' : ''}">`
+                + `<button type="button" class="page-link" data-ov-page="${state.page - 1}"${prevDisabled ? ' disabled tabindex="-1"' : ''} aria-label="Trang trước">&lsaquo;</button></li>`
+            ];
+            for (const item of buildPageItems(totalPages, state.page)) {
+                if (item === '...') {
+                    parts.push('<li class="page-item disabled"><span class="page-link">&hellip;</span></li>');
+                } else {
+                    const active = item === state.page;
+                    parts.push(`<li class="page-item${active ? ' active' : ''}">`
+                        + `<button type="button" class="page-link" data-ov-page="${item}"${active ? ' aria-current="page"' : ''}>${item}</button></li>`);
+                }
+            }
+            parts.push(
+                `<li class="page-item${nextDisabled ? ' disabled' : ''}">`
+                + `<button type="button" class="page-link" data-ov-page="${state.page + 1}"${nextDisabled ? ' disabled tabindex="-1"' : ''} aria-label="Trang sau">&rsaquo;</button></li>`
+            );
+            list.innerHTML = parts.join('');
+        }
 
         function renderMatrix() {
             const data = state.data;
             if (!data) return;
-            const needs = d => d.level !== 'ok';
-            const parcels = data.parcels.filter(p => (!state.garden || String(p.gardenId) === state.garden)
+            const scopedParcels = data.parcels.filter(p => (!state.garden || String(p.gardenId) === state.garden)
                 && (!state.parcel || String(p.parcelId) === state.parcel));
 
-            const attention = [];
-            const normal = [];
-            let attentionCount = 0;
-            let normalCount = 0;
-            for (const parcel of parcels) {
-                const flagged = parcel.diseases.length > 0 || parcel.holdReasons.length > 0;
-                const bad = parcel.devices.filter(d => needs(d) && deviceMatches(parcel, d));
-                const good = parcel.devices.filter(d => !needs(d) && deviceMatches(parcel, d));
-                const parcelHit = !state.search || [parcel.parcelName, parcel.gardenName].some(v => fold(v).includes(state.search));
-                attentionCount += bad.length;
-                normalCount += good.length;
-                if (bad.length || (flagged && parcelHit)) attention.push({ parcel, devices: bad, normalCount: parcel.devices.length - parcel.devices.filter(needs).length });
-                if (good.length || (!parcel.devices.length && !flagged && parcelHit)) normal.push({ parcel, devices: good });
+            const buckets = { attention: [], normal: [], unassigned: [], all: [] };
+            for (const parcel of scopedParcels) {
+                const devices = filterDevicesForSearch(parcel);
+                const nameHit = !state.search || [parcel.parcelName, parcel.gardenName].some(v => fold(v).includes(state.search));
+                if (state.search && !devices.length && !nameHit) continue;
+
+                const category = parcelCategory(parcel);
+                const item = {
+                    parcel,
+                    devices,
+                    category,
+                    normalCount: parcel.devices.filter(d => d.level === 'ok').length,
+                    severity: parcelSeverityRank(parcel)
+                };
+                buckets[category].push(item);
+                buckets.all.push(item);
             }
 
-            setText('count-all', attentionCount + normalCount);
-            setText('count-attention', attentionCount);
-            setText('count-normal', normalCount);
+            // Mặc định khi tải trang: chọn "Cần chú ý" nếu có >= 1 lô cần chú ý, ngược lại "Tất cả".
+            if (state.view === null) {
+                state.view = buckets.attention.length > 0 ? 'attention' : 'all';
+            }
+            syncTabs();
 
-            const attentionGroups = groupByGarden(attention, true);
-            const normalGroups = groupByGarden(normal, false);
-            const parts = [];
-            if (state.view !== 'normal') {
-                const body = attention.length
-                    ? table(attentionGroups.map(g => gardenBlock(g, true)).join(''))
-                    : emptyState('bi-check2-circle', 'Không có thiết bị cần chú ý', 'Mọi thiết bị trong phạm vi lọc đang hoạt động trong ngưỡng.', 'is-good');
-                parts.push(section('attention', 'Cần chú ý', `${attentionCount} thiết bị · ${attention.length} lô · ${attentionGroups.length} vườn`, true, false, body));
+            setText('count-attention', buckets.attention.length);
+            setText('count-normal', buckets.normal.length);
+            setText('count-unassigned', buckets.unassigned.length);
+            setText('count-all', buckets.all.length);
+
+            const byName = (a, b) => String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
+            const activeList = [...(buckets[state.view] || buckets.all)].sort((a, b) => {
+                if (state.view === 'all') {
+                    const pinDiff = (a.category === 'attention' ? 0 : 1) - (b.category === 'attention' ? 0 : 1);
+                    if (pinDiff) return pinDiff;
+                }
+                return a.severity - b.severity
+                    || byName(a.parcel.gardenName, b.parcel.gardenName)
+                    || (a.parcel.parcelId == null) - (b.parcel.parcelId == null)
+                    || byName(a.parcel.parcelName, b.parcel.parcelName);
+            });
+
+            const totalParcels = activeList.length;
+            const totalPages = Math.max(1, Math.ceil(totalParcels / PAGE_SIZE));
+            state.page = Math.min(Math.max(1, state.page), totalPages);
+            const startIdx = (state.page - 1) * PAGE_SIZE;
+            const pageItems = activeList.slice(startIdx, startIdx + PAGE_SIZE);
+
+            if (!pageItems.length) {
+                const empty = state.view === 'attention'
+                    ? emptyState('bi-check2-circle', 'Không có lô cần chú ý', 'Mọi lô trong phạm vi lọc đang hoạt động ổn định.', 'is-good')
+                    : state.view === 'normal'
+                        ? emptyState('bi-cpu', 'Chưa có lô hoạt động bình thường', 'Không có lô nào đạt toàn bộ ngưỡng tối ưu ở phạm vi lọc hiện tại.')
+                        : state.view === 'unassigned'
+                            ? emptyState('bi-plug', 'Không có lô chưa gắn thiết bị', 'Tất cả lô trong phạm vi lọc đã được gắn thiết bị giám sát.', 'is-good')
+                            : emptyState('bi-search', 'Không tìm thấy lô phù hợp', 'Thử đổi bộ lọc vườn, lô hoặc từ khóa tìm kiếm.');
+                q('matrix').innerHTML = empty;
+            } else {
+                q('matrix').innerHTML = renderUnifiedTable(pageItems);
             }
-            if (state.view !== 'attention') {
-                const open = state.view === 'normal' || state.normalOpen;
-                const body = normal.length
-                    ? table(normalGroups.map(g => gardenBlock(g, false)).join(''))
-                    : emptyState('bi-cpu', 'Không có thiết bị bình thường', 'Không có thiết bị nào khớp với bộ lọc hiện tại.');
-                parts.push(section('normal', 'Hoạt động bình thường', `${normalCount} thiết bị · ${normal.length} lô · ${normalGroups.length} vườn`, open, state.view !== 'normal', body));
-            }
-            q('matrix').innerHTML = `<div class="ov-sections">${parts.join('')}</div>`;
+            renderPagination(totalParcels, totalPages, startIdx, pageItems.length);
             rebuildDeadlines();
         }
 
-        /** Gom lô theo vườn: các lô cùng vườn nằm liền nhau, tên vườn chỉ hiện một lần trên hàng tiêu đề vườn. */
-        function groupByGarden(items, attention) {
-            const byGarden = new Map();
-            for (const item of items) {
-                const key = item.parcel.gardenId;
-                if (!byGarden.has(key)) byGarden.set(key, { name: item.parcel.gardenName, items: [] });
-                byGarden.get(key).items.push(item);
-            }
-            const byName = (a, b) => String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
-            const groups = [...byGarden.values()];
-            for (const group of groups) {
-                group.items.sort((a, b) => (attention ? RANK[a.parcel.level] - RANK[b.parcel.level] : 0)
-                    || (a.parcel.parcelId == null) - (b.parcel.parcelId == null)
-                    || byName(a.parcel.parcelName, b.parcel.parcelName));
-                group.rank = Math.min(...group.items.map(i => RANK[i.parcel.level]));
-                group.deviceCount = group.items.reduce((n, i) => n + i.devices.length, 0);
-            }
-            groups.sort((a, b) => (attention ? a.rank - b.rank : 0) || byName(a.name, b.name));
-            return groups;
-        }
-
-        function section(kind, title, meta, open, collapsible, body) {
-            const icon = kind === 'attention' ? 'bi-exclamation-octagon-fill' : 'bi-check-circle-fill';
-            const chevron = collapsible ? `<i class="bi ${open ? 'bi-chevron-down' : 'bi-chevron-right'} ov-chevron"></i>` : '';
-            const hint = collapsible ? `<span class="ov-section-hint">${open ? 'Thu gọn' : 'Bấm để mở'}</span>` : '';
-            const attrs = collapsible ? ` role="button" tabindex="0" aria-expanded="${open}" data-ov-toggle-normal` : '';
-            return `<section class="ov-section is-${kind}${open ? '' : ' is-collapsed'}">
-                <div class="ov-section-head${collapsible ? ' is-collapsible' : ''}"${attrs}>${chevron}<span class="ov-section-icon"><i class="bi ${icon}"></i></span>
-                    <span class="ov-section-title">${title}</span><span class="ov-section-meta">${esc(meta)}</span>${hint}</div>
-                ${open ? body : ''}</section>`;
-        }
-
-        // Cột chung cho hàng tiêu đề và mọi thẻ vườn: table-layout fixed nên các cột thẳng hàng giữa các bảng.
+        // Cột chung cho bảng thống nhất: table-layout fixed giữ các cột thẳng hàng.
         const COLS = `<colgroup><col class="c-parcel"><col class="c-device"><col class="c-val"><col class="c-val"><col class="c-val">
             <col class="c-issue"><col class="c-conn"><col class="c-water"><col class="c-act"></colgroup>`;
 
-        /** Một hàng tiêu đề cột ở trên cùng, rồi mỗi vườn là một thẻ bo góc riêng, cách nhau 12px. */
-        const table = gardens => `<div class="ov-table-wrap"><div class="ov-table-inner">
-            <table class="ov-table ov-table-head">${COLS}<thead><tr><th>Lô</th><th>Thiết bị</th><th>Độ ẩm đất</th><th>Nhiệt độ</th><th>Ẩm KK</th>
-                <th>Cảnh báo</th><th>Kết nối</th><th>Tưới tiêu</th><th aria-label="Thao tác"></th></tr></thead></table>
-            <div class="ov-gardens">${gardens}</div></div></div>`;
+        function renderUnifiedTable(items) {
+            const runs = [];
+            for (const item of items) {
+                const last = runs[runs.length - 1];
+                if (!last || last.gardenId !== item.parcel.gardenId) {
+                    runs.push({ gardenId: item.parcel.gardenId, gardenName: item.parcel.gardenName, items: [item] });
+                } else {
+                    last.items.push(item);
+                }
+            }
+            const rows = runs.map(run => gardenHeaderRow(run.gardenName, run.items)
+                + run.items.map(parcelBlock).join('')).join('');
+            return `<div class="ov-table-wrap"><div class="ov-table-inner">
+                <table class="ov-table ov-unified-table">${COLS}
+                    <thead><tr><th>Lô</th><th>Thiết bị</th><th>Độ ẩm đất</th><th>Nhiệt độ</th><th>Ẩm KK</th>
+                        <th>Cảnh báo</th><th>Kết nối</th><th>Tưới tiêu</th><th aria-label="Thao tác"></th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div></div>`;
+        }
 
-        function gardenBlock(group, attention) {
-            const parcels = group.items.filter(i => i.parcel.parcelId != null).length;
-            const meta = `${parcels} lô · ${group.deviceCount} thiết bị ${attention ? 'cần chú ý' : 'bình thường'}`;
-            return `<div class="ov-garden-card">
-                <div class="ov-garden-head"><div class="ov-garden-title"><span class="ov-garden-icon"><i class="bi bi-tree-fill"></i></span>
-                    <strong class="ov-garden-name ov-trunc" title="${esc(group.name)}">${esc(group.name)}</strong></div><span class="ov-garden-meta">${meta}</span></div>
-                <table class="ov-table">${COLS}<tbody>${group.items.map(item => parcelBlock(item, attention)).join('')}</tbody></table>
-            </div>`;
+        function gardenHeaderRow(gardenName, items) {
+            const parcels = items.filter(i => i.parcel.parcelId != null).length;
+            const totalDevs = items.reduce((n, i) => n + i.parcel.devices.length, 0);
+            const badDevs = items.reduce((n, i) => n + i.parcel.devices.filter(d => d.level !== 'ok').length, 0);
+            const meta = !totalDevs
+                ? `${parcels} lô · chưa gắn thiết bị`
+                : badDevs
+                    ? `${parcels} lô · ${totalDevs} thiết bị (${badDevs} cần chú ý)`
+                    : `${parcels} lô · ${totalDevs} thiết bị bình thường`;
+            return `<tr class="ov-garden-row"><td colspan="9" class="ov-garden-cell">
+                <div class="ov-garden-head">
+                    <div class="ov-garden-title"><span class="ov-garden-icon"><i class="bi bi-tree-fill"></i></span>
+                        <strong class="ov-garden-name ov-trunc" title="${esc(gardenName)}">${esc(gardenName)}</strong></div>
+                    <span class="ov-garden-meta">${meta}</span>
+                </div>
+            </td></tr>`;
         }
 
         /** Ô "Lô" bên trái, gộp hàng (rowspan) theo số thiết bị của lô. */
-        function parcelBlock(item, attention) {
+        function parcelBlock(item) {
             const { parcel, devices } = item;
             const hasParcel = parcel.parcelId != null;
             const total = parcel.devices.length;
             const chips = [];
             if (parcel.cultivationStatus) chips.push(`<span class="ig-chip ig-chip-green">${esc(CULTIVATION[parcel.cultivationStatus] || parcel.cultivationStatus)}</span>`);
-            if (attention) {
-                parcel.diseases.forEach(name => chips.push(`<span class="ig-chip ig-chip-red" title="Bệnh đang điều trị"><i class="bi bi-bug"></i>${esc(name)}</span>`));
-                if (parcel.holdReasons.length) chips.push(`<span class="ig-chip ig-chip-amber" title="${esc(parcel.holdReasons.join('\n'))}"><i class="bi bi-lock"></i>Khóa tưới</span>`);
-            }
-            const countText = !total ? '' : attention ? `${total} thiết bị · ${item.normalCount} bình thường` : `${devices.length} thiết bị`;
+            parcel.diseases.forEach(name => chips.push(`<span class="ig-chip ig-chip-red" title="Bệnh đang điều trị"><i class="bi bi-bug"></i>${esc(name)}</span>`));
+            if (parcel.holdReasons.length) chips.push(`<span class="ig-chip ig-chip-amber" title="${esc(parcel.holdReasons.join('\n'))}"><i class="bi bi-lock"></i>Khóa tưới</span>`);
+            const countText = !total ? ''
+                : item.category === 'attention'
+                    ? `${total} thiết bị · ${item.normalCount} bình thường`
+                    : `${devices.length} thiết bị`;
             const rows = Math.max(1, devices.length);
             const cell = `<td class="ov-lo" rowspan="${rows}"><div class="ov-lo-name"><span class="ov-parcel-icon"><i class="bi ${hasParcel ? 'bi-bounding-box' : 'bi-question-square'}"></i></span>
                     <strong class="ov-trunc" title="${esc(parcel.parcelName)}">${esc(parcel.parcelName)}</strong></div>
@@ -312,22 +410,26 @@
                 ${hasParcel ? `<a class="ov-link ov-lo-link d-print-none" href="${climateUrl(parcel.parcelId)}">Khí hậu lô <i class="bi bi-arrow-right"></i></a>` : ''}</td>`;
 
             if (!devices.length) {
-                // Chỉ ghi ngắn trong cột Thiết bị, không kéo dài sang các cột khác.
                 const label = !total ? 'Chưa gắn' : 'Thiết bị bình thường';
                 const tone = !total ? 'ig-chip-gray' : 'ig-chip-green';
+                const quickAction = !total
+                    ? `<td colspan="2" class="text-end"><a class="ig-btn ig-btn-sm ig-btn-primary d-print-none" href="${parcelsUrl(parcel.gardenId)}">Gắn thiết bị <i class="bi bi-arrow-right"></i></a></td>`
+                    : '<td></td><td></td>';
                 return `<tr class="ov-lo-start ov-lo-only">${cell}<td><span class="ig-chip ${tone}" title="${!total ? 'Lô chưa gắn thiết bị giám sát' : 'Các thiết bị của lô đều hoạt động bình thường'}">${label}</span></td>
-                    <td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td></td><td></td><td></td><td></td></tr>`;
+                    <td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td><span class="ov-na">—</span></td><td></td><td></td>${quickAction}</tr>`;
             }
             return devices.map((device, index) => deviceRow(parcel, device, index === 0 ? cell : '')).join('');
         }
 
-        function valueChip(value, level, unit, digits = 1) {
+        function valueChip(value, level, unit, digits = 1, isOffline = false) {
             if (value == null) return '<span class="ov-na">—</span>';
+            if (isOffline) return `<span class="ov-val is-stale text-body-tertiary opacity-50" title="Số đo cuối trước khi mất kết nối">${num(value, digits)}${unit}</span>`;
             return `<span class="ov-val is-${level}"><i></i>${num(value, digits)}${unit}</span>`;
         }
 
         function deviceRow(parcel, d, loCell = '') {
             const lastSeen = parcelLastSeen(d);
+            const isOfflineReading = !!d.lastSeenAtUtc && !d.isOnline;
             const iconTone = d.level === 'ok' ? 'is-ok' : d.level === 'nodata' ? 'is-nodata' : `is-${d.level}`;
             const icon = !d.lastSeenAtUtc || !d.isOnline ? 'bi-wifi-off' : 'bi-cpu';
             const issue = d.issue
@@ -340,8 +442,8 @@
                 data-ov-seen="${lastSeen.toISOString()}" data-ov-online="${d.isOnline ? 1 : 0}"><i class="ov-dot"></i>${d.isOnline ? 'Online' : 'Offline'} · ${ago(lastSeen)}</span>`;
 
             let water;
-            if (!d.hasValve) water = '<span class="ov-na" title="Thiết bị không có van tưới">— không có van</span>';
-            else if (!d.isOnline && !d.isIrrigating) water = '<span class="ov-na">—</span>';
+            if (!d.isOnline && !d.isIrrigating) water = '<span class="ov-na" title="Thiết bị đang mất kết nối">— Mất kết nối</span>';
+            else if (!d.hasValve) water = '<span class="ov-na" title="Thiết bị không có van tưới">— không có van</span>';
             else if (d.isIrrigating) water = `<span class="ig-chip ig-chip-blue" data-ov-water="${d.id}"><i class="bi bi-droplet-fill"></i>Đang tưới · ${countdown(d.irrigationRemainingSec)}</span>`;
             else water = '<span class="ig-chip ig-chip-gray">Tắt</span>';
 
@@ -349,9 +451,9 @@
             return `<tr class="ov-device${loCell ? ' ov-lo-start' : ''}" data-ov-row="${esc(rowLink)}" tabindex="0">${loCell}
                 <td><div class="ov-dev"><span class="ov-dev-icon ${iconTone}"><i class="bi ${icon}"></i></span>
                     <div class="min-w-0"><div class="ov-code">${esc(d.deviceCode)}</div><div class="ov-dev-type">${esc(d.deviceTypeLabel)}</div></div></div></td>
-                <td>${valueChip(d.soilMoisture, d.soilLevel, '%', 0)}</td>
-                <td>${valueChip(d.airTemperature, d.temperatureLevel, '°')}</td>
-                <td>${valueChip(d.airHumidity, d.humidityLevel, '%', 0)}</td>
+                <td>${valueChip(d.soilMoisture, d.soilLevel, '%', 0, isOfflineReading)}</td>
+                <td>${valueChip(d.airTemperature, d.temperatureLevel, '°', 1, isOfflineReading)}</td>
+                <td>${valueChip(d.airHumidity, d.humidityLevel, '%', 0, isOfflineReading)}</td>
                 <td>${issue}</td>
                 <td>${connection}</td>
                 <td>${water}</td>
@@ -571,16 +673,11 @@
             if (event.target.closest('.ov-menu')) return;
             closeMenus();
 
-            const toggle = event.target.closest('[data-ov-toggle-normal]');
-            if (toggle) {
-                state.normalOpen = !state.normalOpen;
-                renderMatrix();
-                return;
-            }
             const viewButton = event.target.closest('[data-ov-view]');
-            if (viewButton) {
-                state.view = viewButton.dataset.ovView;
-                root.querySelectorAll('[data-ov-view]').forEach(b => b.classList.toggle('is-active', b === viewButton));
+            if (viewButton) { selectView(viewButton); return; }
+            const pageButton = event.target.closest('[data-ov-page]');
+            if (pageButton && !pageButton.disabled) {
+                state.page = Number(pageButton.dataset.ovPage) || 1;
                 renderMatrix();
                 return;
             }
@@ -604,11 +701,30 @@
             if (row && !event.target.closest('a, button')) window.location.href = row.dataset.ovRow;
         });
 
+        function selectView(viewButton) {
+            state.view = viewButton.dataset.ovView;
+            state.page = 1;
+            viewButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            renderMatrix();
+        }
+
         root.addEventListener('keydown', event => {
             if (event.key === 'Escape') closeMenus();
+            const activeTab = event.target.closest('[role="tab"][data-ov-view]');
+            if (activeTab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+                const tabs = [...root.querySelectorAll('[role="tab"][data-ov-view]')];
+                const idx = tabs.indexOf(activeTab);
+                if (idx >= 0 && tabs.length) {
+                    event.preventDefault();
+                    const nextIdx = event.key === 'Home' ? 0
+                        : event.key === 'End' ? tabs.length - 1
+                            : (idx + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+                    tabs[nextIdx].focus();
+                    selectView(tabs[nextIdx]);
+                }
+                return;
+            }
             if (event.key !== 'Enter' && event.key !== ' ') return;
-            const toggle = event.target.closest('[data-ov-toggle-normal]');
-            if (toggle) { event.preventDefault(); state.normalOpen = !state.normalOpen; renderMatrix(); return; }
             const row = event.target.closest('[data-ov-row]');
             if (row && event.target === row) { event.preventDefault(); window.location.href = row.dataset.ovRow; }
         });
@@ -617,7 +733,7 @@
         let searchTimer = null;
         q('search')?.addEventListener('input', event => {
             clearTimeout(searchTimer);
-            searchTimer = setTimeout(() => { state.search = fold(event.target.value); renderMatrix(); }, 200);
+            searchTimer = setTimeout(() => { state.search = fold(event.target.value); state.page = 1; renderMatrix(); }, 200);
         });
 
         // ---------------- Ô chọn vườn / lô có tìm kiếm ----------------
@@ -723,6 +839,7 @@
                     // Chọn lô khi chưa chọn vườn: tự điền vườn của lô đó.
                     if (value) state.garden = parcelList().find(p => p.id === value)?.gardenId || state.garden;
                 }
+                state.page = 1;
                 close();
                 input.blur();
                 Object.values(combos).forEach(c => c.sync());

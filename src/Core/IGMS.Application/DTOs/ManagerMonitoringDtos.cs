@@ -21,16 +21,20 @@ public static class MonitoringLevels
         levels.Length == 0 ? Ok : levels.OrderBy(Rank).First();
 }
 
-/// <summary>Ngưỡng nhiệt độ và độ ẩm không khí của một lô (từ hồ sơ ngưỡng, hoặc mặc định cho sâm Ngọc Linh).</summary>
+/// <summary>Ngưỡng nhiệt độ, độ ẩm không khí và độ ẩm đất của một lô (từ hồ sơ ngưỡng / quy tắc tưới, hoặc mặc định cho sâm Ngọc Linh).</summary>
 public sealed record MonitoringClimateLimits(
     double TemperatureHighWarning,
     double TemperatureHighCritical,
     double TemperatureLowWarning,
     double TemperatureLowCritical,
     double HumidityLowWarning,
-    double HumidityLowCritical)
+    double HumidityLowCritical,
+    double SoilOptimalLow = MonitoringRules.SoilOptimalLow,
+    double SoilOptimalHigh = MonitoringRules.SoilOptimalHigh,
+    double SoilCriticalLow = MonitoringRules.SoilCriticalLow,
+    double SoilCriticalHigh = MonitoringRules.SoilCriticalHigh)
 {
-    /// <summary>15–25 °C là dải tối ưu; dưới 8 °C là ngưỡng sương muối. Ẩm không khí dưới 70 % cần chú ý, dưới 55 % là nguy cấp.</summary>
+    /// <summary>15–25 °C là dải tối ưu; dưới 8 °C là ngưỡng sương muối. Ẩm không khí dưới 70 % cần chú ý, dưới 55 % là nguy cấp; ẩm đất mặc định 60–75 %.</summary>
     public static MonitoringClimateLimits Default { get; } = new(25, 30, 15, 8, 70, 55);
 }
 
@@ -59,14 +63,28 @@ public static class MonitoringRules
     public static int IrrigationRemainingSeconds(DateTime commandSentAtUtc, int durationSec, DateTime nowUtc) =>
         Math.Max(0, (int)(commandSentAtUtc.AddSeconds(durationSec) - nowUtc).TotalSeconds);
 
-    /// <summary>Ẩm đất: 60–75 % tối ưu; 50–60 % hoặc 75–85 % cần chú ý; ngoài khoảng đó là nguy cấp.</summary>
-    public static string SoilLevel(double? value)
+    /// <summary>Ẩm đất: mặc định 60–75 % tối ưu; 50–60 % hoặc 75–85 % cần chú ý; ngoài khoảng đó là nguy cấp.</summary>
+    public static string SoilLevel(double? value) => SoilLevel(value, MonitoringClimateLimits.Default);
+
+    /// <summary>Đánh giá độ ẩm đất theo ngưỡng riêng của lô / quy tắc tưới đang áp dụng (hoặc mặc định 60–75 %).</summary>
+    public static string SoilLevel(double? value, MonitoringClimateLimits limits)
     {
         if (value is not double soil) return MonitoringLevels.NoData;
-        if (soil < SoilCriticalLow || soil > SoilCriticalHigh) return MonitoringLevels.Critical;
-        if (soil < SoilOptimalLow || soil > SoilOptimalHigh) return MonitoringLevels.Warning;
+        if (soil < limits.SoilCriticalLow || soil > limits.SoilCriticalHigh) return MonitoringLevels.Critical;
+        if (soil < limits.SoilOptimalLow || soil > limits.SoilOptimalHigh) return MonitoringLevels.Warning;
         return MonitoringLevels.Ok;
     }
+
+    public static MonitoringClimateLimits WithSoilBand(MonitoringClimateLimits limits, double dryThreshold, double wetThreshold) =>
+        wetThreshold > dryThreshold
+            ? limits with
+            {
+                SoilOptimalLow = dryThreshold,
+                SoilOptimalHigh = wetThreshold,
+                SoilCriticalLow = Math.Max(0, dryThreshold - 10),
+                SoilCriticalHigh = Math.Min(100, wetThreshold + 10)
+            }
+            : limits;
 
     public static string TemperatureLevel(double? value, MonitoringClimateLimits limits)
     {
@@ -87,6 +105,7 @@ public static class MonitoringRules
     /// <summary>
     /// Mức của một thiết bị và nhãn vấn đề chính hiển thị ở cột "Cảnh báo".
     /// Mất kết nối hoặc chưa có dữ liệu luôn được xếp vào "Cần chú ý".
+    /// Đánh giá độ ẩm đất ưu tiên theo <paramref name="limits"/> của lô/quy tắc tưới, fallback về 60–75 % nếu chưa có cấu hình riêng.
     /// </summary>
     public static (string Level, string? Issue, string IssueLevel) EvaluateDevice(
         DateTime? lastSeenUtc, bool isOnline, string soilLevel, double? soil, string temperatureLevel, double? temperature,
@@ -95,9 +114,10 @@ public static class MonitoringRules
         if (!lastSeenUtc.HasValue) return (MonitoringLevels.NoData, "Chưa có dữ liệu", MonitoringLevels.NoData);
         if (!isOnline) return (MonitoringLevels.Critical, "Mất kết nối", MonitoringLevels.Critical);
 
+        var resolvedSoilLevel = soil.HasValue ? SoilLevel(soil, limits) : soilLevel;
         var issues = new List<(string Label, string Level)>();
-        if (soilLevel is MonitoringLevels.Warning or MonitoringLevels.Critical)
-            issues.Add((soil < SoilOptimalLow ? (soilLevel == MonitoringLevels.Critical ? "Đất khô" : "Gần ngưỡng khô") : "Đất quá ẩm", soilLevel));
+        if (resolvedSoilLevel is MonitoringLevels.Warning or MonitoringLevels.Critical)
+            issues.Add((soil < limits.SoilOptimalLow ? (resolvedSoilLevel == MonitoringLevels.Critical ? "Đất khô" : "Gần ngưỡng khô") : "Đất quá ẩm", resolvedSoilLevel));
         if (temperatureLevel is MonitoringLevels.Warning or MonitoringLevels.Critical)
             issues.Add((temperature > limits.TemperatureHighWarning ? "Nhiệt cao" : "Nhiệt thấp", temperatureLevel));
         if (humidityLevel is MonitoringLevels.Warning or MonitoringLevels.Critical)
@@ -113,13 +133,13 @@ public static class MonitoringRules
     /// <summary>Thiết bị thuộc mục "Cần chú ý" khi không ở trạng thái bình thường.</summary>
     public static bool NeedsAttention(string deviceLevel) => deviceLevel != MonitoringLevels.Ok;
 
-    /// <summary>Lô cần chú ý khi có bệnh đang điều trị, đang khóa tưới, hoặc có thiết bị cần chú ý.</summary>
+    /// <summary>Lô cần chú ý khi có bệnh đang điều trị, đang khóa tưới, hoặc có thiết bị cần chú ý; lô chưa gắn thiết bị trả về NoData.</summary>
     public static string ParcelLevel(IEnumerable<string> deviceLevels, bool hasDisease, bool isHeld)
     {
         var levels = deviceLevels.ToList();
         if (hasDisease) levels.Add(MonitoringLevels.Critical);
         if (isHeld) levels.Add(MonitoringLevels.Warning);
-        return levels.Count == 0 ? MonitoringLevels.Ok : MonitoringLevels.Worst(levels.ToArray());
+        return levels.Count == 0 ? MonitoringLevels.NoData : MonitoringLevels.Worst(levels.ToArray());
     }
 
     /// <summary>Loại thiết bị: SensorNode chỉ đo, các loại còn lại (ESP32, ActuatorNode) có van tưới.</summary>

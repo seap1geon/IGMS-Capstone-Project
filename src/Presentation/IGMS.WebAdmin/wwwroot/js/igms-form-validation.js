@@ -114,7 +114,9 @@
     }
 
     function anchorOf(el) {
-        // Đặt câu báo sau cả nhóm ô (input-group có đơn vị m², nút kiểm tra...) để không làm vỡ bố cục.
+        // Đặt câu báo sau wrapper Choices.js hoặc nhóm ô (.input-group...) để không làm vỡ bố cục.
+        const choicesWrap = el.closest('.choices');
+        if (choicesWrap) return choicesWrap;
         const group = el.closest('.input-group, .form-check, .form-floating');
         if (group) return group;
         // Ô nằm trong một hàng flex/grid cùng đơn vị hoặc nút (ví dụ "m²", "cây"): đặt câu báo dưới cả hàng.
@@ -183,8 +185,11 @@
         });
         updateSummary(form, count);
         if (firstInvalid && focus) {
-            firstInvalid.scrollIntoView({ block: 'center', behavior: 'smooth' });
-            firstInvalid.focus({ preventScroll: true });
+            const choicesWrap = firstInvalid.closest('.choices');
+            const scrollTarget = choicesWrap || firstInvalid;
+            scrollTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            const focusTarget = choicesWrap?.querySelector('[tabindex], input:not([type="hidden"])') || choicesWrap || firstInvalid;
+            focusTarget.focus?.({ preventScroll: true });
         }
         return count === 0;
     }
