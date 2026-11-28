@@ -63,9 +63,13 @@ public class GardensController : ControllerBase
     public async Task<ActionResult<GardenResponseDto>> Create(GardenUpsertDto request, CancellationToken cancellationToken)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var name = EntityNameRules.Normalize(request.Name);
+        if (await GardenNameTakenAsync(name, null, cancellationToken))
+            return Conflict(new { message = EntityNameRules.GardenDuplicateMessage(name) });
+
         var garden = new Garden
         {
-            Name = request.Name.Trim(),
+            Name = name,
             Location = Clean(request.Location),
             Latitude = request.Latitude,
             Longitude = request.Longitude,
@@ -91,7 +95,7 @@ public class GardensController : ControllerBase
             {
                 garden.Parcels.Add(new Parcel
                 {
-                    Name = draft.Name.Trim(),
+                    Name = EntityNameRules.Normalize(draft.Name),
                     AreaSquareMeters = draft.AreaSquareMeters,
                     SoilType = Clean(draft.SoilType),
                     Description = Clean(draft.Description),
@@ -117,7 +121,13 @@ public class GardensController : ControllerBase
             .FirstOrDefaultAsync(g => g.Id == id && !g.IsDeleted, cancellationToken);
         if (garden == null) return NotFound();
 
-        garden.Name = request.Name.Trim();
+        var name = EntityNameRules.Normalize(request.Name);
+        // Chỉ kiểm tra trùng khi đổi tên, để vườn cũ (đã trùng tên từ trước) vẫn sửa được các thông tin khác.
+        if (!string.Equals(name, EntityNameRules.Normalize(garden.Name), StringComparison.OrdinalIgnoreCase)
+            && await GardenNameTakenAsync(name, garden.Id, cancellationToken))
+            return Conflict(new { message = EntityNameRules.GardenDuplicateMessage(name) });
+
+        garden.Name = name;
         garden.Location = Clean(request.Location);
         garden.Latitude = request.Latitude;
         garden.Longitude = request.Longitude;
@@ -129,6 +139,13 @@ public class GardensController : ControllerBase
         ApiAudit.Add(_dbContext, HttpContext, "UPDATE", $"Cập nhật vườn #{garden.Id} qua API.");
         await _dbContext.SaveChangesAsync(cancellationToken);
         return Ok(ToResponse(garden));
+    }
+
+    /// <summary>Tên vườn đã có trong hệ thống (không phân biệt hoa thường, bỏ vườn đã xóa và chính vườn đang sửa).</summary>
+    private Task<bool> GardenNameTakenAsync(string name, int? exceptId, CancellationToken cancellationToken)
+    {
+        var lowered = name.ToLower();
+        return _dbContext.Gardens.AnyAsync(g => !g.IsDeleted && g.Id != exceptId && g.Name.Trim().ToLower() == lowered, cancellationToken);
     }
 
     [HttpDelete("{id:int}")]
