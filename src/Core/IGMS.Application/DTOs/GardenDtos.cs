@@ -4,7 +4,7 @@ namespace IGMS.Application.DTOs;
 
 public sealed class GardenUpsertDto : IValidatableObject
 {
-    [Required, StringLength(200)]
+    [Required(ErrorMessage = "Hãy nhập tên vườn."), StringLength(EntityNameRules.GardenNameMax, ErrorMessage = "Tên vườn tối đa 150 ký tự.")]
     public string Name { get; set; } = string.Empty;
 
     [StringLength(500)]
@@ -13,7 +13,7 @@ public sealed class GardenUpsertDto : IValidatableObject
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
 
-    [Range(0, 9000)]
+    [Range(EntityNameRules.ElevationMin, EntityNameRules.ElevationMax, ErrorMessage = "Độ cao ASL phải nằm trong khoảng 0 – 3.500 m.")]
     public double? ElevationMeters { get; set; }
 
     [StringLength(1000)]
@@ -29,6 +29,28 @@ public sealed class GardenUpsertDto : IValidatableObject
         var error = GardenLocationRules.Validate(Latitude, Longitude);
         if (error != null)
             yield return new ValidationResult(error, new[] { nameof(Latitude), nameof(Longitude) });
+
+        var nameError = EntityNameRules.ValidateGardenName(Name);
+        if (nameError != null)
+            yield return new ValidationResult(nameError, new[] { nameof(Name) });
+
+        // Lô khai báo kèm khi tạo vườn: đúng quy tắc tên lô và không trùng nhau trong cùng vườn.
+        var initialNames = (InitialParcels ?? new List<InitialParcelDto>())
+            .Select(p => EntityNameRules.Normalize(p.Name))
+            .Where(n => n.Length > 0)
+            .ToList();
+        foreach (var parcelName in initialNames)
+        {
+            var parcelError = EntityNameRules.ValidateParcelName(parcelName);
+            if (parcelError != null)
+            {
+                yield return new ValidationResult($"{parcelError} ({parcelName})", new[] { nameof(InitialParcels) });
+                yield break;
+            }
+        }
+        var duplicate = initialNames.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+        if (duplicate != null)
+            yield return new ValidationResult(EntityNameRules.ParcelDuplicateMessage(duplicate.Key), new[] { nameof(InitialParcels) });
     }
 }
 
@@ -88,7 +110,7 @@ public static class GardenLocationRules
 
 public sealed class InitialParcelDto
 {
-    [StringLength(200)]
+    [StringLength(EntityNameRules.ParcelNameMax, ErrorMessage = "Tên lô tối đa 100 ký tự.")]
     public string Name { get; set; } = string.Empty;
 
     [Range(0.01, 100000000)]
