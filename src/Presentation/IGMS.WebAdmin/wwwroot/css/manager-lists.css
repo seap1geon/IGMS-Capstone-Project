@@ -1,0 +1,129 @@
+/* ==========================================================================
+   IGMS · Danh sách Vườn / Lô của FarmManager (js: wwwroot/js/manager-lists.js)
+   - ml-* : thanh lọc, chân danh sách, phân trang, trạng thái rỗng (dùng chung)
+   - pl-* : riêng trang Lô (thu/mở vườn, dòng gọn cho vườn chưa có lô)
+   ========================================================================== */
+
+/* ---------- Thanh lọc một hàng ---------- */
+.ml-toolbar {
+    display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+    padding: 10px 12px; margin-bottom: 16px; background: #ffffff;
+    border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.ml-toolbar > * { min-width: 0; }
+.ml-toolbar .ig-seg { flex-wrap: wrap; }
+.ml-toolbar .ig-seg button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Bỏ viền xanh thứ hai (outline :focus-visible chung của .igms-portal) trong ô tìm kiếm và ô chọn:
+   khung ngoài (.ig-search / .ml-field :focus-within) đã có viền xanh khi đang nhập. */
+.ml-toolbar .ig-search input:focus, .ml-toolbar .ig-search input:focus-visible,
+.ml-toolbar .ml-field .form-select:focus, .ml-toolbar .ml-field .form-select:focus-visible {
+    outline: none !important; box-shadow: none !important;
+}
+.ml-toolbar-note { color: #64748b; font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ml-field {
+    display: inline-flex; align-items: center; gap: 6px; height: 34px; margin: 0; padding: 0 4px 0 10px;
+    border: 1px solid #e2e8f0; border-radius: 9px; background: #ffffff; color: #64748b; max-width: 240px;
+}
+.ml-field:focus-within { border-color: var(--igms-primary, #059669); box-shadow: 0 0 0 3px rgba(5, 150, 105, .12); }
+.ml-field .bi { font-size: 15px; flex: 0 0 auto; }
+.ml-field .form-select {
+    height: 32px; min-width: 0; max-width: 200px; padding: 0 28px 0 2px; border: 0; background-color: transparent;
+    font-size: 13px; color: #0f172a; box-shadow: none; text-overflow: ellipsis; background-position: right 6px center;
+}
+.ml-field .form-select:focus { box-shadow: none; }
+
+/* ---------- Chân danh sách + phân trang ---------- */
+.ml-foot {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+    margin: 4px 0 16px; color: #64748b; font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+.ml-foot nav { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ml-page {
+    min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff;
+    color: #334155; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.ml-page:hover:not(:disabled) { border-color: #cbd5e1; background: #f8fafc; }
+.ml-page.is-active { background: var(--igms-primary, #059669); border-color: var(--igms-primary, #059669); color: #ffffff; }
+.ml-page:disabled { opacity: .45; cursor: not-allowed; }
+.ml-page-gap { padding: 0 4px; color: #94a3b8; }
+
+/* Phân trang lô trong một vườn */
+.ml-page-hidden { display: none !important; }
+.ml-foot-rows { margin: 10px 0 0; }
+.pl-garden > .ml-foot-rows { margin: 0; padding: 10px 16px; border-top: 1px solid #e2e8f0; }
+[data-theme="dark"] .pl-garden > .ml-foot-rows { border-color: var(--igms-night-line, #2a3a41); }
+
+/* ---------- Trạng thái rỗng ---------- */
+.ml-empty {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 16px; margin-bottom: 16px; text-align: center;
+    background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 12px; color: #0f172a; font-size: 14px;
+}
+.ml-empty-icon {
+    width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 6px;
+    border-radius: 999px; background: #f1f5f9; color: #64748b; font-size: 20px;
+}
+
+/* ---------- Trang Lô: thu/mở từng vườn ---------- */
+.pl-toggle {
+    width: 30px; height: 30px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid #e2e8f0; border-radius: 8px; background: #ffffff; color: #475569; cursor: pointer;
+}
+.pl-toggle:hover { background: #f8fafc; color: #0f172a; }
+.pl-toggle .bi { font-size: 14px; transition: transform .15s ease; }
+.pl-garden.is-collapsed:not(.is-filtering) .pl-toggle .bi { transform: rotate(-90deg); }
+.pl-garden.is-collapsed:not(.is-filtering) > [data-pl-body] { display: none; }
+.pl-garden.is-collapsed:not(.is-filtering) > .card-header { border-bottom: 0 !important; }
+.pl-garden.is-collapsed:not(.is-filtering) > [data-ml-rows-foot] { display: none !important; }
+
+/* ---------- Trang Lô: vườn chưa có lô, mỗi vườn một dòng ---------- */
+.pl-empty-card { margin-bottom: 16px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); overflow: hidden; }
+.pl-empty-head {
+    display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: #f8fafc; border-bottom: 1px solid #e2e8f0;
+    color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+}
+.pl-empty-head .bi { font-size: 14px; }
+.pl-empty-row {
+    display: flex; align-items: center; gap: 8px 12px; padding: 10px 16px; min-height: 52px; border-top: 1px solid #f1f5f9; font-size: 14px;
+}
+.pl-empty-row:first-child { border-top: 0; }
+.pl-empty-row > * { min-width: 0; }
+.pl-empty-icon {
+    width: 30px; height: 30px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 8px; background: #ecfdf5; color: #059669; font-size: 15px;
+}
+.pl-empty-name { flex: 0 1 auto; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #0f172a; font-weight: 600; text-decoration: none; }
+.pl-empty-name:hover { color: var(--igms-primary-dark, #047857); }
+.pl-empty-loc { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-size: 12.5px; }
+.pl-empty-actions { display: inline-flex; gap: 8px; margin-left: auto; flex: 0 0 auto; }
+.pl-empty-actions .ig-btn .bi { font-size: 14px; }
+
+@media (max-width: 767.98px) {
+    .ml-toolbar .ig-search, .ml-field { width: 100%; max-width: none; }
+    .ml-field .form-select { max-width: none; flex: 1; }
+    .ml-toolbar-note { margin-left: 0 !important; }
+    .pl-empty-row { flex-wrap: wrap; }
+    .pl-empty-loc { flex-basis: 100%; order: 5; padding-left: 42px; }
+}
+
+/* ---------- Chế độ tối ---------- */
+[data-theme="dark"] .ml-toolbar, [data-theme="dark"] .ml-empty, [data-theme="dark"] .pl-empty-card,
+[data-theme="dark"] .ml-page, [data-theme="dark"] .ml-field, [data-theme="dark"] .pl-toggle {
+    background: var(--igms-night-surface, #17242a); border-color: var(--igms-night-line, #2a3a41); color: #cbd5e1;
+}
+[data-theme="dark"] .ml-field .form-select, [data-theme="dark"] .ml-empty, [data-theme="dark"] .pl-empty-name { color: #e2e8f0; }
+[data-theme="dark"] .ml-toolbar-note, [data-theme="dark"] .ml-foot, [data-theme="dark"] .pl-empty-loc { color: #94a3b8; }
+[data-theme="dark"] .ml-page.is-active { background: var(--igms-primary, #059669); border-color: var(--igms-primary, #059669); color: #ffffff; }
+[data-theme="dark"] .pl-empty-head { background: rgba(148, 163, 184, .06); border-color: var(--igms-night-line, #2a3a41); color: #94a3b8; }
+[data-theme="dark"] .pl-empty-row { border-color: var(--igms-night-line, #2a3a41); }
+[data-theme="dark"] .pl-empty-icon { background: rgba(5, 150, 105, .16); color: #34d399; }
+[data-theme="dark"] .ml-empty-icon { background: rgba(148, 163, 184, .12); color: #94a3b8; }
+[data-theme="dark"] .ml-page:hover:not(:disabled), [data-theme="dark"] .pl-toggle:hover { background: rgba(148, 163, 184, .08); }
+
+/* ---------- In: in toàn bộ danh sách, không bóng ---------- */
+@media print {
+    .ml-toolbar, .ml-foot, .pl-toggle, .pl-empty-actions { display: none !important; }
+    [data-ml-list] > [data-ml-item].d-none, [data-pl-list] > [data-pl-garden].d-none { display: block !important; }
+    tr.ml-page-hidden { display: table-row !important; }
+    .pl-garden.is-collapsed > [data-pl-body] { display: block !important; }
+    .ml-empty, .pl-empty-card, .pl-garden { box-shadow: none !important; }
+}
