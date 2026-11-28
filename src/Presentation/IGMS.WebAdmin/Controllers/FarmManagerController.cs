@@ -318,6 +318,11 @@ public partial class FarmManagerController : Controller
                 MediaPath = g.MediaPath
             }).ToList();
             ViewBag.ParcelHealth = await TryGetParcelHealthMapAsync();
+            // Danh sách vườn đầy đủ cho ô chọn vườn trên thanh lọc (OwnedGardens chỉ còn vườn đang chọn).
+            ViewBag.FilterGardens = gardens
+                .OrderBy(g => g.Name)
+                .Select(g => new KeyValuePair<int, string>(g.Id, g.Name))
+                .ToList();
             return View(parcels.Select(ToParcel).ToList());
         }
         catch (Exception ex) when (IsBackendFailure(ex))
@@ -641,7 +646,35 @@ public partial class FarmManagerController : Controller
         }).ToList();
         ViewBag.OwnedParcels = parcels.Select(ToParcel).ToList();
         ViewBag.DeviceHolds = await GetDeviceHoldTextsAsync(nodeModels.Select(node => node.Id).ToList());
+        ViewBag.IrrigatingSeconds = await GetIrrigatingSecondsAsync(nodeModels);
         return View(nodeModels);
+    }
+
+    /// <summary>
+    /// Số giây tưới còn lại của từng thiết bị (0 = không tưới), theo lệnh tưới mới nhất của thiết bị,
+    /// cùng quy tắc MonitoringRules.IsIrrigating với trang Tổng quan (tưới tay và tưới tự động, mọi người dùng).
+    /// </summary>
+    private async Task<Dictionary<int, int>> GetIrrigatingSecondsAsync(IReadOnlyCollection<DeviceNodeViewModel> nodes)
+    {
+        var result = new Dictionary<int, int>();
+        if (nodes.Count == 0) return result;
+        var gardenIds = nodes.Select(node => node.GardenId).Distinct().ToList();
+        var deviceCodes = nodes.Select(node => node.DeviceCode).Distinct().ToList();
+        var latestCommands = await _context.IrrigationCommandLogs.AsNoTracking()
+            .Where(command => !command.IsDeleted && gardenIds.Contains(command.GardenId) && deviceCodes.Contains(command.DeviceId))
+            .GroupBy(command => new { command.GardenId, command.DeviceId })
+            .Select(group => group.OrderByDescending(command => command.CommandSentAt).First())
+            .ToListAsync();
+        var nowUtc = DateTime.UtcNow;
+        foreach (var node in nodes)
+        {
+            var command = latestCommands.FirstOrDefault(item => item.GardenId == node.GardenId && item.DeviceId == node.DeviceCode);
+            if (command == null) continue;
+            var sentAt = DateTime.SpecifyKind(command.CommandSentAt, DateTimeKind.Utc);
+            if (MonitoringRules.IsIrrigating(command.Action, command.Status, sentAt, command.DurationSec, nowUtc))
+                result[node.Id] = MonitoringRules.IrrigationRemainingSeconds(sentAt, command.DurationSec, nowUtc);
+        }
+        return result;
     }
 
     /// <summary>
@@ -1620,9 +1653,10 @@ public partial class FarmManagerController : Controller
             }
         }
 
+        request.Name = EntityNameRules.Normalize(request.Name);
         if (!ModelState.IsValid)
         {
-            TempData["ErrorMessage"] = "Thông tin vườn chưa hợp lệ. Hãy kiểm tra tên và các trường đã nhập.";
+            TempData["ErrorMessage"] = FirstModelError() ?? "Thông tin vườn chưa hợp lệ. Hãy kiểm tra tên và các trường đã nhập.";
             return RedirectToAction(nameof(Gardens));
         }
 
@@ -1781,9 +1815,9 @@ public partial class FarmManagerController : Controller
             return false;
         }
 
-        if (parsed > 9000)
+        if (EntityNameRules.ValidateElevation((double)parsed) is string rangeError)
         {
-            error = "Độ cao không được vượt quá 9.000 m.";
+            error = rangeError;
             return false;
         }
 
@@ -1883,9 +1917,10 @@ public partial class FarmManagerController : Controller
             ? RedirectToAction(nameof(Parcels), new { gardenId = returnGardenId })
             : RedirectToAction(nameof(Gardens));
 
+        request.Name = EntityNameRules.Normalize(request.Name);
         if (!ModelState.IsValid)
         {
-            TempData["ErrorMessage"] = "Thông tin lô chưa hợp lệ. Hãy kiểm tra tên, diện tích và ngưỡng tưới.";
+            TempData["ErrorMessage"] = FirstModelError() ?? "Thông tin lô chưa hợp lệ. Hãy kiểm tra tên, diện tích và ngưỡng tưới.";
             return ReturnToPage();
         }
 
@@ -2103,6 +2138,50 @@ public partial class FarmManagerController : Controller
     /// Câu báo lỗi cho người dùng khi máy chủ dữ liệu từ chối thao tác. Không bao giờ hiện nguyên nội dung
     /// phản hồi (JSON, HTML, câu tiếng Anh): chỉ dùng câu kiểm tra dữ liệu do API soạn, còn lại dùng câu của web.
     /// </summary>
+    /// <summary>Câu báo lỗi đầu tiên của ModelState (đã là tiếng Việt trong DTO), để hiện đúng lý do thay vì câu chung.</summary>
+    private string? FirstModelError() => ModelState.Values
+        .SelectMany(entry => entry.Errors)
+        .Select(error => error.ErrorMessage)
+        .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message));
+
+    /// <summary>
+    /// Kiểm tra tên vườn trước khi gửi form (hiện lỗi ngay dưới ô nhập, không đóng hộp thoại).
+    /// Trùng tên được xét trên toàn hệ thống, không phân biệt hoa thường. WebApi vẫn kiểm tra lại khi lưu.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> CheckGardenName(string? name, int? id, CancellationToken ct)
+    {
+        var value = EntityNameRules.Normalize(name);
+        if (EntityNameRules.ValidateGardenName(value) is string error) return Json(new { ok = false, message = error });
+        var lowered = value.ToLower();
+        if (id.HasValue)
+        {
+            var current = await GetScopedGardens().Where(g => g.Id == id.Value).Select(g => g.Name).FirstOrDefaultAsync(ct);
+            if (current != null && EntityNameRules.Normalize(current).ToLower() == lowered) return Json(new { ok = true });
+        }
+        var taken = await _context.Gardens.AsNoTracking()
+            .AnyAsync(g => !g.IsDeleted && g.Id != id && g.Name.Trim().ToLower() == lowered, ct);
+        return taken ? Json(new { ok = false, message = EntityNameRules.GardenDuplicateMessage(value) }) : Json(new { ok = true });
+    }
+
+    /// <summary>Kiểm tra tên lô trong cùng một vườn (chỉ vườn thuộc phạm vi quản lý).</summary>
+    [HttpGet]
+    public async Task<IActionResult> CheckParcelName(int gardenId, string? name, int? id, CancellationToken ct)
+    {
+        var value = EntityNameRules.Normalize(name);
+        if (EntityNameRules.ValidateParcelName(value) is string error) return Json(new { ok = false, message = error });
+        if (!await GetScopedGardens().AnyAsync(g => g.Id == gardenId, ct)) return Json(new { ok = true });
+        var lowered = value.ToLower();
+        if (id.HasValue)
+        {
+            var current = await GetScopedParcels().Where(p => p.Id == id.Value && p.GardenId == gardenId).Select(p => p.Name).FirstOrDefaultAsync(ct);
+            if (current != null && EntityNameRules.Normalize(current).ToLower() == lowered) return Json(new { ok = true });
+        }
+        var taken = await GetScopedParcels().AsNoTracking()
+            .AnyAsync(p => p.GardenId == gardenId && p.Id != id && p.Name.Trim().ToLower() == lowered, ct);
+        return taken ? Json(new { ok = false, message = EntityNameRules.ParcelDuplicateMessage(value) }) : Json(new { ok = true });
+    }
+
     private static async Task<string> GetApiErrorAsync(HttpResponseMessage response, string fallback)
     {
         var body = await response.Content.ReadAsStringAsync();
@@ -2111,7 +2190,8 @@ public partial class FarmManagerController : Controller
             System.Net.HttpStatusCode.Unauthorized => "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi thử lại.",
             System.Net.HttpStatusCode.Forbidden => "Tài khoản của bạn chưa được phân công quản lý mục này.",
             System.Net.HttpStatusCode.NotFound => $"{fallback} Mục này có thể đã bị xóa; hãy tải lại trang.",
-            System.Net.HttpStatusCode.Conflict => $"{fallback} Dữ liệu vừa được thay đổi ở nơi khác; hãy tải lại trang rồi thử lại.",
+            // API trả câu báo riêng khi trùng tên vườn / lô / mã thiết bị; không có thì dùng câu chung.
+            System.Net.HttpStatusCode.Conflict => ReadApiMessage(body) ?? $"{fallback} Dữ liệu vừa được thay đổi ở nơi khác; hãy tải lại trang rồi thử lại.",
             System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.UnprocessableEntity =>
                 ReadValidationMessages(body) ?? ReadApiMessage(body) ?? $"{fallback} Một số thông tin chưa hợp lệ, hãy kiểm tra lại các ô đã nhập.",
             _ => $"{fallback} Máy chủ dữ liệu đang gặp sự cố, vui lòng thử lại sau ít phút."
