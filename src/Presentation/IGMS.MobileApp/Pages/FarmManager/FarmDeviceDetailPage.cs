@@ -69,7 +69,6 @@ public sealed class FarmDeviceDetailPage : ContentPage
                 }
             }
         };
-        Grid.SetColumn(topBar.Content as Grid, 0);
 
         var isActive = string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase);
         var statusColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
@@ -154,21 +153,6 @@ public sealed class FarmDeviceDetailPage : ContentPage
                             CreateField("Firmware:", device.FirmwareVersion ?? "v1.2.4-esp32", 1, 0),
                             CreateField("Mô tả:", device.Description ?? "Node quan trắc sâm", 1, 1)
                         }
-                    },
-                    new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star }
-                        },
-                        ColumnSpacing = 8,
-                        Children =
-                        {
-                            CreateActionButton("✏️ Chỉnh Sửa Thiết Bị", Color.FromArgb("#2E7D32"), async () => await EditDeviceAsync(), 0),
-                            CreateActionButton("🗑️ Xóa Thiết Bị", Color.FromArgb("#C62828"), async () => await DeleteDeviceAsync(), 1)
-                        }
                     }
                 }
             }
@@ -234,6 +218,13 @@ public sealed class FarmDeviceDetailPage : ContentPage
         };
         Grid.SetRow(topBar, 0);
         Grid.SetRow(_refreshView, 1);
+
+        // Sửa, xóa thiết bị trong menu "⋮" trên thanh tiêu đề.
+        ManagerUi.AddTrailing(topBar, ManagerUi.MoreButton(device.DeviceCode, () =>
+        [
+            new ManagerUi.MenuAction("Sửa thiết bị", EditDeviceAsync),
+            new ManagerUi.MenuAction("Xóa thiết bị", DeleteDeviceAsync, Destructive: true)
+        ], onDark: true));
 
         Content = pageGrid;
     }

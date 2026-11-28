@@ -1,843 +1,666 @@
 using IGMS.MobileApp.Models;
 using IGMS.MobileApp.Services;
-using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
 
+/// <summary>
+/// Tab "Tưới" của FarmManager: điều khiển bơm tay, quy tắc tưới tự động, quy tắc theo giai đoạn
+/// sâm Ngọc Linh và điều kiện tự dừng tưới. Dữ liệu lấy từ api/manager/irrigation (dùng chung với WebAdmin).
+/// </summary>
 public sealed class FarmIrrigationPage : ContentView
 {
-    private readonly ManagementService _management;
-    private readonly RefreshView _refreshView;
-    private readonly VerticalStackLayout _contentStack;
-    private readonly VerticalStackLayout _rulesContainer;
+    private static readonly string[] Sections = ["Điều khiển", "Quy tắc", "Giai đoạn", "Tự dừng"];
 
-    private List<GardenSummary> _gardens = [];
-    private List<ParcelSummary> _parcels = [];
-    private List<ManagedDevice> _devices = [];
-    private readonly List<AutoIrrigationRuleModel> _rules = [];
+    private readonly FarmManagerApi _api;
+    private readonly RefreshView _refresh;
+    private readonly Label _stageLabel = ManagerUi.Caption("Đang tải...");
+    private readonly FlexLayout _summaryChips = ManagerUi.ChipRow();
+    private readonly SegmentedControl _sections = new(Sections);
+    private readonly VerticalStackLayout _content = new() { Spacing = 12 };
+    private readonly Dictionary<string, Label> _commandLabels = new();
+    private readonly Button _fab;
 
-    // Hardware Bento Context Labels
-    private Label _primaryDeviceLabel = null!;
-    private Label _primaryParcelLabel = null!;
-    private Label _soilTypeLabel = null!;
-    private Label _modeStatusLabel = null!;
+    private IrrigationOverviewModel? _overview;
+    private Dictionary<string, TelemetryReading> _latest = new();
+    private List<IrrigationCommandItem> _commands = [];
+    private bool _loading;
 
-    public FarmIrrigationPage(ManagementService management)
+    public FarmIrrigationPage(FarmManagerApi api)
     {
-        _management = management;
-        BackgroundColor = Color.FromArgb("#F6F9F6");
+        _api = api;
+        BackgroundColor = ManagerUi.PageBackground;
 
-        // Seed default rule matching WebAdmin /FarmManager/AutoIrrigation
-        _rules.Add(new AutoIrrigationRuleModel
+        var header = ManagerUi.Card(new VerticalStackLayout
         {
-            Id = 1,
-            GardenId = 1,
-            GardenName = "Vườn Đỉnh Tu Mơ Rông",
-            RuleName = "Tưới Phun Sương Vi Hạt Bù Ẩm Đất Sâm",
-            TargetDeviceCode = "ESP32_ZONE_A_01",
-            ParcelName = "Lô A1",
-            DryThreshold = 50.0,
-            WetThreshold = 75.0,
-            PumpDurationSeconds = 15,
-            CooldownSeconds = 60,
-            IsEnabled = true,
-            IsSynced = true,
-            LastSyncedAt = DateTime.Now,
-            ScheduleType = "Tự Động 24/7 (AI Guard)"
-        });
-
-        // 1. Header Banner
-        var headerCard = new Border
-        {
-            Stroke = Colors.Transparent,
-            BackgroundColor = Color.FromArgb("#1B5E20"),
-            StrokeShape = new RoundRectangle { CornerRadius = 16 },
-            Padding = new Thickness(16, 14),
-            Margin = new Thickness(16, 14, 16, 10),
-            Content = new VerticalStackLayout
-            {
-                Spacing = 8,
-                Children =
-                {
-                    new HorizontalStackLayout
-                    {
-                        Spacing = 12,
-                        VerticalOptions = LayoutOptions.Center,
-                        Children =
-                        {
-                            new Border
-                            {
-                                BackgroundColor = Color.FromArgb("#2E7D32"),
-                                StrokeShape = new RoundRectangle { CornerRadius = 10 },
-                                Padding = new Thickness(10, 8),
-                                Content = new Label { Text = "🎛️", FontSize = 22, VerticalOptions = LayoutOptions.Center }
-                            },
-                            new VerticalStackLayout
-                            {
-                                VerticalOptions = LayoutOptions.Center,
-                                Spacing = 2,
-                                Children =
-                                {
-                                    new Label
-                                    {
-                                        Text = "Trung Tâm Tự Động Hóa Tưới",
-                                        FontSize = 16,
-                                        FontAttributes = FontAttributes.Bold,
-                                        TextColor = Colors.White
-                                    },
-                                    new Label
-                                    {
-                                        Text = "Đồng bộ Flash NVS ESP32 qua giao thức MQTT",
-                                        FontSize = 11,
-                                        TextColor = Color.FromArgb("#C8E6C9")
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    new Button
-                    {
-                        Text = "+ Tạo Kịch Bản Tưới Mới",
-                        BackgroundColor = Color.FromArgb("#43A047"),
-                        TextColor = Colors.White,
-                        FontAttributes = FontAttributes.Bold,
-                        FontSize = 13,
-                        CornerRadius = 10,
-                        HeightRequest = 40,
-                        Command = new Command(async () => await OpenCreateRuleAsync())
-                    }
-                }
-            }
-        };
-
-        // 2. Hardware Context Bento Bar (2x2 Grid)
-        var bentoGrid = CreateHardwareBentoGrid();
-
-        // 3. Section Title
-        var sectionTitle = new Label
-        {
-            Text = "KỊCH BẢN TƯỚI TỰ ĐỘNG (EDGE AUTO-IRRIGATION)",
-            FontSize = 12,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#1B5E20"),
-            Margin = new Thickness(18, 12, 18, 4)
-        };
-
-        // 4. Rules Container
-        _rulesContainer = new VerticalStackLayout
-        {
-            Spacing = 14,
-            Padding = new Thickness(16, 0, 16, 24)
-        };
-
-        _contentStack = new VerticalStackLayout
-        {
+            Spacing = 6,
             Children =
             {
-                headerCard,
-                bentoGrid,
-                sectionTitle,
-                _rulesContainer
+                ManagerUi.Title("Tưới và điều khiển thiết bị"),
+                _stageLabel,
+                _summaryChips
             }
-        };
+        });
 
-        _refreshView = new RefreshView
+        _sections.SelectionChanged += (_, _) => Render();
+
+        _refresh = new RefreshView
         {
-            RefreshColor = Color.FromArgb("#2E7D32"),
-            Content = new ScrollView { Content = _contentStack }
-        };
-        _refreshView.Refreshing += async (_, _) => await LoadDataAsync();
-
-        Content = _refreshView;
-    }
-
-    public async Task RefreshDataAsync()
-    {
-        await LoadDataAsync();
-    }
-
-    private View CreateHardwareBentoGrid()
-    {
-        var grid = new Grid
-        {
-            Margin = new Thickness(16, 0, 16, 8),
-            RowDefinitions =
+            RefreshColor = ManagerUi.Primary,
+            Content = new ScrollView
             {
-                new RowDefinition { Height = GridLength.Auto },
-                new RowDefinition { Height = GridLength.Auto }
-            },
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Star }
-            },
-            RowSpacing = 8,
-            ColumnSpacing = 8
-        };
-
-        _primaryDeviceLabel = new Label
-        {
-            Text = "ESP32_ZONE_A_01",
-            FontSize = 14,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#1B5E20")
-        };
-
-        _primaryParcelLabel = new Label
-        {
-            Text = "Lô A1",
-            FontSize = 14,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#212121")
-        };
-
-        _soilTypeLabel = new Label
-        {
-            Text = "Đất mùn hữu cơ rừng sâm",
-            FontSize = 11,
-            TextColor = Color.FromArgb("#616161"),
-            LineBreakMode = LineBreakMode.TailTruncation
-        };
-
-        _modeStatusLabel = new Label
-        {
-            Text = "Tự Động (Auto-Edge)",
-            FontSize = 14,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#2E7D32")
-        };
-
-        // Card 1: Trạm thiết bị
-        var card1 = CreateBentoCard("TRẠM THIẾT BỊ", _primaryDeviceLabel, "● Online · SHT3x+Đất", Color.FromArgb("#2E7D32"), Color.FromArgb("#E8F5E9"));
-        Grid.SetRow(card1, 0); Grid.SetColumn(card1, 0);
-
-        // Card 2: Phân khu triển khai
-        var card2 = CreateBentoCard("PHÂN KHU TRIỂN KHAI", _primaryParcelLabel, _soilTypeLabel);
-        Grid.SetRow(card2, 0); Grid.SetColumn(card2, 1);
-
-        // Card 3: Cơ cấu chấp hành
-        var relayVal = new Label { Text = "Van Điện Từ 12V", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#212121") };
-        var card3 = CreateBentoCard("CƠ CẤU CHẤP HÀNH", relayVal, "Relay Kênh 1 · GPIO 26", Color.FromArgb("#E65100"), Color.FromArgb("#FFF8E1"));
-        Grid.SetRow(card3, 1); Grid.SetColumn(card3, 0);
-
-        // Card 4: Chế độ điều khiển
-        var card4 = CreateBentoCard("CHẾ ĐỘ ĐIỀU KHIỂN", _modeStatusLabel, "🛡️ Đồng bộ Flash NVS", Color.FromArgb("#1B5E20"), Color.FromArgb("#E8F5E9"));
-        Grid.SetRow(card4, 1); Grid.SetColumn(card4, 1);
-
-        grid.Children.Add(card1);
-        grid.Children.Add(card2);
-        grid.Children.Add(card3);
-        grid.Children.Add(card4);
-
-        return grid;
-    }
-
-    private static Border CreateBentoCard(string title, View mainView, string badgeText, Color badgeTextColor, Color badgeBg)
-    {
-        var badge = new Border
-        {
-            BackgroundColor = badgeBg,
-            StrokeShape = new RoundRectangle { CornerRadius = 6 },
-            Padding = new Thickness(6, 2),
-            HorizontalOptions = LayoutOptions.Start,
-            Content = new Label { Text = badgeText, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = badgeTextColor }
-        };
-        return CreateBentoCard(title, mainView, badge);
-    }
-
-    private static Border CreateBentoCard(string title, View mainView, View subView)
-    {
-        return new Border
-        {
-            Stroke = Color.FromArgb("#E0E0E0"),
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 12 },
-            BackgroundColor = Colors.White,
-            Padding = new Thickness(12, 10),
-            Content = new VerticalStackLayout
-            {
-                Spacing = 4,
-                Children =
+                Content = new VerticalStackLayout
                 {
-                    new Label { Text = title, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#757575") },
-                    mainView,
-                    subView
+                    Spacing = 12,
+                    Padding = new Thickness(16, 14, 16, 90),
+                    Children = { header, _sections, _content }
                 }
             }
         };
+        _refresh.Refreshing += async (_, _) => await LoadDataAsync();
+
+        // Nút "+" chỉ hiện ở mục Quy tắc để tạo quy tắc mới.
+        _fab = ManagerUi.Fab(() => _overview == null
+            ? Task.CompletedTask
+            : ManagerUi.PushAsync(new FarmIrrigationRuleFormPage(_api, _overview, null, LoadDataAsync)));
+        _fab.IsVisible = false;
+        Content = ManagerUi.Overlay(_refresh, _fab);
     }
+
+    public Task RefreshDataAsync() => LoadDataAsync();
 
     private async Task LoadDataAsync()
     {
-        _refreshView.IsRefreshing = true;
+        if (_loading) return;
+        _loading = true;
         try
         {
-            _gardens = await _management.GetGardensAsync();
-            _parcels = await _management.GetParcelsAsync();
-            _devices = await _management.GetDevicesAsync();
+            var overviewTask = _api.GetIrrigationOverviewAsync();
+            var telemetryTask = _api.GetLatestTelemetryAsync();
+            var commandsTask = _api.GetRecentCommandsAsync(take: 15);
+            _overview = await overviewTask;
+            try { _latest = (await telemetryTask).GroupBy(t => t.DeviceId).ToDictionary(g => g.Key, g => g.OrderByDescending(t => t.Timestamp).First()); }
+            catch { _latest = new(); }
+            try { _commands = await commandsTask; }
+            catch { _commands = []; }
 
-            // Update Bento cards
-            var primaryDev = _devices.FirstOrDefault(d => (d.DeviceType ?? "").Contains("Relay") || (d.DeviceType ?? "").Contains("Actuator"))
-                             ?? _devices.FirstOrDefault();
-            if (primaryDev != null)
-            {
-                _primaryDeviceLabel.Text = primaryDev.DeviceCode;
-            }
-
-            var primaryParcel = _parcels.FirstOrDefault();
-            if (primaryParcel != null)
-            {
-                _primaryParcelLabel.Text = primaryParcel.Name;
-                _soilTypeLabel.Text = primaryParcel.SoilType ?? "Đất mùn rừng Ngọc Linh";
-            }
-
-            // Sync rules list
-            if (_rules.Count == 0 && _parcels.Count > 0)
-            {
-                _rules.Add(new AutoIrrigationRuleModel
-                {
-                    Id = 1,
-                    GardenId = _parcels[0].GardenId,
-                    GardenName = _parcels[0].GardenName,
-                    RuleName = $"Tưới Phun Sương Vi Hạt {_parcels[0].Name}",
-                    TargetDeviceCode = primaryDev?.DeviceCode ?? "ESP32_ZONE_A_01",
-                    ParcelName = _parcels[0].Name,
-                    ParcelId = _parcels[0].Id,
-                    DryThreshold = 50.0,
-                    WetThreshold = 75.0,
-                    PumpDurationSeconds = 15,
-                    CooldownSeconds = 60,
-                    IsEnabled = true,
-                    IsSynced = true,
-                    LastSyncedAt = DateTime.Now,
-                    ScheduleType = "Tự Động 24/7 (AI Guard)"
-                });
-            }
-
-            RenderRules();
+            _stageLabel.Text = $"Giai đoạn hiện tại của lô trồng chính: {_overview.CurrentStageName} ({_overview.SeasonLabel}).";
+            _summaryChips.Children.Clear();
+            var irrigable = _overview.Devices.Count(device => device.CanIrrigate);
+            var enabledRules = _overview.Rules.Count(rule => rule.IsEnabled);
+            AddChip($"{irrigable} thiết bị điều khiển được", ManagerUi.Tone.Info);
+            AddChip($"{enabledRules} quy tắc đang chạy", enabledRules > 0 ? ManagerUi.Tone.Ok : ManagerUi.Tone.Gray);
+            if (_overview.Holds.Count > 0) AddChip($"{_overview.Holds.Count} thiết bị đang tạm dừng tưới", ManagerUi.Tone.Warn);
+            Render();
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            _rulesContainer.Children.Clear();
-            _rulesContainer.Children.Add(new Label
-            {
-                Text = $"Thông báo tải cấu hình: {ex.Message}",
-                TextColor = Color.FromArgb("#C62828"),
-                Padding = 16
-            });
+            _content.Children.Clear();
+            _content.Children.Add(ManagerUi.Empty("Không tải được dữ liệu tưới", exception.Message));
         }
         finally
         {
-            _refreshView.IsRefreshing = false;
+            _loading = false;
+            _refresh.IsRefreshing = false;
         }
     }
 
-    private void RenderRules()
+    private void AddChip(string text, ManagerUi.Tone tone)
     {
-        _rulesContainer.Children.Clear();
+        var chip = ManagerUi.Chip(text, tone);
+        chip.Margin = new Thickness(0, 0, 6, 6);
+        _summaryChips.Children.Add(chip);
+    }
 
-        if (_rules.Count == 0)
+    private void Render()
+    {
+        _content.Children.Clear();
+        _commandLabels.Clear();
+        _fab.IsVisible = _sections.SelectedIndex == 1 && _overview != null;
+        if (_overview == null) return;
+        switch (_sections.SelectedIndex)
         {
-            _rulesContainer.Children.Add(new Border
-            {
-                Stroke = Color.FromArgb("#E0E0E0"),
-                StrokeShape = new RoundRectangle { CornerRadius = 14 },
-                BackgroundColor = Colors.White,
-                Padding = 24,
-                Content = new VerticalStackLayout
-                {
-                    Spacing = 8,
-                    HorizontalOptions = LayoutOptions.Center,
-                    Children =
-                    {
-                        new Label { Text = "Chưa có kịch bản tưới tự động nào", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#424242"), HorizontalOptions = LayoutOptions.Center },
-                        new Label { Text = "Tạo kịch bản tưới tự động cho thiết bị ESP32 để hệ thống tự động kiểm soát van theo độ ẩm đất thực địa.", FontSize = 12, TextColor = Colors.Gray, HorizontalTextAlignment = TextAlignment.Center }
-                    }
-                }
-            });
+            case 0: RenderControl(_overview); break;
+            case 1: RenderRules(_overview); break;
+            case 2: RenderStages(_overview); break;
+            default: RenderGuards(_overview); break;
+        }
+    }
+
+    #region Điều khiển
+
+    private void RenderControl(IrrigationOverviewModel overview)
+    {
+        if (!overview.CanStartManual)
+        {
+            _content.Children.Add(Notice("Máy chủ đang khóa lệnh bật tưới tay cho đến khi xác nhận firmware tự ngắt van an toàn. Bạn vẫn có thể gửi lệnh tắt.", ManagerUi.Tone.Warn));
+        }
+
+        var devices = overview.Devices.Where(device => device.CanIrrigate).ToList();
+        _content.Children.Add(ManagerUi.SectionLabel($"Thiết bị tưới ({devices.Count})"));
+        if (devices.Count == 0)
+        {
+            _content.Children.Add(ManagerUi.Empty("Chưa có thiết bị điều khiển được",
+                "Thiết bị cần ở trạng thái hoạt động và có loại cảm biến/van tưới (ESP32, Actuator, Pump...)."));
+        }
+        foreach (var device in devices) _content.Children.Add(DeviceControlCard(device, overview));
+
+        _content.Children.Add(ManagerUi.SectionLabel("Lệnh gần đây"));
+        if (_commands.Count == 0)
+        {
+            _content.Children.Add(ManagerUi.Empty("Chưa có lệnh tưới", "Lệnh bật/tắt từ web, điện thoại và lệnh tự động sẽ hiện ở đây."));
             return;
         }
-
-        foreach (var rule in _rules)
+        var list = new VerticalStackLayout { Spacing = 0 };
+        for (var i = 0; i < _commands.Count; i++)
         {
-            _rulesContainer.Children.Add(CreateRuleCard(rule));
-        }
-    }
-
-    private Border CreateRuleCard(AutoIrrigationRuleModel rule)
-    {
-        var card = new Border
-        {
-            Stroke = Color.FromArgb("#D0E7D2"),
-            StrokeThickness = 1.2,
-            StrokeShape = new RoundRectangle { CornerRadius = 16 },
-            BackgroundColor = Colors.White,
-            Padding = new Thickness(16, 14)
-        };
-
-        // Header
-        var statusColor = rule.IsEnabled ? Color.FromArgb("#2E7D32") : Color.FromArgb("#757575");
-        var statusBg = rule.IsEnabled ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#EEEEEE");
-        var statusText = rule.IsEnabled ? "🟢 Đang Tự Động Hóa 24/7" : "⚪ Tạm Ngừng Tự Động";
-
-        var statusBadge = new Border
-        {
-            BackgroundColor = statusBg,
-            StrokeShape = new RoundRectangle { CornerRadius = 8 },
-            Padding = new Thickness(8, 4),
-            Content = new Label { Text = statusText, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = statusColor }
-        };
-
-        var enableSwitch = new Switch
-        {
-            IsToggled = rule.IsEnabled,
-            OnColor = Color.FromArgb("#2E7D32"),
-            ThumbColor = Colors.White,
-            HorizontalOptions = LayoutOptions.End
-        };
-
-        enableSwitch.Toggled += async (_, e) =>
-        {
-            rule.IsEnabled = e.Value;
-            rule.IsSynced = true;
-            rule.LastSyncedAt = DateTime.Now;
-            RenderRules();
-            var page = Application.Current?.MainPage;
-            if (page != null)
+            var command = _commands[i];
+            var row = new Grid
             {
-                await page.DisplayAlert("Đã chuyển chế độ", $"Kịch bản '{rule.RuleName}' hiện đang {(rule.IsEnabled ? "BẬT tự động 24/7" : "TẠM NGỪNG")}.", "OK");
-            }
-        };
-
-        var leftHeader = new VerticalStackLayout
-        {
-            Spacing = 3,
-            Children =
-            {
-                new Label
-                {
-                    Text = rule.RuleName,
-                    FontSize = 15,
-                    FontAttributes = FontAttributes.Bold,
-                    TextColor = Color.FromArgb("#1B5E20")
-                },
-                new HorizontalStackLayout
-                {
-                    Spacing = 6,
-                    Children =
-                    {
-                        CreateChip(rule.TargetDeviceCode, Color.FromArgb("#1565C0"), Color.FromArgb("#E3F2FD")),
-                        CreateChip(rule.ParcelName, Color.FromArgb("#2E7D32"), Color.FromArgb("#E8F5E9"))
-                    }
-                },
-                new Label
-                {
-                    Text = $"Khu vườn: {rule.GardenName} · Topic: igms/actuator/{rule.GardenId}/{rule.TargetDeviceCode}/config",
-                    FontSize = 10,
-                    TextColor = Color.FromArgb("#757575"),
-                    LineBreakMode = LineBreakMode.TailTruncation
-                }
-            }
-        };
-        Grid.SetColumn(leftHeader, 0);
-
-        var rightHeader = new VerticalStackLayout
-        {
-            Spacing = 4,
-            HorizontalOptions = LayoutOptions.End,
-            VerticalOptions = LayoutOptions.Start,
-            Children =
-            {
-                statusBadge,
-                enableSwitch
-            }
-        };
-        Grid.SetColumn(rightHeader, 1);
-
-        var headerRow = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto }
-            },
-            ColumnSpacing = 8,
-            Children = { leftHeader, rightHeader }
-        };
-
-        // 4 Bento Parameter Tiles (2x2 Grid)
-        var paramsGrid = new Grid
-        {
-            RowDefinitions =
-            {
-                new RowDefinition { Height = GridLength.Auto },
-                new RowDefinition { Height = GridLength.Auto }
-            },
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Star }
-            },
-            RowSpacing = 8,
-            ColumnSpacing = 8,
-            Margin = new Thickness(0, 4, 0, 4)
-        };
-
-        // 1. Độ ẩm bật tưới
-        var tile1 = CreateParamTile(
-            "ĐỘ ẨM BẬT TƯỚI",
-            $"< {rule.DryThreshold:F1}%",
-            "Khô hạn",
-            "💧 Bù ẩm thảm mục sâm",
-            Color.FromArgb("#C62828"),
-            Color.FromArgb("#FFEBEE"));
-        Grid.SetRow(tile1, 0); Grid.SetColumn(tile1, 0);
-
-        // 2. Độ ẩm dừng tưới
-        var tile2 = CreateParamTile(
-            "ĐỘ ẨM DỪNG TƯỚI",
-            $"≥ {rule.WetThreshold:F1}%",
-            "Đủ ẩm",
-            "🛡️ Khóa van tránh úng",
-            Color.FromArgb("#2E7D32"),
-            Color.FromArgb("#E8F5E9"));
-        Grid.SetRow(tile2, 0); Grid.SetColumn(tile2, 1);
-
-        // 3. Thời gian tưới
-        var tile3 = CreateParamTile(
-            "THỜI GIAN TƯỚI",
-            $"{rule.PumpDurationSeconds} giây",
-            "Vi hạt",
-            "⏱️ Phun sương mịn không trôi mùn",
-            Color.FromArgb("#0277BD"),
-            Color.FromArgb("#E1F5FE"));
-        Grid.SetRow(tile3, 1); Grid.SetColumn(tile3, 0);
-
-        // 4. Thời gian nghỉ ngấm
-        var tile4 = CreateParamTile(
-            "NGHỈ NGẤM",
-            $"{rule.CooldownSeconds} giây",
-            "Nghỉ ngấm",
-            "⏳ Nước thấm sâu vào rễ",
-            Color.FromArgb("#E65100"),
-            Color.FromArgb("#FFF8E1"));
-        Grid.SetRow(tile4, 1); Grid.SetColumn(tile4, 1);
-
-        paramsGrid.Children.Add(tile1);
-        paramsGrid.Children.Add(tile2);
-        paramsGrid.Children.Add(tile3);
-        paramsGrid.Children.Add(tile4);
-
-        // Footer info
-        var syncTime = rule.LastSyncedAt?.ToString("HH:mm:ss") ?? "Mới nhất";
-        var footerRow = new HorizontalStackLayout
-        {
-            Spacing = 8,
-            Children =
-            {
-                CreateChip($"⏰ {rule.ScheduleType}", Color.FromArgb("#424242"), Color.FromArgb("#F5F5F5")),
-                CreateChip($"✅ Đã nạp Flash NVS ({syncTime})", Color.FromArgb("#2E7D32"), Color.FromArgb("#E8F5E9"))
-            }
-        };
-
-        // Actions Row
-        var syncBtn = new Button
-        {
-            Text = "🔄 Đồng Bộ ESP32",
-            FontSize = 11,
-            FontAttributes = FontAttributes.Bold,
-            BackgroundColor = Color.FromArgb("#E8F5E9"),
-            TextColor = Color.FromArgb("#1B5E20"),
-            BorderColor = Color.FromArgb("#81C784"),
-            BorderWidth = 1,
-            CornerRadius = 8,
-            HeightRequest = 36,
-            Command = new Command(async () => await SyncRuleToEsp32Async(rule))
-        };
-        Grid.SetColumn(syncBtn, 0);
-
-        var editBtn = new Button
-        {
-            Text = "✏️ Chỉnh Sửa",
-            FontSize = 11,
-            FontAttributes = FontAttributes.Bold,
-            BackgroundColor = Colors.White,
-            TextColor = Color.FromArgb("#1565C0"),
-            BorderColor = Color.FromArgb("#90CAF9"),
-            BorderWidth = 1,
-            CornerRadius = 8,
-            HeightRequest = 36,
-            Command = new Command(async () => await OpenEditRuleAsync(rule))
-        };
-        Grid.SetColumn(editBtn, 1);
-
-        var delBtn = new Button
-        {
-            Text = "🗑️",
-            FontSize = 13,
-            BackgroundColor = Colors.White,
-            TextColor = Color.FromArgb("#C62828"),
-            BorderColor = Color.FromArgb("#FFCDD2"),
-            BorderWidth = 1,
-            CornerRadius = 8,
-            HeightRequest = 36,
-            WidthRequest = 40,
-            Padding = 0,
-            Command = new Command(async () => await DeleteRuleAsync(rule))
-        };
-        Grid.SetColumn(delBtn, 2);
-
-        var actionsRow = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto }
-            },
-            ColumnSpacing = 8,
-            Children = { syncBtn, editBtn, delBtn }
-        };
-
-        // Manual Test Bar
-        var manualTestLayout = new VerticalStackLayout
-        {
-            Spacing = 4,
-            Children =
-            {
-                new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0"), Margin = new Thickness(0, 4) },
-                new Label
-                {
-                    Text = "⚡ Kích hoạt van tưới sâm thủ công:",
-                    FontSize = 11,
-                    FontAttributes = FontAttributes.Bold,
-                    TextColor = Color.FromArgb("#2E7D32")
-                },
-                new Grid
-                {
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition { Width = GridLength.Star },
-                        new ColumnDefinition { Width = GridLength.Star },
-                        new ColumnDefinition { Width = GridLength.Star },
-                        new ColumnDefinition { Width = GridLength.Star }
-                    },
-                    ColumnSpacing = 6,
-                    Children =
-                    {
-                        CreateManualTriggerBtn(rule, 15, "15s", 0),
-                        CreateManualTriggerBtn(rule, 30, "30s", 1),
-                        CreateManualTriggerBtn(rule, 60, "1p", 2),
-                        CreateManualTriggerBtn(rule, 300, "5p", 3)
-                    }
-                }
-            }
-        };
-
-        card.Content = new VerticalStackLayout
-        {
-            Spacing = 8,
-            Children =
-            {
-                headerRow,
-                new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                paramsGrid,
-                footerRow,
-                actionsRow,
-                manualTestLayout
-            }
-        };
-
-        return card;
-    }
-
-    private static Border CreateChip(string text, Color textColor, Color bgColor)
-    {
-        return new Border
-        {
-            BackgroundColor = bgColor,
-            StrokeShape = new RoundRectangle { CornerRadius = 6 },
-            Padding = new Thickness(8, 3),
-            Content = new Label { Text = text, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = textColor }
-        };
-    }
-
-    private static Border CreateParamTile(string title, string value, string tag, string desc, Color color, Color bg)
-    {
-        var titleLabel = new Label
-        {
-            Text = title,
-            FontSize = 9,
-            FontAttributes = FontAttributes.Bold,
-            TextColor = Color.FromArgb("#757575"),
-            VerticalOptions = LayoutOptions.Center
-        };
-        Grid.SetColumn(titleLabel, 0);
-
-        var tagBorder = new Border
-        {
-            BackgroundColor = bg,
-            StrokeShape = new RoundRectangle { CornerRadius = 4 },
-            Padding = new Thickness(5, 1),
-            HorizontalOptions = LayoutOptions.End,
-            VerticalOptions = LayoutOptions.Center,
-            Content = new Label { Text = tag, FontSize = 8, FontAttributes = FontAttributes.Bold, TextColor = color }
-        };
-        Grid.SetColumn(tagBorder, 1);
-
-        var topRow = new Grid
-        {
-            ColumnDefinitions =
-            {
-                new ColumnDefinition { Width = GridLength.Star },
-                new ColumnDefinition { Width = GridLength.Auto }
-            },
-            Children = { titleLabel, tagBorder }
-        };
-
-        return new Border
-        {
-            Stroke = Color.FromArgb("#EAEAEA"),
-            StrokeShape = new RoundRectangle { CornerRadius = 10 },
-            BackgroundColor = Colors.White,
-            Padding = new Thickness(10, 8),
-            Content = new VerticalStackLayout
+                ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+                Padding = new Thickness(0, 8),
+                ColumnSpacing = 8
+            };
+            row.Add(new VerticalStackLayout
             {
                 Spacing = 2,
                 Children =
                 {
-                    topRow,
-                    new Label
-                    {
-                        Text = value,
-                        FontSize = 16,
-                        FontAttributes = FontAttributes.Bold,
-                        TextColor = color
-                    },
-                    new Label
-                    {
-                        Text = desc,
-                        FontSize = 9,
-                        TextColor = Color.FromArgb("#9E9E9E"),
-                        LineBreakMode = LineBreakMode.TailTruncation
-                    }
+                    ManagerUi.Body($"{(command.Action == "ON" ? "Bật" : "Tắt")} · {command.DeviceId}", 13.5),
+                    ManagerUi.Caption($"{ManagerUi.LocalTime(command.SentAtUtc)} · {(command.CommandSource == "Automatic" ? "Tự động" : "Thủ công")}"
+                        + (command.Action == "ON" ? $" · {ManagerUi.Duration(command.DurationSec)}" : "")
+                        + (string.IsNullOrWhiteSpace(command.FailureReason) ? "" : $" · {command.FailureReason}"), 12)
                 }
+            }, 0, 0);
+            row.Add(ManagerUi.Chip(CommandStatusText(command.Status), CommandTone(command.Status)), 1, 0);
+            list.Children.Add(row);
+            if (i < _commands.Count - 1) list.Children.Add(new BoxView { HeightRequest = 1, Color = ManagerUi.Line });
+        }
+        _content.Children.Add(ManagerUi.Card(list, 12));
+    }
+
+    private View DeviceControlCard(IrrigationDeviceItem device, IrrigationOverviewModel overview)
+    {
+        var chips = new List<View>
+        {
+            ManagerUi.Chip(DeviceStatusText(device.Status), device.Status == "Active" ? ManagerUi.Tone.Ok : ManagerUi.Tone.Gray),
+            device.RuleId == null
+                ? ManagerUi.Chip("Chưa có quy tắc", ManagerUi.Tone.Gray)
+                : ManagerUi.Chip(device.IsAuto ? "Tự động theo giai đoạn" : "Quy tắc tùy chỉnh", device.RuleEnabled ? ManagerUi.Tone.Info : ManagerUi.Tone.Gray)
+        };
+        if (device.Holds.Count > 0) chips.Add(ManagerUi.Chip("Đang tạm dừng tưới", ManagerUi.Tone.Warn));
+        if (device.Diseases.Count > 0) chips.Add(ManagerUi.Chip("Lô có bệnh", ManagerUi.Tone.Danger));
+
+        var stack = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                ManagerUi.TitleRow(ManagerUi.Title(device.DeviceCode, 15),
+                    ManagerUi.MoreButton(device.DeviceCode, () =>
+                    [
+                        new ManagerUi.MenuAction("Chế độ và quy tắc tưới", () => OpenDeviceSettingsAsync(device)),
+                        new ManagerUi.MenuAction("Lịch sử lệnh của thiết bị", () => ShowDeviceCommandsAsync(device))
+                    ])),
+                ManagerUi.Caption(device.LocationText),
+                ManagerUi.ChipRow(chips.ToArray())
             }
         };
-    }
 
-    private Button CreateManualTriggerBtn(AutoIrrigationRuleModel rule, int durationSec, string label, int col)
-    {
-        var btn = new Button
+        _latest.TryGetValue(device.DeviceCode, out var reading);
+        stack.Children.Add(ManagerUi.StatRow(
+            ("Độ ẩm đất", reading == null ? "--" : $"{ManagerUi.Number(reading.SoilMoisture)}%"),
+            ("Nhiệt độ", reading == null ? "--" : $"{ManagerUi.Number(reading.AirTemp)}°C"),
+            ("Cập nhật", reading == null ? "Chưa có" : ManagerUi.LocalTime(reading.Timestamp, "HH:mm"))));
+
+        if (device.RuleName != null)
+            stack.Children.Add(ManagerUi.Caption($"Quy tắc: {device.RuleName}{(device.RuleEnabled ? "" : " (đang tạm dừng)")}", 12));
+        foreach (var hold in device.Holds)
+            stack.Children.Add(Notice($"{hold.GuardLabel}: {hold.Reason}. Tự {hold.ReleaseText}. Gợi ý: {hold.SuggestedAction}.", ManagerUi.Tone.Warn));
+
+        var last = _commands.FirstOrDefault(command => command.DeviceId == device.DeviceCode && command.GardenId == device.GardenId);
+        var commandLabel = ManagerUi.Caption(last == null
+            ? "Chưa có lệnh nào."
+            : $"Lệnh cuối: {(last.Action == "ON" ? "Bật" : "Tắt")} lúc {ManagerUi.LocalTime(last.SentAtUtc)} · {CommandStatusText(last.Status)}", 12);
+        _commandLabels[device.DeviceCode] = commandLabel;
+        stack.Children.Add(commandLabel);
+
+        var buttons = new Grid
         {
-            Text = label,
-            FontSize = 11,
-            FontAttributes = FontAttributes.Bold,
-            BackgroundColor = Color.FromArgb("#E8F5E9"),
-            TextColor = Color.FromArgb("#1B5E20"),
-            BorderColor = Color.FromArgb("#81C784"),
-            BorderWidth = 1,
-            CornerRadius = 8,
-            HeightRequest = 32,
-            Command = new Command(async () => await TriggerManualIrrigationAsync(rule, durationSec))
+            ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }
         };
-        Grid.SetColumn(btn, col);
-        return btn;
+        var on = ManagerUi.PrimaryBtn("Bật tưới", () => StartAsync(device, overview));
+        on.IsEnabled = overview.CanStartManual;
+        buttons.Add(on, 0, 0);
+        buttons.Add(ManagerUi.SecondaryBtn("Tắt", () => SendAsync(device, "OFF", 1, false)), 1, 0);
+        stack.Children.Add(buttons);
+        return ManagerUi.Card(stack);
     }
 
-    private async Task TriggerManualIrrigationAsync(AutoIrrigationRuleModel rule, int durationSec)
+    private async Task StartAsync(IrrigationDeviceItem device, IrrigationOverviewModel overview)
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
+        var max = Math.Max(1, overview.MaxManualDurationSeconds);
+        var presets = new[] { 30, 60, 120, 300, 600, 900, 1800 }.Where(seconds => seconds <= max).ToList();
+        if (presets.Count == 0 || presets[^1] != max) presets.Add(max);
+        var options = presets.Select(ManagerUi.Duration).Append("Nhập số giây...").ToList();
+        var choice = await ManagerUi.ChooseAsync($"Tưới {device.DeviceCode} trong bao lâu?", options);
+        if (choice == null) return;
 
-        var displayTime = durationSec >= 60 ? $"{durationSec / 60} phút" : $"{durationSec} giây";
-        var confirm = await page.DisplayAlert(
-            "Xác nhận kích hoạt van tưới",
-            $"Mở van tưới sâm vi hạt cho {rule.ParcelName} ({rule.TargetDeviceCode}) trong {displayTime}?",
-            "Mở Van Ngay", "Hủy");
-        if (!confirm) return;
+        int seconds;
+        if (choice == "Nhập số giây...")
+        {
+            var text = await ManagerUi.PromptAsync("Thời gian tưới", $"Nhập số giây (1–{max}).", "60", Keyboard.Numeric, 5);
+            if (string.IsNullOrWhiteSpace(text)) return;
+            if (!int.TryParse(text, out seconds) || seconds < 1 || seconds > max)
+            {
+                await ManagerUi.AlertAsync("Thời gian không hợp lệ", $"Nhập từ 1 đến {max} giây.");
+                return;
+            }
+        }
+        else
+        {
+            seconds = presets[options.IndexOf(choice)];
+        }
 
+        await SendAsync(device, "ON", seconds, false);
+    }
+
+    private async Task SendAsync(IrrigationDeviceItem device, string action, int seconds, bool confirmHold)
+    {
+        IrrigationCommandReply reply;
         try
         {
-            await _management.TriggerIrrigationAsync(rule.GardenId, rule.TargetDeviceCode, 1, "ON", durationSec);
-            await page.DisplayAlert("Lệnh thành công", $"Đã gửi tín hiệu MQTT mở van tưới {displayTime} xuống trạm '{rule.TargetDeviceCode}'.", "OK");
+            reply = await _api.SendManualIrrigationAsync(device.GardenId, device.DeviceCode, action, seconds, confirmHold);
         }
-        catch (Exception ex)
+        catch (ApiException exception) when (exception.RequiresHoldConfirmation && !confirmHold)
         {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
+            if (await ManagerUi.ConfirmAsync("Lô đang tạm dừng tưới", exception.Message, "Vẫn tưới"))
+                await SendAsync(device, action, seconds, true);
+            return;
         }
+
+        var label = _commandLabels.GetValueOrDefault(device.DeviceCode);
+        if (label != null) label.Text = $"{(action == "ON" ? "Bật" : "Tắt")}: {reply.Message ?? "Đã gửi lệnh."}";
+        if (!string.IsNullOrWhiteSpace(reply.CommandId)) _ = TrackCommandAsync(reply.CommandId!, device.DeviceCode, action);
     }
 
-    private async Task SyncRuleToEsp32Async(AutoIrrigationRuleModel rule)
+    /// <summary>Theo dõi lệnh tối đa ~40 giây cho đến khi thiết bị phản hồi hoặc hết thời gian chờ.</summary>
+    private async Task TrackCommandAsync(string commandId, string deviceCode, string action)
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
-
-        try
+        for (var attempt = 0; attempt < 20; attempt++)
         {
-            rule.IsSynced = true;
-            rule.LastSyncedAt = DateTime.Now;
-            RenderRules();
-            await page.DisplayAlert(
-                "Đồng bộ thành công",
-                $"Đã nạp gói cấu hình quy tắc '{rule.RuleName}' xuống bộ nhớ Flash NVS của thiết bị {rule.TargetDeviceCode} qua MQTT thành công!",
-                "OK");
-        }
-        catch (Exception ex)
-        {
-            await page.DisplayAlert("Thông báo", ex.Message, "Đóng");
-        }
-    }
-
-    private async Task OpenCreateRuleAsync()
-    {
-        var nav = Application.Current?.MainPage?.Navigation;
-        if (nav != null)
-        {
-            await nav.PushAsync(new FarmIrrigationRuleFormPage(
-                _management,
-                _gardens,
-                _parcels,
-                _devices,
-                null,
-                onSaved: newRule =>
+            await Task.Delay(2000);
+            try
+            {
+                var status = await _api.GetCommandStatusAsync(commandId);
+                var command = status.Command;
+                if (command == null) continue;
+                MainThread.BeginInvokeOnMainThread(() =>
                 {
-                    _rules.Add(newRule);
-                    RenderRules();
-                }));
+                    if (_commandLabels.TryGetValue(deviceCode, out var label))
+                        label.Text = $"{(action == "ON" ? "Bật" : "Tắt")} lúc {ManagerUi.LocalTime(command.SentAt, "HH:mm:ss")}: {command.StatusLabel}"
+                            + (string.IsNullOrWhiteSpace(command.FailureReason) ? "" : $" ({command.FailureReason})");
+                });
+                if (command.IsFinal) return;
+            }
+            catch
+            {
+                // Mất mạng tạm thời: thử lại ở lần sau.
+            }
         }
     }
 
-    private async Task OpenEditRuleAsync(AutoIrrigationRuleModel rule)
+    private async Task ShowDeviceCommandsAsync(IrrigationDeviceItem device)
     {
-        var nav = Application.Current?.MainPage?.Navigation;
-        if (nav != null)
+        var commands = await _api.GetRecentCommandsAsync(device.DeviceCode, 10);
+        var text = commands.Count == 0
+            ? "Thiết bị chưa có lệnh tưới nào."
+            : string.Join("\n", commands.Select(command =>
+                $"• {ManagerUi.LocalTime(command.SentAtUtc)} · {(command.Action == "ON" ? "Bật" : "Tắt")}"
+                + (command.Action == "ON" ? $" {ManagerUi.Duration(command.DurationSec)}" : "")
+                + $" · {CommandStatusText(command.Status)}"));
+        await ManagerUi.AlertAsync($"Lệnh gần đây · {device.DeviceCode}", text);
+    }
+
+    private Task OpenDeviceSettingsAsync(IrrigationDeviceItem device)
+    {
+        if (_overview == null) return Task.CompletedTask;
+        if (!device.CanUseRule)
+            return ManagerUi.AlertAsync("Chưa gắn quy tắc được", "Chỉ thiết bị đang hoạt động (không phải loại Actuator) mới nhận quy tắc tưới tự động.");
+        return ManagerUi.PushAsync(new FarmDeviceIrrigationPage(_api, _overview, device, LoadDataAsync));
+    }
+
+    #endregion
+
+    #region Quy tắc tùy chỉnh
+
+    private void RenderRules(IrrigationOverviewModel overview)
+    {
+        var rules = overview.Rules.Where(rule => !rule.IsStageRule).ToList();
+        _content.Children.Add(ManagerUi.SectionLabel($"Quy tắc tùy chỉnh ({rules.Count})"));
+        if (rules.Count == 0)
         {
-            await nav.PushAsync(new FarmIrrigationRuleFormPage(
-                _management,
-                _gardens,
-                _parcels,
-                _devices,
-                rule,
-                onSaved: updated =>
+            _content.Children.Add(ManagerUi.Empty("Chưa có quy tắc tùy chỉnh",
+                "Nhấn nút + để tạo quy tắc: thiết bị tự bật bơm khi độ ẩm đất xuống dưới ngưỡng và tự dừng khi đủ ẩm."));
+            return;
+        }
+        foreach (var rule in rules) _content.Children.Add(RuleCard(rule, overview));
+    }
+
+    private View RuleCard(IrrigationRuleItem rule, IrrigationOverviewModel overview)
+    {
+        // Công tắc bật/tạm dừng ngay trên card; sửa, đồng bộ, xóa nằm trong menu "⋮".
+        var toggle = new Switch { IsToggled = rule.IsEnabled, OnColor = ManagerUi.Ok, VerticalOptions = LayoutOptions.Center };
+        var busy = false;
+        toggle.Toggled += async (_, args) =>
+        {
+            if (busy || args.Value == rule.IsEnabled) return;
+            busy = true;
+            try
+            {
+                var result = await _api.ToggleRuleAsync(rule.Id);
+                rule.IsEnabled = args.Value;
+                if (!result.Synced && !string.IsNullOrWhiteSpace(result.Message))
+                    await ManagerUi.AlertAsync("Đã lưu", result.Message!);
+                await LoadDataAsync();
+            }
+            catch (Exception exception)
+            {
+                toggle.IsToggled = rule.IsEnabled;
+                await ManagerUi.ShowErrorAsync(exception);
+            }
+            finally
+            {
+                busy = false;
+            }
+        };
+
+        var menu = ManagerUi.MoreButton(rule.RuleName, () =>
+        [
+            new ManagerUi.MenuAction("Sửa quy tắc", () => ManagerUi.PushAsync(new FarmIrrigationRuleFormPage(_api, overview, rule, LoadDataAsync))),
+            new ManagerUi.MenuAction("Đồng bộ xuống thiết bị", async () =>
+            {
+                var result = await _api.SyncRuleAsync(rule.Id);
+                await ManagerUi.ShowResultAsync(result, "Đã đồng bộ.");
+                await LoadDataAsync();
+            }),
+            new ManagerUi.MenuAction("Xóa quy tắc", async () =>
+            {
+                if (!await ManagerUi.ConfirmAsync("Xóa quy tắc", $"Xóa quy tắc '{rule.RuleName}'? Thiết bị đang dùng sẽ tắt tưới tự động.", "Xóa")) return;
+                var result = await _api.DeleteRuleAsync(rule.Id);
+                await ManagerUi.ShowResultAsync(result, "Đã xóa quy tắc.");
+                await LoadDataAsync();
+            }, Destructive: true)
+        ]);
+
+        var stack = new VerticalStackLayout
+        {
+            Spacing = 8,
+            Children =
+            {
+                ManagerUi.TitleRow(ManagerUi.Title(rule.RuleName, 15), toggle, menu),
+                ManagerUi.ChipRow(
+                    ManagerUi.Chip(rule.IsEnabled ? "Đang chạy" : "Tạm dừng", rule.IsEnabled ? ManagerUi.Tone.Ok : ManagerUi.Tone.Gray),
+                    ManagerUi.Chip(rule.IsSynced ? "Đã đồng bộ" : "Chưa đồng bộ", rule.IsSynced ? ManagerUi.Tone.Info : ManagerUi.Tone.Warn),
+                    ManagerUi.Chip($"{rule.Devices.Count} thiết bị", ManagerUi.Tone.Gray)),
+                ManagerUi.StatRow(
+                    ("Bật khi <", $"{ManagerUi.Number(rule.DryThreshold)}%"),
+                    ("Dừng khi ≥", $"{ManagerUi.Number(rule.WetThreshold)}%"),
+                    ("Tưới", $"{rule.PumpDurationSeconds}s"),
+                    ("Nghỉ", $"{rule.CooldownSeconds}s")),
+                ManagerUi.Caption(rule.Devices.Count == 0
+                    ? "Chưa gán thiết bị."
+                    : "Thiết bị: " + string.Join(", ", rule.Devices.Select(device => device.ParcelName == null ? device.DeviceCode : $"{device.DeviceCode} ({device.ParcelName})")), 12),
+                ManagerUi.Caption($"{rule.ScheduleType}" + (rule.LastSyncedAt.HasValue ? $" · đồng bộ lúc {ManagerUi.LocalTime(rule.LastSyncedAt.Value)}" : ""), 12)
+            }
+        };
+        return ManagerUi.Card(stack);
+    }
+
+    #endregion
+
+    #region Theo giai đoạn
+
+    private void RenderStages(IrrigationOverviewModel overview)
+    {
+        if (!overview.HasTemplates)
+        {
+            _content.Children.Add(ManagerUi.Card(new VerticalStackLayout
+            {
+                Spacing = 8,
+                Children =
                 {
-                    var idx = _rules.FindIndex(r => r.Id == updated.Id);
-                    if (idx >= 0) _rules[idx] = updated;
-                    RenderRules();
-                }));
+                    ManagerUi.Title("Chưa đủ bộ quy tắc mẫu", 15),
+                    ManagerUi.Caption("Tạo 8 quy tắc mẫu theo giai đoạn sinh trưởng sâm Ngọc Linh (vườn ươm, mới trồng, ra lá, mùa mưa, ngủ đông, lô có bệnh...) và bật 3 điều kiện tự dừng tưới mặc định. Server tự đổi quy tắc khi lô sang giai đoạn mới."),
+                    ManagerUi.PrimaryBtn("Tạo bộ quy tắc mẫu", async () =>
+                    {
+                        var result = await _api.SetupTemplatesAsync();
+                        await ManagerUi.ShowResultAsync(result, "Đã tạo bộ quy tắc mẫu.");
+                        await LoadDataAsync();
+                    })
+                }
+            }));
+        }
+
+        var stageRules = overview.Rules.Where(rule => rule.IsStageRule).ToList();
+        _content.Children.Add(ManagerUi.SectionLabel($"Quy tắc theo giai đoạn ({stageRules.Count})"));
+        foreach (var rule in stageRules)
+        {
+            var stage = overview.Stages.FirstOrDefault(item => item.Code == rule.GrowthStage);
+            var isCurrent = rule.GrowthStage == overview.CurrentStage;
+            var card = new VerticalStackLayout
+            {
+                Spacing = 6,
+                Children =
+                {
+                    ManagerUi.TitleRow(ManagerUi.Title(rule.GrowthStageName ?? rule.RuleName, 15),
+                        ManagerUi.MoreButton(rule.GrowthStageName ?? rule.RuleName, () =>
+                        [
+                            new ManagerUi.MenuAction("Sửa thông số", () => ManagerUi.PushAsync(new FarmIrrigationRuleFormPage(_api, overview, rule, LoadDataAsync)))
+                        ])),
+                    ManagerUi.ChipRow(
+                        ManagerUi.Chip(rule.StageMonths ?? "", ManagerUi.Tone.Gray),
+                        ManagerUi.Chip($"{rule.Devices.Count} thiết bị đang dùng", rule.Devices.Count > 0 ? ManagerUi.Tone.Info : ManagerUi.Tone.Gray),
+                        isCurrent ? (View)ManagerUi.Chip("Giai đoạn hiện tại", ManagerUi.Tone.Ok) : new ContentView()),
+                    ManagerUi.StatRow(
+                        ("Bật khi <", $"{ManagerUi.Number(rule.DryThreshold)}%"),
+                        ("Dừng khi ≥", $"{ManagerUi.Number(rule.WetThreshold)}%"),
+                        ("Tưới", $"{rule.PumpDurationSeconds}s"),
+                        ("Nghỉ", $"{rule.CooldownSeconds}s"))
+                }
+            };
+            if (stage != null && !string.IsNullOrWhiteSpace(stage.Note)) card.Children.Add(ManagerUi.Caption(stage.Note, 12));
+            _content.Children.Add(ManagerUi.Card(card));
+        }
+
+        var devices = overview.Devices.Where(device => device.CanUseRule).ToList();
+        _content.Children.Add(ManagerUi.SectionLabel($"Chế độ tưới của thiết bị ({devices.Count})"));
+        if (devices.Count == 0)
+        {
+            _content.Children.Add(ManagerUi.Empty("Chưa có thiết bị đang hoạt động", "Thiết bị cần gửi dữ liệu để chuyển sang trạng thái hoạt động."));
+            return;
+        }
+        foreach (var device in devices)
+        {
+            var info = new VerticalStackLayout
+            {
+                Spacing = 6,
+                Children =
+                {
+                    ManagerUi.TitleRow(ManagerUi.Title(device.DeviceCode, 15),
+                        new Label { Text = "›", FontSize = 22, TextColor = ManagerUi.Muted }),
+                    ManagerUi.Caption($"{device.LocationText} · {(device.ParcelType == "Nursery" ? "Vườn ươm" : "Trồng chính")}"
+                        + (device.PlantedOn.HasValue ? $" · trồng {device.PlantedOn.Value:dd/MM/yyyy}" : "")),
+                    ManagerUi.ChipRow(
+                        device.RuleId == null
+                            ? ManagerUi.Chip("Chưa có quy tắc", ManagerUi.Tone.Gray)
+                            : ManagerUi.Chip(device.IsAuto ? "Tự động theo giai đoạn" : "Thủ công", device.IsAuto ? ManagerUi.Tone.Ok : ManagerUi.Tone.Info),
+                        ManagerUi.Chip($"Giai đoạn lô: {device.StageName}", ManagerUi.Tone.Gray)),
+                    ManagerUi.Caption(device.RuleName == null ? "Chưa gắn quy tắc." : $"Đang dùng: {device.RuleName}", 12)
+                }
+            };
+            if (device.Diseases.Count > 0) info.Children.Add(ManagerUi.Caption($"Bệnh đang xử lý: {string.Join(", ", device.Diseases)}", 12));
+            // Chạm vào card để đổi chế độ hoặc quy tắc tưới của thiết bị.
+            _content.Children.Add(ManagerUi.OnTap(ManagerUi.Card(info), () => OpenDeviceSettingsAsync(device)));
         }
     }
 
-    private async Task DeleteRuleAsync(AutoIrrigationRuleModel rule)
+    #endregion
+
+    #region Tự dừng tưới
+
+    private void RenderGuards(IrrigationOverviewModel overview)
     {
-        var page = Application.Current?.MainPage;
-        if (page == null) return;
+        _content.Children.Add(ManagerUi.SectionLabel($"Đang tạm dừng tưới ({overview.Holds.Count})"));
+        if (overview.Holds.Count == 0)
+        {
+            _content.Children.Add(Notice("Không có thiết bị nào đang bị tạm dừng tưới.", ManagerUi.Tone.Ok));
+        }
+        foreach (var hold in overview.Holds)
+        {
+            _content.Children.Add(ManagerUi.Card(new VerticalStackLayout
+            {
+                Spacing = 4,
+                Children =
+                {
+                    ManagerUi.ChipRow(ManagerUi.Chip(hold.GuardLabel, ManagerUi.Tone.Warn)),
+                    ManagerUi.Title($"{hold.DeviceCode} · {hold.ParcelName ?? hold.GardenName}", 14),
+                    ManagerUi.Caption($"{hold.Reason} Từ {ManagerUi.LocalTime(hold.StartedAtUtc)}; {hold.ReleaseText}."),
+                    ManagerUi.Caption($"Gợi ý: {hold.SuggestedAction}.", 12)
+                }
+            }, 12));
+        }
 
-        var confirm = await page.DisplayAlert("Xác nhận xóa", $"Bạn có chắc chắn muốn xóa kịch bản '{rule.RuleName}'?", "Xóa", "Hủy");
-        if (!confirm) return;
+        var rootRot = Guard(overview, "RootRot");
+        var leaf = Guard(overview, "LeafDisease");
+        var frost = Guard(overview, "Frost");
 
-        _rules.Remove(rule);
-        RenderRules();
-        await page.DisplayAlert("Thành công", "Đã xóa kịch bản tưới tự động.", "OK");
+        var rootEnabled = new Switch { IsToggled = rootRot.IsEnabled };
+        var rootHumidity = ManagerUi.NumberEntry(rootRot.TriggerValue);
+        var rootMinutes = ManagerUi.NumberEntry(rootRot.SustainMinutes, "0");
+        var rootSoil = ManagerUi.NumberEntry(rootRot.SecondaryValue ?? 80);
+        var rootRelease = ManagerUi.NumberEntry(rootRot.ReleaseValue);
+
+        var leafEnabled = new Switch { IsToggled = leaf.IsEnabled };
+        var leafStart = ManagerUi.NumberEntry(leaf.StartHour ?? 18, "0");
+        var leafEnd = ManagerUi.NumberEntry(leaf.EndHour ?? 6, "0");
+        var leafHumidity = ManagerUi.NumberEntry(leaf.TriggerValue);
+        var leafRelease = ManagerUi.NumberEntry(leaf.ReleaseValue);
+
+        var frostEnabled = new Switch { IsToggled = frost.IsEnabled };
+        var frostTemp = ManagerUi.NumberEntry(frost.TriggerValue);
+        var frostRelease = ManagerUi.NumberEntry(frost.ReleaseValue);
+
+        _content.Children.Add(ManagerUi.SectionLabel("Điều kiện tự dừng tưới"));
+        _content.Children.Add(ManagerUi.Card(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                ManagerUi.SwitchRow("Phòng thối củ", "Dừng khi không khí ẩm kéo dài và đất đã ướt.", rootEnabled),
+                TwoFields(ManagerUi.Field("Ẩm không khí ≥ (%)", rootHumidity), ManagerUi.Field("Kéo dài (phút)", rootMinutes)),
+                TwoFields(ManagerUi.Field("Đất ướt ≥ (%)", rootSoil), ManagerUi.Field("Mở lại khi KK < (%)", rootRelease))
+            }
+        }));
+        _content.Children.Add(ManagerUi.Card(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                ManagerUi.SwitchRow("Phòng bệnh lá", "Không tưới ban đêm khi không khí quá ẩm.", leafEnabled),
+                TwoFields(ManagerUi.Field("Từ giờ (0–23)", leafStart), ManagerUi.Field("Đến giờ (0–23)", leafEnd)),
+                TwoFields(ManagerUi.Field("Ẩm không khí ≥ (%)", leafHumidity), ManagerUi.Field("Mở lại khi KK < (%)", leafRelease))
+            }
+        }));
+        _content.Children.Add(ManagerUi.Card(new VerticalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                ManagerUi.SwitchRow("Phòng sương muối", "Dừng tưới khi nhiệt độ xuống thấp.", frostEnabled),
+                TwoFields(ManagerUi.Field("Nhiệt độ ≤ (°C)", frostTemp), ManagerUi.Field("Mở lại khi ≥ (°C)", frostRelease))
+            }
+        }));
+
+        _content.Children.Add(ManagerUi.PrimaryBtn("Lưu điều kiện tự dừng", async () =>
+        {
+            if (!ManagerUi.TryReadDouble(rootHumidity, out var rh) || !ManagerUi.TryReadInt(rootMinutes, out var rm)
+                || !ManagerUi.TryReadDouble(rootSoil, out var rs) || !ManagerUi.TryReadDouble(rootRelease, out var rr)
+                || !ManagerUi.TryReadInt(leafStart, out var ls) || !ManagerUi.TryReadInt(leafEnd, out var le)
+                || !ManagerUi.TryReadDouble(leafHumidity, out var lh) || !ManagerUi.TryReadDouble(leafRelease, out var lr)
+                || !ManagerUi.TryReadDouble(frostTemp, out var ft) || !ManagerUi.TryReadDouble(frostRelease, out var fr))
+            {
+                await ManagerUi.AlertAsync("Thiếu thông tin", "Nhập số hợp lệ cho tất cả các ô.");
+                return;
+            }
+
+            var result = await _api.SaveGuardsAsync(new GuardSettingsRequest
+            {
+                RootRotEnabled = rootEnabled.IsToggled, RootRotHumidity = rh, RootRotMinutes = rm, RootRotSoil = rs, RootRotRelease = rr,
+                LeafEnabled = leafEnabled.IsToggled, LeafStartHour = ls, LeafEndHour = le, LeafHumidity = lh, LeafRelease = lr,
+                FrostEnabled = frostEnabled.IsToggled, FrostTemperature = ft, FrostRelease = fr
+            });
+            await ManagerUi.ShowResultAsync(result, "Đã lưu điều kiện tự dừng tưới.");
+            await LoadDataAsync();
+        }));
     }
+
+    private static GuardSettingModel Guard(IrrigationOverviewModel overview, string type) =>
+        overview.Guards.FirstOrDefault(guard => guard.GuardType == type) ?? new GuardSettingModel { GuardType = type };
+
+    private static Grid TwoFields(View left, View right)
+    {
+        var grid = new Grid { ColumnSpacing = 10, ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) } };
+        grid.Add(left, 0, 0);
+        grid.Add(right, 1, 0);
+        return grid;
+    }
+
+    #endregion
+
+    #region Hỗ trợ
+
+    private static View Notice(string text, ManagerUi.Tone tone)
+    {
+        var (fg, bg) = ManagerUi.Colors(tone);
+        return new Border
+        {
+            Stroke = Colors.Transparent,
+            BackgroundColor = bg,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
+            Padding = new Thickness(12, 10),
+            Content = new Label { Text = text, FontSize = 12.5, TextColor = fg, LineBreakMode = LineBreakMode.WordWrap }
+        };
+    }
+
+    public static string DeviceStatusText(string status) => status switch
+    {
+        "Active" => "Đang hoạt động",
+        "Pending" => "Chờ kết nối",
+        "Inactive" => "Mất kết nối",
+        "Maintenance" => "Bảo trì",
+        "Disabled" => "Đã tắt",
+        _ => status
+    };
+
+    private static string CommandStatusText(string status) => status switch
+    {
+        "Pending" => "Đang chờ",
+        "DeliveryUnknown" => "Chưa rõ",
+        "Acknowledged" or "SUCCESS" => "Đã nhận",
+        "COMPLETED" => "Hoàn tất",
+        "FAILED" => "Thất bại",
+        "TIMEOUT" => "Hết thời gian",
+        _ => status
+    };
+
+    private static ManagerUi.Tone CommandTone(string status) => status switch
+    {
+        "Acknowledged" or "SUCCESS" or "COMPLETED" => ManagerUi.Tone.Ok,
+        "FAILED" or "TIMEOUT" => ManagerUi.Tone.Danger,
+        "Pending" or "DeliveryUnknown" => ManagerUi.Tone.Warn,
+        _ => ManagerUi.Tone.Gray
+    };
+
+    #endregion
 }

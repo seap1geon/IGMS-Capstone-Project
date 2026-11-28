@@ -257,7 +257,7 @@
                             <span class="ig-chip ig-chip-gray"><i class="bi bi-reception-2"></i>Mất mẫu tối đa @latest.MaxSampleGapSeconds giây</span>
                         </div>
                     }
-                    <div class="ig-card-sub mt-2"><i class="bi bi-info-circle me-1"></i>Hồ sơ chỉ sinh cảnh báo khi WebApi bật <code>AlertRules:UseParcelClimateProfiles</code>; khi tắt, hệ thống dùng ngưỡng chung.</div>
+                    <div class="ig-card-sub mt-2"><i class="bi bi-info-circle me-1"></i>Hồ sơ riêng của lô chỉ được dùng khi quản trị hệ thống bật cảnh báo theo từng lô; nếu chưa bật, hệ thống dùng ngưỡng chung.</div>
                 </section>
 
                 <div class="row g-3">
@@ -277,7 +277,7 @@
                                 </div>
                                 <div class="col-md-7">
                                     <label class="form-label small fw-semibold text-secondary mb-1" for="SourceUrl">Tài liệu làm căn cứ (HTTPS) <span class="text-danger">*</span></label>
-                                    <input class="form-control form-control-sm" id="SourceUrl" name="SourceUrl" type="url" value="@latest?.SourceUrl" maxlength="1000" required placeholder="https://..." />
+                                    <input class="form-control form-control-sm" id="SourceUrl" name="SourceUrl" type="url" data-igms-label="đường link tài liệu làm căn cứ" data-igms-msg-type="Nhập đường link tài liệu bắt đầu bằng https://, ví dụ https://moh.gov.vn/..." value="@latest?.SourceUrl" maxlength="1000" required placeholder="https://..." />
                                 </div>
                                 @foreach (var field in fields)
                                 {

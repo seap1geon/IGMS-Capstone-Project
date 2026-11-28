@@ -3,318 +3,183 @@ using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
 
-public sealed class WorkspaceTab
-{
-    public string Icon { get; }
-    public string Title { get; }
-    public View View { get; }
-    public Func<Task>? RefreshAsync { get; }
-
-    public WorkspaceTab(string icon, string title, View view, Func<Task>? refreshAsync = null)
-    {
-        Icon = icon;
-        Title = title;
-        View = view;
-        RefreshAsync = refreshAsync;
-    }
-}
+public sealed record WorkspaceTab(string Icon, string Title, WorkspaceTabView View);
 
 public abstract class RoleWorkspacePage : ContentPage
 {
-    protected readonly AuthService AuthService;
-    protected readonly FarmerService FarmerService;
-
-    private readonly Border _topBar;
-    private readonly ContentView _bodyContainer;
-    private readonly List<WorkspaceTab> _tabs = [];
+    private readonly AuthService _authService;
+    private readonly FarmerService _farmerService;
+    private readonly TelemetryHubService _telemetryHub;
+    private readonly ContentView _body = new();
     private readonly List<Border> _tabBorders = [];
     private readonly List<Label> _tabLabels = [];
-    private readonly List<Label> _tabIcons = [];
-    private int _currentTabIndex = 0;
-    private bool _isLoaded = false;
+    private WorkspaceTab? _selectedTab;
+    private bool _isVisible;
 
-    protected RoleWorkspacePage(
-        AuthService authService,
-        FarmerService farmerService,
-        string roleBadgeTitle,
-        string roleBadgeSubtitle)
+    protected RoleWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle, IReadOnlyList<WorkspaceTab> tabs)
     {
-        AuthService = authService;
-        FarmerService = farmerService;
-
+        _authService = authService;
+        _farmerService = farmerService;
+        _telemetryHub = telemetryHub;
+        Title = "IGMS SMART FARM";
         BackgroundColor = Color.FromArgb("#F6F9F6");
         NavigationPage.SetHasNavigationBar(this, false);
 
-        _bodyContainer = new ContentView();
+        var roleHeading = new VerticalStackLayout
+        {
+            Spacing = 1,
+            Children =
+            {
+                new Label { Text = "🌿 IGMS SMART FARM", FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation },
+                new Label { Text = "Hệ thống Quản lý Vườn sâm Ngọc Linh", FontSize = 11, TextColor = Color.FromArgb("#C8E6C9"), MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation },
+                new Label { Text = roleSubtitle, FontSize = 11, TextColor = Color.FromArgb("#C8E6C9"), MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation }
+            }
+        };
+        var logoutButton = CreateLogoutButton();
+        Grid.SetColumn(logoutButton, 1);
 
-        // Top App Bar
-        _topBar = new Border
+        var topBar = new Border
         {
             Stroke = Colors.Transparent,
             BackgroundColor = Color.FromArgb("#1B5E20"),
-            Padding = new Thickness(16, 12, 16, 12),
+            Padding = new Thickness(16, 12),
             Content = new Grid
             {
-                ColumnDefinitions =
-                {
-                    new ColumnDefinition { Width = GridLength.Star },
-                    new ColumnDefinition { Width = GridLength.Auto }
-                },
+                ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+                ColumnSpacing = 12,
                 Children =
                 {
-                    new VerticalStackLayout
-                    {
-                        Spacing = 1,
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = roleBadgeTitle,
-                                FontSize = 16,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Colors.White
-                            },
-                            new Label
-                            {
-                                Text = roleBadgeSubtitle,
-                                FontSize = 11,
-                                TextColor = Color.FromArgb("#C8E6C9")
-                            }
-                        }
-                    },
-                    new Border
-                    {
-                        Stroke = Color.FromArgb("#81C784"),
-                        BackgroundColor = Color.FromArgb("#2E7D32"),
-                        StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                        Padding = new Thickness(10, 6),
-                        HorizontalOptions = LayoutOptions.End,
-                        VerticalOptions = LayoutOptions.Center,
-                        Content = new Label
-                        {
-                            Text = "🚪 Đăng xuất",
-                            FontSize = 11,
-                            FontAttributes = FontAttributes.Bold,
-                            TextColor = Colors.White
-                        },
-                        GestureRecognizers =
-                        {
-                            new TapGestureRecognizer
-                            {
-                                Command = new Command(async () => await LogoutAsync())
-                            }
-                        }
-                    }
+                    roleHeading,
+                    logoutButton
                 }
             }
         };
-    }
-
-    protected void InitializeTabs(IEnumerable<WorkspaceTab> tabs)
-    {
-        _tabs.Clear();
-        _tabs.AddRange(tabs);
-        _tabBorders.Clear();
-        _tabLabels.Clear();
-        _tabIcons.Clear();
-
-        var bottomNav = CreateBottomNavBar();
-
-        var mainContainer = new Grid
+        var bottomGrid = new Grid { ColumnSpacing = 4, Padding = new Thickness(8, 8, 8, 12) };
+        for (var i = 0; i < tabs.Count; i++)
         {
-            RowDefinitions =
-            {
-                new RowDefinition { Height = GridLength.Auto }, // Top Bar
-                new RowDefinition { Height = GridLength.Star }, // Body View
-                new RowDefinition { Height = GridLength.Auto }  // Bottom Nav
-            },
-            Children =
-            {
-                _topBar,
-                _bodyContainer,
-                bottomNav
-            }
+            bottomGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            bottomGrid.Children.Add(CreateTabItem(tabs[i], i));
+        }
+
+        var bottomBar = new Border
+        {
+            Stroke = Color.FromArgb("#E0ECE0"),
+            StrokeThickness = 1,
+            BackgroundColor = Colors.White,
+            Content = bottomGrid
         };
-        Grid.SetRow(_topBar, 0);
-        Grid.SetRow(_bodyContainer, 1);
-        Grid.SetRow(bottomNav, 2);
 
-        Content = mainContainer;
-
-        if (_tabs.Count > 0)
+        var layout = new Grid
         {
-            _bodyContainer.Content = _tabs[0].View;
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto) },
+            Children = { topBar, _body, bottomBar }
+        };
+        Grid.SetRow(topBar, 0);
+        Grid.SetRow(_body, 1);
+        Grid.SetRow(bottomBar, 2);
+        Content = layout;
+
+        if (tabs.Count > 0)
+        {
+            _selectedTab = tabs[0];
+            _body.Content = tabs[0].View;
+            _tabBorders[0].BackgroundColor = Color.FromArgb("#E8F5E9");
+            _tabLabels[0].TextColor = Color.FromArgb("#1B5E20");
         }
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (!_isLoaded)
-        {
-            _isLoaded = true;
-            await SwitchTabAsync(_currentTabIndex);
-        }
+        _isVisible = true;
+        if (_selectedTab is not null)
+            await _selectedTab.View.OnTabSelectedAsync();
     }
 
-    private Border CreateBottomNavBar()
+    protected override void OnDisappearing()
     {
-        var grid = new Grid
-        {
-            ColumnSpacing = 2,
-            Padding = new Thickness(6, 6, 6, 10)
-        };
-
-        for (int i = 0; i < _tabs.Count; i++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Star });
-            var tabItem = CreateTabItem(_tabs[i].Icon, _tabs[i].Title, i);
-            grid.Children.Add(tabItem);
-        }
-
-        return new Border
-        {
-            Stroke = Color.FromArgb("#E0ECE0"),
-            StrokeThickness = 1,
-            BackgroundColor = Colors.White,
-            Content = grid
-        };
+        _isVisible = false;
+        _selectedTab?.View.OnTabDeselected();
+        base.OnDisappearing();
     }
 
-    private Border CreateTabItem(string icon, string title, int index)
+    private Border CreateLogoutButton()
     {
-        var iconLabel = new Label
+        var button = new Border
         {
-            Text = icon,
-            FontSize = 18,
-            HorizontalOptions = LayoutOptions.Center
+            Stroke = Color.FromArgb("#81C784"),
+            BackgroundColor = Color.FromArgb("#2E7D32"),
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            Padding = new Thickness(10, 6),
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Center,
+            Content = new Label { Text = "🚪 Đăng xuất", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White }
         };
-        var textLabel = new Label
+        button.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await LogoutAsync()) });
+        return button;
+    }
+
+    private Border CreateTabItem(WorkspaceTab tab, int index)
+    {
+        var label = new Label
         {
-            Text = title,
+            Text = tab.Title,
             FontSize = 10,
             FontAttributes = FontAttributes.Bold,
             TextColor = Color.FromArgb("#757575"),
             HorizontalOptions = LayoutOptions.Center,
-            LineBreakMode = LineBreakMode.TailTruncation,
-            MaxLines = 1
+            LineBreakMode = LineBreakMode.TailTruncation
         };
-
-        _tabIcons.Add(iconLabel);
-        _tabLabels.Add(textLabel);
-
         var border = new Border
         {
             Stroke = Colors.Transparent,
             StrokeShape = new RoundRectangle { CornerRadius = 10 },
             BackgroundColor = Colors.Transparent,
-            Padding = new Thickness(2, 6),
+            Padding = new Thickness(4, 6),
             Content = new VerticalStackLayout
             {
                 Spacing = 2,
-                Children = { iconLabel, textLabel }
+                Children = { new Label { Text = tab.Icon, FontSize = 18, HorizontalOptions = LayoutOptions.Center }, label }
             }
         };
-
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await SwitchTabAsync(index);
-        border.GestureRecognizers.Add(tap);
-
+        border.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await SelectTabAsync(tab, index)) });
         _tabBorders.Add(border);
+        _tabLabels.Add(label);
         Grid.SetColumn(border, index);
         return border;
     }
 
-    protected override void OnDisappearing()
+    private async Task SelectTabAsync(WorkspaceTab tab, int index)
     {
-        if (_currentTabIndex >= 0 && _currentTabIndex < _tabs.Count)
+        if (ReferenceEquals(_selectedTab, tab))
         {
-            (_tabs[_currentTabIndex].View as WorkspaceTabView)?.OnTabDeselected();
-        }
-        base.OnDisappearing();
-    }
-
-    public async Task SwitchTabAsync(int index)
-    {
-        if (index < 0 || index >= _tabs.Count) return;
-
-        if (_currentTabIndex >= 0 && _currentTabIndex < _tabs.Count && _currentTabIndex != index)
-        {
-            (_tabs[_currentTabIndex].View as WorkspaceTabView)?.OnTabDeselected();
+            if (_isVisible)
+                await tab.View.OnTabSelectedAsync();
+            return;
         }
 
-        _currentTabIndex = index;
-
-        for (int i = 0; i < _tabBorders.Count; i++)
+        _selectedTab?.View.OnTabDeselected();
+        _selectedTab = tab;
+        _body.Content = tab.View;
+        for (var i = 0; i < _tabBorders.Count; i++)
         {
-            var isSelected = (i == index);
-            _tabBorders[i].BackgroundColor = isSelected ? Color.FromArgb("#E8F5E9") : Colors.Transparent;
-            _tabLabels[i].TextColor = isSelected ? Color.FromArgb("#1B5E20") : Color.FromArgb("#757575");
+            var selected = i == index;
+            _tabBorders[i].BackgroundColor = selected ? Color.FromArgb("#E8F5E9") : Colors.Transparent;
+            _tabLabels[i].TextColor = selected ? Color.FromArgb("#1B5E20") : Color.FromArgb("#757575");
         }
-
-        var tab = _tabs[index];
-        _bodyContainer.Content = tab.View;
-
-        if (tab.View is WorkspaceTabView tabView)
-        {
-            try
-            {
-                await tabView.OnTabSelectedAsync();
-            }
-            catch
-            {
-            }
-        }
-
-        if (tab.RefreshAsync != null)
-        {
-            try
-            {
-                await tab.RefreshAsync();
-            }
-            catch
-            {
-                // Let individual page handlers manage exceptions
-            }
-        }
-    }
-
-    public static View ExtractContent(object pageOrView)
-    {
-        if (pageOrView is ContentPage contentPage)
-        {
-            var content = contentPage.Content;
-            contentPage.Content = null;
-            return content ?? new VerticalStackLayout();
-        }
-        if (pageOrView is View view)
-        {
-            return view;
-        }
-        return new VerticalStackLayout();
+        if (_isVisible)
+            await tab.View.OnTabSelectedAsync();
     }
 
     private async Task LogoutAsync()
     {
-        var confirm = await DisplayAlert("Đăng xuất", "Bạn có chắc chắn muốn đăng xuất khỏi phiên làm việc không?", "Đăng xuất", "Hủy");
-        if (!confirm) return;
-
-        try
+        if (!await DisplayAlert("Đăng xuất", "Bạn có muốn kết thúc phiên làm việc này không?", "Đăng xuất", "Ở lại"))
+            return;
+        await _authService.LogoutAsync();
+        Application.Current!.MainPage = new NavigationPage(new MainPage(_authService, _farmerService, _telemetryHub))
         {
-            await AuthService.LogoutAsync();
-        }
-        catch
-        {
-            // Ignore logout errors
-        }
-
-        if (Application.Current != null)
-        {
-            Application.Current.MainPage = new NavigationPage(new MainPage(AuthService, FarmerService))
-            {
-                BarBackgroundColor = Color.FromArgb("#1B5E20"),
-                BarTextColor = Colors.White
-            };
-        }
+            BarBackgroundColor = Color.FromArgb("#1B5E20"),
+            BarTextColor = Colors.White
+        };
     }
 }

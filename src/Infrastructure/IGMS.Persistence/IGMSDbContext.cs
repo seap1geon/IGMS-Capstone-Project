@@ -32,6 +32,7 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
     public DbSet<TelemetryLog> TelemetryLogs => Set<TelemetryLog>();
     public DbSet<AlertLog> AlertLogs => Set<AlertLog>();
     public DbSet<AlertNotification> AlertNotifications => Set<AlertNotification>();
+    public DbSet<StaffNotification> StaffNotifications => Set<StaffNotification>();
     public DbSet<IrrigationCommandLog> IrrigationCommandLogs => Set<IrrigationCommandLog>();
     public DbSet<FarmingJournal> FarmingJournals => Set<FarmingJournal>();
     public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();

@@ -61,10 +61,10 @@ The engineering team has **4 members**: 3 from the SE (Software Engineering) tra
 
 | Member Name | Student ID | Track | Academic Role | Primary Responsibilities |
 | --- | --- | --- | --- | --- |
-| **Nguyen Van Nhat Nam** | **DE190458** | SE | **Project Leader, Architect & DevOps** | Solution Architecture (.NET 8 Clean Architecture), Ingestion Pipeline, SignalR Streaming, Web Admin Portal, CI/CD, SRS/SDD Lead[cite: 1, 4] |
-| **Nguyen Thanh Minh** | **DE180825** | SE | **Backend Core & IoT Integrator** | ASP.NET Core Web API, EF Core Migrations, MQTT Broker Integration, Threshold & Rules Engine[cite: 1, 4] |
-| **Le Xuan Son** | **DE190646** | SE | **Mobile Lead (.NET MAUI)** | Cross-platform Mobile Client (Android/iOS), Live Telemetry Gauges, Offline SQLite Sync, Push Notifications[cite: 1, 4] |
-| **Pham Tuan Dung** | **DE180069** | IC IoT | **Hardware Engineer & Frontend Support** | ESP32 Firmware (C/C++), Sensor Integration, Relay Control via MQTT; additionally supports the SE team with Mobile UI frontend development[cite: 1, 4] |
+| **Nguyen Van Nhat Nam** | **DE190458** | SE | **Leader / Fullstack Developer / Architect** | Solution Architecture (.NET 8 Clean Architecture), Ingestion Pipeline, SignalR Streaming, Web Admin Portal, CI/CD, SRS/SDD Lead[cite: 1, 4] |
+| **Nguyen Thanh Minh** | **DE180825** | SE | **Backend & Mobile app / Database** | ASP.NET Core Web API, EF Core Migrations, Database Design, Mobile UI & Backend API Integration[cite: 1, 4] |
+| **Le Xuan Son** | **DE190646** | SE | **Backend & Mobile app** | Cross-platform Mobile Client (Android/iOS), Live Telemetry Gauges, Offline SQLite Sync, Push Notifications[cite: 1, 4] |
+| **Pham Tuan Dung** | **DE180069** | IC IoT | **Hardware Engineer / ESP32 Firmware & Support Frontend** | ESP32 Firmware (C/C++), Sensor Integration, Relay Control via MQTT, Hardware Watchdog; additionally supports the SE team with Frontend development[cite: 1, 4] |
 
 ---
 

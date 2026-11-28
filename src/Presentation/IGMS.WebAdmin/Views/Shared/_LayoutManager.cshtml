@@ -24,6 +24,7 @@
     <!-- Custom Bento Box & Site Styles -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/interactions.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/igms-feedback.css" asp-append-version="true" />
 </head>
 <body class="igms-portal">
     <a href="#main-content" class="skip-link">Đến nội dung chính</a>
@@ -75,7 +76,7 @@
                                     <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Parcels" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
                                        asp-controller="FarmManager" asp-action="Parcels">
                                         <i class="bi bi-bounding-box"></i>
-                                        <span class="sidebar-link-text">Lô Canh Tác (Parcels)</span>
+                                        <span class="sidebar-link-text">Lô Canh Tác</span>
                                     </a>
                                     <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Nodes" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
                                        asp-controller="FarmManager" asp-action="Nodes">
@@ -85,7 +86,7 @@
                                     <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Staff" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
                                        asp-controller="GardenStaff" asp-action="Index">
                                         <i class="bi bi-person-lines-fill"></i>
-                                        <span class="sidebar-link-text">Nông hộ (Staff)</span>
+                                        <span class="sidebar-link-text">Nông hộ</span>
                                     </a>
                                 </div>
                             </div>
@@ -199,7 +200,7 @@
             </main>
 
             <!-- Bottom Footer -->
-            <footer class="bg-white border-top py-3 px-4 text-muted small d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
+            <footer class="igms-footer bg-white border-top py-3 px-4 text-muted small d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
                 <div>
                     &copy; 2026 <strong>IGMS Quản Lý</strong> - Nền tảng điều hành và giám sát vi khí hậu sâm Ngọc Linh.
                 </div>
@@ -220,6 +221,7 @@
     <partial name="_InteractionDialogs" />
     @await Html.PartialAsync("_FarmAssistant", (int?)ViewData["FarmAssistantParcelId"])
     <script src="~/js/interactions.js" asp-append-version="true"></script>
+    <script src="~/js/igms-form-validation.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -4,6 +4,7 @@ using IGMS.Application.DTOs;
 using IGMS.WebAdmin.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using static IGMS.WebAdmin.Controllers.BackendErrors;
 
 namespace IGMS.WebAdmin.Controllers;
 
@@ -40,10 +41,10 @@ public class ParcelController : Controller
                 SelectedGardenName = selectedGarden?.Name
             });
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Unable to load parcels from WebApi");
-            TempData["ErrorMessage"] = "Không tải được danh sách lô. Hãy kiểm tra WebApi và cơ sở dữ liệu.";
+            TempData["ErrorMessage"] = "Chưa tải được danh sách lô vì máy chủ dữ liệu chưa phản hồi. Vui lòng tải lại trang sau ít phút.";
             return View(new ParcelPageViewModel { SelectedGardenId = gardenId });
         }
     }
@@ -114,10 +115,10 @@ public class ParcelController : Controller
                 _ => failure
             };
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (IsBackendFailure(ex))
         {
             _logger.LogError(ex, "Parcel mutation failed because WebApi is unavailable");
-            TempData["ErrorMessage"] = "Không kết nối được WebApi.";
+            TempData["ErrorMessage"] = "Máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
     }
 

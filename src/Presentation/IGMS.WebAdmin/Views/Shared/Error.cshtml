@@ -1,25 +1,57 @@
 ﻿@model ErrorViewModel
 @{
-    ViewData["Title"] = "Error";
+    // Trang lỗi chung của IGMS: dùng layout theo vai trò để người dùng không bị "rơi" khỏi giao diện.
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    Layout = !signedIn ? "_AuthLayout"
+        : User.IsInRole("SystemAdmin") ? "_LayoutAdmin"
+        : User.IsInRole("FarmManager") ? "_LayoutManager"
+        : User.IsInRole("Farmer") ? "_LayoutFarmer"
+        : "_AuthLayout";
+    var standalone = Layout == "_AuthLayout";
+    ViewData["Title"] = Model.StatusCode switch
+    {
+        404 => "Không tìm thấy trang",
+        403 => "Không có quyền truy cập",
+        400 => "Yêu cầu chưa hợp lệ",
+        _ => "Có lỗi xảy ra"
+    };
+    ViewData["PageIcon"] = Model.Icon;
+    var toneClass = Model.Tone switch { "warning" => "igms-error-warning", "danger" => "igms-error-danger", _ => "" };
+    var homeUrl = Url.Content("~/");
 }
-
-<h1 class="text-danger">Error.</h1>
-<h2 class="text-danger">An error occurred while processing your request.</h2>
-
-@if (Model.ShowRequestId)
+@if (standalone)
 {
-    <p>
-        <strong>Request ID:</strong> <code>@Model.RequestId</code>
-    </p>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+}
+@if (Layout != "_LayoutManager")
+{
+    <link rel="stylesheet" href="~/css/igms-feedback.css" asp-append-version="true" />
 }
 
-<h3>Development Mode</h3>
-<p>
-    Swapping to <strong>Development</strong> environment will display more detailed information about the error that occurred.
-</p>
-<p>
-    <strong>The Development environment shouldn't be enabled for deployed applications.</strong>
-    It can result in displaying sensitive information from exceptions to end users.
-    For local debugging, enable the <strong>Development</strong> environment by setting the <strong>ASPNETCORE_ENVIRONMENT</strong> environment variable to <strong>Development</strong>
-    and restarting the app.
-</p>
+<div class="@(standalone ? "igms-error-standalone" : "")">
+    <div class="igms-error-page @toneClass">
+        <section class="igms-error-card" role="alert" aria-labelledby="igms-error-title">
+            <div class="igms-error-icon" aria-hidden="true"><i class="bi @Model.Icon"></i></div>
+            <div class="igms-error-body">
+                <span class="igms-error-chip">Mã lỗi @Model.StatusCode</span>
+                <h2 class="igms-error-title" id="igms-error-title">@Model.Title</h2>
+                <p class="igms-error-text">@Model.Message</p>
+                <div class="igms-error-actions d-print-none">
+                    @if (signedIn)
+                    {
+                        <a class="btn igms-error-primary" href="@homeUrl"><i class="bi bi-house-door" aria-hidden="true"></i>Về trang chính</a>
+                        <button type="button" class="btn igms-error-secondary" onclick="history.length > 1 ? history.back() : location.assign('@homeUrl')"><i class="bi bi-arrow-left" aria-hidden="true"></i>Quay lại trang trước</button>
+                    }
+                    else
+                    {
+                        <a class="btn igms-error-primary" href="@Url.Action("Login", "Account")"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>Đăng nhập</a>
+                    }
+                </div>
+                @if (Model.ShowRequestId && Model.StatusCode >= 500)
+                {
+                    <div class="igms-error-ref">Nếu lỗi lặp lại, gửi mã tham chiếu này cho quản trị hệ thống: <code>@Model.RequestId</code></div>
+                }
+            </div>
+        </section>
+    </div>
+</div>

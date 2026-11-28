@@ -61,10 +61,14 @@ public class ParcelsController : ControllerBase
         var gardenExists = await _db.Gardens.AnyAsync(g => g.Id == gardenId && !g.IsDeleted, cancellationToken);
         if (!gardenExists) return UnprocessableEntity(new { message = "Vườn được phân công không tồn tại hoặc đã ngừng hoạt động." });
 
+        var name = EntityNameRules.Normalize(request.Name);
+        if (await ParcelNameTakenAsync(gardenId, name, null, cancellationToken))
+            return Conflict(new { message = EntityNameRules.ParcelDuplicateMessage(name) });
+
         var parcel = new Parcel
         {
             GardenId = gardenId,
-            Name = request.Name.Trim(),
+            Name = name,
             AreaSquareMeters = request.AreaSquareMeters,
             PlantCount = request.PlantCount,
             SoilType = Clean(request.SoilType),
@@ -129,7 +133,13 @@ public class ParcelsController : ControllerBase
         if (configurations.Any(c => !deviceIds.Contains(c.Id) && parcel.Devices.All(d => d.Id != c.Id)))
             return BadRequest(new { message = "Không thể chỉnh cấu hình thiết bị không được gắn vào lô này." });
 
-        parcel.Name = request.Name.Trim();
+        var name = EntityNameRules.Normalize(request.Name);
+        // Chỉ kiểm tra trùng khi đổi tên, để lô cũ (đã trùng tên từ trước) vẫn sửa được các thông tin khác.
+        if (!string.Equals(name, EntityNameRules.Normalize(parcel.Name), StringComparison.OrdinalIgnoreCase)
+            && await ParcelNameTakenAsync(gardenId, name, parcel.Id, cancellationToken))
+            return Conflict(new { message = EntityNameRules.ParcelDuplicateMessage(name) });
+
+        parcel.Name = name;
         parcel.AreaSquareMeters = request.AreaSquareMeters;
         parcel.PlantCount = request.PlantCount;
         parcel.SoilType = Clean(request.SoilType);
@@ -153,6 +163,13 @@ public class ParcelsController : ControllerBase
         var result = ToResponse(parcel);
         await PopulateAssignmentsAsync([result], cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>Tên lô đã có trong cùng vườn (không phân biệt hoa thường, bỏ lô đã xóa và chính lô đang sửa).</summary>
+    private Task<bool> ParcelNameTakenAsync(int gardenId, string name, int? exceptId, CancellationToken cancellationToken)
+    {
+        var lowered = name.ToLower();
+        return _db.Parcels.AnyAsync(p => p.GardenId == gardenId && !p.IsDeleted && p.Id != exceptId && p.Name.Trim().ToLower() == lowered, cancellationToken);
     }
 
     [HttpDelete("{id:int}")]

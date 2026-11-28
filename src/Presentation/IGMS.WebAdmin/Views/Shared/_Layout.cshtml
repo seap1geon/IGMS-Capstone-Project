@@ -70,6 +70,14 @@
                             <i class="bi bi-cpu-fill"></i>
                             <span class="sidebar-link-text">Thiết Bị (Devices)</span>
                         </a>
+                        @if (User.IsInRole("SystemAdmin"))
+                        {
+                            <a class="nav-link @(currentController == "GardenStaff" ? "active" : "")"
+                               asp-controller="GardenStaff" asp-action="Index">
+                                <i class="bi bi-person-lines-fill"></i>
+                                <span class="sidebar-link-text">Nhân sự vườn</span>
+                            </a>
+                        }
                     </nav>
 
                     @if (User.IsInRole("SystemAdmin"))
@@ -146,6 +154,14 @@
                             <i class="bi bi-cpu-fill"></i>
                             <span>Thiết Bị (Devices)</span>
                         </a>
+                        @if (User.IsInRole("SystemAdmin"))
+                        {
+                            <a class="nav-link @(currentController == "GardenStaff" ? "active" : "")"
+                               asp-controller="GardenStaff" asp-action="Index">
+                                <i class="bi bi-person-lines-fill"></i>
+                                <span>Nhân sự vườn</span>
+                            </a>
+                        }
                     </nav>
 
                     @if (User.IsInRole("SystemAdmin"))

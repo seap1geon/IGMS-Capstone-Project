@@ -1104,11 +1104,12 @@ html[data-theme="dark"] .igms-toast-progress {
 }
 .garden-details-panel[hidden] { display: none !important; }
 .manager-form-dialog {
-    max-height: calc(100dvh - 1.5rem);
+    max-height: calc(100dvh - 3.5rem);
 }
 .manager-form-dialog .modal-content {
     display: flex;
-    max-height: calc(100dvh - 1.5rem);
+    /* Trừ lề trên/dưới 1.75rem của Bootstrap để chân form (nút Lưu) luôn nằm trong màn hình. */
+    max-height: calc(100dvh - 3.5rem);
     overflow: hidden;
 }
 .manager-form-dialog .modal-content > form {

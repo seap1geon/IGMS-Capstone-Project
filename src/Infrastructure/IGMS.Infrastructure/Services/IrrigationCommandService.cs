@@ -85,9 +85,9 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         if (user is null) return new(401, "Tài khoản hoặc phiên đăng nhập không còn hợp lệ.");
         if (string.IsNullOrWhiteSpace(input.DeviceId) || input.DeviceId.Length > 100 ||
             input.DeviceId.Contains('/') || input.DeviceId.Contains('+') || input.DeviceId.Contains('#') ||
-            input.RelayId != 1 || input.Action is not ("ON" or "OFF") ||
+            input.RelayId is not (1 or 3) || input.Action is not ("ON" or "OFF") ||
             (input.Action == "ON" && (input.DurationSec < 1 || input.DurationSec > options.MaxDurationSeconds)))
-            return new(400, $"Thiết bị hiện hỗ trợ relay 1, ON/OFF và thời lượng bật 1–{options.MaxDurationSeconds} giây.");
+            return new(400, $"Thiết bị hiện hỗ trợ relay 1 (Tưới), relay 3 (Đèn LED), ON/OFF và thời lượng bật 1–{options.MaxDurationSeconds} giây.");
         if (!string.IsNullOrEmpty(requestKey) && !Guid.TryParse(requestKey, out _))
             return new(400, "Idempotency-Key phải là UUID.");
 
@@ -104,7 +104,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await LockAsync("command:" + commandId, ct);
-            await LockAsync($"relay:{gardenId}:{input.DeviceId}:1", ct);
+            await LockAsync($"relay:{gardenId}:{input.DeviceId}:{input.RelayId}", ct);
             var device = await AllowedDevices(user, roles)
                 .SingleOrDefaultAsync(d => d.DeviceCode == input.DeviceId && d.GardenId == gardenId, ct);
             if (device is null)
@@ -130,7 +130,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
                 var activeOn = await db.IrrigationCommandLogs
                     .Where(c => c.GardenId == gardenId &&
                                 c.DeviceId == input.DeviceId &&
-                                c.RelayId == 1 &&
+                                c.RelayId == input.RelayId &&
                                 c.Action == "ON" &&
                                 c.Status != "FAILED" &&
                                 c.Status != "COMPLETED" &&
@@ -143,7 +143,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
                     var hasAcknowledgedOff = await db.IrrigationCommandLogs.AnyAsync(off =>
                         off.GardenId == gardenId &&
                         off.DeviceId == input.DeviceId &&
-                        off.RelayId == 1 &&
+                        off.RelayId == input.RelayId &&
                         off.Action == "OFF" &&
                         (off.Status == "Acknowledged" || off.Status == "SUCCESS") &&
                         off.Id > activeOn.Id, ct);
@@ -157,7 +157,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             var command = new IrrigationCommandLog
             {
                 CommandId = commandId, GardenId = gardenId.Value, ParcelId = device.ParcelId, DeviceId = input.DeviceId,
-                RelayId = 1, Action = input.Action, DurationSec = duration, RequestedByUserId = user.Id,
+                RelayId = input.RelayId, Action = input.Action, DurationSec = duration, RequestedByUserId = user.Id,
                 CommandSource = "Manual", Status = "Pending", CommandSentAt = now
             };
             db.IrrigationCommandLogs.Add(command);
@@ -173,7 +173,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         try
         {
             await mqtt.PublishIrrigationCommandAsync(gardenId.Value, input.DeviceId,
-                new() { CommandId = commandId, RelayId = 1, Action = input.Action, DurationSec = duration }, ct);
+                new() { CommandId = commandId, RelayId = input.RelayId, Action = input.Action, DurationSec = duration }, ct);
         }
         catch (Exception ex)
         {
@@ -224,7 +224,7 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         var parts = topic.Split('/');
         if (parts.Length != 5 || parts[0] != "igms" || parts[1] != "actuator" || parts[4] != "ack" ||
             !int.TryParse(parts[2], out var gardenId) || gardenId <= 0 ||
-            string.IsNullOrWhiteSpace(ack.CommandId) || ack.CommandId.Length > 100 || ack.RelayId != 1 ||
+            string.IsNullOrWhiteSpace(ack.CommandId) || ack.CommandId.Length > 100 || ack.RelayId is not (1 or 3) ||
             ack.Status is not ("SUCCESS" or "FAILED" or "COMPLETED") || ack.ExecutedAt.Kind != DateTimeKind.Utc ||
             ack.ExecutedAt > Now.AddMinutes(5) || ack.ExecutedAt < Now.AddMinutes(-5)) return false;
 

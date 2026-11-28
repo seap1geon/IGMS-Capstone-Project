@@ -305,6 +305,7 @@ public class FarmerController : Controller
     [HttpGet] public Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 10, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/alerts?acknowledged={acknowledged?.ToString().ToLowerInvariant()}&page={page}&pageSize={pageSize}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> AcknowledgeAlert(long id, bool? unresolve = false, CancellationToken ct = default) => ForwardAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve?.ToString().ToLowerInvariant()}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> CreateIrrigationCommand([FromBody] FarmerIrrigationRequest request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/irrigation", ct, request);
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> UpdateLightThreshold([FromBody] UpdateLightThresholdDto request, CancellationToken ct) => ForwardAsync(HttpMethod.Post, "api/farmer/config/light-threshold", ct, request);
     [HttpGet] 
     public Task<IActionResult> EnvironmentReport(DateTime from, DateTime to, int? parcelId = null, string? deviceId = null, CancellationToken ct = default)
     {
@@ -367,3 +368,5 @@ public class FarmerController : Controller
     }
 }
 public sealed record FarmerContextViewModel(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
+
+public sealed record UpdateLightThresholdDto(string DeviceId, double LowThreshold, double HighThreshold, bool? IsAutoLightEnabled = true);

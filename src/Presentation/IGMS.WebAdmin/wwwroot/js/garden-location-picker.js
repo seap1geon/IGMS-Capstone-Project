@@ -712,8 +712,12 @@
                     return;
                 }
                 const level = levelOf(match);
-                if (window.confirm(`Địa chỉ chỉ khớp tới ${level.label} (“${match.address}”), nên tọa độ là vị trí gần đúng.\n\n`
-                    + 'Lưu vườn với tọa độ này? Chọn “Hủy” để chỉnh chính xác trên bản đồ. Địa chỉ bạn nhập được giữ nguyên.')) {
+                if (await window.igmsConfirm({
+                    title: 'Tọa độ chỉ là vị trí gần đúng',
+                    message: `Địa chỉ chỉ khớp tới ${level.label} (“${match.address}”). Lưu vườn với tọa độ này, hoặc chọn “Chỉnh trên bản đồ” để đặt chính xác. Địa chỉ bạn nhập được giữ nguyên.`,
+                    confirmText: 'Lưu với tọa độ này',
+                    cancelText: 'Chỉnh trên bản đồ'
+                })) {
                     submit();
                 } else {
                     openMapPicker({ lat: match.latitude, lng: match.longitude, zoom: level.zoom });
@@ -725,7 +729,12 @@
                 els.results.scrollIntoView({ block: 'nearest' });
                 return;
             case 'unavailable':
-                if (window.confirm('Chưa kiểm tra được địa chỉ. Vẫn lưu vườn mà không có tọa độ?')) submit();
+                if (await window.igmsConfirm({
+                    title: 'Chưa kiểm tra được địa chỉ',
+                    message: 'Dịch vụ tra địa chỉ đang không phản hồi. Bạn có thể lưu vườn ngay (chưa có tọa độ) và bổ sung vị trí sau.',
+                    confirmText: 'Vẫn lưu vườn',
+                    cancelText: 'Để sau'
+                })) submit();
                 return;
             default:
                 els.location.focus();
