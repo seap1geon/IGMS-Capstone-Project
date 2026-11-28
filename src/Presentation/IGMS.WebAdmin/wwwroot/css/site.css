@@ -775,11 +775,18 @@ main {
   border-radius: 0.65rem !important;
 }
 
-/* Ensure <dialog class="igms-dialog"> & Bootstrap modals never clip dropdowns */
-.modal-dialog:not(.modal-dialog-scrollable) .modal-content,
-.modal-dialog:not(.modal-dialog-scrollable) .modal-body,
+/* Ensure <dialog class="igms-dialog"> & Bootstrap modals never clip dropdowns.
+   Chỉ mở "không cắt" khi danh sách Choices đang mở, để modal vẫn giữ bo góc lúc bình thường.
+   Bỏ qua form quản lý dài (.manager-form-dialog): thân form phải cuộn được ở mọi tỉ lệ màn hình. */
+.modal-dialog:not(.modal-dialog-scrollable):not(.manager-form-dialog) .modal-content:has(.choices.is-open),
+.modal-dialog:not(.modal-dialog-scrollable):not(.manager-form-dialog) .modal-content:has(.choices.is-open) .modal-body,
 .igms-dialog-content {
   overflow: visible !important;
+}
+
+/* Header/footer nằm trong <form>: cho <form> nhận bo góc của khung để inherit bên dưới không ra 0 (góc nhọn). */
+.modal-content > form {
+  border-radius: inherit;
 }
 
 .modal-dialog:not(.modal-dialog-scrollable) .modal-body {

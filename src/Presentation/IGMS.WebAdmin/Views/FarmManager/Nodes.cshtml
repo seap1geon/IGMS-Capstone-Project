@@ -34,9 +34,17 @@
     var rssiPct = avgRssi.HasValue ? Math.Clamp((int)Math.Round((avgRssi.Value + 100) * 100.0 / 60), 0, 100) : 0;
     var rssiTone = !avgRssi.HasValue ? "" : avgRssi >= -67 ? "good" : avgRssi >= -80 ? "warn" : "bad";
     string ToneState(string tone) => tone == "good" ? "good" : tone == "warn" ? "warn" : tone == "bad" ? "bad" : "";
+    // Số giây tưới còn lại theo lệnh tưới mới nhất (máy chủ) – dùng cho lọc "Đang tưới".
+    var irrigatingSeconds = ViewBag.IrrigatingSeconds as Dictionary<int, int> ?? new Dictionary<int, int>();
+    string IrrigateBlockReason(IGMS.WebAdmin.Models.DeviceNodeViewModel n) =>
+        !n.ParcelId.HasValue ? "Thiết bị chưa gắn lô – không gửi được lệnh tưới"
+        : !n.IsOnline ? "Thiết bị đang mất kết nối – không gửi được lệnh tưới"
+        : "";
 }
 
 <link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/manager-lists.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/manager-nodes.css" asp-append-version="true" />
 
 <div id="manager-nodes" class="d-flex flex-column gap-3"
      data-irrigation-send-url="@Url.Action("Send", "Irrigation")"
@@ -135,6 +143,35 @@
         </article>
     </section>
 
+    @* ---------- Thanh lọc danh sách (manager-nodes.js): tìm, vườn, trạng thái, dạng xem ---------- *@
+    @if (nodesList.Any())
+    {
+        <section class="ig-card mn-filter d-print-none" aria-label="Lọc thiết bị" data-mn-filter>
+            <label class="ig-search mn-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" data-mn-search placeholder="Tìm mã thiết bị, tên lô..." aria-label="Tìm thiết bị theo mã, tên lô hoặc vườn" autocomplete="off" />
+            </label>
+            <div class="mn-combo" data-mn-combo>
+                <i class="bi bi-tree" aria-hidden="true" data-mn-combo-icon></i>
+                <input type="text" data-mn-combo-input placeholder="Tất cả vườn (@gardenCount)" aria-label="Chọn vườn, gõ để tìm" autocomplete="off"
+                       role="combobox" aria-expanded="false" aria-controls="mnGardenList" aria-autocomplete="list" />
+                <button type="button" class="mn-combo-btn" data-mn-combo-toggle aria-label="Mở danh sách vườn"><i class="bi bi-chevron-down"></i></button>
+                <div class="mn-combo-menu d-none" id="mnGardenList" role="listbox" data-mn-combo-menu></div>
+            </div>
+            <div class="ig-seg" role="group" aria-label="Lọc theo trạng thái thiết bị">
+                <button type="button" class="is-active" data-mn-status="all">Tất cả <span class="ig-seg-count" data-mn-count="all">0</span></button>
+                <button type="button" data-mn-status="online">Trực tuyến <span class="ig-seg-count mn-count-green" data-mn-count="online">0</span></button>
+                <button type="button" data-mn-status="offline">Mất kết nối <span class="ig-seg-count is-red" data-mn-count="offline">0</span></button>
+                <button type="button" data-mn-status="unassigned">Chưa gắn lô <span class="ig-seg-count" data-mn-count="unassigned">0</span></button>
+                <button type="button" data-mn-status="irrigating">Đang tưới <span class="ig-seg-count mn-count-blue" data-mn-count="irrigating">0</span></button>
+            </div>
+            <div class="ig-seg mn-view ms-auto" role="group" aria-label="Dạng xem">
+                <button type="button" class="is-active" data-mn-view="grid" aria-pressed="true"><i class="bi bi-grid-3x2-gap"></i>Thẻ</button>
+                <button type="button" data-mn-view="table" aria-pressed="false"><i class="bi bi-list-ul"></i>Bảng</button>
+            </div>
+        </section>
+    }
+
     @* ---------- Danh sách thiết bị theo vườn ---------- *@
     @if (!nodesList.Any())
     {
@@ -151,15 +188,17 @@
     {
         @foreach (var gardenGroup in nodesList.GroupBy(n => n.GardenId).OrderBy(g => g.First().GardenName))
         {
-            <section class="ig-card nd-garden">
+            <section class="ig-card nd-garden" data-mn-garden="@gardenGroup.Key" data-mn-garden-name="@gardenGroup.First().GardenName">
                 <div class="nd-garden-head">
-                    <div class="d-flex align-items-center gap-2 min-w-0">
+                    @* Bấm tên vườn để thu gọn / mở danh sách thiết bị (manager-nodes.js nhớ lựa chọn). *@
+                    <button type="button" class="mn-garden-toggle" data-mn-toggle aria-expanded="true" title="Thu gọn hoặc mở danh sách thiết bị của vườn">
+                        <i class="bi bi-chevron-down mn-chevron d-print-none" aria-hidden="true"></i>
                         <span class="nd-garden-icon"><i class="bi bi-tree"></i></span>
-                        <div class="min-w-0">
-                            <a asp-action="Nodes" asp-route-gardenId="@gardenGroup.Key" class="ig-card-title nd-garden-name">@gardenGroup.First().GardenName</a>
-                            <div class="ig-card-sub">@gardenGroup.Count() thiết bị · @gardenGroup.Count(n => n.IsOnline) đang trực tuyến</div>
-                        </div>
-                    </div>
+                        <span class="min-w-0">
+                            <span class="ig-card-title nd-garden-name">@gardenGroup.First().GardenName</span>
+                            <span class="ig-card-sub d-block" data-mn-garden-sub>@gardenGroup.Count() thiết bị · @gardenGroup.Count(n => n.IsOnline) đang trực tuyến</span>
+                        </span>
+                    </button>
                     @if (selectedGardenId != gardenGroup.Key)
                     {
                         <a asp-action="Nodes" asp-route-gardenId="@gardenGroup.Key" class="ig-btn ig-btn-sm d-print-none"><i class="bi bi-funnel"></i>Chỉ xem vườn này</a>
@@ -169,10 +208,16 @@
                 @foreach (var node in gardenGroup.OrderBy(n => n.Id))
                 {
                     var parcelLabel = node.ParcelName ?? "Chưa gắn lô";
+                    var blockReason = IrrigateBlockReason(node);
                     <article class="nd-card node-card igms-interactive-item"
                              data-node-card="@node.Id"
                              data-device-code="@node.DeviceCode"
                              data-garden-id="@node.GardenId"
+                             data-garden-name="@node.GardenName"
+                             data-parcel-name="@(node.ParcelName ?? "")"
+                             data-online="@(node.IsOnline ? "1" : "0")"
+                             data-assigned="@(node.ParcelId.HasValue ? "1" : "0")"
+                             data-irrigating-sec="@irrigatingSeconds.GetValueOrDefault(node.Id)"
                              data-last-seen="@(node.LastSeen.HasValue ? DateTime.SpecifyKind(node.LastSeen.Value, DateTimeKind.Utc).ToString("O") : "")"
                              tabindex="0" role="button" aria-label="Xem chi tiết thiết bị @node.DeviceCode">
                         <div class="nd-card-head">
@@ -203,7 +248,6 @@
                             }
                         </div>
 
-                        <p class="nd-desc">@(string.IsNullOrWhiteSpace(node.Description) ? "Trạm quan trắc vi khí hậu sâm Ngọc Linh" : node.Description)</p>
 
                         <div class="nd-metrics">
                             <div class="nd-metric">
@@ -230,7 +274,9 @@
                                 <button type="button" class="ig-btn ig-btn-sm" data-bs-toggle="modal" data-bs-target="#nodeDetailsModal-@node.Id">
                                     <i class="bi bi-gear"></i>Chi tiết &amp; cấu hình
                                 </button>
-                                <button type="button" class="ig-btn ig-btn-sm ig-btn-primary"
+                                @* Khóa khi mất kết nối hoặc chưa gắn lô; manager-nodes.js mở lại khi thiết bị trực tuyến hoặc đang tưới. *@
+                                <span class="mn-irrigate" data-mn-irrigate title="@blockReason">
+                                <button type="button" class="ig-btn ig-btn-sm @(blockReason == "" ? "ig-btn-primary" : "mn-btn-off")" disabled="@(blockReason != "")"
                                         data-irrigation-open
                                         data-node-id="@node.Id"
                                         data-device-code="@node.DeviceCode"
@@ -239,6 +285,7 @@
                                         data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")">
                                     <i class="bi bi-droplet-half"></i><span>Điều khiển tưới</span>
                                 </button>
+                                </span>
                             </div>
                         </div>
                     </article>
@@ -525,8 +572,81 @@
                 </div>
                 }
                 </div>
+                <div class="ml-foot mn-foot d-none d-print-none" data-mn-foot>
+                    <span data-ml-range></span>
+                    <nav aria-label="Phân trang thiết bị của vườn @gardenGroup.First().GardenName" data-ml-pager></nav>
+                </div>
             </section>
         }
+        <div class="ml-foot mn-gardens-foot d-none d-print-none" data-mn-gardens-foot>
+            <span data-ml-range></span>
+            <nav aria-label="Phân trang danh sách vườn" data-ml-pager></nav>
+        </div>
+
+        @* ---------- Dạng bảng gọn (ẩn mặc định; số đo đồng bộ từ thẻ bởi manager-nodes.js) ---------- *@
+        <section class="ig-card mn-table-card d-none" data-mn-table aria-label="Danh sách thiết bị dạng bảng">
+            <div class="table-responsive">
+                <table class="table mn-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Thiết bị</th><th>Vườn · Lô</th><th>Trạng thái</th>
+                            <th class="num">Độ ẩm đất</th><th class="num">Nhiệt độ</th><th class="num">Ẩm KK</th><th class="num">Ánh sáng</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var node in nodesList.OrderBy(n => n.GardenName).ThenBy(n => n.Id))
+                    {
+                        var rowParcel = node.ParcelName ?? "Chưa gắn lô";
+                        var rowBlock = IrrigateBlockReason(node);
+                        <tr data-mn-row="@node.Id">
+                            <td>
+                                <div class="mn-dev">
+                                    <span class="mn-ico"><i class="bi bi-cpu"></i></span>
+                                    <div class="min-w-0">
+                                        <div class="nd-code mn-trunc" title="@node.DeviceCode">@node.DeviceCode</div>
+                                        <div class="mn-sub">@(string.IsNullOrWhiteSpace(node.FirmwareVersion) ? "--" : node.FirmwareVersion)</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="mn-trunc" title="@node.GardenName">@node.GardenName</div>
+                                <span class="ig-chip @(node.ParcelName != null ? "ig-chip-blue" : "ig-chip-gray") mt-1"><i class="bi bi-bounding-box"></i>@rowParcel</span>
+                            </td>
+                            <td data-mn-row-status><span class="ig-chip @(node.IsOnline ? "ig-chip-green" : "ig-chip-red")"><span class="nd-dot"></span>@(node.IsOnline ? "Trực tuyến" : "Mất kết nối")</span></td>
+                            <td class="num"><span data-mn-live="soil">@(node.LastSoilMoisture?.ToString("F1") ?? "--")</span><small> %</small></td>
+                            <td class="num"><span data-mn-live="temp">@(node.LastTemp?.ToString("F1") ?? "--")</span><small> °C</small></td>
+                            <td class="num"><span data-mn-live="humidity">@(node.LastHumidity?.ToString("F1") ?? "--")</span><small> %</small></td>
+                            <td class="num"><span data-mn-live="light">@(node.LastLightLux?.ToString("N0") ?? "--")</span><small> lux</small></td>
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="ig-btn ig-btn-sm ig-btn-icon" data-bs-toggle="modal" data-bs-target="#nodeDetailsModal-@node.Id" title="Chi tiết &amp; cấu hình" aria-label="Chi tiết và cấu hình @node.DeviceCode"><i class="bi bi-gear"></i></button>
+                                <span class="mn-irrigate" data-mn-irrigate title="@rowBlock">
+                                    <button type="button" class="ig-btn ig-btn-sm ig-btn-icon @(rowBlock == "" ? "ig-btn-primary" : "mn-btn-off")" disabled="@(rowBlock != "")"
+                                            data-irrigation-open
+                                            data-node-id="@node.Id"
+                                            data-device-code="@node.DeviceCode"
+                                            data-garden-id="@node.GardenId"
+                                            data-parcel-name="@rowParcel"
+                                            data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")"
+                                            aria-label="Điều khiển tưới @node.DeviceCode"><i class="bi bi-droplet-half"></i></button>
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <div class="ml-foot mn-foot d-print-none" data-mn-foot>
+                <span data-ml-range></span>
+                <nav aria-label="Phân trang bảng thiết bị" data-ml-pager></nav>
+            </div>
+        </section>
+
+        <section class="ig-card ml-empty d-none" data-mn-empty>
+            <span class="ml-empty-icon"><i class="bi bi-search"></i></span>
+            <div class="fw-semibold">Không có thiết bị phù hợp</div>
+            <div class="small text-muted">Thử đổi từ khóa, vườn hoặc chọn “Tất cả”.</div>
+        </section>
     }
 </div>
 
@@ -535,6 +655,9 @@
 
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    @* manager-nodes.js chạy trước manager-irrigation.js để nạp trạng thái tưới thật từ máy chủ vào phiên tưới. *@
+    <script src="~/js/manager-lists.js" asp-append-version="true"></script>
+    <script src="~/js/manager-nodes.js" asp-append-version="true"></script>
     <script src="~/js/manager-irrigation.js" asp-append-version="true"></script>
     <script>
         (() => {
