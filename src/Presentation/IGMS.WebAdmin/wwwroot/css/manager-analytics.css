@@ -2145,6 +2145,55 @@
 .gi-icon-btn {
     padding: 0 9px;
 }
+.gi-table-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+.gi-pagination {
+    gap: 4px;
+}
+.gi-pagination .page-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 30px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 999px !important;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.gi-pagination .page-link:hover:not(:disabled) {
+    background: rgba(5, 150, 105, 0.08);
+    border-color: rgba(5, 150, 105, 0.35);
+    color: var(--igms-primary, #059669);
+}
+.gi-pagination .page-link:focus-visible {
+    outline: 2px solid var(--igms-primary, #059669);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+.gi-pagination .page-item.active .page-link {
+    background-color: var(--igms-primary, #059669);
+    border-color: var(--igms-primary, #059669);
+    color: #ffffff;
+}
+.gi-pagination .page-item.disabled .page-link {
+    opacity: 0.45;
+    background: #f1f5f9;
+    cursor: not-allowed;
+}
 @container (width < 400px) {
     .gi-custom-table,
     .gi-custom-table thead,
@@ -2230,6 +2279,28 @@
 }
 [data-theme="dark"] .gi-stage-table tbody tr.is-draft .gi-num {
     color: #64748b;
+}
+[data-theme="dark"] .gi-table-footer {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: var(--igms-night-line, #35434a);
+}
+[data-theme="dark"] .gi-pagination .page-link {
+    background: var(--igms-night-surface, #17242a);
+    border-color: var(--igms-night-line, #35434a);
+    color: #cbd5e1;
+}
+[data-theme="dark"] .gi-pagination .page-link:hover:not(:disabled) {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.4);
+    color: #6ee7b7;
+}
+[data-theme="dark"] .gi-pagination .page-item.active .page-link {
+    background-color: var(--igms-primary, #059669);
+    border-color: var(--igms-primary, #059669);
+    color: #ffffff;
+}
+[data-theme="dark"] .gi-pagination .page-item.disabled .page-link {
+    background: var(--igms-night-card, #111c21);
 }
 
 /* Shared Dark Forest Green CTA & compact modal geometry (Choices visuals are global in site.css) */

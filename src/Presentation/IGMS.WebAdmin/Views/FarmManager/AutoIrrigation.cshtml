@@ -413,7 +413,7 @@
                             <div class="gi-rule-toolbar-top">
                                 <div class="d-flex align-items-center gap-2">
                                     <span class="ig-card-title" id="customRulesHeading">Quy tắc tùy chỉnh</span>
-                                    <span class="badge rounded-pill text-bg-light border" id="customRuleVisibleCount">@sortedRules.Count</span>
+                                    <span class="badge rounded-pill text-bg-light border" id="customRuleVisibleCount">@sortedRules.Count quy tắc</span>
                                 </div>
                                 <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold d-print-none" data-bs-toggle="modal" data-bs-target="#createRuleModal">
                                     <i class="bi bi-plus-lg me-1"></i>Tạo quy tắc mới
@@ -519,6 +519,12 @@
                                         </tr>
                                     </tbody>
                                 </table>
+                            </div>
+                            <div class="gi-table-footer d-print-none" id="customRulePaginationBar" hidden>
+                                <span class="small text-body-secondary" id="customRulePageInfo"></span>
+                                <nav aria-label="Phân trang quy tắc tùy chỉnh">
+                                    <ul class="pagination pagination-sm gi-pagination mb-0" id="customRulePaginationList"></ul>
+                                </nav>
                             </div>
                         }
                     </section>
@@ -1014,45 +1020,144 @@ document.addEventListener('DOMContentLoaded', () => {
     rememberTabOnSubmit('#createRuleModal form, [id^="editRuleModal-"] form, [id^="deleteRuleModal-"] form, [id^="stageRuleModal-"] form', '#ai-tab-library');
     rememberTabOnSubmit('[id^="deviceModeModal-"] form', '#ai-tab-operating');
 
-    // Tìm kiếm nhanh & lọc trạng thái (Tất cả / Đang hoạt động) + click hàng mở popup Sửa
+    // Tìm kiếm nhanh, lọc trạng thái & phân trang client-side (5 dòng/trang) + click hàng mở popup Sửa
+    const pageSize = 5;
+    const pageReturnKey = 'igms.autoIrrigation.customRulePage';
     const ruleSearch = document.getElementById('customRuleSearch');
-    const ruleRows = [...document.querySelectorAll('#customRulesTable tbody tr[data-rule-row]')];
+    const ruleTableBody = document.querySelector('#customRulesTable tbody');
     const ruleEmptyRow = document.getElementById('customRuleFilterEmpty');
     const ruleCountBadge = document.getElementById('customRuleVisibleCount');
     const filterButtons = [...document.querySelectorAll('[data-rule-filter]')];
+    const paginationBar = document.getElementById('customRulePaginationBar');
+    const paginationInfo = document.getElementById('customRulePageInfo');
+    const paginationList = document.getElementById('customRulePaginationList');
     let currentFilter = 'all';
+    let currentPage = (() => {
+        try {
+            const saved = parseInt(sessionStorage.getItem(pageReturnKey) || '1', 10);
+            sessionStorage.removeItem(pageReturnKey);
+            return Number.isFinite(saved) && saved >= 1 ? saved : 1;
+        } catch {
+            return 1;
+        }
+    })();
 
-    function applyCustomRuleFilter() {
-        if (!ruleRows.length) return;
+    const getRuleRows = () => ruleTableBody
+        ? [...ruleTableBody.querySelectorAll('tr[data-rule-row]')]
+        : [];
+
+    function buildPageItems(totalPages, activePage) {
+        if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+        const pages = new Set([1, totalPages, activePage - 1, activePage, activePage + 1]);
+        const sorted = [...pages].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+        const result = [];
+        for (let i = 0; i < sorted.length; i++) {
+            if (i > 0 && sorted[i] - sorted[i - 1] > 1) result.push('...');
+            result.push(sorted[i]);
+        }
+        return result;
+    }
+
+    function appendPageButton(label, targetPage, { active = false, disabled = false, ariaLabel = null } = {}) {
+        const li = document.createElement('li');
+        li.className = `page-item${active ? ' active' : ''}${disabled ? ' disabled' : ''}`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'page-link';
+        btn.textContent = String(label);
+        btn.disabled = disabled;
+        if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+        if (active) btn.setAttribute('aria-current', 'page');
+        if (!disabled && !active && typeof targetPage === 'number') {
+            btn.addEventListener('click', () => {
+                currentPage = targetPage;
+                renderCustomRules();
+            });
+        }
+        li.appendChild(btn);
+        paginationList.appendChild(li);
+    }
+
+    function renderCustomRules() {
+        const rows = getRuleRows();
+        if (!rows.length) {
+            if (paginationBar) paginationBar.hidden = true;
+            return;
+        }
+
         const q = (ruleSearch?.value || '').trim().toLowerCase();
-        let visibleCount = 0;
-        ruleRows.forEach(row => {
+        const filtered = rows.filter(row => {
             const name = row.dataset.ruleName || '';
             const isActive = row.dataset.ruleActive === 'true';
             const matchFilter = currentFilter === 'all' || isActive;
             const matchSearch = !q || name.includes(q);
-            const show = matchFilter && matchSearch;
-            row.hidden = !show;
-            if (show) visibleCount++;
+            return matchFilter && matchSearch;
         });
-        if (ruleEmptyRow) ruleEmptyRow.hidden = visibleCount > 0;
+
+        const totalFiltered = filtered.length;
+        const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+        currentPage = Math.min(Math.max(1, currentPage), totalPages);
+
+        const startIdx = (currentPage - 1) * pageSize;
+        const endIdx = Math.min(startIdx + pageSize, totalFiltered);
+        const visibleSet = new Set(filtered.slice(startIdx, endIdx));
+
+        rows.forEach(row => {
+            row.hidden = !visibleSet.has(row);
+        });
+        if (ruleEmptyRow) ruleEmptyRow.hidden = totalFiltered > 0;
+
         if (ruleCountBadge) {
             ruleCountBadge.textContent = (q || currentFilter !== 'all')
-                ? `${visibleCount} / ${ruleRows.length} quy tắc`
-                : `${ruleRows.length} quy tắc`;
+                ? `${totalFiltered} / ${rows.length} quy tắc`
+                : `${rows.length} quy tắc`;
+        }
+
+        if (paginationBar && paginationInfo && paginationList) {
+            if (totalFiltered <= pageSize) {
+                paginationBar.hidden = true;
+                paginationList.replaceChildren();
+            } else {
+                paginationBar.hidden = false;
+                paginationInfo.textContent = `Hiển thị ${startIdx + 1}–${endIdx} / ${totalFiltered} quy tắc`;
+                paginationList.replaceChildren();
+
+                appendPageButton('‹', currentPage - 1, {
+                    disabled: currentPage <= 1,
+                    ariaLabel: 'Trang trước'
+                });
+                buildPageItems(totalPages, currentPage).forEach(item => {
+                    if (item === '...') {
+                        appendPageButton('…', null, { disabled: true, ariaLabel: 'Các trang ở giữa' });
+                    } else {
+                        appendPageButton(item, item, {
+                            active: item === currentPage,
+                            ariaLabel: `Trang ${item}`
+                        });
+                    }
+                });
+                appendPageButton('›', currentPage + 1, {
+                    disabled: currentPage >= totalPages,
+                    ariaLabel: 'Trang sau'
+                });
+            }
         }
     }
 
-    ruleSearch?.addEventListener('input', applyCustomRuleFilter);
+    ruleSearch?.addEventListener('input', () => {
+        currentPage = 1;
+        renderCustomRules();
+    });
     filterButtons.forEach(btn => {
         btn.addEventListener('click', () => {
             currentFilter = btn.dataset.ruleFilter || 'all';
             filterButtons.forEach(b => b.classList.toggle('is-active', b === btn));
-            applyCustomRuleFilter();
+            currentPage = 1;
+            renderCustomRules();
         });
     });
 
-    ruleRows.forEach(row => {
+    getRuleRows().forEach(row => {
         row.addEventListener('click', e => {
             if (e.target.closest('a, button, input, label, form, .form-check')) return;
             const targetSel = row.dataset.ruleEditModal;
@@ -1062,6 +1167,23 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
+
+    // Giữ vị trí trang hiện tại khi sửa/bật-tắt/đồng bộ/xóa (nếu xóa hết dòng cuối tự lùi về trang trước),
+    // còn tạo quy tắc mới đưa về trang 1 để thấy ngay trong danh sách ưu tiên.
+    document.querySelectorAll('#customRulesTable form, [id^="editRuleModal-"] form, [id^="deleteRuleModal-"] form').forEach(form => {
+        form.addEventListener('submit', () => {
+            try { sessionStorage.setItem(pageReturnKey, String(currentPage)); } catch { }
+        });
+    });
+    document.querySelector('#createRuleModal form')?.addEventListener('submit', () => {
+        try { sessionStorage.setItem(pageReturnKey, '1'); } catch { }
+    });
+
+    if (ruleTableBody && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(() => renderCustomRules()).observe(ruleTableBody, { childList: true });
+    }
+    window.igmsRefreshCustomRulePagination = renderCustomRules;
+    renderCustomRules();
 
     document.querySelectorAll('[data-stage-edit-modal]').forEach(row => {
         const targetSel = row.dataset.stageEditModal;
