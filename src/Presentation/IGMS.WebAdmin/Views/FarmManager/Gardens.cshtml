@@ -18,6 +18,7 @@
 }
 
 <link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/manager-lists.css" asp-append-version="true" />
 
 <div class="container-fluid px-0">
 
@@ -79,6 +80,23 @@
     }
     else
     {
+        // Vườn đã có lô lên trước, vườn chưa có lô xuống sau (giữ nguyên thứ tự trong từng nhóm).
+        var gardensWithParcels = Model.Gardens.Count(g => parcelsByGarden.ContainsKey(g.Id));
+        var orderedGardens = Model.Gardens.OrderByDescending(g => parcelsByGarden.ContainsKey(g.Id)).ToList();
+        @* Thanh tìm kiếm + lọc + phân trang 5 vườn/trang (wwwroot/js/manager-lists.js) *@
+        <div class="ml-toolbar d-print-none" data-ml-toolbar="managerGardens">
+            <label class="ig-search">
+                <i class="bi bi-search"></i>
+                <input type="search" data-ml-search placeholder="Tìm tên vườn, địa chỉ..." aria-label="Tìm vườn theo tên hoặc địa chỉ" autocomplete="off" />
+            </label>
+            <div class="ig-seg" role="group" aria-label="Lọc vườn theo số lô">
+                <button type="button" class="is-active" data-ml-filter="all">Tất cả <span class="ig-seg-count">@Model.Gardens.Count</span></button>
+                <button type="button" data-ml-filter="has">Đã có lô <span class="ig-seg-count">@gardensWithParcels</span></button>
+                <button type="button" data-ml-filter="empty">Chưa có lô <span class="ig-seg-count">@(Model.Gardens.Count - gardensWithParcels)</span></button>
+            </div>
+            <span class="ml-toolbar-note ms-auto" data-ml-count></span>
+        </div>
+
         <div class="gardens-table-head d-none d-md-grid">
             <div>Tên Vườn Sâm</div>
             <div>Địa Chỉ &amp; Độ Cao ASL</div>
@@ -87,8 +105,8 @@
             <div class="text-end pe-4">Thao Tác</div>
         </div>
 
-        <div class="accordion" id="managerGardens">
-        @foreach (var garden in Model.Gardens)
+        <div class="accordion" id="managerGardens" data-ml-list data-ml-page-size="5">
+        @foreach (var garden in orderedGardens)
         {
             var gardenParcels = parcelsByGarden.GetValueOrDefault(garden.Id) ?? new List<IGMS.Application.DTOs.ParcelResponseDto>();
             var gardenDevices = devicesByGarden.GetValueOrDefault(garden.Id) ?? new List<IGMS.Application.DTOs.ParcelDeviceDto>();
@@ -96,7 +114,8 @@
             var gardenMapsUrl = GardenLocationRules.GoogleMapsSearchUrl(garden.Latitude, garden.Longitude, garden.Location);
             var gardenDirectionsUrl = GardenLocationRules.GoogleMapsDirectionsUrl(garden.Latitude, garden.Longitude, garden.Location);
             var gardenHasCoordinates = garden.Latitude.HasValue && garden.Longitude.HasValue;
-            <div class="accordion-item manager-garden rounded-4 mb-3">
+            <div class="accordion-item manager-garden rounded-4 mb-3" data-ml-item
+                 data-ml-text="@($"{garden.Name} {garden.Location}")" data-ml-parcels="@gardenParcels.Count">
                 <div class="manager-garden-header">
                     <h2 class="accordion-header" id="garden-heading-@garden.Id">
                         <button class="accordion-button collapsed flex-grow-1 py-3" type="button" data-bs-toggle="collapse" data-bs-target="#@panelId" aria-expanded="false" aria-controls="@panelId" title="Nhấn để mở rộng danh sách lô sâm (Nhấp đúp để mở nhanh)">
@@ -173,14 +192,6 @@
                         <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-4 py-2 mt-1 garden-actions-dropdown" onclick="event.stopPropagation();">
                             <li>
                                 <button type="button" class="dropdown-item py-2 px-3 d-flex align-items-center gap-2"
-                                        data-open-garden-detail="@garden.Id"
-                                        data-garden-name="@garden.Name">
-                                    <i class="bi bi-layout-text-sidebar-reverse text-success"></i>
-                                    <span>Xem chi tiết &amp; Danh sách lô</span>
-                                </button>
-                            </li>
-                            <li>
-                                <button type="button" class="dropdown-item py-2 px-3 d-flex align-items-center gap-2"
                                         data-edit-garden
                                         data-id="@garden.Id"
                                         data-name="@garden.Name"
@@ -194,12 +205,12 @@
                                     <span>Chỉnh sửa thông tin vườn</span>
                                 </button>
                             </li>
-                            @if (gardenMapsUrl != null)
+                            @if (gardenDirectionsUrl != null)
                             {
                                 <li>
-                                    <a class="dropdown-item py-2 px-3 d-flex align-items-center gap-2" href="@gardenMapsUrl" target="_blank" rel="noopener">
-                                        <i class="bi bi-geo-alt text-danger"></i>
-                                        <span>Xem trên Google Maps</span>
+                                    <a class="dropdown-item py-2 px-3 d-flex align-items-center gap-2" href="@gardenDirectionsUrl" target="_blank" rel="noopener" title="@(gardenHasCoordinates ? "Tới đúng tọa độ đã lưu" : "Theo địa chỉ chữ, có thể lệch")">
+                                        <i class="bi bi-sign-turn-right text-info"></i>
+                                        <span>Chỉ đường Google Maps</span>
                                     </a>
                                 </li>
                             }
@@ -300,37 +311,20 @@
                                     }
                                 </div>
 
+                                @* Một nút chính (Thêm lô) + nút phụ; Sửa vườn và Chỉ đường nằm trong menu "Thao tác". *@
                                 <div class="hero-actions-row">
-                                    <button type="button" class="btn-hero-action primary" data-add-parcel data-garden-id="@garden.Id" data-garden-name="@garden.Name">
-                                        <i class="bi bi-plus-circle-fill"></i> Thêm lô sâm mới
+                                    <button type="button" class="ig-btn ig-btn-primary" data-add-parcel data-garden-id="@garden.Id" data-garden-name="@garden.Name">
+                                        <i class="bi bi-plus-lg"></i>Thêm lô
                                     </button>
-                                    <a href="@Url.Action("Parcels", new { gardenId = garden.Id })" class="btn-hero-action">
-                                        <i class="bi bi-grid text-secondary"></i> Quản lý lô (@gardenParcels.Count)
+                                    <a href="@Url.Action("Parcels", new { gardenId = garden.Id })" class="ig-btn">
+                                        <i class="bi bi-grid"></i>Quản lý lô (@gardenParcels.Count)
                                     </a>
-                                    <a href="@Url.Action("Nodes", new { gardenId = garden.Id })" class="btn-hero-action">
-                                        <i class="bi bi-cpu text-secondary"></i> @gardenDevices.Count Thiết bị IoT
+                                    <a href="@Url.Action("Nodes", new { gardenId = garden.Id })" class="ig-btn">
+                                        <i class="bi bi-cpu"></i>Thiết bị IoT (@gardenDevices.Count)
                                     </a>
-                                    <a href="@Url.Action("Index", "GardenStaff", new { gardenId = garden.Id })" class="btn-hero-action">
-                                        <i class="bi bi-people text-secondary"></i> Nông hộ
+                                    <a href="@Url.Action("Index", "GardenStaff", new { gardenId = garden.Id })" class="ig-btn">
+                                        <i class="bi bi-people"></i>Nông hộ
                                     </a>
-                                    <button type="button" class="btn-hero-action"
-                                            data-edit-garden
-                                            data-id="@garden.Id"
-                                            data-name="@garden.Name"
-                                            data-location="@(garden.Location ?? "")"
-                                            data-elevation="@(garden.ElevationMeters?.ToString("0.################", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) ?? "")"
-                                            data-latitude="@(garden.Latitude?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
-                                            data-longitude="@(garden.Longitude?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
-                                            data-description="@(garden.Description ?? "")"
-                                            data-media-path="@garden.MediaPath">
-                                        <i class="bi bi-pencil-square text-primary"></i> Sửa thông tin vườn
-                                    </button>
-                                    @if (gardenDirectionsUrl != null)
-                                    {
-                                        <a href="@gardenDirectionsUrl" target="_blank" rel="noopener" class="btn-hero-action" title="@(gardenHasCoordinates ? "Tới đúng tọa độ đã lưu" : "Theo địa chỉ chữ, có thể lệch")">
-                                            <i class="bi bi-sign-turn-right text-info"></i> Chỉ đường Google Maps
-                                        </a>
-                                    }
                                 </div>
                             </div>
                         </div>
@@ -350,8 +344,8 @@
                         {
                             <div class="table-responsive">
                                 <table class="table table-hover align-middle mb-0">
-                                    <thead class="table-light"><tr><th>Tên lô</th><th>Diện tích / đất</th><th>Số cây</th><th>Ngưỡng tưới</th><th>Trạng thái</th><th>Thiết bị</th><th class="text-end">Thao tác</th></tr></thead>
-                                    <tbody>
+                                    <thead class="table-light"><tr><th>Tên lô</th><th>Diện tích / đất</th><th>Số cây</th><th>Ngưỡng tưới</th><th>Trạng thái</th><th>Thiết bị</th><th class="text-end"><span class="visually-hidden">Thao tác</span></th></tr></thead>
+                                    <tbody data-ml-rows data-ml-page-size="5">
                                     @foreach (var parcel in gardenParcels)
                                     {
                                         var attachedDevices = parcel.Devices ?? new List<IGMS.Application.DTOs.ParcelDeviceDto>();
@@ -361,11 +355,11 @@
                                             data-threshold="@parcel.IrrigationThreshold" data-status="@parcel.CultivationStatus"
                                             data-device-ids="@string.Join(",", attachedDevices.Select(d => d.Id))"
                                             tabindex="0" role="button" aria-label="Xem và chỉnh sửa lô @parcel.Name">
-                                            <td><strong>@parcel.Name</strong><div class="small text-muted">#@parcel.Id · @parcel.Description</div></td>
+                                            <td><strong>@parcel.Name</strong>@if (!string.IsNullOrWhiteSpace(parcel.Description)) { <div class="small text-muted text-truncate" style="max-width: 16rem;" title="@parcel.Description">@parcel.Description</div> }</td>
                                             <td>@(parcel.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") m²<div class="small text-muted">@(parcel.SoilType ?? "Chưa nhập loại đất")</div></td>
                                             <td>@(parcel.PlantCount?.ToString("N0") ?? "Chưa cập nhật")</td>
                                             <td><span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle">&lt; @parcel.IrrigationThreshold.ToString("0.#")%</span></td>
-                                            <td>@parcel.CultivationStatus</td>
+                                            <td><span class="ig-chip @CultivationStatusChip(parcel.CultivationStatus)">@CultivationStatusText(parcel.CultivationStatus)</span></td>
                                             <td>
                                                 @if (attachedDevices.Count == 0) { <span class="text-muted small">Chưa gắn</span> }
                                                 else { <span class="badge manager-chip">@attachedDevices.Count thiết bị</span><div class="small text-muted">@string.Join(", ", attachedDevices.Select(d => d.DeviceCode))</div> }
@@ -381,11 +375,27 @@
                                     </tbody>
                                 </table>
                             </div>
+                            @if (gardenParcels.Count > 5)
+                            {
+                                <div class="ml-foot ml-foot-rows d-print-none" data-ml-rows-foot>
+                                    <span data-ml-range></span>
+                                    <nav aria-label="Phân trang lô của vườn @garden.Name" data-ml-pager></nav>
+                                </div>
+                            }
                         }
                     </div>
                 </div>
             </div>
         }
+        </div>
+        <div class="ml-empty d-none" data-ml-empty="managerGardens">
+            <span class="ml-empty-icon"><i class="bi bi-search"></i></span>
+            <div class="fw-semibold">Không có vườn phù hợp</div>
+            <div class="small text-muted">Thử tìm bằng từ khóa khác hoặc chọn bộ lọc “Tất cả”.</div>
+        </div>
+        <div class="ml-foot d-print-none" data-ml-foot="managerGardens">
+            <span data-ml-range></span>
+            <nav aria-label="Phân trang danh sách vườn" data-ml-pager></nav>
         </div>
     }
 </div>
@@ -419,6 +429,34 @@
     .garden-coords-actions .btn { padding: .2rem .45rem; line-height: 1; border-radius: .4rem; }
     .garden-results { max-height: 220px; overflow-y: auto; }
 
+    /* Form vườn gọn: ô 34px, khoảng cách 12px; màn rộng xếp 2 cột (Thông tin + Mô tả | Vị trí) để vừa màn hình ở tỉ lệ 100%. */
+    .garden-form .modal-header { padding: .65rem 1rem; }
+    .garden-form-icon { width: 2.25rem; height: 2.25rem; font-size: 1.05rem; border-radius: .6rem; }
+    .garden-form .modal-body { padding: .75rem 1rem; }
+    .garden-form-section { padding: .75rem .85rem .85rem; }
+    .garden-form-section + .garden-form-section { margin-top: .6rem; }
+    .garden-form-section-title { margin-bottom: .5rem; }
+    .garden-form .form-label { margin-bottom: .2rem; font-size: .8rem; }
+    .garden-form .form-control, .garden-form .input-group-text { min-height: 34px; padding-top: .3rem; padding-bottom: .3rem; font-size: .875rem; border-radius: .5rem; }
+    .garden-form .input-group > :not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+    .garden-form .input-group > :not(:last-child):not(.dropdown-menu) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    .garden-form .input-group > .btn { min-height: 34px; padding: .3rem .75rem; font-size: .85rem; }
+    .garden-form .btn-sm { min-height: 30px; font-size: .8rem; }
+    .garden-form textarea.form-control { min-height: 0; resize: vertical; }
+    .garden-form .garden-coords { margin-top: .5rem; padding: .3rem .4rem .3rem .65rem; font-size: .82rem; }
+    .garden-form .modal-footer { padding: .55rem 1rem; }
+    .garden-form .modal-footer .btn { min-height: 34px; padding-top: .3rem; padding-bottom: .3rem; font-size: .875rem; }
+    .garden-form .form-text { margin-top: .2rem; }
+    #gardenLocationStatus:empty { display: none; }
+    @@media (min-width: 992px) {
+        .garden-form-dialog { --bs-modal-width: 920px; max-width: min(920px, calc(100vw - 2rem)); }
+        .garden-form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "info loc" "media loc"; gap: .6rem .75rem; align-items: start; }
+        .garden-form-grid > .garden-form-section + .garden-form-section { margin-top: 0; }
+        .garden-form-grid > .gf-info { grid-area: info; }
+        .garden-form-grid > .gf-loc { grid-area: loc; align-self: stretch; }
+        .garden-form-grid > .gf-media { grid-area: media; }
+    }
+
     .garden-map-wrap { position: relative; isolation: isolate; border-radius: .75rem; overflow: hidden; border: 1px solid var(--bs-border-color); }
     .garden-map { width: 100%; height: min(60vh, 540px); min-height: 300px; background: #e9ecef; }
     .modal-fullscreen-lg-down .garden-map { height: calc(100vh - 290px); }
@@ -446,7 +484,8 @@
 
 <div class="modal fade" id="gardenModal" tabindex="-1" aria-hidden="true" aria-labelledby="gardenModalTitle">
     <div class="modal-dialog modal-dialog-centered manager-form-dialog garden-form-dialog"><div class="modal-content border-0 shadow garden-form">
-        <form asp-action="SaveGarden" method="post" enctype="multipart/form-data" id="gardenForm">
+        <form asp-action="SaveGarden" method="post" enctype="multipart/form-data" id="gardenForm"
+              data-name-check="garden" data-check-url="@Url.Action("CheckGardenName", "FarmManager")" data-submit-once>
             <input type="hidden" name="id" id="gardenId">
             <input type="hidden" name="MediaPath" id="gardenMediaPath">
             <div class="modal-header">
@@ -459,13 +498,13 @@
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-            <div class="modal-body">
-                <section class="garden-form-section">
+            <div class="modal-body garden-form-grid">
+                <section class="garden-form-section gf-info">
                     <div class="garden-form-section-title"><i class="bi bi-info-circle"></i>Thông tin chung</div>
-                    <div class="row g-3">
+                    <div class="row g-2">
                         <div class="col-sm-8">
                             <label class="form-label" for="gardenName">Tên vườn <span class="text-danger">*</span></label>
-                            <input class="form-control" name="Name" id="gardenName" maxlength="200" required placeholder="Ví dụ: Vườn sâm Trà Linh 1">
+                            <input class="form-control" name="Name" id="gardenName" minlength="3" maxlength="150" required data-name-input data-igms-label="Tên vườn" placeholder="Ví dụ: Vườn sâm Trà Linh 1">
                         </div>
                         <div class="col-sm-4">
                             <label class="form-label" for="gardenElevation">Độ cao</label>
@@ -478,7 +517,7 @@
                     </div>
                 </section>
 
-                <section class="garden-form-section" id="gardenLocationPicker" data-default-lat="@mapDefaultLatitude" data-default-lng="@mapDefaultLongitude"
+                <section class="garden-form-section gf-loc" id="gardenLocationPicker" data-default-lat="@mapDefaultLatitude" data-default-lng="@mapDefaultLongitude"
                          data-geocode-url="@Url.Action("GeocodeAddress", "FarmManager")" data-reverse-url="@Url.Action("ReverseGeocode", "FarmManager")">
                     <div class="garden-form-section-title"><i class="bi bi-geo-alt"></i>Vị trí vườn</div>
                     <label class="form-label" for="gardenLocation">Địa chỉ</label>
@@ -509,11 +548,11 @@
                     </div>
                 </section>
 
-                <section class="garden-form-section">
+                <section class="garden-form-section gf-media">
                     <div class="garden-form-section-title"><i class="bi bi-image"></i>Mô tả và hình ảnh</div>
                     <label class="form-label" for="gardenDescription">Mô tả</label>
                     <textarea class="form-control" name="Description" id="gardenDescription" rows="2" maxlength="1000" placeholder="Đặc điểm tán rừng, thổ nhưỡng, ghi chú canh tác…"></textarea>
-                    <label class="form-label mt-3" for="gardenMediaFile">Ảnh hoặc video vườn</label>
+                    <label class="form-label mt-2" for="gardenMediaFile">Ảnh hoặc video vườn</label>
                     <input class="form-control" type="file" name="mediaFile" id="gardenMediaFile" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime">
                     <div class="form-text">JPG, PNG, WEBP, GIF, MP4, WEBM, MOV · tối đa 100 MB · không bắt buộc</div>
                     <div id="gardenMediaPreview" class="mt-2"></div>
@@ -572,7 +611,8 @@
 <div class="modal fade" id="parcelModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered manager-parcel-modal-compact">
         <div class="modal-content border-0 rounded-4 shadow">
-            <form asp-action="SaveParcel" method="post" id="parcelForm">
+            <form asp-action="SaveParcel" method="post" id="parcelForm"
+                  data-name-check="parcel" data-check-url="@Url.Action("CheckParcelName", "FarmManager")" data-submit-once>
                 <input type="hidden" name="id" id="parcelId">
                 <input type="hidden" name="IrrigationThreshold" id="parcelThreshold" value="65">
                 <div class="modal-header border-bottom py-2 px-3 bg-light">
@@ -598,7 +638,7 @@
                         </div>
                         <div class="col-6">
                             <label class="parcel-compact-label" for="parcelName">Tên lô canh tác <span class="text-danger">*</span></label>
-                            <input class="form-control parcel-compact-input" name="Name" id="parcelName" maxlength="200" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
+                            <input class="form-control parcel-compact-input" name="Name" id="parcelName" minlength="2" maxlength="100" data-name-input data-igms-label="Tên lô" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
                         </div>
                     </div>
 
@@ -836,7 +876,7 @@
 
         @if (detailParcels.Count == 0)
         {
-            <div class="manager-empty text-center mb-3">Vườn này chưa có lô canh tác. Bấm "Thêm lô sâm mới" để khởi tạo lô đầu tiên.</div>
+            <div class="manager-empty text-center mb-3">Vườn này chưa có lô canh tác. Bấm "Thêm lô" để khởi tạo lô đầu tiên.</div>
         }
         else
         {
@@ -850,7 +890,7 @@
                     {
                         var pDevices = parcel.Devices ?? new List<IGMS.Application.DTOs.ParcelDeviceDto>();
                         <tr>
-                            <td><strong>@parcel.Name</strong><div class="small text-muted">#@parcel.Id</div></td>
+                            <td><strong>@parcel.Name</strong></td>
                             <td>
                                 @(parcel.AreaSquareMeters.HasValue && parcel.AreaSquareMeters > 0 ? $"{parcel.AreaSquareMeters.Value:N0} m²" : "Chưa cập nhật")
                                 <div class="small text-muted">@(parcel.SoilType ?? "Chưa nhập loại đất")</div>
@@ -937,7 +977,7 @@
         if (fractionPart !== null && !digitsOnly(fractionPart)) return { valid: false };
         const parsed = Number(`${normalizedInteger}${fractionPart === null ? '' : `.${fractionPart}`}`);
         if (!Number.isFinite(parsed)) return { valid: false };
-        if (parsed > 9000) return { valid: false, tooHigh: true };
+        if (parsed > 3500) return { valid: false, tooHigh: true };
 
         return { valid: true, empty: false, value: parsed };
     }
@@ -949,7 +989,7 @@
 
         if (!parsed.valid) {
             const message = parsed.tooHigh
-                ? 'Không vượt quá 9.000 m.'
+                ? 'Độ cao ASL phải nằm trong khoảng 0 – 3.500 m.'
                 : 'Dạng 1024,4 hoặc 1.024,4.';
             gardenElevation.setCustomValidity(message);
             gardenElevationFeedback.textContent = message;
@@ -1263,5 +1303,26 @@
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <script src="~/js/garden-location-picker.js" asp-append-version="true"></script>
+<script src="~/js/manager-lists.js" asp-append-version="true"></script>
 }
 
+@functions {
+    // Trạng thái canh tác hiển thị tiếng Việt, cùng nhãn với trang Quản lý lô.
+    private static string CultivationStatusText(string? status) => status switch
+    {
+        "Growing" => "Đang sinh trưởng",
+        "Dormant" => "Nghỉ sinh trưởng",
+        "Harvested" => "Đã thu hoạch",
+        "Inactive" => "Ngưng canh tác",
+        null or "" => "Chưa cập nhật",
+        _ => status
+    };
+
+    private static string CultivationStatusChip(string? status) => status switch
+    {
+        "Growing" => "ig-chip-green",
+        "Dormant" => "ig-chip-blue",
+        "Harvested" => "ig-chip-amber",
+        _ => "ig-chip-gray"
+    };
+}

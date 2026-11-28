@@ -14,9 +14,12 @@
     var farmerParcels = ViewBag.FarmerParcels as Dictionary<string, List<string>> ?? new();
     var totalArea = parcelsList.Sum(p => p.AreaSquareMeters ?? 0);
     var parcelHealth = ViewBag.ParcelHealth as Dictionary<int, IGMS.WebAdmin.Models.ParcelHealthItem> ?? new();
+    var filterGardens = ViewBag.FilterGardens as List<KeyValuePair<int, string>>
+        ?? ownedGardens.OrderBy(g => g.Name).Select(g => new KeyValuePair<int, string>(g.Id, g.Name)).ToList();
 }
 
 <link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/manager-lists.css" asp-append-version="true" />
 
 <div class="container-fluid p-0 parcel-forest-scope">
     <!-- Success/Error Feedback Alerts -->
@@ -126,11 +129,23 @@
 
     @if (ownedGardens.Any())
     {
-        <form asp-action="Parcels" method="get" class="d-flex flex-wrap align-items-end gap-3 mb-3">
-            <input type="hidden" name="gardenId" value="@selectedGardenId" />
-            <div>
-                <label class="form-label mb-1" for="filterFarmer">Nông hộ phụ trách</label>
-                <select id="filterFarmer" name="farmerId" class="form-select form-select-sm igms-choices" data-search-placeholder="Tìm nông hộ...">
+        @* Một thanh công cụ: vườn và nông hộ lọc ở máy chủ (tự gửi khi đổi), ô tìm tên lô và chip lọc nhanh lọc tức thì trên trang. *@
+        <form asp-action="Parcels" method="get" class="ml-toolbar pl-toolbar d-print-none" data-pl-toolbar data-pl-server-unassigned="@(unassignedOnly ? "1" : "0")">
+            @* Ô chọn gốc của trình duyệt (data-native-select): không bọc trong <label> và không để site.js đổi sang Choices,
+               vì nhãn bọc ngoài làm danh sách Choices vừa mở đã tự đóng. *@
+            <div class="ml-field" title="Chọn vườn">
+                <i class="bi bi-tree" aria-hidden="true"></i>
+                <select name="gardenId" class="form-select form-select-sm" data-native-select="true" data-pl-autosubmit aria-label="Lọc theo vườn">
+                    <option value="">Tất cả vườn (@filterGardens.Count)</option>
+                    @foreach (var garden in filterGardens)
+                    {
+                        <option value="@garden.Key" selected="@(garden.Key == selectedGardenId)">@garden.Value</option>
+                    }
+                </select>
+            </div>
+            <div class="ml-field" title="Nông hộ phụ trách">
+                <i class="bi bi-person" aria-hidden="true"></i>
+                <select id="filterFarmer" name="farmerId" class="form-select form-select-sm" data-native-select="true" data-pl-autosubmit aria-label="Lọc theo nông hộ phụ trách">
                     <option value="">Tất cả nông hộ</option>
                     @foreach (var farmer in farmers)
                     {
@@ -138,27 +153,26 @@
                     }
                 </select>
             </div>
-            <div class="form-check mb-1">
-                <input class="form-check-input" type="checkbox" id="unassignedOnly" name="unassignedOnly" value="true" checked="@unassignedOnly" />
-                <label class="form-check-label" for="unassignedOnly">Chỉ lô chưa giao</label>
+            @if (selectedGardenId.HasValue || !string.IsNullOrEmpty(selectedFarmerId) || unassignedOnly)
+            {
+                <a class="ig-btn ig-btn-sm" asp-action="Parcels" title="Bỏ lọc vườn và nông hộ, xem lại tất cả vườn"><i class="bi bi-x-lg"></i>Xem tất cả vườn</a>
+            }
+            <label class="ig-search">
+                <i class="bi bi-search"></i>
+                <input type="search" data-pl-search placeholder="Tìm tên lô..." aria-label="Tìm lô theo tên" autocomplete="off" />
+            </label>
+            <div class="ig-seg" role="group" aria-label="Lọc nhanh lô">
+                <button type="button" class="@(unassignedOnly ? "" : "is-active")" data-pl-chip="all">Tất cả</button>
+                <button type="button" data-pl-chip="assigned">Đã giao <span class="ig-seg-count" data-pl-count="assigned">0</span></button>
+                <button type="button" class="@(unassignedOnly ? "is-active" : "")" data-pl-chip="unassigned">Chỉ lô chưa giao <span class="ig-seg-count" data-pl-count="unassigned">0</span></button>
+                <button type="button" data-pl-chip="held">Đang khóa tưới <span class="ig-seg-count" data-pl-count="held">0</span></button>
+                @if (parcelHealth.Values.Any(item => item.HasDisease))
+                {
+                    <button type="button" data-pl-chip="sick">Có bệnh <span class="ig-seg-count is-red" data-pl-count="sick">0</span></button>
+                }
             </div>
-            <button type="submit" class="btn btn-sm btn-outline-success">Lọc lô</button>
+            <span class="ml-toolbar-note ms-auto" data-pl-summary></span>
         </form>
-    }
-
-    @if (parcelHealth.Count > 0)
-    {
-        <div class="gi-filter d-print-none" role="group" aria-label="Lọc theo tình trạng lô" data-gi-parcel-filter>
-            <button type="button" class="is-active" data-gi-filter="all">Tất cả lô</button>
-            @if (parcelHealth.Values.Any(item => item.HasDisease))
-            {
-                <button type="button" data-gi-filter="sick"><span class="gi-count is-red">@parcelHealth.Values.Count(item => item.HasDisease)</span>Có bệnh</button>
-            }
-            @if (parcelHealth.Values.Any(item => item.IsHeld))
-            {
-                <button type="button" data-gi-filter="held"><span class="gi-count is-amber">@parcelHealth.Values.Count(item => item.IsHeld)</span>Đang khóa tưới</button>
-            }
-        </div>
     }
 
     @if (!ownedGardens.Any())
@@ -171,13 +185,21 @@
     }
     else
     {
-        @foreach (var groupGarden in ownedGardens.OrderBy(g => g.Name))
+        var gardensForList = ownedGardens
+            .Where(g => !selectedGardenId.HasValue || g.Id == selectedGardenId.Value)
+            .Select(g => new { Garden = g, Parcels = parcelsList.Where(p => p.GardenId == g.Id).ToList() })
+            .ToList();
+        var emptyGardens = gardensForList.Where(x => x.Parcels.Count == 0).Select(x => x.Garden).OrderBy(g => g.Name).ToList();
+        <div data-pl-list data-ml-page-size="5">
+        @foreach (var entry in gardensForList.Where(x => x.Parcels.Count > 0).OrderBy(x => x.Garden.Name))
         {
-            var gardenParcels = parcelsList.Where(p => p.GardenId == groupGarden.Id).ToList();
+            var groupGarden = entry.Garden;
+            var gardenParcels = entry.Parcels;
             var groupArea = gardenParcels.Sum(p => p.AreaSquareMeters ?? 0);
-            <section class="card border-0 rounded-4 shadow-sm overflow-hidden mb-3">
+            <section class="card border-0 rounded-4 shadow-sm overflow-hidden mb-3 pl-garden" data-pl-garden="@groupGarden.Id" data-pl-name="@groupGarden.Name">
                 <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div class="d-flex align-items-center gap-3">
+                        <button type="button" class="pl-toggle d-print-none" data-pl-toggle aria-expanded="true" aria-label="Thu gọn hoặc mở rộng danh sách lô của vườn @groupGarden.Name"><i class="bi bi-chevron-down"></i></button>
                         @if (!string.IsNullOrWhiteSpace(groupGarden.MediaPath))
                         {
                             var gardenHasVideo = groupGarden.MediaPath.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || groupGarden.MediaPath.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) || groupGarden.MediaPath.EndsWith(".mov", StringComparison.OrdinalIgnoreCase);
@@ -225,7 +247,7 @@
                         <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#createParcelModal" data-default-garden="@groupGarden.Id" data-default-garden-name="@groupGarden.Name" data-default-garden-location="@groupGarden.Location"><i class="bi bi-plus-lg me-1"></i>Thêm lô</button>
                     </div>
                 </div>
-                <div class="table-responsive">
+                <div class="table-responsive" data-pl-body>
                     <table class="table table-hover align-middle mb-0 parcel-table">
                         <thead class="table-light"><tr>
                             <th class="ps-3" style="width: 2.5rem;">
@@ -246,6 +268,8 @@
                             var rowHealthFlags = rowHealth == null ? "" : $"{(rowHealth.HasDisease ? "sick" : "")} {(rowHealth.IsHeld ? "held" : "")}".Trim();
                             <tr class="igms-interactive-item"
                                 data-parcel-row="@item.Id"
+                                data-pl-name="@item.Name"
+                                data-pl-assigned="@(hasFarmer ? "1" : "0")"
                                 data-gi-health="@rowHealthFlags"
                                 tabindex="0" role="button" aria-label="Xem chi tiết hồ sơ lô @item.Name">
                                 <td class="ps-3">
@@ -253,7 +277,7 @@
                                 </td>
                                 <td>
                                     <div class="fw-semibold">@item.Name</div>
-                                    <div class="small text-muted">#@item.Id · <span class="text-success">@CultivationStatusLabel(item.CultivationStatus)</span></div>
+                                    <div class="small text-success">@CultivationStatusLabel(item.CultivationStatus)</div>
                                     @if (rowHealth != null)
                                     {
                                         <div class="gi-health">
@@ -325,6 +349,48 @@
                         }
                         </tbody>
                     </table>
+                </div>
+                <div class="pl-no-match d-none" data-pl-nomatch>Không có lô nào trong vườn này khớp bộ lọc.</div>
+                <div class="ml-foot ml-foot-rows d-none d-print-none" data-ml-rows-foot>
+                    <span data-ml-range></span>
+                    <nav aria-label="Phân trang lô của vườn @groupGarden.Name" data-ml-pager></nav>
+                </div>
+            </section>
+        }
+        </div>
+        <div class="ml-empty d-none" data-pl-empty>
+            <span class="ml-empty-icon"><i class="bi bi-search"></i></span>
+            <div class="fw-semibold">Không có lô phù hợp</div>
+            <div class="small text-muted">Thử đổi từ khóa, chip lọc hoặc chọn “Tất cả”.</div>
+        </div>
+        <div class="ml-foot d-print-none" data-pl-foot>
+            <span data-ml-range></span>
+            <nav aria-label="Phân trang danh sách vườn" data-ml-pager></nav>
+        </div>
+
+        @* Vườn chưa có lô: mỗi vườn một dòng gọn thay cho cả bảng trống. *@
+        @if (emptyGardens.Count > 0)
+        {
+            <section class="pl-empty-card" data-pl-empty-gardens>
+                <div class="pl-empty-head">
+                    <i class="bi bi-inbox"></i>
+                    <span>@(unassignedOnly || selectedFarmerId != null ? "Vườn không có lô khớp bộ lọc" : "Vườn chưa có lô")</span>
+                    <span class="ig-seg-count">@emptyGardens.Count</span>
+                </div>
+                <div class="pl-empty-list">
+                    @foreach (var emptyGarden in emptyGardens)
+                    {
+                        <div class="pl-empty-row" data-pl-empty-garden data-pl-name="@emptyGarden.Name">
+                            <span class="pl-empty-icon"><i class="bi bi-tree-fill"></i></span>
+                            <a asp-action="Parcels" asp-route-gardenId="@emptyGarden.Id" class="pl-empty-name" title="@emptyGarden.Name">@emptyGarden.Name</a>
+                            <span class="ig-chip ig-chip-gray">@(unassignedOnly || selectedFarmerId != null ? "Không có lô phù hợp" : "Chưa có lô")</span>
+                            <span class="pl-empty-loc" title="@(emptyGarden.Location ?? "")">@(emptyGarden.Location ?? "Chưa cập nhật vị trí")</span>
+                            <span class="pl-empty-actions">
+                                <a class="ig-btn ig-btn-sm" href="@Url.Action("Index", "GardenStaff", new { gardenId = emptyGarden.Id })"><i class="bi bi-people"></i>Nông hộ</a>
+                                <button type="button" class="ig-btn ig-btn-sm ig-btn-primary" data-bs-toggle="modal" data-bs-target="#createParcelModal" data-default-garden="@emptyGarden.Id" data-default-garden-name="@emptyGarden.Name" data-default-garden-location="@emptyGarden.Location"><i class="bi bi-plus-lg"></i>Thêm lô</button>
+                            </span>
+                        </div>
+                    }
                 </div>
             </section>
         }
@@ -488,7 +554,8 @@
                 </div>
                 <button type="button" class="btn-close" style="font-size: 10px;" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-            <form asp-action="SaveParcel" method="post" id="createParcelForm">
+            <form asp-action="SaveParcel" method="post" id="createParcelForm"
+                  data-name-check="parcel" data-check-url="@Url.Action("CheckParcelName", "FarmManager")" data-submit-once>
                 <input type="hidden" name="returnToParcels" value="true" />
                 <input type="hidden" name="returnGardenId" value="@selectedGardenId" />
                 <input type="hidden" name="IrrigationThreshold" value="65" />
@@ -514,7 +581,7 @@
                         </div>
                         <div class="col-6">
                             <label class="parcel-compact-label">Tên lô canh tác <span class="text-danger">*</span></label>
-                            <input type="text" name="Name" class="form-control parcel-compact-input" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
+                            <input type="text" name="Name" class="form-control parcel-compact-input" minlength="2" maxlength="100" data-name-input data-igms-label="Tên lô" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
                         </div>
                     </div>
 
@@ -649,7 +716,7 @@
                             <div class="small text-muted text-truncate"><i class="bi bi-flower1 me-1"></i>@(item.Garden?.Name ?? "Chưa rõ vườn") · Mã lô #@item.Id</div>
                         </div>
                     </div>
-                    <button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body px-4 pt-0 pb-3">
                     <div class="pd-stats">
@@ -753,7 +820,8 @@
                     </div>
                     <button type="button" class="btn-close" style="font-size: 10px;" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
-                <form asp-action="SaveParcel" method="post">
+                <form asp-action="SaveParcel" method="post"
+                      data-name-check="parcel" data-check-url="@Url.Action("CheckParcelName", "FarmManager")" data-submit-once>
                     <input type="hidden" name="id" value="@item.Id" />
                     <input type="hidden" name="returnToParcels" value="true" />
                     <input type="hidden" name="returnGardenId" value="@selectedGardenId" />
@@ -780,7 +848,7 @@
                             </div>
                             <div class="col-6">
                                 <label class="parcel-compact-label">Tên lô canh tác <span class="text-danger">*</span></label>
-                                <input type="text" name="Name" class="form-control parcel-compact-input" value="@item.Name" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
+                                <input type="text" name="Name" class="form-control parcel-compact-input" value="@item.Name" minlength="2" maxlength="100" data-name-input data-igms-label="Tên lô" placeholder="Ví dụ: Lô A3, Lô Vườn Ươm F1" required>
                             </div>
                         </div>
 
@@ -933,23 +1001,8 @@
     </div>
 }
 
-<script>
-    // Lọc nhanh lô có bệnh / đang khóa tưới (chỉ ẩn hiện dòng, không đổi dữ liệu).
-    document.querySelectorAll('[data-gi-parcel-filter]').forEach(bar => {
-        bar.addEventListener('click', event => {
-            const button = event.target.closest('[data-gi-filter]');
-            if (!button) return;
-            const filter = button.dataset.giFilter;
-            bar.querySelectorAll('[data-gi-filter]').forEach(item => item.classList.toggle('is-active', item === button));
-            document.querySelectorAll('tr[data-parcel-row]').forEach(row => {
-                const flags = (row.dataset.giHealth || '').split(' ');
-                row.classList.toggle('d-none', filter !== 'all' && !flags.includes(filter));
-            });
-        });
-    });
-</script>
-
 @section Scripts {
+<script src="~/js/manager-lists.js" asp-append-version="true"></script>
 <script>
 (() => {
     const createForm = document.getElementById('createParcelForm');
@@ -1256,7 +1309,8 @@
         bulkCount.textContent = selected.length;
         bulkBar.classList.toggle('d-none', selected.length === 0);
         document.querySelectorAll('[data-select-garden]').forEach(master => {
-            const boxes = [...document.querySelectorAll(`[data-parcel-select][data-garden-id="${master.dataset.selectGarden}"]`)];
+            const boxes = [...document.querySelectorAll(`[data-parcel-select][data-garden-id="${master.dataset.selectGarden}"]`)]
+                .filter(box => !box.closest('tr')?.classList.contains('d-none')); // bỏ lô đang bị bộ lọc ẩn
             const checked = boxes.filter(box => box.checked).length;
             master.checked = boxes.length > 0 && checked === boxes.length;
             master.indeterminate = checked > 0 && checked < boxes.length;
@@ -1270,7 +1324,7 @@
     document.querySelectorAll('[data-select-garden]').forEach(master => {
         master.addEventListener('change', () => {
             document.querySelectorAll(`[data-parcel-select][data-garden-id="${master.dataset.selectGarden}"]`)
-                .forEach(box => { box.checked = master.checked; });
+                .forEach(box => { if (!box.closest('tr')?.classList.contains('d-none')) box.checked = master.checked; });
             refreshBulkBar();
         });
     });
