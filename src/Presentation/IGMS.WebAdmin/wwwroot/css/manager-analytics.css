@@ -1737,3 +1737,24 @@
 }
 .gi-row.is-draft .gi-num { color: #94a3b8; font-weight: 500; }
 [data-theme="dark"] .gi-row.is-draft .gi-num { color: #64748b; }
+
+/* Shared Dark Forest Green CTA & compact modal geometry (Choices visuals are global in site.css) */
+.manager-parcel-modal-compact .btn-success,
+.pd-dialog .btn-success {
+    --bs-btn-bg: var(--igms-primary, #059669);
+    --bs-btn-border-color: var(--igms-primary, #059669);
+    --bs-btn-hover-bg: var(--igms-primary-dark, #047857);
+    --bs-btn-hover-border-color: var(--igms-primary-dark, #047857);
+    --bs-btn-active-bg: #065f46;
+    --bs-btn-active-border-color: #065f46;
+    --bs-btn-focus-shadow-rgb: 5, 150, 105;
+}
+.manager-parcel-modal-compact .choices__inner {
+    min-height: 36px !important;
+    padding: 0.35rem 2.1rem 0.35rem 0.75rem !important;
+    border-radius: 8px !important;
+    font-size: 13px !important;
+}
+.device-accordion-trigger-compact > div:last-child {
+    gap: 6px;
+}

@@ -630,18 +630,41 @@ main {
 .choices {
   margin-bottom: 0;
   font-size: 0.875rem;
+  position: relative;
+}
+
+.choices.is-open {
+  z-index: 1090 !important;
 }
 
 .choices__inner {
   border-radius: 0.75rem !important;
   background-color: #ffffff !important;
   border: 1px solid var(--igms-border-color, #e2e8f0) !important;
-  padding: 0.35rem 0.85rem !important;
-  min-height: 38px !important;
+  padding: 0.375rem 2.25rem 0.375rem 0.85rem !important;
+  min-height: 40px !important;
   display: flex !important;
   align-items: center !important;
   transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out, background-color 0.15s ease !important;
   font-family: inherit;
+}
+
+.choices__list--single {
+  padding: 0 !important;
+  width: 100%;
+  overflow: hidden;
+}
+
+.choices__list--single .choices__item {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.choices.is-disabled .choices__inner {
+  background-color: #f1f5f9 !important;
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 /* Sửa lỗi viền focus kép & vòng xanh dương mặc định của Bootstrap */
@@ -657,17 +680,24 @@ main {
   background-color: #ffffff !important;
 }
 
-.choices__list--dropdown {
-  min-width: 220px !important;
-  border-radius: 0.85rem !important;
+.choices__list--dropdown,
+.choices__list[aria-expanded] {
+  min-width: 100% !important;
+  border-radius: 0.75rem !important;
   border: 1px solid var(--igms-border-color, #e2e8f0) !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.04) !important;
-  padding: 0.5rem !important;
+  box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.14), 0 6px 12px -4px rgba(15, 23, 42, 0.06) !important;
+  padding: 0.35rem !important;
   margin-top: 4px !important;
-  z-index: 1060 !important;
+  z-index: 1095 !important;
   background-color: #ffffff !important;
   overflow: hidden !important;
   overflow-x: hidden !important;
+}
+
+.choices.is-flipped .choices__list--dropdown,
+.choices.is-flipped .choices__list[aria-expanded] {
+  margin-top: 0 !important;
+  margin-bottom: 4px !important;
 }
 
 .choices__list--dropdown .choices__list {
@@ -684,10 +714,10 @@ main {
 .choices__list--dropdown .choices__input {
   border-radius: 0.5rem !important;
   border: 1px solid #cbd5e1 !important;
-  padding: 0.4rem 0.8rem !important;
+  padding: 0.4rem 0.75rem !important;
   background-color: #f8fafc !important;
   font-size: 0.85rem !important;
-  margin-bottom: 0.5rem !important;
+  margin-bottom: 0.35rem !important;
 }
 
 .choices__list--dropdown .choices__input:focus {
@@ -698,7 +728,7 @@ main {
 
 .choices__list--dropdown .choices__item--selectable {
   border-radius: 0.5rem !important;
-  padding: 0.5rem 0.85rem !important;
+  padding: 0.48rem 0.78rem !important;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -709,6 +739,12 @@ main {
   background-color: rgba(5, 150, 105, 0.1) !important;
   color: var(--igms-primary, #059669) !important;
   font-weight: 600 !important;
+}
+
+.choices__list--dropdown .choices__item--selectable.is-selected:not(.is-highlighted) {
+  background-color: rgba(5, 150, 105, 0.06);
+  color: var(--igms-primary, #059669);
+  font-weight: 600;
 }
 
 .choices[data-type*="select-one"] .choices__button {
@@ -729,13 +765,45 @@ main {
   margin-top: -7.5px;
 }
 
-/* Small Choices variant for compact toolbars & table rows */
+/* Small Choices variant for compact toolbars & modals */
+.choices:has(.form-select-sm) .choices__inner,
 .form-select-sm + .choices .choices__inner,
 .choices-sm .choices__inner {
-  min-height: 34px !important;
-  padding: 0.2rem 0.75rem !important;
-  font-size: 0.82rem !important;
+  min-height: 35px !important;
+  padding: 0.25rem 2.1rem 0.25rem 0.75rem !important;
+  font-size: 0.84rem !important;
   border-radius: 0.65rem !important;
+}
+
+/* Ensure <dialog class="igms-dialog"> & Bootstrap modals never clip dropdowns */
+.modal-dialog:not(.modal-dialog-scrollable) .modal-content,
+.modal-dialog:not(.modal-dialog-scrollable) .modal-body,
+.igms-dialog-content {
+  overflow: visible !important;
+}
+
+.modal-dialog:not(.modal-dialog-scrollable) .modal-body {
+  position: relative;
+  z-index: 2;
+}
+
+.modal-dialog:not(.modal-dialog-scrollable) .modal-header {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+.modal-dialog:not(.modal-dialog-scrollable) .modal-footer {
+  position: relative;
+  z-index: 1;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+
+.admin-panel:has(.choices.is-open),
+.bento-card:has(.choices.is-open),
+.card:has(.choices.is-open),
+.ig-card:has(.choices.is-open) {
+  overflow: visible !important;
 }
 
 /* Choices Group Headings (optgroup) Modern SaaS Styling */
@@ -856,11 +924,12 @@ main {
   border-color: transparent !important;
 }
 
+.choices:has(.rounded-pill) .choices__inner,
 .form-select.rounded-pill + .choices .choices__inner,
 .choices.rounded-pill .choices__inner {
   border-radius: 50rem !important;
   padding-left: 1rem !important;
-  padding-right: 1.5rem !important;
+  padding-right: 2.25rem !important;
 }
 
 /* ======================================================== */
@@ -1190,28 +1259,51 @@ main {
 [data-theme="dark"] footer,
 [data-theme="dark"] .bento-header,
 [data-theme="dark"] .bento-body,
+html[data-theme="dark"] .choices__inner,
 [data-theme="dark"] .choices__inner,
+html[data-theme="dark"] .choices__list--dropdown,
 [data-theme="dark"] .choices__list--dropdown,
+html[data-theme="dark"] .choices__list[aria-expanded],
+[data-theme="dark"] .choices__list[aria-expanded],
+html[data-theme="dark"] .choices__list--dropdown .choices__input,
 [data-theme="dark"] .choices__list--dropdown .choices__input {
   background-color: var(--igms-night-surface) !important;
   color: var(--igms-night-text) !important;
   border-color: var(--igms-night-line) !important;
 }
 
+html[data-theme="dark"] .choices.is-disabled .choices__inner,
+[data-theme="dark"] .choices.is-disabled .choices__inner {
+  background-color: var(--igms-night-canvas, #141a16) !important;
+  opacity: 0.65;
+}
+
+html[data-theme="dark"] .is-focused .choices__inner,
 [data-theme="dark"] .is-focused .choices__inner,
+html[data-theme="dark"] .is-open .choices__inner,
 [data-theme="dark"] .is-open .choices__inner,
+html[data-theme="dark"] .choices.is-focused .choices__inner,
 [data-theme="dark"] .choices.is-focused .choices__inner,
+html[data-theme="dark"] .choices.is-open .choices__inner,
 [data-theme="dark"] .choices.is-open .choices__inner {
   background-color: var(--igms-night-surface) !important;
   border-color: var(--igms-accent, #34d399) !important;
   box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.2) !important;
 }
 
+html[data-theme="dark"] .choices__list--dropdown .choices__item--selectable.is-highlighted,
 [data-theme="dark"] .choices__list--dropdown .choices__item--selectable.is-highlighted {
   background-color: rgba(16, 185, 129, 0.2) !important;
   color: #6ee7b7 !important;
 }
 
+html[data-theme="dark"] .choices__list--dropdown .choices__item--selectable.is-selected:not(.is-highlighted),
+[data-theme="dark"] .choices__list--dropdown .choices__item--selectable.is-selected:not(.is-highlighted) {
+  background-color: rgba(16, 185, 129, 0.12);
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .choices__list--dropdown .choices__item,
 [data-theme="dark"] .choices__list--dropdown .choices__item {
   color: var(--igms-night-text) !important;
 }
@@ -2879,6 +2971,47 @@ tr.igms-interactive-item:hover td:first-child {
 [data-theme="dark"] .manager-rule-modal .form-select { background-color: #111a18; border-color: #455650; color: var(--rule-text); }
 [data-theme="dark"] .manager-rule-modal .text-muted,
 [data-theme="dark"] .manager-rules .text-muted { color: var(--rule-muted) !important; }
+
+/* ======================================================== */
+/* Gardens Dropdown, Footer Clearance & Floating AI Chat    */
+/* ======================================================== */
+.manager-garden-actions .dropdown-menu,
+.garden-actions-dropdown {
+  z-index: 1060;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.igms-portal .igms-footer,
+.igms-portal .main-content-wrapper > footer {
+  padding-inline-end: max(76px, calc(76px + env(safe-area-inset-right, 0px))) !important;
+}
+
+.igms-portal .farm-assistant:not([data-keyboard]) {
+  --assistant-bottom: max(56px, calc(56px + env(safe-area-inset-bottom, 0px)));
+  right: max(20px, env(safe-area-inset-right, 0px));
+  bottom: var(--assistant-bottom);
+}
+
+@media (max-width: 575.98px) {
+  .igms-portal .farm-assistant:not([data-keyboard]) {
+    right: max(.75rem, env(safe-area-inset-right, 0px));
+    --assistant-bottom: max(56px, calc(56px + env(safe-area-inset-bottom, 0px)));
+  }
+  .manager-garden .accordion-button .badge.g-empty-parcel-badge {
+    display: inline-flex;
+  }
+}
+
+[data-theme="dark"] .text-body-tertiary {
+  color: var(--igms-night-muted, #94a3b8) !important;
+}
+[data-theme="dark"] .text-body-secondary {
+  color: var(--igms-night-muted, #adbcc1) !important;
+}
+[data-theme="dark"] .bg-body-tertiary {
+  background-color: var(--igms-night-soft, #232e32) !important;
+}
 
 
 

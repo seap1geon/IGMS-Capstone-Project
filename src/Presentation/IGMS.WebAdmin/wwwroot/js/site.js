@@ -1,18 +1,104 @@
-// IGMS Global Scripts & Choices.js Initialization
+// IGMS Global Scripts & Choices.js Global Auto-Enhancer
 
-function initChoices() {
-    if (typeof Choices === 'undefined') return;
+(() => {
+    if (window.__igmsSelectEnhancerLoaded) return;
+    window.__igmsSelectEnhancerLoaded = true;
 
-    document.querySelectorAll('.igms-choices:not(.choices-initialized), .searchable-select:not(.choices-initialized)').forEach(el => {
-        const searchPlaceholder = el.dataset.searchPlaceholder || 'Gõ để tìm kiếm...';
+    const SELECTOR = 'select:not([data-native-select="true"]):not(.choices__input)';
+    const pendingOptionSync = new Set();
+    const pendingDomRoots = new Set();
+    let mutationScheduled = false;
+
+    function shouldSkipSelect(el) {
+        if (!(el instanceof HTMLSelectElement) || !el.isConnected) return true;
+        if (el.dataset.nativeSelect === 'true' || el.classList.contains('choices__input')) return true;
+        if (el.closest('[hidden], template, [data-user-role-picker], [data-garden-picker]')) return true;
+        // Backing hidden selects (e.g. User/_CreateForm, _EditForm controlled by user-garden-picker.js)
+        if ((el.classList.contains('d-none') || el.getAttribute('aria-hidden') === 'true') && !el.closest('.choices')) return true;
+        return false;
+    }
+
+    function markManagedOptions(el) {
+        for (let i = 0; i < el.options.length; i++) {
+            el.options[i]._igmsByChoices = true;
+        }
+    }
+
+    function syncDisabledState(el, instance) {
+        const inst = instance || el?._igmsChoices || el?._choices;
+        if (!inst) return;
+        const container = inst.containerOuter?.element;
+        const isDisabledUi = container ? container.classList.contains('is-disabled') : false;
+        if (Boolean(el.disabled) !== isDisabledUi) {
+            el._igmsSyncing = true;
+            try {
+                if (el.disabled && typeof inst.disable === 'function') inst.disable();
+                else if (!el.disabled && typeof inst.enable === 'function') inst.enable();
+            } finally {
+                el._igmsSyncing = false;
+            }
+        }
+    }
+
+    function bindDialogOverflowGuard(el, instance) {
+        if (el.dataset.igmsDialogGuardBound === '1') return;
+        el.dataset.igmsDialogGuardBound = '1';
+
+        el.addEventListener('showDropdown', () => {
+            const dialog = el.closest('dialog.igms-dialog');
+            if (!dialog) return;
+            if (dialog.scrollHeight <= dialog.clientHeight + 2) {
+                dialog._igmsPrevOverflow = dialog.style.overflow;
+                dialog.style.overflow = 'visible';
+            }
+            const dropdown = instance?.dropdown?.element || el.closest('.choices')?.querySelector('.choices__list--dropdown');
+            const rect = el.closest('.choices')?.getBoundingClientRect();
+            const dRect = dialog.getBoundingClientRect();
+            if (dropdown && rect && dialog.scrollHeight > dialog.clientHeight + 2) {
+                const spaceBelow = dRect.bottom - rect.bottom;
+                const spaceAbove = rect.top - dRect.top;
+                if (spaceBelow < 200 && spaceAbove > spaceBelow) {
+                    el.closest('.choices')?.classList.add('is-flipped');
+                }
+            }
+        });
+
+        el.addEventListener('hideDropdown', () => {
+            const dialog = el.closest('dialog.igms-dialog');
+            if (!dialog) return;
+            if (Object.prototype.hasOwnProperty.call(dialog, '_igmsPrevOverflow')) {
+                dialog.style.overflow = dialog._igmsPrevOverflow || '';
+                delete dialog._igmsPrevOverflow;
+            }
+        });
+    }
+
+    function enhanceSingleSelect(el) {
+        if (shouldSkipSelect(el) || typeof Choices === 'undefined') return;
+
+        // Already enhanced by a page-specific controller or us: only sync disabled/options cleanly.
+        if (el.classList.contains('choices-initialized') || el._igmsChoices || el._choices || el.choicesInstance || el.closest('.choices')) {
+            if (el._igmsChoices && el._igmsChoices === el._choices) {
+                syncDisabledState(el, el._igmsChoices);
+            }
+            return;
+        }
+
+        const optionCount = el.options.length;
+        const explicitSearch = el.dataset.search === 'true' ? true : (el.dataset.search === 'false' ? false : null);
+        const searchEnabled = explicitSearch !== null ? explicitSearch : optionCount > 5;
+        const searchPlaceholder = el.dataset.searchPlaceholder || 'Tìm nhanh...';
         const hasPlaceholder = el.hasAttribute('placeholder') || el.dataset.placeholder !== undefined || !!el.querySelector('option[value=""]');
         const isMultiple = el.hasAttribute('multiple');
+
         const instance = new Choices(el, {
-            searchEnabled: true,
+            searchEnabled,
             searchPlaceholderValue: searchPlaceholder,
             noResultsText: 'Không tìm thấy kết quả phù hợp',
             itemSelectText: '',
             shouldSort: false,
+            allowHTML: true,
+            position: 'auto',
             searchResultLimit: 100,
             searchFloor: 1,
             fuseOptions: {
@@ -22,16 +108,317 @@ function initChoices() {
                 isCaseSensitive: false
             },
             placeholder: hasPlaceholder,
-            removeItemButton: isMultiple,
-            allowHTML: false
+            removeItemButton: isMultiple
         });
+
+        el._igmsChoices = instance;
         el._choices = instance;
         el.choicesInstance = instance;
         el.classList.add('choices-initialized');
-    });
+        markManagedOptions(el);
+        syncDisabledState(el, instance);
+        bindDialogOverflowGuard(el, instance);
 
-    initUserGardenAssignmentToggle();
-}
+        if (el.dataset.igmsEventsBound !== '1') {
+            el.dataset.igmsEventsBound = '1';
+            const syncMarks = () => markManagedOptions(el);
+            el.addEventListener('addItem', syncMarks);
+            el.addEventListener('removeItem', syncMarks);
+            el.addEventListener('change', () => {
+                delete el._igmsPendingValue;
+                markManagedOptions(el);
+            });
+        }
+    }
+
+    function igmsInitSelects(root = document) {
+        if (typeof Choices === 'undefined') return;
+
+        if (root instanceof HTMLSelectElement) {
+            enhanceSingleSelect(root);
+        } else {
+            const scope = (root instanceof Element || root instanceof Document || root instanceof DocumentFragment) ? root : document;
+            scope.querySelectorAll(SELECTOR).forEach(enhanceSingleSelect);
+        }
+
+        if ((root === document || !(root instanceof HTMLSelectElement)) && typeof initUserGardenAssignmentToggle === 'function') {
+            initUserGardenAssignmentToggle();
+        }
+    }
+
+    function applyValueToInstance(el, instance, val) {
+        if (!el || !instance) return;
+        if (el.multiple) {
+            const values = Array.isArray(val) ? val.map(String) : [...el.selectedOptions].map(o => String(o.value));
+            el._igmsSyncing = true;
+            try {
+                if (typeof instance.removeActiveItems === 'function') instance.removeActiveItems();
+                if (values.length > 0 && typeof instance.setChoiceByValue === 'function') {
+                    instance.setChoiceByValue(values);
+                }
+            } finally {
+                markManagedOptions(el);
+                el._igmsSyncing = false;
+            }
+            return;
+        }
+
+        const targetStr = String(val ?? '');
+        const currentChoicesVal = typeof instance.getValue === 'function' ? instance.getValue(true) : undefined;
+        if (String(currentChoicesVal ?? '') === targetStr && el.options.length > 0 && el.options[0].value === targetStr) {
+            return;
+        }
+
+        el._igmsSyncing = true;
+        try {
+            if (typeof instance.setChoiceByValue === 'function') {
+                instance.setChoiceByValue(targetStr);
+            }
+        } finally {
+            markManagedOptions(el);
+            el._igmsSyncing = false;
+        }
+    }
+
+    function igmsSyncSelect(target) {
+        if (!target) return;
+        const el = typeof target === 'string' ? document.querySelector(target) : target;
+        if (!el) return;
+
+        if (!(el instanceof HTMLSelectElement)) {
+            if (typeof el.querySelectorAll === 'function') {
+                el.querySelectorAll('select:not([data-native-select="true"]):not(.choices__input)').forEach(igmsSyncSelect);
+            }
+            return;
+        }
+
+        if (shouldSkipSelect(el)) return;
+        if (!el.classList.contains('choices-initialized')) {
+            enhanceSingleSelect(el);
+        }
+
+        const instance = el._igmsChoices || el._choices || el.choicesInstance;
+        if (!instance) return;
+
+        syncDisabledState(el, instance);
+        const val = el._igmsPendingValue !== undefined
+            ? el._igmsPendingValue
+            : (el.multiple ? [...el.selectedOptions].map(o => o.value) : el.value);
+        applyValueToInstance(el, instance, val);
+    }
+
+    function rebuildSelectChoices(el) {
+        const instance = el._igmsChoices;
+        if (!instance || el._igmsRebuilding || el._igmsChoices !== el._choices) return;
+
+        // Snapshot options mutated dynamically by external script before Choices.destroy() restores preset options.
+        const snapshot = Array.from(el.options).map(opt => ({
+            value: opt.value,
+            text: opt.textContent,
+            selected: opt.selected,
+            disabled: opt.disabled,
+            dataset: { ...opt.dataset }
+        }));
+        const targetVal = el._igmsPendingValue !== undefined
+            ? el._igmsPendingValue
+            : (el.multiple
+                ? snapshot.filter(o => o.selected).map(o => o.value)
+                : (snapshot.find(o => o.selected)?.value ?? (snapshot[0]?.value ?? '')));
+
+        el._igmsRebuilding = true;
+        try {
+            try { instance.destroy(); } catch { }
+            el._igmsChoices = null;
+            el._choices = null;
+            el.choicesInstance = null;
+            el.classList.remove('choices-initialized');
+
+            el.innerHTML = '';
+            snapshot.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.value;
+                opt.textContent = item.text;
+                opt.disabled = item.disabled;
+                if (item.dataset) {
+                    Object.entries(item.dataset).forEach(([k, v]) => { opt.dataset[k] = v; });
+                }
+                if (el.multiple) {
+                    opt.selected = Array.isArray(targetVal) ? targetVal.includes(item.value) : item.selected;
+                } else {
+                    opt.selected = String(item.value) === String(targetVal ?? '');
+                }
+                el.appendChild(opt);
+            });
+
+            enhanceSingleSelect(el);
+        } finally {
+            delete el._igmsPendingValue;
+            el._igmsRebuilding = false;
+        }
+    }
+
+    // Intercept select.value = x on Choices-backed selects so external scripts setting .value sync immediately.
+    const nativeValueDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    if (nativeValueDesc && nativeValueDesc.configurable) {
+        Object.defineProperty(HTMLSelectElement.prototype, 'value', {
+            configurable: true,
+            enumerable: nativeValueDesc.enumerable,
+            get() {
+                return nativeValueDesc.get.call(this);
+            },
+            set(val) {
+                nativeValueDesc.set.call(this, val);
+                if (this._igmsChoices && this._igmsChoices === this._choices && !this._igmsSyncing && !this._igmsRebuilding) {
+                    const strVal = String(val ?? '');
+                    this._igmsPendingValue = strVal;
+                    applyValueToInstance(this, this._igmsChoices, strVal);
+                }
+            }
+        });
+    }
+
+    // Sync reset() forms synchronously so post-reset assignments are never overwritten.
+    if (typeof HTMLFormElement !== 'undefined' && HTMLFormElement.prototype.reset) {
+        const nativeFormReset = HTMLFormElement.prototype.reset;
+        HTMLFormElement.prototype.reset = function () {
+            const result = nativeFormReset.apply(this, arguments);
+            this.querySelectorAll('select').forEach(sel => {
+                if (!sel._igmsChoices || sel._igmsChoices !== sel._choices) return;
+                delete sel._igmsPendingValue;
+                const defaultOpt = [...sel.options].find(o => o.defaultSelected) || sel.options[0];
+                const nextVal = defaultOpt ? defaultOpt.value : nativeValueDesc.get.call(sel);
+                applyValueToInstance(sel, sel._igmsChoices, nextVal);
+            });
+            return result;
+        };
+    }
+
+    // Initialize & sync selects immediately whenever <dialog>.showModal() or .show() is invoked.
+    if (typeof HTMLDialogElement !== 'undefined') {
+        ['showModal', 'show'].forEach(method => {
+            const orig = HTMLDialogElement.prototype[method];
+            if (typeof orig !== 'function') return;
+            HTMLDialogElement.prototype[method] = function () {
+                const res = orig.apply(this, arguments);
+                igmsInitSelects(this);
+                igmsSyncSelect(this);
+                return res;
+            };
+        });
+    }
+
+    function scheduleMutationFlush() {
+        if (mutationScheduled) return;
+        mutationScheduled = true;
+        queueMicrotask(() => {
+            mutationScheduled = false;
+            const roots = [...pendingDomRoots];
+            const selectsToRebuild = [...pendingOptionSync];
+            pendingDomRoots.clear();
+            pendingOptionSync.clear();
+
+            roots.forEach(node => {
+                if (node.isConnected) igmsInitSelects(node);
+            });
+
+            selectsToRebuild.forEach(sel => {
+                if (!sel.isConnected || shouldSkipSelect(sel)) return;
+                if (!sel._igmsChoices) {
+                    enhanceSingleSelect(sel);
+                    return;
+                }
+                if (sel._igmsChoices !== sel._choices || sel._igmsRebuilding || sel._igmsSyncing) return;
+                const hasExternalOption = Array.from(sel.options).some(opt => !opt._igmsByChoices);
+                if (hasExternalOption || sel.options.length === 0) {
+                    rebuildSelectChoices(sel);
+                }
+            });
+        });
+    }
+
+    function startObserver() {
+        if (!document.body || window.__igmsSelectObserver) return;
+        const observer = new MutationObserver(mutations => {
+            for (const m of mutations) {
+                if (m.type === 'attributes' && m.target instanceof HTMLSelectElement) {
+                    if (m.target._igmsChoices && m.target._igmsChoices === m.target._choices && !m.target._igmsSyncing) {
+                        syncDisabledState(m.target, m.target._igmsChoices);
+                    }
+                    continue;
+                }
+                if (m.type !== 'childList') continue;
+
+                if (m.target instanceof HTMLSelectElement) {
+                    if (!m.target._igmsRebuilding && !m.target._igmsSyncing) {
+                        pendingOptionSync.add(m.target);
+                        scheduleMutationFlush();
+                    }
+                    continue;
+                }
+
+                if (m.target instanceof Element && m.target.closest('.choices')) continue;
+
+                for (const added of m.addedNodes) {
+                    if (!(added instanceof Element)) continue;
+                    if (added.matches('select') || added.querySelector('select')) {
+                        pendingDomRoots.add(added);
+                        scheduleMutationFlush();
+                    }
+                }
+            }
+        });
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['disabled']
+        });
+        window.__igmsSelectObserver = observer;
+    }
+
+    // Export public global APIs & preserve legacy aliases
+    window.igmsInitSelects = igmsInitSelects;
+    window.igmsSyncSelect = igmsSyncSelect;
+    window.initChoices = igmsInitSelects;
+    window.setChoicesValue = (elOrSelector, val) => {
+        const el = typeof elOrSelector === 'string' ? document.querySelector(elOrSelector) : elOrSelector;
+        if (!el) return;
+        if (!el.classList.contains('choices-initialized')) {
+            enhanceSingleSelect(el);
+        }
+        const instance = el._igmsChoices || el._choices || el.choicesInstance;
+        if (instance && typeof instance.setChoiceByValue === 'function') {
+            el._igmsPendingValue = String(val ?? '');
+            applyValueToInstance(el, instance, val);
+        } else {
+            el.value = val;
+        }
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        igmsInitSelects(document);
+        startObserver();
+    });
+    document.addEventListener('show.bs.modal', event => {
+        if (event.target) {
+            igmsInitSelects(event.target);
+            igmsSyncSelect(event.target);
+        }
+    });
+    document.addEventListener('shown.bs.modal', event => {
+        if (event.target) igmsInitSelects(event.target);
+    });
+    document.addEventListener('igms:init-choices', event => {
+        igmsInitSelects(event.detail?.root || document);
+    });
+    document.addEventListener('igms:sync-select', event => {
+        igmsSyncSelect(event.detail?.select || event.target || document);
+    });
+    if (document.readyState !== 'loading') {
+        igmsInitSelects(document);
+        startObserver();
+    }
+})();
 
 function initUserGardenAssignmentToggle() {
     document.querySelectorAll('[data-garden-assignment-section]').forEach(section => {
@@ -94,23 +481,7 @@ function initUserGardenAssignmentToggle() {
     });
 }
 
-// Global helper to update a select backed by Choices.js
-window.initChoices = initChoices;
-window.setChoicesValue = (elOrSelector, val) => {
-    const el = typeof elOrSelector === 'string' ? document.querySelector(elOrSelector) : elOrSelector;
-    if (!el) return;
-    const instance = el._choices || el.choicesInstance;
-    if (instance && typeof instance.setChoiceByValue === 'function') {
-        instance.setChoiceByValue(String(val ?? ''));
-    } else {
-        el.value = val;
-    }
-};
-
-// Bind initChoices() to DOMContentLoaded and Bootstrap's shown.bs.modal event
-document.addEventListener('DOMContentLoaded', initChoices);
-document.addEventListener('shown.bs.modal', initChoices);
-document.addEventListener('igms:init-choices', initChoices);
+// Legacy bindings kept unified cleanly via window.igmsInitSelects inside IIFE above.
 
 // Restore a saved theme when Back/Forward reuses an earlier document.
 function restoreSavedTheme() {
