@@ -119,8 +119,10 @@ public class MqttTelemetryConsumerService : BackgroundService
         var telemetryDto = JsonSerializer.Deserialize<TelemetryDto>(payload);
         if (telemetryDto == null) return;
 
+        var isSimulatorTelemetry = string.Equals(telemetryDto.DataSource, DemoDevice.DataSource, StringComparison.OrdinalIgnoreCase);
+        var isDeviceTelemetry = string.Equals(telemetryDto.DataSource, "Device", StringComparison.OrdinalIgnoreCase);
         if (DemoDevice.IsDemo(telemetryDto.DeviceId) ||
-            !string.Equals(telemetryDto.DataSource, "Device", StringComparison.OrdinalIgnoreCase) ||
+            (!isDeviceTelemetry && !isSimulatorTelemetry) ||
             topic != $"igms/telemetry/{telemetryDto.GardenId}/{telemetryDto.DeviceId}" ||
             telemetryDto.Timestamp.Kind != DateTimeKind.Utc ||
             !double.IsFinite(telemetryDto.SoilMoisture) || !double.IsFinite(telemetryDto.AirTemp) ||
@@ -196,7 +198,7 @@ public class MqttTelemetryConsumerService : BackgroundService
             LightLux = (float)telemetryDto.LightLux,
             BatteryPct = telemetryDto.BatteryPct,
             RssiDbm = telemetryDto.RssiDbm,
-            DataSource = "Device"
+            DataSource = isSimulatorTelemetry ? DemoDevice.DataSource : "Device"
         };
 
         telemetryDto.DataSource = telemetryLog.DataSource;

@@ -57,10 +57,10 @@ class Program
 
                     // Subscribe to actuator commands for this garden
                     await _mqttClient.SubscribeAsync(new MqttTopicFilterBuilder()
-                        .WithTopic("igms/actuator/+/+/command")
+                        .WithTopic($"igms/actuator/{GardenId}/{DeviceId}/command")
                         .Build());
 
-                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 📡 Subscribed to: igms/actuator/+/+/command\n");
+                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 📡 Subscribed to: igms/actuator/{GardenId}/{DeviceId}/command\n");
                 }
 
                 // Generate and publish telemetry
@@ -120,6 +120,8 @@ class Program
     private static async Task HandleCommandAsync(MqttApplicationMessageReceivedEventArgs e)
     {
         var topic = e.ApplicationMessage.Topic;
+        var expectedTopic = $"igms/actuator/{GardenId}/{DeviceId}/command";
+        if (!string.Equals(topic, expectedTopic, StringComparison.Ordinal)) return;
         var payload = Encoding.UTF8.GetString(e.ApplicationMessage.PayloadSegment);
 
         Console.WriteLine($"\n[{DateTime.Now:HH:mm:ss}] 📥 COMMAND received on topic: {topic}");
@@ -136,10 +138,9 @@ class Program
             // Simulate actuator execution delay
             await Task.Delay(1000);
 
-            // Extract garden_id and device_id from topic: igms/actuator/{garden_id}/{device_id}/command
-            var topicParts = topic.Split('/');
-            var gardenId = topicParts[2];
-            var deviceId = topicParts[3];
+            // Reply only for the configured simulated device.
+            var gardenId = GardenId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var deviceId = DeviceId;
 
             // Build and publish ACK
             var ack = new
