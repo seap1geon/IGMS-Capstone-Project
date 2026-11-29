@@ -208,6 +208,7 @@
                 @foreach (var node in gardenGroup.OrderBy(n => n.Id))
                 {
                     var parcelLabel = node.ParcelName ?? "Chưa gắn lô";
+                    var isDemo = IGMS.Domain.Entities.DemoDevice.IsDemo(node.DeviceCode);
                     var blockReason = IrrigateBlockReason(node);
                     <article class="nd-card node-card igms-interactive-item"
                              data-node-card="@node.Id"
@@ -224,6 +225,10 @@
                             <span class="nd-card-icon"><i class="bi bi-cpu"></i></span>
                             <div class="nd-card-title">
                                 <span class="nd-code">@node.DeviceCode</span>
+                                @if (isDemo)
+                                {
+                                    <span class="badge bg-info-subtle text-info-emphasis">Giả lập</span>
+                                }
                                 <span class="ig-chip @(node.ParcelName != null ? "ig-chip-blue" : "ig-chip-gray")"><i class="bi bi-bounding-box"></i>@parcelLabel</span>
                             </div>
                             <div class="nd-card-status">
@@ -275,17 +280,20 @@
                                     <i class="bi bi-gear"></i>Chi tiết &amp; cấu hình
                                 </button>
                                 @* Khóa khi mất kết nối hoặc chưa gắn lô; manager-nodes.js mở lại khi thiết bị trực tuyến hoặc đang tưới. *@
-                                <span class="mn-irrigate" data-mn-irrigate title="@blockReason">
-                                <button type="button" class="ig-btn ig-btn-sm @(blockReason == "" ? "ig-btn-primary" : "mn-btn-off")" disabled="@(blockReason != "")"
-                                        data-irrigation-open
-                                        data-node-id="@node.Id"
-                                        data-device-code="@node.DeviceCode"
-                                        data-garden-id="@node.GardenId"
-                                        data-parcel-name="@parcelLabel"
-                                        data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")">
-                                    <i class="bi bi-droplet-half"></i><span>Điều khiển tưới</span>
-                                </button>
-                                </span>
+                                @if (!isDemo)
+                                {
+                                    <span class="mn-irrigate" data-mn-irrigate title="@blockReason">
+                                        <button type="button" class="ig-btn ig-btn-sm @(blockReason == "" ? "ig-btn-primary" : "mn-btn-off")" disabled="@(blockReason != "")"
+                                                data-irrigation-open
+                                                data-node-id="@node.Id"
+                                                data-device-code="@node.DeviceCode"
+                                                data-garden-id="@node.GardenId"
+                                                data-parcel-name="@parcelLabel"
+                                                data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")">
+                                            <i class="bi bi-droplet-half"></i><span>Điều khiển tưới</span>
+                                        </button>
+                                    </span>
+                                }
                             </div>
                         </div>
                     </article>
@@ -379,9 +387,12 @@
                                     <i class="bi bi-trash me-1"></i>Xóa thiết bị
                                 </button>
                                 <div class="d-flex align-items-center gap-2">
-                                    <button type="button" class="btn btn-outline-success rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#assignRuleModal-@node.Id">
-                                        <i class="bi bi-sliders2 me-1"></i>Đặt quy tắc
-                                    </button>
+                                    @if (!isDemo)
+                                    {
+                                        <button type="button" class="btn btn-outline-success rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#assignRuleModal-@node.Id">
+                                            <i class="bi bi-sliders2 me-1"></i>Đặt quy tắc
+                                        </button>
+                                    }
                                     <button type="button" class="btn btn-primary rounded-pill px-3 shadow-sm fw-semibold" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#editDeviceModal-@node.Id">
                                         <i class="bi bi-pencil-square me-1"></i>Cấu hình
                                     </button>

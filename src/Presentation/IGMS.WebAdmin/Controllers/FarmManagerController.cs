@@ -204,7 +204,7 @@ public partial class FarmManagerController : Controller
             targetGardenId = firstGarden?.Id;
         }
 
-        if (!targetGardenId.HasValue) return Json(new { logs = Array.Empty<object>(), defaultPumpStatus = "TẮT" });
+        if (!targetGardenId.HasValue) return Json(new { logs = Array.Empty<object>(), defaultPumpStatus = "UNKNOWN" });
 
         count = Math.Clamp(count, 1, 50);
         var logs = await _context.TelemetryLogs.AsNoTracking()
@@ -228,7 +228,7 @@ public partial class FarmManagerController : Controller
             .Where(c => c.GardenId == targetGardenId.Value)
             .OrderByDescending(c => c.CommandSentAt)
             .FirstOrDefaultAsync(cancellationToken);
-        var pumpStatus = latestCmd?.Action == "ON" && (latestCmd.Status == "SUCCESS" || latestCmd.Status == "Pending") ? "ĐANG TƯỚI" : "TẮT";
+        var pumpStatus = OperationalReporting.PumpStatus(latestCmd, DateTime.UtcNow);
 
         return Json(new { logs, defaultPumpStatus = pumpStatus });
     }
@@ -588,7 +588,7 @@ public partial class FarmManagerController : Controller
                 DeviceType = d.DeviceType ?? "SensorNode",
                 Status = d.Status,
                 InstallDate = d.InstallDate,
-                FirmwareVersion = d.FirmwareVersion ?? "v1.2.4-esp32",
+                FirmwareVersion = DemoDevice.IsDemo(d.DeviceCode) ? string.Empty : d.FirmwareVersion ?? "v1.2.4-esp32",
                 Description = d.Description,
                 LastSoilMoisture = tel?.SoilMoisture,
                 LastTemp = tel?.AirTemp,
@@ -1091,7 +1091,8 @@ public partial class FarmManagerController : Controller
         var ownedGardens = await GetScopedGardens().ToListAsync();
         var ownedParcels = await GetScopedParcels().ToListAsync();
         var activeDevices = await GetScopedDevices()
-            .Where(d => d.Status == "Active" && (d.DeviceType == null || d.DeviceType != "Actuator"))
+            .Where(d => d.Status == "Active" && !d.DeviceCode.StartsWith(DemoDevice.CodePrefix)
+                && (d.DeviceType == null || d.DeviceType != "Actuator"))
             .Include(d => d.Garden)
             .Include(d => d.Parcel)
             .Include(d => d.IrrigationRule)

@@ -3,7 +3,10 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
+using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
+using IGMS.Domain.Entities;
+using IGMS.Infrastructure.Hubs;
 using IGMS.Infrastructure.Services;
 using IGMS.Persistence;
 using Microsoft.AspNetCore.Authentication;
@@ -11,9 +14,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
@@ -47,10 +52,12 @@ static class HttpChecks
         apiBuilder.Logging.ClearProviders();
         apiBuilder.WebHost.UseTestServer();
         apiBuilder.Services.AddDbContext<IGMSDbContext>(o => o.UseSqlite(connection));
+        apiBuilder.Services.AddSignalR();
         apiBuilder.Services.AddSingleton<IMqttService>(broker);
         apiBuilder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
         apiBuilder.Services.AddSingleton<IOptions<IrrigationOptions>>(Options.Create(config));
         apiBuilder.Services.AddScoped<IIrrigationCommandService, IrrigationCommandService>();
+        apiBuilder.Services.AddScoped<IManagerReportService, ManagerReportService>();
         apiBuilder.Services.AddAuthentication("qa").AddScheme<AuthenticationSchemeOptions, QaAuth>("qa", _ => { });
         apiBuilder.Services.AddAuthorization();
         apiBuilder.Services.AddSingleton(new QaIdentity(stamp, false));
@@ -93,6 +100,9 @@ static class HttpChecks
         portalBuilder.Services.AddAuthorization();
         portalBuilder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         portalBuilder.Services.AddHttpContextAccessor();
+        portalBuilder.Services.AddDbContext<IGMSDbContext>(o => o.UseSqlite(connection));
+        portalBuilder.Services.AddSingleton<IMqttService>(broker);
+        portalBuilder.Services.AddScoped<IManagerReportService, ManagerReportService>();
         portalBuilder.Services.AddHttpClient("IGMS.WebApi", (services, http) =>
         {
             http.BaseAddress = new Uri("http://localhost");
@@ -136,6 +146,153 @@ static class HttpChecks
             }
         }
         Console.WriteLine($"PASS: {count} HTTP/Identity/Razor/antiforgery checks; no real SQL/MQTT/firmware.");
+        await RunOperationalChecksAsync(connection, client, browser);
+        await RunDemoTelemetryChecksAsync(connection, api.Services, client);
+    }
+
+    private static async Task RunDemoTelemetryChecksAsync(SqliteConnection connection, IServiceProvider services, HttpClient api)
+    {
+        await using var db = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options);
+        var selected = new Parcel { GardenId = 4, Name = "QA demo parcel A" };
+        var second = new Parcel { GardenId = 4, Name = "QA demo parcel B" };
+        var unselected = new Parcel { GardenId = 4, Name = "QA unselected parcel" };
+        db.Parcels.AddRange(selected, second, unselected);
+        await db.SaveChangesAsync();
+        var code = DemoDevice.Code(4, selected.Id);
+        var secondCode = DemoDevice.Code(4, second.Id);
+        var codes = new[] { code, secondCode };
+
+        async Task RunWorkerAsync(bool enabled, int expectedCount)
+        {
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DemoTelemetry:Enabled"] = enabled.ToString(),
+                ["DemoTelemetry:ParcelIds"] = $"{selected.Id},{second.Id},{selected.Id}"
+            }).Build();
+            using var worker = new DemoTelemetryService(services.GetRequiredService<IServiceScopeFactory>(), configuration,
+                TimeProvider.System, new TelemetrySubscriptions(), services.GetRequiredService<IHubContext<TelemetryHub>>(),
+                services.GetRequiredService<ILogger<DemoTelemetryService>>());
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await worker.StartAsync(deadline.Token);
+            try
+            {
+                if (!enabled) await worker.ExecuteTask!.WaitAsync(deadline.Token);
+                while (await db.TelemetryLogs.CountAsync(t => codes.Contains(t.DeviceId), deadline.Token) < expectedCount)
+                    await Task.Delay(50, deadline.Token);
+            }
+            finally
+            {
+                await worker.StopAsync(CancellationToken.None);
+            }
+        }
+
+        void Check(bool ok, string label)
+        {
+            if (!ok) throw new Exception("FAIL demo telemetry: " + label);
+            Console.WriteLine("PASS demo telemetry: " + label);
+        }
+
+        await RunWorkerAsync(false, 0);
+        Check(!await db.Devices.AnyAsync(d => codes.Contains(d.DeviceCode)), "disabled worker creates no devices");
+        await RunWorkerAsync(true, 50);
+        var readings = await db.TelemetryLogs.Where(t => codes.Contains(t.DeviceId)).ToListAsync();
+        Check(readings.Count(t => t.DeviceId == code && t.ParcelId == selected.Id) == 25
+            && readings.Count(t => t.DeviceId == secondCode && t.ParcelId == second.Id) == 25,
+            "selected plots each receive 24 historical samples and one current sample");
+        Check(readings.All(t => t.DataSource == DemoDevice.DataSource && t.ClimateProfileId == null)
+            && !await db.Devices.AnyAsync(d => d.ParcelId == unselected.Id),
+            "source is Simulator and unselected plots are untouched");
+
+        api.DefaultRequestHeaders.Remove("X-QA-Role");
+        api.DefaultRequestHeaders.Add("X-QA-Role", "Farmer");
+        var dashboard = await api.GetFromJsonAsync<IGMS.WebApi.Controllers.FarmerDashboardDto>("/api/farmer/dashboard");
+        Check(dashboard?.Devices.Count(d => codes.Contains(d.DeviceCode) && d.AirTemperature.HasValue) == 2
+            && dashboard.Devices.Any(d => d.DeviceCode == "QA_NODE"), "Farmer dashboard returns real and simulated devices together");
+        var targets = await api.GetFromJsonAsync<IrrigationTargets>("/api/irrigation/targets");
+        Check(targets?.Devices.Any(d => d.DeviceId == "QA_NODE") == true
+            && targets.Devices.All(d => !DemoDevice.IsDemo(d.DeviceId)), "irrigation target list reserves controls for actual hardware");
+        await RunWorkerAsync(true, 52);
+        Check(await db.TelemetryLogs.CountAsync(t => codes.Contains(t.DeviceId)) == 52
+            && await db.Devices.CountAsync(d => codes.Contains(d.DeviceCode)) == 2,
+            "restarting the worker does not recreate devices or seed history twice");
+    }
+
+    private static async Task RunOperationalChecksAsync(SqliteConnection connection, HttpClient api, HttpClient portal)
+    {
+        var checks = 0;
+        void Check(bool ok, string label)
+        {
+            if (!ok) throw new Exception("FAIL operations: " + label);
+            Console.WriteLine("PASS operations: " + label);
+            checks++;
+        }
+        await using var db = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options);
+        var parcel = await db.Parcels.SingleAsync(p => p.GardenId == 4);
+        var start = DateTime.UtcNow.Date.AddDays(-3).AddHours(8);
+        var end = start.AddHours(1);
+        var oldProfile = new ParcelClimateProfile { ParcelId = parcel.Id, Approved = true, EffectiveAt = start.AddDays(-2), HighTemperatureC = 20, LowHumidityRh = 80 };
+        var newProfile = new ParcelClimateProfile { ParcelId = parcel.Id, Approved = true, EffectiveAt = start.AddMinutes(20), HighTemperatureC = 25, LowHumidityRh = 70 };
+        db.ParcelClimateProfiles.AddRange(oldProfile, newProfile);
+        await db.SaveChangesAsync();
+        TelemetryLog Sample(int? profileId, int minute, float temperature, float humidity, bool measured = true) => new()
+        {
+            GardenId = 4, ParcelId = parcel.Id, DeviceId = "QA_NODE", Timestamp = start.AddMinutes(minute), ClimateProfileId = profileId,
+            AirTemp = temperature, AirHumidity = humidity, AirTemperatureMeasured = measured, AirHumidityMeasured = measured,
+            SoilMoisture = 70, DataSource = "Device"
+        };
+        // Same readings, different historical profile: first fails, second passes.
+        db.TelemetryLogs.AddRange(Sample(oldProfile.Id, 5, 23, 75), Sample(newProfile.Id, 25, 23, 75),
+            Sample(newProfile.Id, 35, 0, 0, false), Sample(null, 45, 23, 75));
+        IrrigationCommandLog Command(string action, string status, int duration, int minute, string source = "Manual") => new()
+        {
+            GardenId = 4, ParcelId = parcel.Id, DeviceId = "QA_NODE", RelayId = 1, CommandId = Guid.NewGuid().ToString(),
+            Action = action, Status = status, DurationSec = duration, CommandSentAt = start.AddMinutes(minute), CommandSource = source
+        };
+        db.IrrigationCommandLogs.AddRange(Command("ON", "Acknowledged", 60, 6), Command("ON", "COMPLETED", 120, 7, "Automatic"),
+            Command("OFF", "SUCCESS", 60, 8), Command("ON", "Pending", 60, 9), Command("ON", "TIMEOUT", 60, 10));
+        await db.SaveChangesAsync();
+        string Range(DateTime from, DateTime to) => $"from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}&parcelId={parcel.Id}";
+        var range = Range(start, end);
+        void Role(HttpClient c, string role) { c.DefaultRequestHeaders.Remove("X-QA-Role"); c.DefaultRequestHeaders.Add("X-QA-Role", role); }
+        Role(api, "Farmer"); Role(portal, "Farmer");
+        var farmer = await api.GetFromJsonAsync<IGMS.WebApi.Controllers.FarmerReportSummaryDto>("/api/farmer/reports/summary?" + range);
+        Check(farmer is { TotalIrrigationCount: 2, TotalIrrigationMinutes: 3, AutoIrrigationCount: 1, ManualIrrigationCount: 1 }, "Farmer summary counts only confirmed starts (3 requested minutes)");
+        Check(farmer?.OptimalClimatePercentage == 50, "Farmer summary evaluates recorded profile revisions, excludes missing values");
+        var empty = await api.GetFromJsonAsync<IGMS.WebApi.Controllers.FarmerReportSummaryDto>("/api/farmer/reports/summary?" + Range(start.AddDays(-1), end.AddDays(-1)));
+        Check(empty is { OptimalClimatePercentage: null, TelemetryCount: 0 }, "Farmer summary returns null for missing measurements");
+        var points = await api.GetFromJsonAsync<List<IGMS.WebApi.Controllers.EnvironmentReportPoint>>("/api/farmer/reports/environment?" + range);
+        Check(points?.Sum(p => p.IrrigationMinutes) == 3, "Farmer chart reports only confirmed start minutes");
+        var forwarded = await portal.GetFromJsonAsync<IGMS.WebApi.Controllers.FarmerReportSummaryDto>("/Farmer/ReportSummary?" + range);
+        Check(forwarded?.TotalIrrigationCount == 2 && forwarded?.OptimalClimatePercentage == 50, "Portal Farmer proxy preserves report values");
+        var html = await portal.GetStringAsync("/Farmer/Reports");
+        Check(html.Contains("kpiOptimalClimate") && html.Contains("kpiIrrigationTotalMinutes"), "Actual Farmer report Razor page renders KPI markup");
+        Role(api, "FarmManager"); Role(portal, "FarmManager");
+        var manager = await api.GetFromJsonAsync<ManagerReportSummaryDto>("/api/manager/reports/summary?" + range);
+        Check(manager is { TotalIrrigationCount: 2, TotalIrrigationMinutes: 3, OptimalClimatePercentage: 50 }, "Manager API summary matches Farmer for the same parcel");
+        var series = await api.GetFromJsonAsync<ManagerReportSeriesDto>("/api/manager/reports/series?" + range);
+        Check(series?.Points.Sum(p => p.IrrigationMinutes) == 3, "Manager chart reports only confirmed start minutes");
+        var managerPortal = await portal.GetFromJsonAsync<ManagerReportSummaryDto>("/FarmManager/AnalyticsSummary?" + range);
+        Check(managerPortal?.TotalIrrigationCount == 2 && managerPortal?.OptimalClimatePercentage == 50, "Manager portal summary matches API");
+        Role(api, "Farmer");
+        // Separate actuator avoids timestamps from the earlier advancing fake clock.
+        db.Devices.Add(new Device { GardenId = 4, ParcelId = parcel.Id, DeviceCode = "QA_REPORT_PUMP", DeviceType = "Actuator", Status = "Active" });
+        var pump = Command("ON", "Pending", 60, 0);
+        pump.DeviceId = "QA_REPORT_PUMP";
+        pump.CommandSentAt = DateTime.UtcNow;
+        db.IrrigationCommandLogs.Add(pump);
+        await db.SaveChangesAsync();
+        async Task<string?> Status() => (await api.GetFromJsonAsync<IGMS.WebApi.Controllers.FarmerDashboardDto>("/api/farmer/dashboard"))?.Devices.Single(d => d.DeviceCode == "QA_REPORT_PUMP").PumpStatus;
+        Check(await Status() == "PENDING", "Dashboard distinguishes pending start");
+        pump.Status = "Acknowledged"; pump.ExecutedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        Check(await Status() == "ON", "Dashboard displays acknowledged start in duration window");
+        pump.ExecutedAt = DateTime.UtcNow.AddMinutes(-5);
+        await db.SaveChangesAsync();
+        Check(await Status() == "UNKNOWN", "Dashboard does not assert physical OFF after elapsed duration");
+        pump.Status = "COMPLETED";
+        await db.SaveChangesAsync();
+        Check(await Status() == "OFF", "Dashboard displays explicit completion as OFF");
+        Console.WriteLine($"PASS: {checks} operational HTTP/Razor checks using isolated SQLite fixtures.");
     }
 }
 

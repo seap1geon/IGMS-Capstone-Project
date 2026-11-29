@@ -121,7 +121,7 @@ internal class LegacyFarmerDataController : Controller
             .Where(c => c.GardenId == gardenId)
             .OrderByDescending(c => c.CommandSentAt)
             .FirstOrDefaultAsync(cancellationToken);
-        var pumpStatus = latestCmd?.Action == "ON" && (latestCmd.Status == "SUCCESS" || latestCmd.Status == "Pending") ? "ĐANG TƯỚI" : "TẮT";
+        var pumpStatus = OperationalReporting.PumpStatus(latestCmd, DateTime.UtcNow);
 
         return Json(new { logs, defaultPumpStatus = pumpStatus });
     }

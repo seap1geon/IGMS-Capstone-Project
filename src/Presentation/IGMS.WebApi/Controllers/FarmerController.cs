@@ -55,14 +55,15 @@ public class FarmerController : ControllerBase
             if (EnforceParcelAccess && reading?.ParcelId != d.ParcelId) reading = null;
             var hasCmd = latestDevCommands.TryGetValue(d.DeviceCode, out var dCmd) &&
                 (!EnforceParcelAccess || dCmd.ParcelId == d.ParcelId);
-            bool isIrrigating = hasCmd && dCmd != null && dCmd.Action == "ON" && dCmd.Status != "FAILED" && dCmd.Status != "COMPLETED" && dCmd.Status != "TIMEOUT" && dCmd.CommandSentAt.AddSeconds(dCmd.DurationSec) > nowUtc;
-            int remainingSec = isIrrigating ? Math.Max(0, (int)(dCmd!.CommandSentAt.AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
+            var pumpStatus = OperationalReporting.PumpStatus(hasCmd ? dCmd : null, nowUtc);
+            bool isIrrigating = pumpStatus == "ON";
+            int remainingSec = isIrrigating ? Math.Max(0, (int)((dCmd!.ExecutedAt ?? dCmd.CommandSentAt).AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
             string? parcelName = d.ParcelId.HasValue && parcelMap.TryGetValue(d.ParcelId.Value, out var p) ? p.Name : null;
             return new FarmerDeviceDto(
                 d.Id, d.DeviceCode, d.DeviceType, d.Status,
                 reading?.Timestamp != null ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc) : null,
                 reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity,
-                isIrrigating, remainingSec, isIrrigating ? "ON" : "OFF",
+                isIrrigating, remainingSec, pumpStatus,
                 reading?.LightLux, reading?.BatteryPct, reading?.RssiDbm,
                 d.ParcelId, parcelName
             );
@@ -207,7 +208,7 @@ public class FarmerController : ControllerBase
         if (parcelId.HasValue) telemetryQuery = telemetryQuery.Where(t => t.ParcelId == parcelId.Value);
         if (!string.IsNullOrWhiteSpace(deviceId)) telemetryQuery = telemetryQuery.Where(t => t.DeviceId == deviceId);
 
-        var commandsQuery = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= from && c.CommandSentAt <= to && (c.Status == "SUCCESS" || c.Status == "Acknowledged"));
+        var commandsQuery = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= from && c.CommandSentAt <= to).ConfirmedStarts();
         if (parcelId.HasValue) commandsQuery = commandsQuery.Where(c => c.ParcelId == parcelId.Value);
         if (!string.IsNullOrWhiteSpace(deviceId)) commandsQuery = commandsQuery.Where(c => c.DeviceId == deviceId);
 
@@ -310,14 +311,14 @@ public class FarmerController : ControllerBase
             avgHum = Math.Round(await telemetry.AverageAsync(t => (double)t.AirHumidity, cancellationToken), 1);
             avgLight = Math.Round(await telemetry.AverageAsync(t => (double)t.LightLux, cancellationToken), 1);
 
-            var optimalCount = await telemetry.CountAsync(t => t.AirTemp >= 15 && t.AirTemp <= 25 && t.SoilMoisture >= 60 && t.SoilMoisture <= 75, cancellationToken);
-            optimalPct = Math.Round(optimalCount * 100.0 / count, 1);
+            optimalPct = await _db.ClimateComplianceAsync(telemetry, cancellationToken);
         }
 
-        var totalIrrigationCount = await commands.CountAsync(c => c.Status == "SUCCESS" || c.Status == "Acknowledged", cancellationToken);
-        var autoIrrigationCount = await commands.CountAsync(c => c.CommandSource == "Automatic" && (c.Status == "SUCCESS" || c.Status == "Acknowledged"), cancellationToken);
-        var manualIrrigationCount = await commands.CountAsync(c => c.CommandSource == "Manual" && (c.Status == "SUCCESS" || c.Status == "Acknowledged"), cancellationToken);
-        var totalIrrigationSec = await commands.Where(c => c.Status == "SUCCESS" || c.Status == "Acknowledged").SumAsync(c => (int?)c.DurationSec, cancellationToken) ?? 0;
+        var starts = commands.ConfirmedStarts();
+        var totalIrrigationCount = await starts.CountAsync(cancellationToken);
+        var autoIrrigationCount = await starts.CountAsync(c => c.CommandSource == "Automatic", cancellationToken);
+        var manualIrrigationCount = await starts.CountAsync(c => c.CommandSource == "Manual", cancellationToken);
+        var totalIrrigationSec = await starts.SumAsync(c => (int?)c.DurationSec, cancellationToken) ?? 0;
         var totalIrrigationMinutes = Math.Round(totalIrrigationSec / 60.0, 1);
 
         var alertCount = await alerts.CountAsync(cancellationToken);
@@ -328,7 +329,7 @@ public class FarmerController : ControllerBase
         var parcels = await VisibleParcels(gardenId).OrderBy(p => p.Name).ToListAsync(cancellationToken);
         var allDevices = await VisibleDevices(gardenId).ToListAsync(cancellationToken);
         var gardenTelemetry = VisibleTelemetry(gardenId).Where(t => t.Timestamp >= start && t.Timestamp <= end);
-        var gardenCommands = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= start && c.CommandSentAt <= end && (c.Status == "SUCCESS" || c.Status == "Acknowledged"));
+        var gardenCommands = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= start && c.CommandSentAt <= end).ConfirmedStarts();
         var gardenAlerts = VisibleAlerts(gardenId).Where(a => a.TriggeredAt >= start && a.TriggeredAt <= end);
 
         var parcelTelemetryGroup = await gardenTelemetry
@@ -417,7 +418,7 @@ public class FarmerController : ControllerBase
         }
 
         // Recent 5 Irrigations
-        var recentCmds = await commands
+        var recentCmds = await starts
             .OrderByDescending(c => c.CommandSentAt)
             .Take(5)
             .ToListAsync(cancellationToken);
@@ -437,9 +438,9 @@ public class FarmerController : ControllerBase
 
         // Smart Insights (2-3 concise insights)
         var insights = new List<string>();
-        if (count > 0)
+        if (optimalPct.HasValue)
         {
-            insights.Add($"Vi khí hậu đạt chuẩn sinh trưởng sâm Ngọc Linh {optimalPct}% thời gian (Độ ẩm đất TB {avgSoil}%, nhiệt độ TB {avgTemp}°C).");
+            insights.Add($"{optimalPct}% mẫu đủ dữ liệu đạt ngưỡng nhiệt độ và độ ẩm không khí theo hồ sơ khí hậu tại thời điểm đo.");
         }
         else
         {
@@ -448,7 +449,7 @@ public class FarmerController : ControllerBase
 
         if (totalIrrigationCount > 0)
         {
-            insights.Add($"Đã kích hoạt {totalIrrigationCount} chu kỳ tưới ({autoIrrigationCount} tự động, {manualIrrigationCount} thủ công) với tổng thời lượng {totalIrrigationMinutes} phút cấp ẩm.");
+            insights.Add($"Đã xác nhận {totalIrrigationCount} lệnh bật tưới ({autoIrrigationCount} tự động, {manualIrrigationCount} thủ công), tổng thời lượng yêu cầu {totalIrrigationMinutes} phút; chưa phải thời lượng thực đo.");
         }
         else
         {
@@ -462,11 +463,11 @@ public class FarmerController : ControllerBase
         }
         else if (alertCount > 0)
         {
-            insights.Add($"Ghi nhận {alertCount} cảnh báo ({ackAlertCount} đã xử lý), cảm biến hoạt động với độ tin cậy {sensorQuality ?? 100}%.");
+            insights.Add($"Ghi nhận {alertCount} cảnh báo ({ackAlertCount} đã xác nhận).");
         }
         else
         {
-            insights.Add($"Hệ thống vận hành an toàn và ổn định, độ tin cậy telemetry đạt {sensorQuality ?? 100}%.");
+            insights.Add(sensorQuality.HasValue ? $"Tỷ lệ mẫu trong phạm vi kiểm tra dữ liệu: {sensorQuality}%." : "Chưa đủ dữ liệu để đánh giá chất lượng telemetry.");
         }
 
         return Ok(new FarmerReportSummaryDto(
@@ -571,7 +572,7 @@ public class FarmerController : ControllerBase
                 timestamp = DateTime.SpecifyKind(t.Timestamp, DateTimeKind.Utc),
                 t.DeviceId, t.ParcelId, t.AirTemp, t.AirHumidity, t.SoilMoisture, t.LightLux, t.BatteryPct, t.RssiDbm
             }),
-            defaultPumpStatus = command?.Action == "ON" && command.Status is "SUCCESS" or "Acknowledged" or "Pending" ? "ĐANG TƯỚI" : "TẮT"
+            defaultPumpStatus = OperationalReporting.PumpStatus(command, DateTime.UtcNow)
         });
     }
 

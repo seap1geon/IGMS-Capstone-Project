@@ -246,7 +246,7 @@
             this.set('optimal', fmt(optimal));
             this.setWidth('optimal-bar', optimal ?? 0);
             this.set('samples', `${(s.telemetryCount || 0).toLocaleString('vi-VN')} bản ghi`);
-            if (!hasData) { this.setTone('kpi-climate', 'neutral'); this.setChip('optimal-chip', 'Chưa có DL', 'muted'); }
+            if (!hasData || optimal == null) { this.setTone('kpi-climate', 'neutral'); this.setChip('optimal-chip', 'Chưa đủ DL', 'muted'); }
             else if (optimal >= 70) { this.setTone('kpi-climate', 'good'); this.setChip('optimal-chip', 'Rất tốt', 'good'); }
             else if (optimal >= 40) { this.setTone('kpi-climate', 'warn'); this.setChip('optimal-chip', 'Cần theo dõi', 'warn'); }
             else { this.setTone('kpi-climate', 'bad'); this.setChip('optimal-chip', 'Cần chú ý', 'bad'); }
@@ -383,7 +383,7 @@
                 ['Nhiệt độ thấp nhất / cao nhất (°C)', `${num(s.minAirTemperature)} / ${num(s.maxAirTemperature)}`],
                 ['Độ ẩm không khí TB (%)', num(s.averageAirHumidity)],
                 ['Số lần tưới (tự động / thủ công)', `${s.totalIrrigationCount} (${s.autoIrrigationCount} / ${s.manualIrrigationCount})`],
-                ['Tổng thời gian tưới (phút)', num(s.totalIrrigationMinutes)],
+                ['Tổng thời lượng tưới yêu cầu (phút)', num(s.totalIrrigationMinutes)],
                 ['Cảnh báo (đã xử lý / tổng)', `${s.acknowledgedAlertCount} / ${s.alertCount}`],
                 ['Dữ liệu cảm biến hợp lệ (%)', num(s.sensorDataQuality)],
                 ['Số bản ghi cảm biến', s.telemetryCount],

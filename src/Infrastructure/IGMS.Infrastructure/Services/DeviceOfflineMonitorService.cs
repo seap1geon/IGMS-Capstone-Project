@@ -38,7 +38,8 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IGMSDbContext>();
         var devices = await db.Devices.AsNoTracking()
-            .Where(device => device.Status == "Active" && !device.IsDeleted && !device.Garden.IsDeleted)
+            .Where(device => device.Status == "Active" && !device.IsDeleted && !device.Garden.IsDeleted
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix))
             .Select(device => new
             {
                 device.DeviceCode,
