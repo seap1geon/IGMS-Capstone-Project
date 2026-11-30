@@ -104,10 +104,10 @@ public sealed class FarmStaffPage : ManagerSubPage
 
     private void RenderFarmers(int gardenId, GardenStaffModel staff)
     {
-        _content.Children.Add(ManagerUi.SectionLabel($"Farmer ({staff.Farmers.Count})"));
+        _content.Children.Add(ManagerUi.SectionLabel($"Nông hộ ({staff.Farmers.Count})"));
         if (staff.Farmers.Count == 0)
         {
-            _content.Children.Add(ManagerUi.Empty("Vườn chưa có Farmer", "Nhấn nút + để thêm Farmer có sẵn hoặc mời tài khoản mới qua email."));
+            _content.Children.Add(ManagerUi.Empty("Vườn chưa có nông hộ", "Nhấn nút + để thêm nông hộ có sẵn hoặc mời tài khoản mới qua email."));
             return;
         }
 

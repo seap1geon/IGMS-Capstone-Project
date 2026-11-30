@@ -311,7 +311,7 @@
                                         <div class="d-flex align-items-center gap-2">
                                             <h5 class="modal-title fw-bold text-dark mb-0 font-monospace">@node.DeviceCode</h5>
                                             <span class="badge @(node.IsOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle") rounded-pill px-2.5 py-1 small fw-semibold">
-                                                <i class="bi bi-dot"></i>@(node.IsOnline ? "Online" : "Offline")
+                                                <i class="bi bi-dot"></i>@(node.IsOnline ? "Trực tuyến" : "Mất kết nối")
                                             </span>
                                         </div>
                                         <small class="text-muted">@(node.ParcelName ?? "Chưa gắn lô") · @node.GardenName</small>
@@ -422,7 +422,7 @@
                                             <small class="text-muted" style="font-size: 0.72rem;">Mã định danh #@node.Id · Cập nhật cấu hình</small>
                                         </div>
                                     </div>
-                                    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Đóng"></button>
                                 </div>
                                 <div class="modal-body p-3">
                                     @{ var editFormOpen = (string?)TempData["DeviceForm_OpenModal"] == $"#editDeviceModal-{node.Id}"; var editCodeError = editFormOpen && (string?)TempData["DeviceForm_CodeError"] == "1"; }
@@ -514,7 +514,7 @@
                                             <small class="text-muted" style="font-size: 0.75rem;">Phân khu: @(node.ParcelName ?? "Chưa gắn lô")</small>
                                         </div>
                                     </div>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                                 </div>
                                 <div class="modal-body p-4">
                                     <div class="mb-3">
@@ -565,7 +565,7 @@
                                         </div>
                                         <h6 class="modal-title fw-bold text-danger mb-0">Xóa Thiết Bị</h6>
                                     </div>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                                 </div>
                                 <div class="modal-body p-3 text-center">
                                     <p class="text-secondary small mb-2">Bạn có chắc chắn muốn xóa nút thiết bị này không?</p>
@@ -888,7 +888,7 @@
                             <small class="text-muted" style="font-size: 0.72rem;">Liên kết mạch ESP32 với vườn sâm & đặt quy tắc tưới</small>
                         </div>
                     </div>
-                    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body p-3">
                     @{ var addFormOpen = (string?)TempData["DeviceForm_OpenModal"] == "#addDeviceModal"; var addCodeError = addFormOpen && (string?)TempData["DeviceForm_CodeError"] == "1"; }

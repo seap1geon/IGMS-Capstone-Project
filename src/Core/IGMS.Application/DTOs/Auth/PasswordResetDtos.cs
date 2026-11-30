@@ -7,8 +7,8 @@ namespace IGMS.Application.DTOs.Auth;
 /// </summary>
 public class ForgotPasswordRequestDto
 {
-    [Required(ErrorMessage = "Email is required.")]
-    [EmailAddress(ErrorMessage = "Invalid email format.")]
+    [Required(ErrorMessage = "Vui lòng nhập email.")]
+    [EmailAddress(ErrorMessage = "Định dạng email không hợp lệ.")]
     public string Email { get; set; } = string.Empty;
 }
 
@@ -17,14 +17,14 @@ public class ForgotPasswordRequestDto
 /// </summary>
 public class ResetPasswordRequestDto
 {
-    [Required(ErrorMessage = "Email is required.")]
-    [EmailAddress(ErrorMessage = "Invalid email format.")]
+    [Required(ErrorMessage = "Vui lòng nhập email.")]
+    [EmailAddress(ErrorMessage = "Định dạng email không hợp lệ.")]
     public string Email { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Token is required.")]
+    [Required(ErrorMessage = "Vui lòng nhập mã xác nhận.")]
     public string Token { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "New password is required.")]
-    [MinLength(6, ErrorMessage = "Password must be at least 6 characters long.")]
+    [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới.")]
+    [MinLength(6, ErrorMessage = "Mật khẩu phải có ít nhất 6 ký tự.")]
     public string NewPassword { get; set; } = string.Empty;
 }

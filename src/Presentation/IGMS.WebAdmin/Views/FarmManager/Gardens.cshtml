@@ -759,11 +759,11 @@
                 <input class="form-check-input mt-0 parcel-device-checkbox" type="checkbox" name="DeviceIds" value="@device.Id" id="device-choice-@garden.Id-@device.Id" style="cursor: pointer; width: 13px; height: 13px;">
                 <label class="form-check-label mb-0 d-flex align-items-center gap-2" for="device-choice-@garden.Id-@device.Id" style="cursor: pointer;">
                     <span class="device-code-compact">@device.DeviceCode</span>
-                    <span class="device-type-badge-compact @badgeClass">@devType</span>
+                    <span class="device-type-badge-compact @badgeClass">@WebAdminDisplay.DeviceTypeLabel(device.DeviceType)</span>
                 </label>
             </div>
             <div class="d-flex align-items-center gap-1 @(isPending ? "text-muted" : "text-success")" style="font-size: 11px;">
-                <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Online")
+                <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Đang kết nối")
             </div>
         </div>
     }

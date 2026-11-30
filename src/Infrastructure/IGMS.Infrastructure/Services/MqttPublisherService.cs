@@ -51,7 +51,7 @@ public class MqttPublisherService : IMqttService
     public async Task PublishIrrigationCommandAsync(int gardenId, string deviceId, IrrigationCommandDto command, CancellationToken cancellationToken = default)
     {
         if (DemoDevice.IsDemo(deviceId))
-            throw new InvalidOperationException("A demonstration device cannot receive irrigation commands.");
+            throw new InvalidOperationException("Thiết bị mô phỏng không thể nhận lệnh tưới.");
 
         await EnsureConnectedAsync(cancellationToken);
 

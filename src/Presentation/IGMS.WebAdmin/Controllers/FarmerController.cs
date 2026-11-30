@@ -80,17 +80,28 @@ internal class LegacyFarmerDataController : Controller
             .GroupBy(t => t.DeviceId).Select(g => g.OrderByDescending(t => t.Timestamp).First()).ToListAsync(cancellationToken);
         var readings = latest.ToDictionary(t => t.DeviceId);
         var command = await _db.IrrigationCommandLogs.AsNoTracking().Where(c => c.GardenId == gardenId).OrderByDescending(c => c.CommandSentAt).FirstOrDefaultAsync(cancellationToken);
+        var nowUtc = DateTime.UtcNow;
         return Json(new FarmerDashboardDto(garden.Id, garden.Name, garden.Location,
             latest.Count == 0 ? null : latest.Average(t => t.SoilMoisture), latest.Count == 0 ? null : latest.Average(t => t.AirTemp), latest.Count == 0 ? null : latest.Average(t => t.AirHumidity),
             command?.Status, command?.Action, await _db.AlertLogs.CountAsync(a => a.GardenId == gardenId && !a.IsAcknowledged, cancellationToken),
-            devices.Select(d => new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status,
-                readings.TryGetValue(d.DeviceCode, out var reading) ? reading.Timestamp : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.SoilMoisture : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirTemp : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.AirHumidity : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.LightLux : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.BatteryPct : null,
-                readings.TryGetValue(d.DeviceCode, out reading) ? reading.RssiDbm : null)).ToList(),
+            devices.Select(d => {
+                DateTime? lastTelemetryUtc = readings.TryGetValue(d.DeviceCode, out var reading)
+                    ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc)
+                    : null;
+                bool isOnline = !string.Equals(d.Status, "Disabled", StringComparison.OrdinalIgnoreCase)
+                    && lastTelemetryUtc.HasValue
+                    && (nowUtc - lastTelemetryUtc.Value) <= MonitoringRules.OnlineWindow;
+                return new FarmerDeviceDto(d.Id, d.DeviceCode, d.DeviceType, d.Status,
+                    lastTelemetryUtc,
+                    reading?.SoilMoisture,
+                    reading?.AirTemp,
+                    reading?.AirHumidity,
+                    reading?.LightLux,
+                    reading?.BatteryPct,
+                    reading?.RssiDbm,
+                    IsOnline: isOnline,
+                    LastTelemetryUtc: lastTelemetryUtc);
+            }).ToList(),
             Parcels: null,
             LightLux: latest.Count == 0 ? null : latest.Average(t => t.LightLux)));
     }
@@ -153,11 +164,11 @@ internal class LegacyFarmerDataController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateIrrigationCommand([FromBody] FarmerIrrigationRequest request, CancellationToken cancellationToken)
     {
-        if (request.RelayId is < 1 or > 16 || request.DurationSec is < 1 or > 2700 || request.Action is not ("ON" or "OFF")) return BadRequest(new { message = "Invalid relay, action, or duration." });
+        if (request.RelayId is < 1 or > 16 || request.DurationSec is < 1 or > 2700 || request.Action is not ("ON" or "OFF")) return BadRequest(new { message = "Thông số relay, thao tác hoặc thời lượng không hợp lệ." });
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == request.DeviceId && d.GardenId == gardenId && !d.IsDeleted && d.Status == "Active", cancellationToken);
-        if (device is null) return NotFound(new { message = "Active device not found in your garden." });
-        if (await _db.IrrigationCommandLogs.AnyAsync(c => c.GardenId == gardenId && c.DeviceId == request.DeviceId && c.RelayId == request.RelayId && c.Action == "ON" && c.CommandSentAt >= DateTime.UtcNow.AddMinutes(-1) && c.Status == "Pending", cancellationToken)) return Conflict(new { message = "A command for this relay is already pending." });
+        if (device is null) return NotFound(new { message = "Không tìm thấy thiết bị đang hoạt động trong vườn của bạn." });
+        if (await _db.IrrigationCommandLogs.AnyAsync(c => c.GardenId == gardenId && c.DeviceId == request.DeviceId && c.RelayId == request.RelayId && c.Action == "ON" && c.CommandSentAt >= DateTime.UtcNow.AddMinutes(-1) && c.Status == "Pending", cancellationToken)) return Conflict(new { message = "Lệnh tưới cho kênh này đang chờ xử lý." });
         var commandId = $"CMD-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
         _db.IrrigationCommandLogs.Add(new IrrigationCommandLog { CommandId = commandId, GardenId = gardenId, DeviceId = request.DeviceId, RelayId = request.RelayId, Action = request.Action, DurationSec = request.DurationSec, Status = "Pending", CommandSource = "Manual", RequestedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier), CommandSentAt = DateTime.UtcNow });
         await _db.SaveChangesAsync(cancellationToken);
@@ -168,7 +179,7 @@ internal class LegacyFarmerDataController : Controller
     [HttpGet]
     public async Task<IActionResult> EnvironmentReport(DateTime from, DateTime to, CancellationToken cancellationToken)
     {
-        if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Choose a valid range up to 92 days." });
+        if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Vui lòng chọn khoảng thời gian hợp lệ tối đa 92 ngày." });
         var gardenId = await GetGardenIdAsync(cancellationToken);
         var points = await _db.TelemetryLogs.AsNoTracking().Where(t => t.GardenId == gardenId && t.Timestamp >= from && t.Timestamp <= to).GroupBy(t => t.Timestamp.Date).OrderBy(g => g.Key)
             .Select(g => new EnvironmentReportPoint(g.Key, g.Average(t => (double)t.SoilMoisture), g.Average(t => (double)t.AirTemp), g.Average(t => (double)t.AirHumidity), g.Average(t => (double)t.LightLux), 0)).ToListAsync(cancellationToken);
@@ -219,9 +230,9 @@ internal class LegacyFarmerDataController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateJournal([FromBody] UpsertFarmerJournalRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "An activity type is required." });
+        if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "Vui lòng nhập loại hoạt động canh tác." });
         var gardenId = await GetGardenIdAsync(cancellationToken);
-        if (request.ParcelId.HasValue && !await _db.Parcels.AnyAsync(p => p.Id == request.ParcelId && p.GardenId == gardenId && !p.IsDeleted, cancellationToken)) return BadRequest(new { message = "The parcel is not in your garden." });
+        if (request.ParcelId.HasValue && !await _db.Parcels.AnyAsync(p => p.Id == request.ParcelId && p.GardenId == gardenId && !p.IsDeleted, cancellationToken)) return BadRequest(new { message = "Lô canh tác không thuộc vườn của bạn." });
         var entry = new FarmingJournal { GardenId = gardenId, ParcelId = request.ParcelId, UserId = User.FindFirstValue(ClaimTypes.NameIdentifier), EntryDate = request.EntryDate == default ? DateTime.UtcNow : request.EntryDate, ActivityType = request.ActivityType.Trim(), Notes = request.Notes?.Trim(), PhotoUrl = request.PhotoUrl?.Trim(), CreatedAt = DateTime.UtcNow };
         _db.FarmingJournals.Add(entry); await _db.SaveChangesAsync(cancellationToken);
         return CreatedAtAction(nameof(JournalsData), new FarmerJournalDto(entry.Id, entry.ParcelId, entry.EntryDate, entry.ActivityType, entry.Notes, entry.PhotoUrl, entry.UserId));
@@ -233,8 +244,8 @@ internal class LegacyFarmerDataController : Controller
     {
         var gardenId = await GetGardenIdAsync(cancellationToken); var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var entry = await _db.FarmingJournals.FirstOrDefaultAsync(j => j.Id == id && j.GardenId == gardenId && j.UserId == userId && !j.IsDeleted, cancellationToken);
-        if (entry is null) return NotFound(); if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "An activity type is required." });
-        if (request.ParcelId.HasValue && !await _db.Parcels.AnyAsync(p => p.Id == request.ParcelId && p.GardenId == gardenId && !p.IsDeleted, cancellationToken)) return BadRequest(new { message = "The parcel is not in your garden." });
+        if (entry is null) return NotFound(); if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "Vui lòng nhập loại hoạt động canh tác." });
+        if (request.ParcelId.HasValue && !await _db.Parcels.AnyAsync(p => p.Id == request.ParcelId && p.GardenId == gardenId && !p.IsDeleted, cancellationToken)) return BadRequest(new { message = "Lô canh tác không thuộc vườn của bạn." });
         entry.ParcelId = request.ParcelId; entry.EntryDate = request.EntryDate == default ? entry.EntryDate : request.EntryDate; entry.ActivityType = request.ActivityType.Trim(); entry.Notes = request.Notes?.Trim(); entry.PhotoUrl = request.PhotoUrl?.Trim(); entry.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(cancellationToken); return NoContent();
     }
@@ -268,12 +279,12 @@ internal class LegacyFarmerDataController : Controller
             }
         }
 
-        throw new InvalidOperationException("The farmer is not assigned to a garden.");
+        throw new InvalidOperationException("Nông hộ chưa được phân công vào vườn nào.");
     }
 }
 
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", int? ParcelId = null, string? ParcelName = null);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null);
 public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
@@ -363,7 +374,7 @@ public class FarmerController : Controller
         catch (HttpRequestException ex)
         {
             _logger.LogError(ex, "Unable to forward farmer request to WebApi: {Path}", path);
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "WebApi is unavailable." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Dịch vụ máy chủ API hiện chưa sẵn sàng." });
         }
     }
 }

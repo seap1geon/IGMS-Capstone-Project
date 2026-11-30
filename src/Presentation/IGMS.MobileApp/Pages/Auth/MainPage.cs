@@ -22,9 +22,9 @@ public sealed class MainPage : ContentPage
         Shell.SetNavBarIsVisible(this, false);
 
         EmailEntry = new Entry { Placeholder = "Email", Keyboard = Keyboard.Email };
-        PasswordEntry = new Entry { Placeholder = "Password", IsPassword = true };
+        PasswordEntry = new Entry { Placeholder = "Mật khẩu", IsPassword = true };
         ErrorLabel = new Label { IsVisible = false, TextColor = Color.FromArgb("#B3261E") };
-        LoginButton = new Button { Text = "Sign in", BackgroundColor = Color.FromArgb("#2E7D32"), TextColor = Colors.White };
+        LoginButton = new Button { Text = "Đăng nhập", BackgroundColor = Color.FromArgb("#2E7D32"), TextColor = Colors.White };
         LoginButton.Clicked += OnLoginClicked;
         LoadingIndicator = new ActivityIndicator { IsVisible = false, IsRunning = false, Color = Color.FromArgb("#2E7D32") };
 
@@ -37,7 +37,7 @@ public sealed class MainPage : ContentPage
                 Children =
                 {
                     new Label { Text = "IGMS", FontSize = 40, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#2E7D32") },
-                    new Label { Text = "Sign in to monitor your garden.", FontSize = 18, TextColor = Color.FromArgb("#555555") },
+                    new Label { Text = "Đăng nhập để theo dõi vườn sâm của bạn.", FontSize = 18, TextColor = Color.FromArgb("#555555") },
                     EmailEntry, PasswordEntry, ErrorLabel, LoginButton, LoadingIndicator
                 }
             }

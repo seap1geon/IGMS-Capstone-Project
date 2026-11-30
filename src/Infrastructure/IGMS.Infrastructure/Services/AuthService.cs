@@ -48,17 +48,17 @@ public class AuthService : IAuthService
         var user = await _userManager.FindByEmailAsync(request.Email);
         if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
-            throw new UnauthorizedAccessException("Invalid email or password.");
+            throw new UnauthorizedAccessException("Email hoặc mật khẩu không đúng.");
         }
 
         if (await _userManager.IsLockedOutAsync(user))
-            throw new UnauthorizedAccessException("Account is locked. Please try again later.");
+            throw new UnauthorizedAccessException("Tài khoản đang bị tạm khóa. Vui lòng thử lại sau.");
 
         var isPasswordValid = await _userManager.CheckPasswordAsync(user, request.Password);
         if (!isPasswordValid)
         {
             await _userManager.AccessFailedAsync(user);
-            throw new UnauthorizedAccessException("Invalid email or password.");
+            throw new UnauthorizedAccessException("Email hoặc mật khẩu không đúng.");
         }
 
         if (await _userManager.GetTwoFactorEnabledAsync(user))
@@ -68,7 +68,7 @@ public class AuthService : IAuthService
                     user, _userManager.Options.Tokens.AuthenticatorTokenProvider, code))
             {
                 await _userManager.AccessFailedAsync(user);
-                throw new UnauthorizedAccessException("A valid two-factor authentication code is required.");
+                throw new UnauthorizedAccessException("Vui lòng nhập mã xác thực hai yếu tố hợp lệ.");
             }
         }
 
@@ -89,19 +89,19 @@ public class AuthService : IAuthService
         var principal = GetPrincipalFromExpiredToken(request.AccessToken);
         if (principal == null)
         {
-            throw new UnauthorizedAccessException("Invalid access token.");
+            throw new UnauthorizedAccessException("Mã truy cập không hợp lệ.");
         }
 
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrEmpty(userId))
         {
-            throw new UnauthorizedAccessException("Invalid access token.");
+            throw new UnauthorizedAccessException("Mã truy cập không hợp lệ.");
         }
 
         var user = await _userManager.FindByIdAsync(userId);
         if (user == null || !user.IsActive || user.RequiresAccountActivation || principal.FindFirstValue("security_stamp") != user.SecurityStamp)
         {
-            throw new UnauthorizedAccessException("User not found or inactive.");
+            throw new UnauthorizedAccessException("Tài khoản không tồn tại hoặc đã ngừng hoạt động.");
         }
 
         // Check token in UserRefreshTokens table
@@ -113,7 +113,7 @@ public class AuthService : IAuthService
         {
             _logger.LogWarning("Token reuse detected for user {UserId}! Revoking all active tokens.", user.Id);
             await RevokeAllTokensAsync(user.Id, ipAddress);
-            throw new UnauthorizedAccessException("Suspicious activity detected. All sessions have been revoked. Please log in again.");
+            throw new UnauthorizedAccessException("Phát hiện hoạt động bất thường. Tất cả phiên đăng nhập đã bị thu hồi, vui lòng đăng nhập lại.");
         }
 
         // Fallback check against user.RefreshToken for backwards compatibility with legacy tokens
@@ -122,7 +122,7 @@ public class AuthService : IAuthService
 
         if ((existingToken == null || !existingToken.IsActive) && !isLegacyTokenMatch)
         {
-            throw new UnauthorizedAccessException("Invalid or expired refresh token.");
+            throw new UnauthorizedAccessException("Phiên làm việc không hợp lệ hoặc đã hết hạn.");
         }
 
         var roles = await _userManager.GetRolesAsync(user);
@@ -243,7 +243,7 @@ public class AuthService : IAuthService
             user.RefreshTokenExpiryTime = null;
             var result = await _userManager.UpdateSecurityStampAsync(user);
             if (!result.Succeeded)
-                throw new InvalidOperationException("Unable to invalidate account sessions.");
+                throw new InvalidOperationException("Không thể hủy phiên đăng nhập của tài khoản.");
         }
 
         await _context.SaveChangesAsync();
@@ -254,14 +254,14 @@ public class AuthService : IAuthService
     public async Task<AuthResponseDto> GenerateTokenForUserAsync(ApplicationUser user, string? ipAddress = null, string? deviceInfo = null)
     {
         if (!user.IsActive || user.RequiresAccountActivation)
-            throw new UnauthorizedAccessException("Account activation is required.");
+            throw new UnauthorizedAccessException("Tài khoản cần được kích hoạt trước khi đăng nhập.");
         return await GenerateAuthResponseAsync(user, ipAddress, deviceInfo);
     }
 
     public async Task<string> GenerateAccessTokenForUserAsync(ApplicationUser user)
     {
         if (!user.IsActive || user.RequiresAccountActivation)
-            throw new UnauthorizedAccessException("Account activation is required.");
+            throw new UnauthorizedAccessException("Tài khoản cần được kích hoạt trước khi đăng nhập.");
         return GenerateAccessToken(user, await _userManager.GetRolesAsync(user));
     }
 

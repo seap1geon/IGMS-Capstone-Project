@@ -7,7 +7,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <partial name="_ThemeInit" />
-    <title>@ViewData["Title"] - IGMS Admin Portal</title>
+    <title>@ViewData["Title"] - Cổng quản trị IGMS</title>
 
     <!-- Bootstrap 5 CSS via CDN -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
@@ -36,7 +36,7 @@
                         <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
                     </div>
                     <div class="sidebar-brand-text">
-                        <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Portal</h5>
+                        <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">Cổng IGMS</h5>
                         <small class="text-white-50" style="font-size: 0.725rem;">Sâm Ngọc Linh IoT</small>
                     </div>
                 </div>
@@ -48,22 +48,22 @@
                         <a class="nav-link @(currentController == "Dashboard" ? "active" : "")"
                            asp-controller="Dashboard" asp-action="Index">
                             <i class="bi bi-grid-1x2-fill"></i>
-                            <span class="sidebar-link-text">Dashboard</span>
+                            <span class="sidebar-link-text">Tổng quan</span>
                         </a>
                         <a class="nav-link @(currentController == "Garden" ? "active" : "")"
                            asp-controller="Garden" asp-action="Index">
                             <i class="bi bi-tree-fill"></i>
-                            <span class="sidebar-link-text">Vùng Trồng (Gardens)</span>
+                            <span class="sidebar-link-text">Vùng trồng</span>
                         </a>
                         <a class="nav-link @(currentController == "Parcel" ? "active" : "")"
                            asp-controller="Parcel" asp-action="Index">
                             <i class="bi bi-grid-3x3-gap-fill"></i>
-                            <span class="sidebar-link-text">Lô Canh Tác (Parcels)</span>
+                            <span class="sidebar-link-text">Lô canh tác</span>
                         </a>
                         <a class="nav-link @(currentController == "Device" ? "active" : "")"
                            asp-controller="Device" asp-action="Index">
                             <i class="bi bi-cpu-fill"></i>
-                            <span class="sidebar-link-text">Thiết Bị (Devices)</span>
+                            <span class="sidebar-link-text">Thiết bị</span>
                         </a>
                         <a class="nav-link @(currentController == "GardenStaff" ? "active" : "")"
                            asp-controller="GardenStaff" asp-action="Index">
@@ -72,12 +72,12 @@
                         </a>
                     </nav>
 
-                    <div class="nav-label mt-3">Hệ Thống (System)</div>
+                    <div class="nav-label mt-3">Hệ thống</div>
                     <nav class="nav flex-column">
                         <a class="nav-link @(currentController == "User" ? "active" : "")"
                            asp-controller="User" asp-action="Index">
                             <i class="bi bi-people-fill"></i>
-                            <span class="sidebar-link-text">Quản Lý Người Dùng</span>
+                            <span class="sidebar-link-text">Quản lý người dùng</span>
                         </a>
                     </nav>
                 </div>
@@ -92,7 +92,7 @@
                                 <div class="text-white-50" style="font-size: 0.65rem;">Cao độ: ~1.850m ASL</div>
                             </div>
                         </div>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.65rem;">Active</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.65rem;">Hoạt động</span>
                     </div>
                 </div>
             </div>
@@ -107,7 +107,7 @@
                     <div class="rounded-3 d-flex align-items-center justify-content-center bg-white overflow-hidden shadow-sm" style="width: 38px; height: 38px;">
                         <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
                     </div>
-                    <h6 class="mb-0 fw-bold text-white">IGMS Admin</h6>
+                    <h6 class="mb-0 fw-bold text-white">Quản trị IGMS</h6>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
             </div>
@@ -118,22 +118,22 @@
                         <a class="nav-link @(currentController == "Dashboard" ? "active" : "")" 
                            asp-controller="Dashboard" asp-action="Index">
                             <i class="bi bi-grid-1x2-fill"></i>
-                            <span>Dashboard</span>
+                            <span>Tổng quan</span>
                         </a>
                         <a class="nav-link @(currentController == "Garden" ? "active" : "")" 
                            asp-controller="Garden" asp-action="Index">
                             <i class="bi bi-tree-fill"></i>
-                            <span>Vùng Trồng (Gardens)</span>
+                            <span>Vùng trồng</span>
                         </a>
                         <a class="nav-link @(currentController == "Parcel" ? "active" : "")" 
                            asp-controller="Parcel" asp-action="Index">
                             <i class="bi bi-grid-3x3-gap-fill"></i>
-                            <span>Lô Canh Tác (Parcels)</span>
+                            <span>Lô canh tác</span>
                         </a>
                         <a class="nav-link @(currentController == "Device" ? "active" : "")" 
                            asp-controller="Device" asp-action="Index">
                             <i class="bi bi-cpu-fill"></i>
-                            <span>Thiết Bị (Devices)</span>
+                            <span>Thiết bị</span>
                         </a>
                         <a class="nav-link @(currentController == "GardenStaff" ? "active" : "")"
                            asp-controller="GardenStaff" asp-action="Index">
@@ -142,12 +142,12 @@
                         </a>
                     </nav>
 
-                    <div class="nav-label mt-3">Hệ Thống (System)</div>
+                    <div class="nav-label mt-3">Hệ thống</div>
                     <nav class="nav flex-column">
                         <a class="nav-link @(currentController == "User" ? "active" : "")" 
                            asp-controller="User" asp-action="Index">
                             <i class="bi bi-people-fill"></i>
-                            <span>Quản Lý Người Dùng</span>
+                            <span>Quản lý người dùng</span>
                         </a>
                     </nav>
                 </div>
@@ -169,12 +169,12 @@
             <!-- Bottom Footer -->
             <footer class="bg-white border-top py-3 px-4 text-muted small d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
                 <div>
-                    &copy; 2026 <strong>IGMS</strong> - IoT-Based Smart Monitoring & Precision Irrigation for Ngoc Linh Ginseng.
+                    &copy; 2026 <strong>IGMS</strong> - Hệ thống giám sát thông minh và tưới chính xác cho Sâm Ngọc Linh.
                 </div>
                 <div class="d-flex align-items-center gap-3">
-                    <span class="badge bg-light text-secondary border">FPT University Danang</span>
+                    <span class="badge bg-light text-secondary border">Đại học FPT Đà Nẵng</span>
                     <span class="text-secondary opacity-50">|</span>
-                    <span class="text-muted">Version 1.0.0</span>
+                    <span class="text-muted">Phiên bản 1.0.0</span>
                 </div>
             </footer>
         </div>

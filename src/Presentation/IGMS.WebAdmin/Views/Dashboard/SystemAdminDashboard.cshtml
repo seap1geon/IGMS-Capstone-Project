@@ -1,7 +1,7 @@
 @model IGMS.WebAdmin.Models.DashboardViewModel
 @{ ViewData["Title"] = "Tổng quan hệ thống"; }
 <div class="admin-page">
-    <div class="admin-heading"><div><span class="admin-eyebrow">SYSTEM ADMIN · IGMS</span><h1>Tổng quan hệ thống</h1><p>Tài khoản, tài nguyên và kết nối trong một góc nhìn.</p></div><a asp-action="Report" class="btn btn-outline-success"><i class="bi bi-download me-2"></i>Xuất báo cáo</a></div>
+    <div class="admin-heading"><div><span class="admin-eyebrow">QUẢN TRỊ HỆ THỐNG · IGMS</span><h1>Tổng quan hệ thống</h1><p>Tài khoản, tài nguyên và kết nối trong một góc nhìn.</p></div><a asp-action="Report" class="btn btn-outline-success"><i class="bi bi-download me-2"></i>Xuất báo cáo</a></div>
     <section class="metric-strip mb-4" aria-label="Thống kê hệ thống">
         @foreach (var metric in new[] { ("Người dùng", Model.TotalUsers, $"{Model.ActiveUsers} tài khoản hoạt động", "people", "User"), ("Vùng trồng", Model.TotalGardens, "Vườn đang được quản lý", "tree", "Garden"), ("Thiết bị", Model.TotalDevices, $"{Model.PendingDevices} chờ kết nối lần đầu", "cpu", "Device"), ("Đang kết nối", Model.OnlineDevices, "Dựa trên dữ liệu phần cứng", "broadcast", "Device") }) {
         <a asp-controller="@metric.Item5" asp-action="Index" class="admin-metric metric-strip-item">

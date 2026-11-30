@@ -871,7 +871,7 @@
                     body: new URLSearchParams({ id: currentDetailItem.id, __RequestVerificationToken: token })
                 });
 
-                if (response.redirected || !response.ok) throw new Error('Acknowledge failed');
+                if (response.redirected || !response.ok) throw new Error('Không thể xác nhận cảnh báo');
 
                 currentDetailItem.isAcknowledged = true;
 

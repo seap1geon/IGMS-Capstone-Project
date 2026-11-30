@@ -13,7 +13,7 @@ public class TelemetryHub(IGMSDbContext db, TelemetrySubscriptions subscriptions
     {
         if (!int.TryParse(gardenId, out var id) || Context.User is not { } user ||
             !await TelemetrySubscriptions.CanJoinAsync(db, user, id, Context.ConnectionAborted))
-            throw new HubException("You are not assigned to this garden.");
+            throw new HubException("Bạn chưa được phân công vào vườn này.");
 
         subscriptions.Join(Context.ConnectionId, id);
     }

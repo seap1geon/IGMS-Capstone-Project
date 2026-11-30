@@ -129,7 +129,7 @@ public class AuthController : ControllerBase
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
         await _authService.RevokeRefreshTokenAsync(userId, request.RefreshToken, ipAddress);
         _logger.LogInformation("[AUTH] User {UserId} logged out from API. IP: {IpAddress}.", userId, ipAddress);
-        return Ok(new { message = "Logged out successfully." });
+        return Ok(new { message = "Đăng xuất thành công." });
     }
 
     /// <summary>
@@ -148,7 +148,7 @@ public class AuthController : ControllerBase
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
         await _authService.RevokeAllTokensAsync(userId, ipAddress);
         _logger.LogInformation("[AUTH] User {UserId} revoked all sessions from IP {IpAddress}.", userId, ipAddress);
-        return Ok(new { message = "Logged out from all devices successfully." });
+        return Ok(new { message = "Đã đăng xuất khỏi tất cả thiết bị." });
     }
 
     /// <summary>
@@ -206,7 +206,7 @@ public class AuthController : ControllerBase
             }
         }
 
-        return Ok(new { message = "If the email is registered, instructions have been sent." });
+        return Ok(new { message = "Nếu email đã được đăng ký, hướng dẫn đặt lại mật khẩu đã được gửi." });
     }
 
     /// <summary>
@@ -219,7 +219,7 @@ public class AuthController : ControllerBase
         var user = await _userManager.FindByEmailAsync(request.Email);
         if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
-            return Ok(new { message = "Password reset successfully." });
+            return Ok(new { message = "Đặt lại mật khẩu thành công." });
         }
 
         var result = await _userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
@@ -227,7 +227,7 @@ public class AuthController : ControllerBase
         {
             await _authService.RevokeAllTokensAsync(user.Id);
             _logger.LogInformation("[AUTH] Password reset successful for {Email} via API. All sessions revoked.", user.Email);
-            return Ok(new { message = "Password reset successfully." });
+            return Ok(new { message = "Đặt lại mật khẩu thành công." });
         }
 
         var errors = string.Join("; ", result.Errors.Select(e => e.Description));

@@ -292,7 +292,7 @@ public sealed class FarmParcelsPage : ContentView
                         {
                             new Label
                             {
-                                Text = $"🔌 {dev.DeviceCode}  ({dev.DeviceType ?? "SensorNode"})",
+                                Text = $"🔌 {dev.DeviceCode}  ({(dev.DeviceType is "SensorNode" or "Sensor" or null or "" ? "Cảm biến" : dev.DeviceType is "Actuator" or "ActuatorNode" ? "Bộ điều khiển" : dev.DeviceType)})",
                                 FontSize = 12,
                                 FontAttributes = FontAttributes.Bold,
                                 TextColor = Color.FromArgb("#1B5E20"),

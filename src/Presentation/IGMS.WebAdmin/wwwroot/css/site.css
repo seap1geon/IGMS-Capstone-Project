@@ -631,6 +631,8 @@ main {
   margin-bottom: 0;
   font-size: 0.875rem;
   position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .choices.is-open {
@@ -1723,6 +1725,34 @@ html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
   border-radius: 50%;
   background: #10b981;
   box-shadow: 0 0 0 3px rgba(16, 185, 129, .14);
+}
+.igms-portal .devices-status-pill.is-offline {
+  border-color: rgba(220, 38, 38, .28);
+  background: rgba(220, 38, 38, .08);
+  color: #b91c1c;
+}
+.igms-portal .devices-status-pill.is-offline .device-online-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, .14);
+}
+.igms-portal .devices-status-pill.is-empty {
+  border-color: rgba(100, 116, 139, .28);
+  background: rgba(100, 116, 139, .08);
+  color: #475569;
+}
+.igms-portal .devices-status-pill.is-empty .device-online-dot {
+  background: #64748b;
+  box-shadow: none;
+}
+[data-theme="dark"] .igms-portal .devices-status-pill.is-offline {
+  border-color: rgba(248, 113, 113, .35);
+  background: rgba(220, 38, 38, .18);
+  color: #fca5a5;
+}
+[data-theme="dark"] .igms-portal .devices-status-pill.is-empty {
+  border-color: rgba(148, 163, 184, .3);
+  background: rgba(100, 116, 139, .2);
+  color: #cbd5e1;
 }
 .igms-portal #notification-toggle {
   position: relative;

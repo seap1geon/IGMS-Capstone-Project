@@ -643,7 +643,7 @@
                                 {
                                     <label class="rule-device-option">
                                         <input type="checkbox" name="selectedDeviceIds" value="@device.Id" checked="@(device.IrrigationRuleId == rule.Id)" data-assigned-rule-id="@(device.IrrigationRuleId ?? 0)" data-assigned-rule-name="@(device.IrrigationRule?.RuleName ?? "")" />
-                                        <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @(device.DeviceType ?? "SensorNode")@(device.IrrigationRuleId.HasValue && device.IrrigationRuleId != rule.Id ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
+                                        <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @WebAdminDisplay.DeviceTypeLabel(device.DeviceType)@(device.IrrigationRuleId.HasValue && device.IrrigationRuleId != rule.Id ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
                                     </label>
                                 }
                             }
@@ -840,7 +840,7 @@
                             {
                                 <label class="rule-device-option">
                                     <input type="checkbox" name="selectedDeviceIds" value="@device.Id" checked="@(preselectedDeviceId == device.Id)" data-assigned-rule-id="@(device.IrrigationRuleId ?? 0)" data-assigned-rule-name="@(device.IrrigationRule?.RuleName ?? "")" />
-                                    <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @(device.DeviceType ?? "SensorNode")@(device.IrrigationRuleId.HasValue ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
+                                    <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @WebAdminDisplay.DeviceTypeLabel(device.DeviceType)@(device.IrrigationRuleId.HasValue ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
                                 </label>
                             }
                         }

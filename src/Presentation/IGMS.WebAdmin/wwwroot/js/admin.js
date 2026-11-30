@@ -21,7 +21,7 @@
         running = true;
         try {
             const response = await fetch('/Dashboard/CheckMqttStatus', { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
-            if (!response.ok) throw new Error('Status unavailable');
+            if (!response.ok) throw new Error('Không lấy được trạng thái MQTT');
             const data = await response.json();
             const online = data.status === 'Online';
             showBrokerStatus(online ? 'online' : 'offline', online ? 'MQTT: Truy cập được' : 'MQTT: Không kết nối');

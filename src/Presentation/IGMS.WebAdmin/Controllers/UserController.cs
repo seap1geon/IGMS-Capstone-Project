@@ -56,7 +56,7 @@ public class UserController : Controller
                 Id = user.Id,
                 FullName = user.FullName,
                 Email = user.Email ?? string.Empty,
-                Role = roles.FirstOrDefault() ?? "No Role",
+                Role = roles.FirstOrDefault() ?? "Chưa phân quyền",
                 IsActive = user.IsActive,
                 RequiresAccountActivation = user.RequiresAccountActivation,
                 AssignedGardenId = user.AssignedGardenId,

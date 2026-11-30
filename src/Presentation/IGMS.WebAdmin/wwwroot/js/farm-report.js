@@ -1,4 +1,43 @@
 (() => {
+    const tablist = document.querySelector('[data-rp-tablist]');
+    if (tablist) {
+        const tabs = [...tablist.querySelectorAll('[role="tab"]')];
+        const panels = tabs.map(t => document.getElementById(t.dataset.rpTarget)).filter(Boolean);
+        const activate = (nextTab, moveFocus = false) => {
+            tabs.forEach((tab, idx) => {
+                const selected = tab === nextTab;
+                tab.setAttribute('aria-selected', String(selected));
+                tab.tabIndex = selected ? 0 : -1;
+                const panel = panels[idx];
+                if (panel) {
+                    panel.hidden = !selected;
+                    if (selected) panel.setAttribute('tabindex', '0');
+                    else panel.removeAttribute('tabindex');
+                }
+            });
+            nextTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            if (moveFocus) nextTab.focus();
+        };
+
+        tabs.forEach(tab => tab.addEventListener('click', () => activate(tab)));
+        tablist.addEventListener('keydown', event => {
+            const idx = tabs.indexOf(document.activeElement);
+            if (idx < 0) return;
+            const nextIdx = switchTabIndex(event.key, idx, tabs.length);
+            if (nextIdx === null) return;
+            event.preventDefault();
+            activate(tabs[nextIdx], true);
+        });
+    }
+
+    function switchTabIndex(key, idx, len) {
+        if (key === 'ArrowRight') return (idx + 1) % len;
+        if (key === 'ArrowLeft') return (idx - 1 + len) % len;
+        if (key === 'Home') return 0;
+        if (key === 'End') return len - 1;
+        return null;
+    }
+
     const canvas = document.getElementById('farm-report-chart');
     if (!canvas || !window.Chart) return;
 
