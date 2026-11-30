@@ -292,9 +292,12 @@
         let lastReadingText = null;
 
         const lastReadingMatch = rawMessage.match(/Last reading:\s*([0-9T:\-\.]+Z?)/i);
+        const vnLastReadingMatch = rawMessage.match(/Ghi nhận cuối:\s*([0-9]{2}:[0-9]{2}\s*·\s*[0-9]{2}\/[0-9]{2}\/[0-9]{4})/i);
         if (lastReadingMatch && lastReadingMatch[1]) {
             const rawDate = lastReadingMatch[1].replace(/Z?\.?$/, '');
             lastReadingText = formatDateTimeClean(rawDate);
+        } else if (vnLastReadingMatch && vnLastReadingMatch[1]) {
+            lastReadingText = vnLastReadingMatch[1];
         }
 
         let cleanSummary = rawMessage
