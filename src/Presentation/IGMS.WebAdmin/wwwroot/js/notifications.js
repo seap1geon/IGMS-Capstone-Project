@@ -1025,6 +1025,8 @@
     } else {
         const script = document.createElement('script');
         script.src = 'https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js';
+        script.crossOrigin = 'anonymous';
+        script.referrerPolicy = 'no-referrer';
         script.addEventListener('load', () => void connectRealtime(), { once: true });
         document.head.append(script);
     }

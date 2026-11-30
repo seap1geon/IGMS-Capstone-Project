@@ -33,9 +33,9 @@
             </span>
 
             <!-- Scope Dropdown Filter (Đồng bộ Choices.js, không emoji, có tìm kiếm) -->
-            <div class="d-flex align-items-center gap-1.5 flex-nowrap">
+            <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-1.5 farmer-reports-filter-group">
                 <span class="text-muted small fw-semibold text-nowrap d-none d-lg-inline" style="font-size: 0.78rem;">Phạm vi:</span>
-                <div style="min-width: 230px; max-width: 300px;" id="scope-choices-container">
+                <div class="farmer-reports-scope-wrap" id="scope-choices-container">
                     <select id="reportScopeFilter" class="form-select rounded-pill" data-search-placeholder="Tìm lô hoặc trạm...">
                         <option value="all">Toàn bộ vườn (Tổng hợp)</option>
                     </select>
@@ -43,9 +43,9 @@
             </div>
 
             <!-- Time Range Filter (Đồng bộ Choices.js, không tìm kiếm) -->
-            <div class="d-flex align-items-center gap-1.5 flex-nowrap">
+            <div class="d-flex flex-wrap flex-sm-nowrap align-items-center gap-1.5 farmer-reports-filter-group">
                 <span class="text-muted small fw-semibold text-nowrap d-none d-lg-inline" style="font-size: 0.78rem;">Thời gian:</span>
-                <div style="min-width: 155px; max-width: 185px;" id="time-choices-container">
+                <div class="farmer-reports-time-wrap" id="time-choices-container">
                     <select id="reportTimeRangeFilter" class="form-select rounded-pill">
                         <option value="24h">24 giờ qua</option>
                         <option value="7d" selected>7 ngày qua</option>
@@ -56,7 +56,7 @@
             </div>
 
             <!-- Date Inputs (Chỉ hiện khi chọn 'Tùy chỉnh ngày...') -->
-            <div id="customDateRangeContainer" class="d-none align-items-center gap-1 bg-body-tertiary px-2.5 py-1 rounded-pill border flex-nowrap" style="height: 38px;">
+            <div id="customDateRangeContainer" class="d-none align-items-center gap-1 bg-body-tertiary px-2.5 py-1 rounded-pill border flex-wrap" style="min-height: 38px;">
                 <i class="bi bi-calendar3 text-muted small me-1"></i>
                 <input type="date" id="reportFromDate" class="form-control form-control-sm border-0 bg-transparent p-0 text-secondary fw-semibold font-tabular" style="font-size: 0.78rem; width: 105px;" title="Từ ngày">
                 <span class="text-muted small px-1">–</span>

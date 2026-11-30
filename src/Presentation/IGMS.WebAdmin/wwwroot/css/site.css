@@ -1021,6 +1021,8 @@ main {
   align-items: center;
   gap: 0.85rem;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .contextual-bar-right {
@@ -1028,6 +1030,85 @@ main {
   align-items: center;
   gap: 0.85rem;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 575.98px) {
+  .contextual-bar {
+    padding: 0.75rem 0.9rem !important;
+  }
+
+  .contextual-bar-left,
+  .contextual-bar-right {
+    width: 100%;
+    gap: 0.65rem;
+  }
+
+  .igms-pill-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 0.25rem;
+    border-radius: 1rem;
+  }
+
+  .igms-pill-tabs .btn {
+    flex: 1 1 auto;
+    margin-left: 0 !important;
+    padding: 0.4rem 0.65rem !important;
+    font-size: 0.8rem;
+  }
+}
+
+.farmer-filter-select-wrap,
+.farmer-filter-status-wrap,
+.farmer-reports-filter-group,
+.farmer-reports-scope-wrap,
+.farmer-reports-time-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.farmer-devices-search-box {
+  min-width: 0;
+  flex: 1 1 190px;
+  max-width: 100%;
+}
+
+@media (min-width: 576px) {
+  .farmer-filter-select-wrap {
+    width: auto;
+    min-width: 220px;
+    max-width: 300px;
+  }
+
+  .farmer-filter-status-wrap {
+    width: auto;
+    min-width: 195px;
+  }
+
+  .farmer-reports-filter-group,
+  .farmer-reports-scope-wrap,
+  .farmer-reports-time-wrap {
+    width: auto;
+  }
+
+  .farmer-reports-scope-wrap {
+    min-width: 220px;
+    max-width: 300px;
+  }
+
+  .farmer-reports-time-wrap {
+    min-width: 155px;
+    max-width: 185px;
+  }
+}
+
+@media (min-width: 768px) {
+  .farmer-devices-search-box {
+    max-width: 320px;
+  }
 }
 
 /* Counter Badge: Distinct Pill styling so it never collides with search */
@@ -1819,6 +1900,9 @@ html[data-theme="dark"] #darkModeToggle .theme-moon { display: none; }
   .igms-portal main .table-responsive { max-width:100%; }
   .igms-portal main .table { min-width:580px; }
 }
+@media(max-width:575.98px) {
+  .igms-portal .top-navbar { min-height:58px; padding:.55rem .75rem; gap:.45rem; }
+}
 @media(prefers-reduced-motion:reduce) {
   .igms-portal *, .igms-portal *::before, .igms-portal *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; }
 }
@@ -2344,6 +2428,8 @@ tr.igms-interactive-item:hover td:first-child {
   border-radius: 14px !important;
   border: 1px solid var(--igms-border-color) !important;
   background-color: #ffffff;
+  container: zone-card / inline-size;
+  min-width: 0;
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -2353,9 +2439,91 @@ tr.igms-interactive-item:hover td:first-child {
   box-shadow: 0 6px 18px rgba(5, 150, 105, 0.12);
 }
 
+.zone-item-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.zone-item-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.zone-item-title {
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+
+.zone-item-meta {
+  overflow-wrap: break-word;
+}
+
+.zone-item-metrics {
+  align-self: flex-start;
+  max-width: 100%;
+  border-radius: 0.75rem !important;
+}
+
+.zone-item-actions {
+  width: 100%;
+  justify-content: space-between;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--igms-border-color, #e2e8f0);
+}
+
+[data-theme="dark"] .zone-item-actions {
+  border-top-color: var(--igms-night-line, #2d3730);
+}
+
+@container zone-card (inline-size >= 520px) {
+  .zone-item-layout {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .zone-item-identity {
+    flex: 1 1 165px;
+    min-width: 0;
+  }
+
+  .zone-item-metrics {
+    align-self: center;
+    flex: 0 1 auto;
+    border-radius: 50rem !important;
+  }
+
+  .zone-item-actions {
+    width: auto;
+    padding-top: 0;
+    border-top: 0;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+  }
+}
+
 .zone-icon-box {
   width: 44px;
   height: 44px;
+}
+
+.farmer-zone-filter-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 576px) {
+  .farmer-zone-filter-wrap {
+    width: auto;
+    min-width: 190px;
+    max-width: 240px;
+    flex-shrink: 0;
+  }
 }
 
 /* Devices Quick Navigation (Khối B) */
@@ -2389,7 +2557,52 @@ tr.igms-interactive-item:hover td:first-child {
   border: 1px solid var(--igms-border-color) !important;
   background-color: #ffffff;
   cursor: pointer;
+  container: device-mini / inline-size;
+  min-width: 0;
   transition: transform 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.device-mini-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.device-mini-info {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.device-mini-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+@container device-mini (inline-size >= 400px) {
+  .device-mini-layout {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .device-mini-info {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .device-mini-status {
+    width: auto;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+  }
 }
 
 .device-mini-card:hover {
