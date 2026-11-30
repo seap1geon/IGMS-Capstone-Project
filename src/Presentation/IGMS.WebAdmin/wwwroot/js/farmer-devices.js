@@ -706,7 +706,7 @@
         if (mode === "MANUAL") {
             if (DOM.modalSwitchBadge) {
                 DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
-                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc MANUAL (Tưới tại chỗ)`;
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc Thủ công (Tưới tại chỗ)`;
             }
             if (DOM.switchCardManual) {
                 DOM.switchCardManual.className = "badge switch-seg-pill active";
@@ -714,7 +714,7 @@
         } else if (mode === "OFF") {
             if (DOM.modalSwitchBadge) {
                 DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
-                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc OFF (Khóa an toàn)`;
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc Tắt (Khóa an toàn)`;
             }
             if (DOM.switchCardOff) {
                 DOM.switchCardOff.className = "badge switch-seg-pill active";
@@ -723,7 +723,7 @@
             // Default AUTO
             if (DOM.modalSwitchBadge) {
                 DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
-                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc AUTO (Cho phép từ xa)`;
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc Tự động (Cho phép từ xa)`;
             }
             if (DOM.switchCardAuto) {
                 DOM.switchCardAuto.className = "badge switch-seg-pill active";

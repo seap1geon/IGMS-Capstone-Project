@@ -100,7 +100,7 @@ builder.Services.AddAuthentication(options =>
                 var user = await users.GetUserAsync(context.Principal!);
                 if (user == null || !user.IsActive || user.RequiresAccountActivation ||
                     context.Principal!.FindFirst("security_stamp")?.Value != user.SecurityStamp)
-                    context.Fail("Account or session is no longer valid. Please sign in again.");
+                    context.Fail("Tài khoản hoặc phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.");
             },
             OnMessageReceived = context =>
             {

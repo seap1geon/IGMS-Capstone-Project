@@ -11,7 +11,7 @@ public sealed class TelemetryService(HttpClient httpClient, AuthService authServ
         var accessToken = await authService.GetAccessTokenAsync();
         if (string.IsNullOrWhiteSpace(accessToken))
         {
-            throw new InvalidOperationException("Your session has expired. Sign in again.");
+            throw new InvalidOperationException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Get, "api/Telemetry/latest");

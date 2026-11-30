@@ -649,11 +649,11 @@
                                             <input class="form-check-input mt-0 parcel-device-toggle" type="checkbox" name="DeviceIds" value="@device.Id" id="createDevice-@device.Id" data-device-id="@device.Id" style="cursor: pointer; width: 13px; height: 13px;" />
                                             <label class="form-check-label mb-0 d-flex align-items-center gap-2" for="createDevice-@device.Id" style="cursor: pointer;">
                                                 <span class="device-code-compact">@device.DeviceCode</span>
-                                                <span class="device-type-badge-compact @badgeClass">@devType</span>
+                                                <span class="device-type-badge-compact @badgeClass">@WebAdminDisplay.DeviceTypeLabel(device.DeviceType)</span>
                                             </label>
                                         </div>
                                         <div class="d-flex align-items-center gap-1 @(isPending ? "text-muted" : "text-success")" style="font-size: 11px;">
-                                            <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Online")
+                                            <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Đang kết nối")
                                         </div>
                                     </div>
                                 }
@@ -920,11 +920,11 @@
                                                 <input class="form-check-input mt-0 parcel-device-toggle" type="checkbox" name="DeviceIds" value="@device.Id" id="editDevice-@item.Id-@device.Id" data-device-id="@device.Id" checked="@isAttached" style="cursor: pointer; width: 13px; height: 13px;" />
                                                 <label class="form-check-label mb-0 d-flex align-items-center gap-2" for="editDevice-@item.Id-@device.Id" style="cursor: pointer;">
                                                     <span class="device-code-compact">@device.DeviceCode</span>
-                                                    <span class="device-type-badge-compact @badgeClass">@devType</span>
+                                                    <span class="device-type-badge-compact @badgeClass">@WebAdminDisplay.DeviceTypeLabel(device.DeviceType)</span>
                                                 </label>
                                             </div>
                                             <div class="d-flex align-items-center gap-1 @(isPending ? "text-muted" : "text-success")" style="font-size: 11px;">
-                                                <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Online")
+                                                <span class="status-dot-compact @(isPending ? "dot-pending" : "dot-online")"></span> @(isPending ? "Chờ kết nối" : "Đang kết nối")
                                             </div>
                                         </div>
                                     }
@@ -969,7 +969,7 @@
                             <h5 class="modal-title fw-bold text-danger mb-0">Xác Nhận Xóa Phân Lô</h5>
                         </div>
                     </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
                 <div class="modal-body p-4 text-center">
                     <p class="text-secondary mb-2">Bạn có chắc chắn muốn xóa lô canh tác sau khỏi hệ thống quản lý?</p>

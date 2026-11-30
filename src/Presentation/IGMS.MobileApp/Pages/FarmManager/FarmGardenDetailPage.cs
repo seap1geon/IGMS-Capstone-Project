@@ -272,8 +272,8 @@ public sealed class FarmGardenDetailPage : ContentPage
                         },
                         Children =
                         {
-                            new Label { Text = $"🔌 {d.DeviceCode} ({d.DeviceType ?? "Sensor"})", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
-                            new Label { Text = d.Status, FontSize = 11, TextColor = string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb("#2E7D32") : Colors.Red, HorizontalOptions = LayoutOptions.End }
+                            new Label { Text = $"🔌 {d.DeviceCode} ({(d.DeviceType is "SensorNode" or "Sensor" or null or "" ? "Cảm biến" : d.DeviceType is "Actuator" or "ActuatorNode" ? "Bộ điều khiển" : d.DeviceType)})", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
+                            new Label { Text = d.Status switch { "Active" or "Online" => "Đang kết nối", "Pending" => "Chờ kết nối", "Disabled" => "Ngừng sử dụng", "Offline" or "Inactive" => "Mất kết nối", _ => d.Status }, FontSize = 11, TextColor = string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb("#2E7D32") : Colors.Red, HorizontalOptions = LayoutOptions.End }
                         }
                     }
                 };

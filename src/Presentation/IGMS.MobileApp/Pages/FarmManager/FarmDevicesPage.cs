@@ -182,7 +182,7 @@ public sealed class FarmDevicesPage : ContentView
         var isActive = string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase);
         var statusColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
         var statusBg = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
-        var statusText = isActive ? "● Active (Online)" : "○ Offline";
+        var statusText = isActive ? "● Đang kết nối" : "○ Mất kết nối";
 
         var isRelay = (device.DeviceType ?? "").Contains("Relay", StringComparison.OrdinalIgnoreCase) ||
                       (device.DeviceType ?? "").Contains("Actuator", StringComparison.OrdinalIgnoreCase);

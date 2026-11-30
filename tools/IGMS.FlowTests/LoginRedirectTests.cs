@@ -56,7 +56,7 @@ internal static class LoginRedirectTests
             if (!(await users.CreateAsync(user, password)).Succeeded) throw new Exception("Cannot create fixture"); created = true;
             if (!(await users.AddToRoleAsync(user, "SystemAdmin")).Succeeded) throw new Exception("Cannot assign fixture role");
             var anonymous = await Follow("/"); Check("Fresh browser reaches login", anonymous.Status == 200 && anonymous.Body.Contains("login-form"));
-            using (var wrong = await Login("Wrong!99")) Check("Wrong password returns visible error", (int)wrong.StatusCode == 200 && (await wrong.Content.ReadAsStringAsync()).Contains("Invalid email or password"));
+            using (var wrong = await Login("Wrong!99")) Check("Wrong password returns visible error", (int)wrong.StatusCode == 200 && (await wrong.Content.ReadAsStringAsync()).Contains("Email hoặc mật khẩu không đúng"));
             using (var login = await Login(password))
             {
                 var location = login.Headers.Location?.ToString();

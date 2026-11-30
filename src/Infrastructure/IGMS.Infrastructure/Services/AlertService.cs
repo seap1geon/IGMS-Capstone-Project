@@ -63,16 +63,16 @@ public sealed class AlertService : IAlertService
 
         var rules = new[]
         {
-            Rule("SoilMoistureLow", "Soil moisture is below the irrigation threshold", Metric.SoilMoisture, telemetry.SoilMoisture, "%", lowSoilWarning, GetValue("AlertRules:SoilMoisture:LowCritical", 50d), value => value < lowSoilWarning, value => value < GetValue("AlertRules:SoilMoisture:LowCritical", 50d)),
-            Rule("SoilMoistureHigh", "Soil moisture is above the safe range", Metric.SoilMoisture, telemetry.SoilMoisture, "%", GetValue("AlertRules:SoilMoisture:HighWarning", 85d), GetValue("AlertRules:SoilMoisture:HighCritical", 90d), value => value > GetValue("AlertRules:SoilMoisture:HighWarning", 85d), value => value > GetValue("AlertRules:SoilMoisture:HighCritical", 90d)),
-            Rule("AirTemperatureLow", "Air temperature is below the safe range", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:LowWarning", 15d), GetValue("AlertRules:AirTemperature:LowCritical", 10d), value => value < GetValue("AlertRules:AirTemperature:LowWarning", 15d), value => value < GetValue("AlertRules:AirTemperature:LowCritical", 10d)),
-            Rule("AirTemperatureHigh", "Air temperature is above the safe range", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:HighWarning", 22d), GetValue("AlertRules:AirTemperature:HighCritical", 25d), value => value > GetValue("AlertRules:AirTemperature:HighWarning", 22d), value => value > GetValue("AlertRules:AirTemperature:HighCritical", 25d)),
-            Rule("AirHumidityLow", "Relative humidity is below the safe range", Metric.AirHumidity, telemetry.AirHumidity, "%", GetValue("AlertRules:AirHumidity:LowWarning", 75d), GetValue("AlertRules:AirHumidity:LowCritical", 65d), value => value < GetValue("AlertRules:AirHumidity:LowWarning", 75d), value => value < GetValue("AlertRules:AirHumidity:LowCritical", 65d)),
-            Rule("AirHumidityHigh", "Relative humidity is above the safe range", Metric.AirHumidity, telemetry.AirHumidity, "%", GetValue("AlertRules:AirHumidity:HighWarning", 95d), GetValue("AlertRules:AirHumidity:HighCritical", 98d), value => value > GetValue("AlertRules:AirHumidity:HighWarning", 95d), value => value > GetValue("AlertRules:AirHumidity:HighCritical", 98d)),
-            Rule("LightLow", "Canopy light is below the safe range", Metric.Light, telemetry.LightLux, "lux", GetValue("AlertRules:Light:LowWarning", 1000d), GetValue("AlertRules:Light:LowCritical", 500d), value => value < GetValue("AlertRules:Light:LowWarning", 1000d), value => value < GetValue("AlertRules:Light:LowCritical", 500d)),
-            Rule("LightHigh", "Canopy light is above the safe range", Metric.Light, telemetry.LightLux, "lux", GetValue("AlertRules:Light:HighWarning", 3000d), GetValue("AlertRules:Light:HighCritical", 5000d), value => value > GetValue("AlertRules:Light:HighWarning", 3000d), value => value > GetValue("AlertRules:Light:HighCritical", 5000d)),
-            Rule("BatteryLow", "Device battery is low", Metric.Battery, telemetry.BatteryPct, "%", GetValue("AlertRules:Battery:Warning", 30d), GetValue("AlertRules:Battery:Critical", 15d), value => value < GetValue("AlertRules:Battery:Warning", 30d), value => value < GetValue("AlertRules:Battery:Critical", 15d)),
-            Rule("RssiWeak", "Device radio signal is weak", Metric.Rssi, telemetry.RssiDbm, "dBm", GetValue("AlertRules:Rssi:Warning", -75d), GetValue("AlertRules:Rssi:Critical", -85d), value => value < GetValue("AlertRules:Rssi:Warning", -75d), value => value < GetValue("AlertRules:Rssi:Critical", -85d))
+            Rule("SoilMoistureLow", "Độ ẩm đất thấp hơn ngưỡng tưới", Metric.SoilMoisture, telemetry.SoilMoisture, "%", lowSoilWarning, GetValue("AlertRules:SoilMoisture:LowCritical", 50d), value => value < lowSoilWarning, value => value < GetValue("AlertRules:SoilMoisture:LowCritical", 50d)),
+            Rule("SoilMoistureHigh", "Độ ẩm đất vượt ngưỡng an toàn", Metric.SoilMoisture, telemetry.SoilMoisture, "%", GetValue("AlertRules:SoilMoisture:HighWarning", 85d), GetValue("AlertRules:SoilMoisture:HighCritical", 90d), value => value > GetValue("AlertRules:SoilMoisture:HighWarning", 85d), value => value > GetValue("AlertRules:SoilMoisture:HighCritical", 90d)),
+            Rule("AirTemperatureLow", "Nhiệt độ không khí thấp hơn ngưỡng an toàn", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:LowWarning", 15d), GetValue("AlertRules:AirTemperature:LowCritical", 10d), value => value < GetValue("AlertRules:AirTemperature:LowWarning", 15d), value => value < GetValue("AlertRules:AirTemperature:LowCritical", 10d)),
+            Rule("AirTemperatureHigh", "Nhiệt độ không khí cao hơn ngưỡng an toàn", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:HighWarning", 22d), GetValue("AlertRules:AirTemperature:HighCritical", 25d), value => value > GetValue("AlertRules:AirTemperature:HighWarning", 22d), value => value > GetValue("AlertRules:AirTemperature:HighCritical", 25d)),
+            Rule("AirHumidityLow", "Độ ẩm không khí thấp hơn ngưỡng an toàn", Metric.AirHumidity, telemetry.AirHumidity, "%", GetValue("AlertRules:AirHumidity:LowWarning", 75d), GetValue("AlertRules:AirHumidity:LowCritical", 65d), value => value < GetValue("AlertRules:AirHumidity:LowWarning", 75d), value => value < GetValue("AlertRules:AirHumidity:LowCritical", 65d)),
+            Rule("AirHumidityHigh", "Độ ẩm không khí cao hơn ngưỡng an toàn", Metric.AirHumidity, telemetry.AirHumidity, "%", GetValue("AlertRules:AirHumidity:HighWarning", 95d), GetValue("AlertRules:AirHumidity:HighCritical", 98d), value => value > GetValue("AlertRules:AirHumidity:HighWarning", 95d), value => value > GetValue("AlertRules:AirHumidity:HighCritical", 98d)),
+            Rule("LightLow", "Cường độ ánh sáng thấp hơn ngưỡng an toàn", Metric.Light, telemetry.LightLux, "lux", GetValue("AlertRules:Light:LowWarning", 1000d), GetValue("AlertRules:Light:LowCritical", 500d), value => value < GetValue("AlertRules:Light:LowWarning", 1000d), value => value < GetValue("AlertRules:Light:LowCritical", 500d)),
+            Rule("LightHigh", "Cường độ ánh sáng cao hơn ngưỡng an toàn", Metric.Light, telemetry.LightLux, "lux", GetValue("AlertRules:Light:HighWarning", 3000d), GetValue("AlertRules:Light:HighCritical", 5000d), value => value > GetValue("AlertRules:Light:HighWarning", 3000d), value => value > GetValue("AlertRules:Light:HighCritical", 5000d)),
+            Rule("BatteryLow", "Dung lượng pin thiết bị thấp", Metric.Battery, telemetry.BatteryPct, "%", GetValue("AlertRules:Battery:Warning", 30d), GetValue("AlertRules:Battery:Critical", 15d), value => value < GetValue("AlertRules:Battery:Warning", 30d), value => value < GetValue("AlertRules:Battery:Critical", 15d)),
+            Rule("RssiWeak", "Tín hiệu sóng vô tuyến yếu", Metric.Rssi, telemetry.RssiDbm, "dBm", GetValue("AlertRules:Rssi:Warning", -75d), GetValue("AlertRules:Rssi:Critical", -85d), value => value < GetValue("AlertRules:Rssi:Warning", -75d), value => value < GetValue("AlertRules:Rssi:Critical", -85d))
         };
 
         // 2. Tự động giải tỏa các cảnh báo khi chỉ số đo đã quay lại ngưỡng an toàn
@@ -359,7 +359,7 @@ public sealed class AlertService : IAlertService
             if (isCritical && existingAlert.Severity != "Critical")
             {
                 existingAlert.Severity = "Critical";
-                existingAlert.Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Warning threshold: {rule.WarningThreshold:F1}{rule.Unit}; critical threshold: {rule.CriticalThreshold:F1}{rule.Unit}.";
+                existingAlert.Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Ngưỡng cảnh báo: {rule.WarningThreshold:F1}{rule.Unit}; ngưỡng nguy cấp: {rule.CriticalThreshold:F1}{rule.Unit}.";
                 existingAlert.TriggeredAt = telemetry.Timestamp;
                 await _db.SaveChangesAsync(cancellationToken);
 
@@ -378,7 +378,7 @@ public sealed class AlertService : IAlertService
             DeviceId = telemetry.DeviceId,
             AlertType = rule.Type,
             Severity = severity,
-            Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Warning threshold: {rule.WarningThreshold:F1}{rule.Unit}; critical threshold: {rule.CriticalThreshold:F1}{rule.Unit}.",
+            Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Ngưỡng cảnh báo: {rule.WarningThreshold:F1}{rule.Unit}; ngưỡng nguy cấp: {rule.CriticalThreshold:F1}{rule.Unit}.",
             TriggeredAt = telemetry.Timestamp,
             CreatedAt = DateTime.UtcNow
         }, cancellationToken);

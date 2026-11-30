@@ -201,7 +201,7 @@ public class FarmerController : ControllerBase
     [HttpGet("reports/environment")]
     public async Task<ActionResult<IReadOnlyList<EnvironmentReportPoint>>> GetEnvironmentReport(DateTime from, DateTime to, int? parcelId = null, string? deviceId = null, CancellationToken cancellationToken = default)
     {
-        if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Choose a valid range up to 92 days." });
+        if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Vui lòng chọn khoảng thời gian hợp lệ tối đa 92 ngày." });
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
 
         var telemetryQuery = VisibleTelemetry(gardenId).Where(t => t.Timestamp >= from && t.Timestamp <= to);
@@ -509,7 +509,7 @@ public class FarmerController : ControllerBase
     [HttpPost("journals")]
     public async Task<ActionResult<FarmerJournalDto>> CreateJournal(UpsertFarmerJournalRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "An activity type is required." });
+        if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "Vui lòng nhập loại hoạt động canh tác." });
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
 
         var parcelId = request.ParcelId;
@@ -533,7 +533,7 @@ public class FarmerController : ControllerBase
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var entry = await VisibleJournals(gardenId).FirstOrDefaultAsync(j => j.Id == id && j.UserId == userId, cancellationToken);
-        if (entry is null) return NotFound(); if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "An activity type is required." });
+        if (entry is null) return NotFound(); if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "Vui lòng nhập loại hoạt động canh tác." });
         var parcelId = EnforceParcelAccess ? request.ParcelId ?? entry.ParcelId : request.ParcelId;
         if (parcelId.HasValue && !await VisibleParcels(gardenId).AnyAsync(p => p.Id == parcelId, cancellationToken))
             return BadRequest(new { message = "Lô nằm ngoài phạm vi truy cập của bạn." });

@@ -34,7 +34,7 @@ public sealed class FarmManagerWorkspacePage : ContentPage
         _management = new ManagementService(farmerService);
         _telemetryHub = telemetryHub;
         _api = FarmManagerApi.Resolve(authService);
-        Title = "IGMS Farm Manager";
+        Title = "IGMS Quản lý vùng trồng";
         BackgroundColor = Color.FromArgb("#F6F9F6");
         NavigationPage.SetHasNavigationBar(this, false);
 

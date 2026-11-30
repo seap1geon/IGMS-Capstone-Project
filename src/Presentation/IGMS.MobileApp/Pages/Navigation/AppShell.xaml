@@ -6,10 +6,10 @@
     xmlns:local="clr-namespace:IGMS.MobileApp"
     Shell.FlyoutBehavior="Disabled"
     Shell.NavBarIsVisible="False"
-    Title="IGMS.MobileApp">
+    Title="IGMS">
 
     <ShellContent
-        Title="Home"
+        Title="Trang chủ"
         ContentTemplate="{DataTemplate local:MainPage}"
         Route="MainPage" />
 

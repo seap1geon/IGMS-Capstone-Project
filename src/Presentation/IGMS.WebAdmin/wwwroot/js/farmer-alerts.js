@@ -1108,7 +1108,7 @@
             url.searchParams.set('page', '1');
 
             const response = await fetch(url);
-            if (response.redirected || !response.ok) throw new Error('Network error');
+            if (response.redirected || !response.ok) throw new Error('Lỗi kết nối máy chủ');
             const result = await response.json();
 
             rawAlerts = result.items || [];

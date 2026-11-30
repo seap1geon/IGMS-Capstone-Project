@@ -36,8 +36,8 @@ public sealed class FarmSettingsPage : ManagerSubPage
 
         Body.Children.Add(ManagerUi.SectionLabel("Đổi máy chủ"));
         var presets = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) } };
-        presets.Add(ManagerUi.SecondaryBtn("Cloud (deploy)", () => { _url.Text = ApiEndpoint.CloudUrl; return Task.CompletedTask; }), 0, 0);
-        presets.Add(ManagerUi.SecondaryBtn("Local (máy dev)", () => { _url.Text = ApiEndpoint.LocalUrl; return Task.CompletedTask; }), 1, 0);
+        presets.Add(ManagerUi.SecondaryBtn("Máy chủ Cloud", () => { _url.Text = ApiEndpoint.CloudUrl; return Task.CompletedTask; }), 0, 0);
+        presets.Add(ManagerUi.SecondaryBtn("Máy chủ Local (dev)", () => { _url.Text = ApiEndpoint.LocalUrl; return Task.CompletedTask; }), 1, 0);
         Body.Children.Add(ManagerUi.Card(new VerticalStackLayout
         {
             Spacing = 10,

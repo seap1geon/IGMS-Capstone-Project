@@ -35,7 +35,7 @@ public class SmtpEmailSender : IEmailSender
 
         if (string.IsNullOrWhiteSpace(smtpHost) || string.IsNullOrWhiteSpace(smtpUser) || string.IsNullOrWhiteSpace(smtpPass))
         {
-            throw new InvalidOperationException("SMTP is not configured. Email was not sent.");
+            throw new InvalidOperationException("Chưa cấu hình máy chủ SMTP. Email chưa được gửi.");
         }
 
         try

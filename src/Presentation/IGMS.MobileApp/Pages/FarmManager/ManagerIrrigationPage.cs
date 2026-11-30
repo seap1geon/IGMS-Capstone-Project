@@ -17,7 +17,7 @@ public sealed class ManagerIrrigationPage : ContentPage
         _management = management; _api = api;
         var heading = new Label { Text = "Điều khiển tưới", FontSize = 28, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#2E7D32") };
         var duration = new Entry { Text = "900", Keyboard = Keyboard.Numeric, Placeholder = "Thời gian (giây)" };
-        var relay = new Entry { Text = "1", Keyboard = Keyboard.Numeric, Placeholder = "Relay" };
+        var relay = new Entry { Text = "1", Keyboard = Keyboard.Numeric, Placeholder = "Kênh relay" };
         var start = new Button { Text = "Bật tưới" }; var stop = new Button { Text = "Tắt tưới", BackgroundColor = Colors.Gray };
         start.Clicked += async (_, _) => await SendAsync("ON"); stop.Clicked += async (_, _) => await SendAsync("OFF");
         _gardenPicker.SelectedIndexChanged += (_, _) => RefreshDevices();

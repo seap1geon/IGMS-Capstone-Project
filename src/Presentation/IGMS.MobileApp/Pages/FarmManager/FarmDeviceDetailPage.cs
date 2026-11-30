@@ -84,7 +84,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
 
         _deviceStatusLabel = new Label
         {
-            Text = isActive ? "● Active (Online)" : "○ Offline",
+            Text = isActive ? "● Đang kết nối" : "○ Mất kết nối",
             FontSize = 12,
             FontAttributes = FontAttributes.Bold,
             TextColor = statusColor
@@ -448,7 +448,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
             }
             _deviceCodeLabel.Text = _device.DeviceCode;
             var isActive = string.Equals(_device.Status, "Active", StringComparison.OrdinalIgnoreCase);
-            _deviceStatusLabel.Text = isActive ? "● Active (Online)" : "○ Offline";
+            _deviceStatusLabel.Text = isActive ? "● Đang kết nối" : "○ Mất kết nối";
             _deviceStatusLabel.TextColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
             _deviceStatusBorder.BackgroundColor = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
         }));

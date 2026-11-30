@@ -7,12 +7,12 @@
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
     var pageTitle = ViewData["Title"]?.ToString() ?? "Hệ thống IGMS";
 
-    string subsystem = "IGMS FIELD";
+    string subsystem = "NHÀ NÔNG IGMS";
     string pageIcon = "bi-grid-1x2-fill";
 
     if (User.IsInRole("SystemAdmin"))
     {
-        subsystem = "IGMS ADMIN";
+        subsystem = "QUẢN TRỊ HỆ THỐNG";
         pageIcon = controller switch
         {
             "Device" => "bi-cpu-fill",
@@ -24,7 +24,7 @@
     }
     else if (User.IsInRole("FarmManager"))
     {
-        subsystem = "IGMS MANAGER";
+        subsystem = "QUẢN LÝ VÙNG TRỒNG";
         pageIcon = action switch
         {
             "Gardens" => "bi-tree-fill",
@@ -39,7 +39,7 @@
     }
     else
     {
-        subsystem = "IGMS FARMER";
+        subsystem = "NÔNG HỘ IGMS";
         pageIcon = action switch
         {
             "Devices" => "bi-sliders",
