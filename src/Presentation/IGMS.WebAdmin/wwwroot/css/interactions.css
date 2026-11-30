@@ -470,6 +470,89 @@
     .header-search-field input { font-size: 1rem; }
     .user-list-search { padding-inline: 1rem; }
 }
+@media (max-width: 575.98px) {
+    .igms-portal .top-navbar,
+    .top-navbar {
+        padding: .55rem .75rem;
+        gap: .45rem;
+        min-height: 58px;
+    }
+    .igms-portal .topbar-context,
+    .topbar-context {
+        gap: .4rem !important;
+    }
+    .igms-portal .topbar-actions,
+    .topbar-actions {
+        gap: .25rem;
+    }
+    .topbar-eyebrow {
+        font-size: .6rem;
+        letter-spacing: .04em;
+    }
+    .topbar-online-suffix { display: none; }
+    .topbar-title {
+        font-size: clamp(.94rem, 4.2vw, 1.05rem);
+        line-height: 1.2;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: break-word;
+    }
+    .igms-portal .topbar-actions .topbar-search-toggle,
+    .topbar-actions .topbar-search-toggle {
+        display: none !important;
+    }
+    .igms-portal .topbar-context .topbar-icon,
+    .topbar-context .topbar-icon {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+        min-height: 34px;
+        flex: 0 0 34px;
+        border-radius: 10px;
+    }
+    .igms-portal .topbar-actions .topbar-icon,
+    .topbar-actions .topbar-icon,
+    .igms-portal #notification-toggle {
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        min-height: 32px;
+        flex: 0 0 32px;
+        border-radius: 9px;
+        font-size: .92rem;
+    }
+    .igms-portal #notification-toggle > .bi-bell {
+        width: .95rem;
+        height: .95rem;
+        font-size: .95rem;
+    }
+    .igms-portal #notification-toggle .notification-count {
+        min-width: 1rem;
+        height: 1rem;
+        padding: 0 .2rem;
+        top: -2px;
+        right: -2px;
+        font-size: .58rem;
+    }
+    .igms-portal .topbar-actions .topbar-account,
+    .topbar-actions .topbar-account {
+        padding: 0;
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        min-height: 32px;
+        justify-content: center;
+    }
+    .igms-portal .topbar-actions .avatar-circle,
+    .topbar-actions .avatar-circle {
+        width: 32px;
+        height: 32px;
+        min-width: 32px;
+        min-height: 32px;
+        font-size: .78rem;
+    }
+}
 /* FarmManager surfaces follow the same tokens as the shared portal. */
 .manager-rules { --bs-border-color: var(--ui-line); }
 .manager-garden.accordion-item {
