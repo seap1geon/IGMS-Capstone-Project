@@ -6,13 +6,30 @@
 
 /* ---------- Thanh lọc một hàng ---------- */
 .ml-toolbar {
-    display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-    padding: 10px 12px; margin-bottom: 16px; background: #ffffff;
+    display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+    max-width: 100%; padding: 10px 12px; margin-bottom: 16px; background: #ffffff;
     border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
 }
 .ml-toolbar > * { min-width: 0; }
-.ml-toolbar .ig-seg { flex-wrap: wrap; }
+.ml-toolbar .ig-seg { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; gap: 2px; }
 .ml-toolbar .ig-seg button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pl-toolbar { overflow: visible; }
+.pl-toolbar .choices:has(.pl-filter-select),
+.pl-toolbar > .pl-filter-select {
+    flex: 0 1 220px; min-width: 180px; max-width: 240px; width: 100%;
+}
+.pl-toolbar .choices:has(.pl-filter-select) .choices__inner {
+    min-height: 36px !important; border-radius: 0.75rem !important;
+    font-size: 13px !important; line-height: 1.3;
+}
+.pl-toolbar .choices__placeholder { opacity: 1; color: inherit; }
+.pl-toolbar .choices:has(.pl-filter-select) .choices__list--dropdown,
+.pl-toolbar .choices:has(.pl-filter-select) .choices__list[aria-expanded] {
+    min-width: 100% !important; width: max-content !important; max-width: min(320px, calc(100vw - 32px)) !important;
+}
+.pl-toolbar .ig-search {
+    min-width: 180px; flex: 1 1 200px; width: auto; height: 36px; border-radius: 0.75rem;
+}
 /* Bỏ viền xanh thứ hai (outline :focus-visible chung của .igms-portal) trong ô tìm kiếm và ô chọn:
    khung ngoài (.ig-search / .ml-field :focus-within) đã có viền xanh khi đang nhập. */
 .ml-toolbar .ig-search input:focus, .ml-toolbar .ig-search input:focus-visible,
@@ -98,7 +115,9 @@
 .pl-empty-actions .ig-btn .bi { font-size: 14px; }
 
 @media (max-width: 767.98px) {
-    .ml-toolbar .ig-search, .ml-field { width: 100%; max-width: none; }
+    .ml-toolbar .ig-search, .ml-field,
+    .pl-toolbar .choices:has(.pl-filter-select),
+    .pl-toolbar > .pl-filter-select { flex: 1 1 100%; width: 100%; max-width: none; min-width: 0; }
     .ml-field .form-select { max-width: none; flex: 1; }
     .ml-toolbar-note { margin-left: 0 !important; }
     .pl-empty-row { flex-wrap: wrap; }

@@ -251,6 +251,8 @@
     const plToolbar = document.querySelector('[data-pl-toolbar]');
     if (plToolbar) {
         plToolbar.querySelectorAll('[data-pl-autosubmit]').forEach(select => select.addEventListener('change', () => {
+            if (plToolbar.__plSubmitting) return;
+            plToolbar.__plSubmitting = true;
             // Đổi vườn thì bỏ nông hộ đang lọc (danh sách nông hộ phụ thuộc vườn).
             if (select.name === 'gardenId') {
                 const farmer = plToolbar.querySelector('[name="farmerId"]');

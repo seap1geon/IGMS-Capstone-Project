@@ -631,6 +631,8 @@ main {
   margin-bottom: 0;
   font-size: 0.875rem;
   position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .choices.is-open {
