@@ -53,6 +53,12 @@ public class FarmerController : ControllerBase
         var deviceDtos = devices.Select(d => {
             readings.TryGetValue(d.DeviceCode, out var reading);
             if (EnforceParcelAccess && reading?.ParcelId != d.ParcelId) reading = null;
+            DateTime? lastTelemetryUtc = reading?.Timestamp != null
+                ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc)
+                : null;
+            bool isOnline = !string.Equals(d.Status, "Disabled", StringComparison.OrdinalIgnoreCase)
+                && lastTelemetryUtc.HasValue
+                && (nowUtc - lastTelemetryUtc.Value) <= MonitoringRules.OnlineWindow;
             var hasCmd = latestDevCommands.TryGetValue(d.DeviceCode, out var dCmd) &&
                 (!EnforceParcelAccess || dCmd.ParcelId == d.ParcelId);
             var pumpStatus = OperationalReporting.PumpStatus(hasCmd ? dCmd : null, nowUtc);
@@ -61,18 +67,19 @@ public class FarmerController : ControllerBase
             string? parcelName = d.ParcelId.HasValue && parcelMap.TryGetValue(d.ParcelId.Value, out var p) ? p.Name : null;
             return new FarmerDeviceDto(
                 d.Id, d.DeviceCode, d.DeviceType, d.Status,
-                reading?.Timestamp != null ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc) : null,
+                lastTelemetryUtc,
                 reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity,
                 isIrrigating, remainingSec, pumpStatus,
                 reading?.LightLux, reading?.BatteryPct, reading?.RssiDbm,
-                d.ParcelId, parcelName
+                d.ParcelId, parcelName,
+                isOnline, lastTelemetryUtc
             );
         }).ToList();
 
         var parcelDtos = parcels.Select(p => {
             var pDevices = deviceDtos.Where(d => d.ParcelId == p.Id).ToList();
             var devCodes = pDevices.Select(d => d.DeviceCode).ToList();
-            var onlineDevices = pDevices.Where(d => d.LastReadingAt.HasValue && (nowUtc - d.LastReadingAt.Value).TotalMinutes < 15).ToList();
+            var onlineDevices = pDevices.Where(d => d.IsOnline).ToList();
             var pReadings = pDevices.Where(d => d.SoilMoisture.HasValue).ToList();
             var avgSoil = pReadings.Count > 0 ? (double?)Math.Round(pReadings.Average(d => d.SoilMoisture!.Value), 1) : null;
             var avgTemp = pReadings.Count > 0 && pReadings.Any(d => d.AirTemperature.HasValue) ? (double?)Math.Round(pReadings.Where(d => d.AirTemperature.HasValue).Average(d => d.AirTemperature!.Value), 1) : null;
@@ -650,7 +657,7 @@ public class FarmerController : ControllerBase
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null);
 public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null, int? ParcelId = null, DateTime? RecoveredAt = null, int? ClimateProfileId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);

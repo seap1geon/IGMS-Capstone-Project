@@ -28,12 +28,17 @@
         totalDurations: {} // deviceCode -> total duration in seconds
     };
 
+    const ONLINE_WINDOW_MS = 15 * 60 * 1000;
+    const WATCHDOG_INTERVAL_MS = 30 * 1000;
+    const OFFLINE_CONTROL_TITLE = "Thiết bị đang mất kết nối, không thể điều khiển từ xa";
+
     // DOM Elements Cache
     const DOM = {
         grid: document.getElementById("deviceGrid"),
         manualSwitch: document.getElementById("manual-irrigation"),
         emergencyBtn: document.getElementById("emergency-irrigation"),
         reloadBtn: document.getElementById("reload-devices"),
+        onlineBadge: document.getElementById("devices-online-badge"),
         countText: document.getElementById("devices-count-text"),
         emergencyDialog: document.getElementById("emergency-irrigation-dialog"),
         confirmEmergencyBtn: document.getElementById("confirm-emergency-irrigation"),
@@ -101,8 +106,13 @@
     // Helper: Parse Date guaranteeing UTC interpretation if string lacks timezone
     function parseUtcDate(dateStr) {
         if (!dateStr) return null;
-        if (dateStr instanceof Date) return dateStr;
+        if (dateStr instanceof Date) return isNaN(dateStr.getTime()) ? null : dateStr;
         let s = String(dateStr).trim();
+        if (!s) return null;
+        if (/^\d+$/.test(s)) {
+            const msDate = new Date(Number(s));
+            return isNaN(msDate.getTime()) ? null : msDate;
+        }
         if (s.includes('T') && !s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) {
             s += 'Z';
         }
@@ -110,13 +120,52 @@
         return isNaN(d.getTime()) ? null : d;
     }
 
-    // Helper: Format Time
-    function formatTime(iso) {
+    function getDeviceLastSeenIso(device) {
+        if (!device) return "";
+        const raw = device.lastTelemetryUtc || device.lastReadingAt;
+        const parsed = parseUtcDate(raw);
+        return parsed ? parsed.toISOString() : "";
+    }
+
+    function isTimestampWithinOnlineWindow(isoOrMs, nowMs = Date.now()) {
+        const d = parseUtcDate(isoOrMs);
+        if (!d) return false;
+        const elapsed = nowMs - d.getTime();
+        return elapsed <= ONLINE_WINDOW_MS;
+    }
+
+    function computeDeviceOnline(device, nowMs = Date.now(), domLastSeenUtc = null) {
+        if (!device || String(device.status || "").toLowerCase() === "disabled") return false;
+        const candidate = domLastSeenUtc || getDeviceLastSeenIso(device);
+        if (!candidate) return false;
+        // Prefer live SignalR / client window check; if server flagged offline on initial load, stay offline until fresher telemetry arrives.
+        const withinWindow = isTimestampWithinOnlineWindow(candidate, nowMs);
+        if (!withinWindow) return false;
+        if (typeof device.isOnline === "boolean") return device.isOnline;
+        return true;
+    }
+
+    // Helper: Format Time (same calendar day -> HH:mm:ss; older days -> HH:mm · dd/MM (X ngày trước))
+    function formatTime(iso, nowMs = Date.now()) {
         if (!iso) return "Chưa có số đo";
         try {
             const d = parseUtcDate(iso);
-            if (!d || isNaN(d.getTime())) return "Chưa có số đo";
-            return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            if (!d) return "Chưa có số đo";
+
+            const now = new Date(nowMs);
+            const pad2 = n => String(n).padStart(2, "0");
+            const isSameDay = d.getFullYear() === now.getFullYear()
+                && d.getMonth() === now.getMonth()
+                && d.getDate() === now.getDate();
+
+            if (isSameDay) {
+                return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+            }
+
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+            const readingDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+            const diffDays = Math.max(1, Math.round((todayStart - readingDayStart) / 86400000));
+            return `${pad2(d.getHours())}:${pad2(d.getMinutes())} · ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} (${diffDays} ngày trước)`;
         } catch {
             return "Chưa có số đo";
         }
@@ -231,14 +280,103 @@
         `;
     }
 
+    function syncCardOnlineUI(deviceCode, nowMs = Date.now()) {
+        const dev = state.devices.find(d => d.deviceCode === deviceCode);
+        const card = document.getElementById(`card-device-${deviceCode}`);
+        if (!dev || !card) return false;
+
+        const lastSeenIso = card.getAttribute("data-last-seen-utc") || getDeviceLastSeenIso(dev);
+        const isOnline = computeDeviceOnline(dev, nowMs, lastSeenIso);
+        dev.isOnline = isOnline;
+
+        const isIrrigating = remaining(deviceCode) > 0;
+        card.setAttribute("data-status", isIrrigating ? "irrigating" : (isOnline ? "online" : "offline"));
+
+        const badgeOnline = document.getElementById(`badge-online-${deviceCode}`);
+        if (badgeOnline) {
+            badgeOnline.className = `badge ${isOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle"} rounded-pill px-2.5 py-1 small fw-semibold`;
+            badgeOnline.innerHTML = isOnline
+                ? '<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến'
+                : '<span aria-hidden="true" class="me-1">●</span>Mất kết nối';
+        }
+
+        const formattedTime = formatTime(lastSeenIso, nowMs);
+        const timeEl = document.getElementById(`time-${deviceCode}`);
+        if (timeEl) {
+            timeEl.innerHTML = `<i class="bi bi-clock me-0.5"></i>${formattedTime}`;
+        }
+
+        const staleLabel = document.getElementById(`stale-label-${deviceCode}`);
+        const staleTimeEl = document.getElementById(`stale-time-${deviceCode}`);
+        if (staleLabel) {
+            staleLabel.classList.toggle("d-none", isOnline);
+        }
+        if (staleTimeEl) {
+            staleTimeEl.textContent = lastSeenIso ? formattedTime : "Chưa có dữ liệu";
+        }
+
+        const metricsBody = document.getElementById(`metrics-body-${deviceCode}`);
+        if (metricsBody) {
+            metricsBody.classList.toggle("opacity-75", !isOnline);
+        }
+
+        const controlBtn = card.querySelector(".btn-open-modal");
+        if (controlBtn) {
+            controlBtn.disabled = !isOnline;
+            if (isOnline) {
+                controlBtn.className = "btn btn-sm btn-primary-igms rounded-pill px-3 py-1 fw-semibold btn-open-modal";
+                controlBtn.setAttribute("title", "Mở bảng điều khiển thiết bị");
+            } else {
+                controlBtn.className = "btn btn-sm btn-light border text-body-tertiary rounded-pill px-3 py-1 fw-semibold btn-open-modal";
+                controlBtn.setAttribute("title", OFFLINE_CONTROL_TITLE);
+            }
+        }
+
+        return isOnline;
+    }
+
+    function updateHeaderDeviceSummary(nowMs = Date.now()) {
+        if (!DOM.countText) return;
+        const total = state.devices.length;
+        if (total === 0) {
+            if (DOM.onlineBadge) {
+                DOM.onlineBadge.className = "devices-status-pill is-empty badge rounded-pill small d-inline-flex align-items-center";
+            }
+            DOM.countText.textContent = "0 thiết bị";
+            return;
+        }
+
+        const onlineCount = state.devices.filter(d => {
+            const card = document.getElementById(`card-device-${d.deviceCode}`);
+            const rawSeen = card?.getAttribute("data-last-seen-utc") || getDeviceLastSeenIso(d);
+            return computeDeviceOnline(d, nowMs, rawSeen);
+        }).length;
+        const offlineCount = total - onlineCount;
+
+        if (onlineCount === 0) {
+            if (DOM.onlineBadge) {
+                DOM.onlineBadge.className = "devices-status-pill is-offline badge rounded-pill small d-inline-flex align-items-center";
+            }
+            DOM.countText.textContent = `0 thiết bị trực tuyến · ${offlineCount} mất kết nối`;
+        } else {
+            if (DOM.onlineBadge) {
+                DOM.onlineBadge.className = "devices-status-pill badge rounded-pill small d-inline-flex align-items-center";
+            }
+            DOM.countText.textContent = `${onlineCount} thiết bị trực tuyến`;
+        }
+    }
+
     /**
      * Render a Single Bento Device Card
      */
     function createDeviceCard(device) {
-        const lastReadingDate = parseUtcDate(device.lastReadingAt);
-        const isOnline = device.status === "Active" || (lastReadingDate != null && ((Date.now() - lastReadingDate.getTime()) / (1000 * 60) < 15));
+        const nowMs = Date.now();
+        const lastSeenUtcIso = getDeviceLastSeenIso(device);
+        const isOnline = computeDeviceOnline(device, nowMs, lastSeenUtcIso);
+        device.isOnline = isOnline;
         const remSec = remaining(device.deviceCode);
         const isCurrentlyIrrigating = remSec > 0;
+        const formattedTime = formatTime(lastSeenUtcIso, nowMs);
 
         const soilFormatted = device.soilMoisture == null ? "—" : Number(device.soilMoisture).toFixed(1);
         const tempFormatted = device.airTemperature == null ? "—" : Number(device.airTemperature).toFixed(1);
@@ -262,7 +400,8 @@
                  data-zone="${device.parcelId || ""}"
                  data-zone-name="${parcelName}"
                  data-status="${statusAttr}"
-                 data-irrigating="${isCurrentlyIrrigating}">
+                 data-irrigating="${isCurrentlyIrrigating}"
+                 data-last-seen-utc="${lastSeenUtcIso}">
 
                 <!-- 1. Card Header -->
                 <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
@@ -278,17 +417,22 @@
                         </div>
                     </div>
                     <div class="text-end flex-shrink-0">
-                        <span class="badge ${isOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border"} rounded-pill px-2.5 py-1 small" id="badge-online-${device.deviceCode}">
-                            ${isOnline ? '<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến' : '<i class="bi bi-circle-fill text-muted me-1" style="font-size: 6px;"></i>Mất kết nối'}
+                        <span class="badge ${isOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle"} rounded-pill px-2.5 py-1 small fw-semibold" id="badge-online-${device.deviceCode}">
+                            ${isOnline ? '<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến' : '<span aria-hidden="true" class="me-1">●</span>Mất kết nối'}
                         </span>
                         <div class="text-muted small mt-0.5" style="font-size: 0.72rem;" id="time-${device.deviceCode}">
-                            <i class="bi bi-clock me-0.5"></i>${formatTime(device.lastReadingAt)}
+                            <i class="bi bi-clock me-0.5"></i>${formattedTime}
                         </div>
                     </div>
                 </div>
 
                 <!-- 2. Card Body: Dữ liệu vi khí hậu thực địa -->
                 <div class="card-body p-0 mb-3">
+                    <div class="d-flex align-items-center justify-content-between text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-2 px-2.5 py-1 mb-2 small ${isOnline ? "d-none" : ""}" id="stale-label-${device.deviceCode}" style="font-size: 0.72rem;">
+                        <span class="fw-medium"><i class="bi bi-clock-history me-1"></i>Dữ liệu đo lần cuối</span>
+                        <span class="fw-semibold" id="stale-time-${device.deviceCode}">${lastSeenUtcIso ? formattedTime : "Chưa có dữ liệu"}</span>
+                    </div>
+                    <div id="metrics-body-${device.deviceCode}" class="${!isOnline ? "opacity-75" : ""}">
                     <!-- 2 Ô lớn phía trên: Độ ẩm đất & Nhiệt độ -->
                     <div class="row g-2 mb-2">
                         <div class="col-6">
@@ -354,6 +498,7 @@
                             </div>
                         </div>
                     </div>
+                    </div>
                 </div>
 
                 <!-- 3. Card Footer: Trạng thái Van & Đèn LED + Nút Điều khiển -->
@@ -374,8 +519,9 @@
                                 style="${isCurrentlyIrrigating ? "" : "display: none;"}">
                             <i class="bi bi-x-octagon me-0.5"></i>Tắt tưới
                         </button>
-                        <button type="button" class="btn btn-sm btn-primary-igms rounded-pill px-3 py-1 fw-semibold btn-open-modal"
-                                data-device-code="${device.deviceCode}">
+                        <button type="button" class="btn btn-sm ${isOnline ? "btn-primary-igms" : "btn-light border text-body-tertiary"} rounded-pill px-3 py-1 fw-semibold btn-open-modal"
+                                data-device-code="${device.deviceCode}"
+                                ${isOnline ? 'title="Mở bảng điều khiển thiết bị"' : `disabled title="${OFFLINE_CONTROL_TITLE}"`}>
                             <i class="bi bi-sliders me-1"></i>Điều khiển
                         </button>
                     </div>
@@ -403,7 +549,7 @@
                     </div>
                 </div>
             `;
-            if (DOM.countText) DOM.countText.textContent = "0 thiết bị";
+            updateHeaderDeviceSummary();
             return;
         }
 
@@ -413,11 +559,7 @@
         });
         DOM.grid.appendChild(fragment);
 
-        const onlineCount = state.devices.filter(d => d.status === "Active").length;
-        if (DOM.countText) {
-            DOM.countText.textContent = `${onlineCount} thiết bị trực tuyến`;
-        }
-
+        updateHeaderDeviceSummary();
         applyFilters();
     }
 
@@ -575,6 +717,12 @@
     function openManualControlModal(deviceCode) {
         const device = state.devices.find(d => d.deviceCode === deviceCode);
         if (!device || !DOM.modalEl) return;
+        const card = document.getElementById(`card-device-${deviceCode}`);
+        const rawLastSeen = card?.getAttribute("data-last-seen-utc") || getDeviceLastSeenIso(device);
+        if (!computeDeviceOnline(device, Date.now(), rawLastSeen)) {
+            if (window.igmsToast) window.igmsToast(OFFLINE_CONTROL_TITLE, "warning", 3500);
+            return;
+        }
 
         state.activeModalDeviceCode = deviceCode;
         state.modalSelectedRelay = 1; // Mặc định: Hệ thống tưới (Relay 1 & 2)
@@ -1296,8 +1444,12 @@
         const card = document.getElementById(`card-device-${deviceCode}`);
         if (!card) return;
 
+        const dev = state.devices.find(d => d.deviceCode === deviceCode);
+        const nowMs = Date.now();
+        const isOnline = computeDeviceOnline(dev, nowMs, card.getAttribute("data-last-seen-utc"));
+
         card.setAttribute("data-irrigating", isIrrigating ? "true" : "false");
-        card.setAttribute("data-status", isIrrigating ? "irrigating" : "online");
+        card.setAttribute("data-status", isIrrigating ? "irrigating" : (isOnline ? "online" : "offline"));
 
         const wrapper = document.getElementById(`valve-status-wrapper-${deviceCode}`);
         const btnStop = card.querySelector(".btn-stop-inline");
@@ -1383,12 +1535,17 @@
         const swMode = payload.switch_mode ?? payload.switchMode;
         if (swMode) dev.switchMode = swMode;
 
-        dev.lastReadingAt = new Date().toISOString();
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        dev.lastReadingAt = nowIso;
+        dev.lastTelemetryUtc = nowIso;
+        dev.isOnline = true;
         dev.status = "Active";
 
         // Update Card DOM directly
         const card = document.getElementById(`card-device-${deviceId}`);
         if (card) {
+            card.setAttribute("data-last-seen-utc", nowIso);
             const soilEl = document.getElementById(`soil-${deviceId}`);
             if (soilEl && dev.soilMoisture != null) soilEl.textContent = dev.soilMoisture.toFixed(1);
 
@@ -1415,21 +1572,16 @@
             const lightEl = document.getElementById(`light-${deviceId}`);
             if (lightEl && dev.lightLux != null) lightEl.textContent = `${Math.round(dev.lightLux).toLocaleString("vi-VN")} lx`;
 
-            const timeEl = document.getElementById(`time-${deviceId}`);
-            if (timeEl) timeEl.innerHTML = `<i class="bi bi-clock me-0.5"></i>${formatTime(dev.lastReadingAt)}`;
-
-            // Online badge
-            const badgeOnline = document.getElementById(`badge-online-${deviceId}`);
-            if (badgeOnline) {
-                badgeOnline.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
-                badgeOnline.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến`;
-            }
+            syncCardOnlineUI(deviceId, nowMs);
 
             // Visual feedback flash
             card.classList.remove("kpi-card-flash");
             void card.offsetWidth;
             card.classList.add("kpi-card-flash");
         }
+
+        updateHeaderDeviceSummary(nowMs);
+        applyFilters();
 
         // Real-time Actuator Status Sync from Telemetry
         const pumpStatus = payload.pump_status ?? payload.pumpStatus;
@@ -1577,8 +1729,8 @@
     /**
      * Load Dashboard Data
      */
-    async function loadDashboardData() {
-        renderSkeleton();
+    async function loadDashboardData(showSkeleton = true) {
+        if (showSkeleton) renderSkeleton();
 
         try {
             const resp = await fetch(root.dataset.devicesUrl, { credentials: "same-origin", cache: "no-store" });
@@ -1620,17 +1772,59 @@
         }
     }
 
+    let onlineWatchdogTimer = null;
+
+    function startOnlineWatchdog() {
+        if (onlineWatchdogTimer) clearInterval(onlineWatchdogTimer);
+        onlineWatchdogTimer = setInterval(() => {
+            if (!state.devices || state.devices.length === 0) return;
+
+            const nowMs = Date.now();
+            let anyFlipped = false;
+
+            state.devices.forEach((dev) => {
+                const code = dev.deviceCode;
+                if (!code) return;
+
+                const card = document.getElementById(`card-device-${code}`);
+                const domLastSeen = card ? card.getAttribute("data-last-seen-utc") : null;
+                const effectiveLastSeen = domLastSeen || getDeviceLastSeenIso(dev);
+                const parsedLastSeen = parseUtcDate(effectiveLastSeen);
+                const lastSeenMs = parsedLastSeen ? parsedLastSeen.getTime() : NaN;
+                const timedOut = !Number.isFinite(lastSeenMs) || (nowMs - lastSeenMs > ONLINE_WINDOW_MS);
+                const isOnlineNow = !timedOut && computeDeviceOnline(dev, nowMs, domLastSeen);
+
+                const badgeOnline = document.getElementById(`badge-online-${code}`);
+                const domShowsOnline = badgeOnline
+                    ? badgeOnline.textContent.includes("Trực tuyến")
+                    : Boolean(dev.isOnline);
+
+                if (domShowsOnline !== isOnlineNow || Boolean(dev.isOnline) !== isOnlineNow) {
+                    dev.isOnline = isOnlineNow;
+                    if (card) syncCardOnlineUI(code, nowMs);
+                    anyFlipped = true;
+                }
+            });
+
+            if (anyFlipped) {
+                updateHeaderDeviceSummary(nowMs);
+                applyFilters();
+            }
+        }, WATCHDOG_INTERVAL_MS);
+    }
+
     // Initialize on DOMContentLoaded
     document.addEventListener("DOMContentLoaded", () => {
         setupEvents();
-        loadDashboardData();
+        loadDashboardData(true);
         startSignalR();
         startCountdownTicker();
+        startOnlineWatchdog();
 
         // Background sync every 25s if idle
         setInterval(() => {
             if (!state.isBusy && !Object.keys(state.deadlines).some(c => remaining(c) > 0)) {
-                loadDashboardData();
+                loadDashboardData(false);
             }
         }, 25000);
     });
