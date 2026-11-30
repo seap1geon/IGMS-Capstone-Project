@@ -39,6 +39,7 @@ public static class WebAdminDisplay
         "DELETE" => "Xóa",
         "AUTH" => "Xác thực",
         "WARN" => "Cảnh báo",
+        "GARDENSTAFF" => "Nhân sự vườn",
         null or "" => "Khác",
         _ => action!
     };

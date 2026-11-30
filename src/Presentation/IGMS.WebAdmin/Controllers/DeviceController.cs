@@ -31,8 +31,18 @@ public class DeviceController(IGMSDbContext db, AdminDeviceService devices) : Co
         var d = edit ? await db.Devices.FirstOrDefaultAsync(d => d.Id == model.Id && !d.IsDeleted) : new Device();
         if (d == null) return NotFound();
         if (!await db.Gardens.AnyAsync(g => g.Id == model.AssignedGardenId && !g.IsDeleted)) ModelState.AddModelError(nameof(model.AssignedGardenId), "Vườn không tồn tại hoặc đã ngừng sử dụng.");
-        if (await db.Devices.AnyAsync(x => x.DeviceCode == model.DeviceCode && (!edit || x.Id != model.Id))) ModelState.AddModelError(nameof(model.DeviceCode), "Mã thiết bị đã tồn tại (kể cả thiết bị đã xóa).");
-        if (edit && d.DeviceCode != model.DeviceCode) ModelState.AddModelError(nameof(model.DeviceCode), "Không đổi mã sau đăng ký để bảo toàn lịch sử dữ liệu.");
+        if (await db.Devices.AnyAsync(x => x.DeviceCode == model.DeviceCode && (!edit || x.Id != model.Id)))
+        {
+            const string message = "Mã thiết bị đã tồn tại (kể cả thiết bị đã xóa).";
+            ModelState.AddModelError(nameof(model.DeviceCode), message);
+            ModelState.AddModelError(string.Empty, message);
+        }
+        if (edit && d.DeviceCode != model.DeviceCode)
+        {
+            const string message = "Không đổi mã sau đăng ký để bảo toàn lịch sử dữ liệu.";
+            ModelState.AddModelError(nameof(model.DeviceCode), message);
+            ModelState.AddModelError(string.Empty, message);
+        }
         if (edit && d.ParcelId.HasValue && d.GardenId != model.AssignedGardenId) ModelState.AddModelError(nameof(model.AssignedGardenId), "Thiết bị đang gắn với lô. Cần tháo khỏi lô trước khi đổi vườn.");
         if (!ModelState.IsValid) return EditorForm(await Populate(model));
         await using var transaction = await db.Database.BeginTransactionAsync();

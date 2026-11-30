@@ -92,12 +92,13 @@ public class GardenController : Controller
                 return;
             }
 
+            var apiMessage = await ReadApiMessageAsync(response);
             TempData["ErrorMessage"] = response.StatusCode switch
             {
                 System.Net.HttpStatusCode.Unauthorized => "Phiên đăng nhập hết hạn. Hãy đăng nhập lại.",
                 System.Net.HttpStatusCode.Forbidden => "Bạn không có quyền quản lý vườn này.",
                 System.Net.HttpStatusCode.NotFound => "Không tìm thấy vườn.",
-                _ => failure
+                _ => apiMessage ?? failure
             };
         }
         catch (Exception ex) when (IsBackendFailure(ex))
@@ -105,5 +106,23 @@ public class GardenController : Controller
             _logger.LogError(ex, "Garden mutation failed because WebApi is unavailable");
             TempData["ErrorMessage"] = "Máy chủ dữ liệu chưa phản hồi. Vui lòng thử lại sau ít phút.";
         }
+    }
+
+    private static async Task<string?> ReadApiMessageAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var error = await response.Content.ReadFromJsonAsync<ApiErrorDto>();
+            return string.IsNullOrWhiteSpace(error?.Message) ? null : error.Message;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private sealed class ApiErrorDto
+    {
+        public string? Message { get; init; }
     }
 }

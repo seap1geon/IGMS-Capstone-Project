@@ -1173,6 +1173,31 @@ html[data-theme="dark"] .igms-toast-progress {
     border-color: rgba(16, 185, 129, 0.4);
 }
 
+@media (max-width: 575.98px) {
+    .igms-alert-card {
+        min-width: 0;
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .igms-alert-card > .flex-grow-1 {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .igms-alert-card > .flex-shrink-0 {
+        flex: 1 1 100%;
+        justify-content: flex-end;
+        min-width: 0;
+        margin-left: 0 !important;
+    }
+
+    .igms-alert-card .alert-title-text,
+    .igms-alert-card .alert-summary-text {
+        overflow-wrap: anywhere;
+    }
+}
+
 .alert-icon-box {
     width: 44px;
     height: 44px;
