@@ -153,6 +153,23 @@ public sealed class AdminDevicesPage : WorkspaceTabView
         };
         actions.SetColumn(remove, 1);
 
+        var code = new Label { Text = device.DeviceCode, FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20"), FontFamily = "monospace", LineBreakMode = LineBreakMode.TailTruncation };
+        var status = new Border
+        {
+            Stroke = Colors.Transparent,
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            BackgroundColor = Color.FromArgb("#F6F9F6"),
+            Padding = new Thickness(8, 4),
+            Content = new Label { Text = StatusLabel(device.Status), FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = statusColor }
+        };
+        var header = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children = { code, status }
+        };
+        Grid.SetColumn(status, 1);
+
         return new Border
         {
             Stroke = Color.FromArgb("#E0ECE0"),
@@ -164,22 +181,7 @@ public sealed class AdminDevicesPage : WorkspaceTabView
                 Spacing = 7,
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-                        Children =
-                        {
-                            new Label { Text = device.DeviceCode, FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20"), FontFamily = "monospace", LineBreakMode = LineBreakMode.TailTruncation },
-                            new Border
-                            {
-                                Stroke = Colors.Transparent,
-                                StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                                BackgroundColor = Color.FromArgb("#F6F9F6"),
-                                Padding = new Thickness(8, 4),
-                                Content = new Label { Text = StatusLabel(device.Status), FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = statusColor }
-                            }
-                        }
-                    },
+                    header,
                     new Label { Text = $"{device.DeviceType ?? "Thiết bị"} · {gardenName}", FontSize = 12, TextColor = Color.FromArgb("#556B58") },
                     new Label { Text = reading == null ? "Chưa nhận dữ liệu cảm biến" : $"Lần nhận dữ liệu gần nhất · {reading.Timestamp.ToLocalTime():dd/MM/yyyy HH:mm}", FontSize = 11, TextColor = Color.FromArgb("#66756B") },
                     actions

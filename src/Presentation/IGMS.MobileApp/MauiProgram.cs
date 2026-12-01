@@ -1,4 +1,8 @@
 using Microsoft.Extensions.Logging;
+#if ANDROID
+using Microsoft.Maui.LifecycleEvents;
+using Plugin.Firebase.Core.Platforms.Android;
+#endif
 
 namespace IGMS.MobileApp;
 
@@ -15,6 +19,11 @@ public static class MauiProgram
 				fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
 			});
 
+#if ANDROID
+		builder.ConfigureLifecycleEvents(events =>
+			events.AddAndroid(android => android.OnCreate((activity, _) => CrossFirebase.Initialize(activity))));
+#endif
+
 #if DEBUG
 		builder.Logging.AddDebug();
 #endif
@@ -29,6 +38,7 @@ public static class MauiProgram
         });
 
         builder.Services.AddSingleton<Services.AuthService>();
+        builder.Services.AddSingleton<Services.PushRegistrationService>();
         builder.Services.AddSingleton<Services.TelemetryHubService>();
         builder.Services.AddSingleton<Services.TelemetryService>();
         builder.Services.AddSingleton<Services.FarmerService>();

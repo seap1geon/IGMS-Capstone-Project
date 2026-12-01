@@ -136,7 +136,7 @@ public sealed class FarmDiseasePage : ManagerSubPage
             await DisplayAlert("Chưa chọn lô", "Chọn lô cần ghi nhận bệnh.", "Đóng");
             return;
         }
-        await Navigation.PushAsync(new FarmDiseaseFormPage(_api, parcelId, _parcels[_parcelPicker.SelectedIndex].Name,
+        await MobileThemeStyler.PushAsync(Navigation, new FarmDiseaseFormPage(_api, parcelId, _parcels[_parcelPicker.SelectedIndex].Name,
             _diseases, _severities, ReloadListAsync));
     }
 }

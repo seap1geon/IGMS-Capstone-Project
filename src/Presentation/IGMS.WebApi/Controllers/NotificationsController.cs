@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Security.Claims;
 using IGMS.Application.DTOs;
+using IGMS.Domain.Entities;
 using IGMS.Persistence;
+using IGMS.WebApi.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -148,6 +150,66 @@ public sealed class NotificationsController(IGMSDbContext db) : ControllerBase
             .ExecuteUpdateAsync(setters => setters.SetProperty(n => n.ReadAt, (DateTime?)now), ct);
         await db.StaffNotifications.Where(n => n.UserId == userId && n.ReadAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(n => n.ReadAt, (DateTime?)now), ct);
+        return NoContent();
+    }
+
+    [HttpPut("devices/{installationId:guid}")]
+    public async Task<IActionResult> RegisterDevice(Guid installationId,
+        [FromBody] PushDeviceRegistrationRequest request, CancellationToken ct)
+    {
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } userId)
+            return Unauthorized();
+
+        var platform = request.Platform.Trim();
+        if (!platform.Equals("Android", StringComparison.OrdinalIgnoreCase) &&
+            !platform.Equals("iOS", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { message = "Platform must be Android or iOS." });
+
+        var token = request.PushToken.Trim();
+        if (token.Length == 0)
+            return BadRequest(new { message = "Push token is required." });
+
+        var normalizedInstallationId = installationId.ToString("D");
+        var now = DateTime.UtcNow;
+        var device = await db.PushDevices.SingleOrDefaultAsync(
+            item => item.InstallationId == normalizedInstallationId, ct);
+
+        if (device is null)
+        {
+            device = new PushDevice
+            {
+                InstallationId = normalizedInstallationId,
+                UserId = userId,
+                CreatedAt = now
+            };
+            db.PushDevices.Add(device);
+        }
+
+        // Re-registering an installation refreshes its token and binds it to the current account.
+        device.UserId = userId;
+        device.Platform = platform.Equals("iOS", StringComparison.OrdinalIgnoreCase) ? "iOS" : "Android";
+        device.PushToken = token;
+        device.UpdatedAt = now;
+        device.IsActive = true;
+
+        await db.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    [HttpDelete("devices/{installationId:guid}")]
+    public async Task<IActionResult> UnregisterDevice(Guid installationId, CancellationToken ct)
+    {
+        if (User.FindFirstValue(ClaimTypes.NameIdentifier) is not { Length: > 0 } userId)
+            return Unauthorized();
+
+        var normalizedInstallationId = installationId.ToString("D");
+        var device = await db.PushDevices.SingleOrDefaultAsync(
+            item => item.InstallationId == normalizedInstallationId && item.UserId == userId, ct);
+        if (device is null) return NoContent();
+
+        device.IsActive = false;
+        device.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
         return NoContent();
     }
 }

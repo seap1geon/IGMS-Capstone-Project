@@ -325,7 +325,7 @@ public sealed class AlertService : IAlertService
                 _db.ChangeTracker.Clear();
                 continue;
             }
-            await _notificationUpdates.PublishAsync(recipients);
+            await _notificationUpdates.PublishAsync(recipients, alert.Id);
         }
     }
 
@@ -371,7 +371,7 @@ public sealed class AlertService : IAlertService
         }
 
         var severity = isCritical ? "Critical" : "Warning";
-        var recipientsNew = await _db.AddAlertWithNotificationsAsync(new AlertLog
+        var createdAlert = new AlertLog
         {
             GardenId = telemetry.GardenId,
             ParcelId = telemetry.ParcelId,
@@ -381,9 +381,10 @@ public sealed class AlertService : IAlertService
             Message = $"{rule.Description}: {rule.Value:F1}{rule.Unit}. Ngưỡng cảnh báo: {rule.WarningThreshold:F1}{rule.Unit}; ngưỡng nguy cấp: {rule.CriticalThreshold:F1}{rule.Unit}.",
             TriggeredAt = telemetry.Timestamp,
             CreatedAt = DateTime.UtcNow
-        }, cancellationToken);
+        };
+        var recipientsNew = await _db.AddAlertWithNotificationsAsync(createdAlert, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
-        await _notificationUpdates.PublishAsync(recipientsNew);
+        await _notificationUpdates.PublishAsync(recipientsNew, createdAlert.Id);
         _logger.LogWarning("Created {Severity} alert {AlertType} for device {DeviceId} in garden {GardenId}", severity, rule.Type, telemetry.DeviceId, telemetry.GardenId);
     }
 

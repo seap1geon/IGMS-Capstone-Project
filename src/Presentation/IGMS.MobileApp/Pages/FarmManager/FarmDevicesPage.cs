@@ -336,7 +336,7 @@ public sealed class FarmDevicesPage : ContentView
             var nav = Application.Current?.MainPage?.Navigation;
             if (nav != null)
             {
-                await nav.PushAsync(new FarmDeviceDetailPage(_management, device));
+                await MobileThemeStyler.PushAsync(nav, new FarmDeviceDetailPage(_management, device));
             }
         }
         finally
@@ -351,7 +351,7 @@ public sealed class FarmDevicesPage : ContentView
         var nav = Application.Current?.MainPage?.Navigation;
         if (nav != null)
         {
-            await nav.PushAsync(new FarmDeviceFormPage(_management, _gardens, _parcels, null, onSaved: async () => await LoadDataAsync()));
+            await MobileThemeStyler.PushAsync(nav, new FarmDeviceFormPage(_management, _gardens, _parcels, null, onSaved: async () => await LoadDataAsync()));
         }
     }
 
@@ -360,7 +360,7 @@ public sealed class FarmDevicesPage : ContentView
         var nav = Application.Current?.MainPage?.Navigation;
         if (nav != null)
         {
-            await nav.PushAsync(new FarmDeviceFormPage(_management, _gardens, _parcels, device, onSaved: async () => await LoadDataAsync()));
+            await MobileThemeStyler.PushAsync(nav, new FarmDeviceFormPage(_management, _gardens, _parcels, device, onSaved: async () => await LoadDataAsync()));
         }
     }
 

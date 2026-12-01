@@ -123,7 +123,7 @@ public sealed class AdminGardenFormPage : ContentPage
         var name = _name.Text?.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
-            await DisplayAlertAsync("Thiếu tên vườn", "Nhập tên vườn để tiếp tục.", "Đóng");
+            await DisplayAlert("Thiếu tên vườn", "Nhập tên vườn để tiếp tục.", "Đóng");
             return;
         }
 
@@ -132,7 +132,7 @@ public sealed class AdminGardenFormPage : ContentPage
         {
             if (!double.TryParse(_elevation.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) || parsed is < 0 or > 9000)
             {
-                await DisplayAlertAsync("Kiểm tra độ cao", "Nhập số từ 0 đến 9.000 mét.", "Đóng");
+                await DisplayAlert("Kiểm tra độ cao", "Nhập số từ 0 đến 9.000 mét.", "Đóng");
                 return;
             }
             elevation = parsed;
@@ -165,7 +165,7 @@ public sealed class AdminGardenFormPage : ContentPage
         }
         catch (Exception ex)
         {
-            await DisplayAlertAsync("Không thể lưu vườn", ex.Message, "Đóng");
+            await DisplayAlert("Không thể lưu vườn", ex.Message, "Đóng");
         }
         finally
         {

@@ -148,17 +148,17 @@ public sealed class AdminDeviceFormPage : ContentPage
         var type = _type.Text?.Trim();
         if (string.IsNullOrWhiteSpace(code) || code.Any(c => !IsValidDeviceCodeCharacter(c)))
         {
-            await DisplayAlertAsync("Kiểm tra mã thiết bị", "Chỉ dùng chữ không dấu, số, dấu gạch ngang hoặc dấu gạch dưới.", "Đóng");
+            await DisplayAlert("Kiểm tra mã thiết bị", "Chỉ dùng chữ không dấu, số, dấu gạch ngang hoặc dấu gạch dưới.", "Đóng");
             return;
         }
         if (string.IsNullOrWhiteSpace(type))
         {
-            await DisplayAlertAsync("Thiếu loại thiết bị", "Nhập loại thiết bị để tiếp tục.", "Đóng");
+            await DisplayAlert("Thiếu loại thiết bị", "Nhập loại thiết bị để tiếp tục.", "Đóng");
             return;
         }
         if (_garden.SelectedItem is not GardenSummary garden)
         {
-            await DisplayAlertAsync("Thiếu vườn trực thuộc", "Chọn vườn cho thiết bị này.", "Đóng");
+            await DisplayAlert("Thiếu vườn trực thuộc", "Chọn vườn cho thiết bị này.", "Đóng");
             return;
         }
 
@@ -194,7 +194,7 @@ public sealed class AdminDeviceFormPage : ContentPage
         }
         catch (Exception ex)
         {
-            await DisplayAlertAsync("Không thể lưu thiết bị", ex.Message, "Đóng");
+            await DisplayAlert("Không thể lưu thiết bị", ex.Message, "Đóng");
         }
         finally
         {

@@ -108,7 +108,7 @@ public sealed class AlertsPage : WorkspaceTabView
         {
             SelectionMode = SelectionMode.None,
             ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 10 },
-            ItemTemplate = new DataTemplate(CreateIncidentCard),
+            ItemTemplate = MobileThemeStyler.CreateAdaptiveTemplate(CreateIncidentCard),
             EmptyView = new VerticalStackLayout
             {
                 Padding = 24,
@@ -174,6 +174,8 @@ public sealed class AlertsPage : WorkspaceTabView
         severity.SetBinding(Label.TextProperty, nameof(AlertIncident.SeverityText));
         severity.SetBinding(Label.TextColorProperty, nameof(AlertIncident.SeverityColor));
         severity.SetBinding(Label.BackgroundColorProperty, nameof(AlertIncident.SeverityBackground));
+        MobileThemeStyler.ExcludeFromThemeStyling(severity, Label.TextColorProperty);
+        MobileThemeStyler.ExcludeFromThemeStyling(severity, Label.BackgroundColorProperty);
         var message = FarmerUi.Label("", 13, FarmerUi.Text);
         message.SetBinding(Label.TextProperty, nameof(AlertIncident.Message));
         var metadata = FarmerUi.Label("", 11, FarmerUi.Muted);
@@ -192,12 +194,19 @@ public sealed class AlertsPage : WorkspaceTabView
         reopen.SetBinding(Button.CommandParameterProperty, ".");
         reopen.SetBinding(IsVisibleProperty, nameof(AlertIncident.IsResolved));
         reopen.Clicked += OnIncidentReopenClicked;
+        var titleRow = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children = { title, severity }
+        };
+        Grid.SetColumn(severity, 1);
         return FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 8,
             Children =
             {
-                new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8, Children = { title, severity } },
+                titleRow,
                 message, metadata, status,
                 new HorizontalStackLayout { Spacing = 7, Children = { details, resolve, reopen } }
             }
@@ -299,6 +308,31 @@ public sealed class AlertsPage : WorkspaceTabView
     private async void OnIncidentDetailsClicked(object? sender, EventArgs e)
     {
         if ((sender as Button)?.CommandParameter is not AlertIncident incident) return;
+        await ShowIncidentDetailsAsync(incident);
+    }
+
+    public async Task OpenAlertAsync(long alertId)
+    {
+        try
+        {
+            await LoadAsync();
+            var incident = BuildIncidents(_alerts, grouped: true)
+                .FirstOrDefault(item => item.Items.Any(alert => alert.Id == alertId));
+            if (incident is null)
+            {
+                await WorkspaceDialogs.DisplayAlertAsync("Cảnh báo", "Cảnh báo không còn khả dụng hoặc bạn không có quyền xem.", "Đóng");
+                return;
+            }
+            await ShowIncidentDetailsAsync(incident);
+        }
+        catch (Exception ex)
+        {
+            await WorkspaceDialogs.DisplayAlertAsync("Cảnh báo", ex.Message, "Đóng");
+        }
+    }
+
+    private async Task ShowIncidentDetailsAsync(AlertIncident incident)
+    {
         var dateText = incident.Items.Count > 1
             ? $"Ghi nhận: {incident.Items.Min(a => a.TriggeredAt).ToLocalTime():dd/MM/yyyy HH:mm} – {incident.Latest.TriggeredAt.ToLocalTime():dd/MM/yyyy HH:mm} ({incident.Items.Count} lần)"
             : $"Phát sinh: {incident.Latest.TriggeredAt.ToLocalTime():dd/MM/yyyy HH:mm:ss}";
@@ -396,7 +430,7 @@ public sealed class AlertsPage : WorkspaceTabView
     private static int SeverityRank(string severity) => severity.ToLowerInvariant() switch { "critical" or "criticalseverity" or "nguy cấp" => 4, "high" or "cao" => 3, "warning" or "medium" or "cảnh báo" => 2, _ => 1 };
     private async void OnRefreshing(object? sender, EventArgs e) => await LoadAsync();
 
-    private sealed class AlertIncident
+    private sealed class AlertIncident : IThemeAware, System.ComponentModel.INotifyPropertyChanged
     {
         public FarmerAlert Latest { get; }
         public List<FarmerAlert> Items { get; }
@@ -406,8 +440,12 @@ public sealed class AlertsPage : WorkspaceTabView
         public string Title => AlertLocalization.TranslateTitle(Latest.AlertType);
         public string Message => AlertLocalization.TranslateMessage(Latest.Message);
         public string SeverityText => AlertLocalization.TranslateSeverity(Severity);
-        public Color SeverityColor => SeverityRank(Severity) >= 3 ? Color.FromArgb("#B42318") : Color.FromArgb("#A04B00");
-        public Color SeverityBackground => SeverityRank(Severity) >= 3 ? Color.FromArgb("#FEE4E2") : Color.FromArgb("#FFF7E8");
+        public Color SeverityColor => MobileThemeStyler.IsDarkMode
+            ? SeverityRank(Severity) >= 3 ? Color.FromArgb("#F28B82") : Color.FromArgb("#FFB36B")
+            : SeverityRank(Severity) >= 3 ? Color.FromArgb("#B42318") : Color.FromArgb("#A04B00");
+        public Color SeverityBackground => MobileThemeStyler.IsDarkMode
+            ? SeverityRank(Severity) >= 3 ? Color.FromArgb("#3B2726") : Color.FromArgb("#3A3022")
+            : SeverityRank(Severity) >= 3 ? Color.FromArgb("#FEE4E2") : Color.FromArgb("#FFF7E8");
         public string StatusText => IsOpen ? "● Chưa xử lý" : "✓ Đã xử lý";
         public string Metadata
         {
@@ -419,6 +457,14 @@ public sealed class AlertsPage : WorkspaceTabView
                 return $"{Latest.DeviceId ?? "ESP32"} · {Latest.TriggeredAt.ToLocalTime():dd/MM/yyyy HH:mm}{(Items.Count > 1 ? $" · {Items.Count} lần" : string.Empty)}{(snoozed ? " · Đang tạm ẩn 15 phút" : string.Empty)}";
             }
         }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+        public void OnThemeChanged(bool isDarkMode)
+        {
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(SeverityColor)));
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(SeverityBackground)));
+        }
+
         public AlertIncident(FarmerAlert latest, List<FarmerAlert> items, string severity) { Latest = latest; Items = items; Severity = severity; }
     }
 }

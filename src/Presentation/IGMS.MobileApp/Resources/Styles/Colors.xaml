@@ -6,12 +6,12 @@
 
     <!-- Note: For Android please see also Platforms\Android\Resources\values\colors.xml -->
 
-    <Color x:Key="Primary">#512BD4</Color>
-    <Color x:Key="PrimaryDark">#ac99ea</Color>
-    <Color x:Key="PrimaryDarkText">#242424</Color>
-    <Color x:Key="Secondary">#DFD8F7</Color>
-    <Color x:Key="SecondaryDarkText">#9880e5</Color>
-    <Color x:Key="Tertiary">#2B0B98</Color>
+    <Color x:Key="Primary">#2E7D32</Color>
+    <Color x:Key="PrimaryDark">#80C784</Color>
+    <Color x:Key="PrimaryDarkText">#102016</Color>
+    <Color x:Key="Secondary">#E8F5E9</Color>
+    <Color x:Key="SecondaryDarkText">#A5D6A7</Color>
+    <Color x:Key="Tertiary">#81C784</Color>
 
     <!-- IGMS mobile brand palette -->
     <Color x:Key="FarmGreen">#2E7D32</Color>
@@ -21,6 +21,16 @@
     <Color x:Key="FarmBorder">#E0ECE0</Color>
     <Color x:Key="FarmText">#24352A</Color>
     <Color x:Key="FarmMuted">#66756B</Color>
+
+    <!-- Dark palette: separated page, card, and input surfaces with accessible muted text. -->
+    <Color x:Key="DarkFarmPage">#111811</Color>
+    <Color x:Key="DarkFarmSurface">#1D281F</Color>
+    <Color x:Key="DarkFarmInput">#263329</Color>
+    <Color x:Key="DarkFarmBorder">#3A4B3D</Color>
+    <Color x:Key="DarkFarmText">#F0F5F0</Color>
+    <Color x:Key="DarkFarmMuted">#AAB8AB</Color>
+    <Color x:Key="DarkFarmDisabled">#829084</Color>
+    <Color x:Key="DarkFarmAccent">#A5D6A7</Color>
 
     <Color x:Key="White">White</Color>
     <Color x:Key="Black">Black</Color>

@@ -257,30 +257,27 @@ public sealed class FarmGardenDetailPage : ContentPage
             devicesLayout.Children.Add(new Label { Text = "📡 Thiết bị gắn tại lô (Nhấn để xem thông số):", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#2E7D32") });
             foreach (var d in p.Devices)
             {
+                var deviceName = new Label { Text = $"🔌 {d.DeviceCode} ({(d.DeviceType is "SensorNode" or "Sensor" or null or "" ? "Cảm biến" : d.DeviceType is "Actuator" or "ActuatorNode" ? "Bộ điều khiển" : d.DeviceType)})", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20"), LineBreakMode = LineBreakMode.TailTruncation };
+                var deviceStatus = new Label { Text = d.Status switch { "Active" or "Online" => "Đang kết nối", "Pending" => "Chờ kết nối", "Disabled" => "Ngừng sử dụng", "Offline" or "Inactive" => "Mất kết nối", _ => d.Status }, FontSize = 11, TextColor = string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb("#2E7D32") : Colors.Red, HorizontalOptions = LayoutOptions.End };
+                var deviceHeader = new Grid
+                {
+                    ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+                    ColumnSpacing = 8,
+                    Children = { deviceName, deviceStatus }
+                };
+                Grid.SetColumn(deviceStatus, 1);
                 var devBadge = new Border
                 {
                     Stroke = Color.FromArgb("#C8E6C9"),
                     BackgroundColor = Color.FromArgb("#F1F8E9"),
                     StrokeShape = new RoundRectangle { CornerRadius = 8 },
                     Padding = new Thickness(10, 6),
-                    Content = new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Auto }
-                        },
-                        Children =
-                        {
-                            new Label { Text = $"🔌 {d.DeviceCode} ({(d.DeviceType is "SensorNode" or "Sensor" or null or "" ? "Cảm biến" : d.DeviceType is "Actuator" or "ActuatorNode" ? "Bộ điều khiển" : d.DeviceType)})", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
-                            new Label { Text = d.Status switch { "Active" or "Online" => "Đang kết nối", "Pending" => "Chờ kết nối", "Disabled" => "Ngừng sử dụng", "Offline" or "Inactive" => "Mất kết nối", _ => d.Status }, FontSize = 11, TextColor = string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb("#2E7D32") : Colors.Red, HorizontalOptions = LayoutOptions.End }
-                        }
-                    }
+                    Content = deviceHeader
                 };
                 var tap = new TapGestureRecognizer();
                 tap.Tapped += async (_, _) =>
                 {
-                    if (Navigation != null) await Navigation.PushAsync(new FarmDeviceDetailPage(_management, d));
+                    if (Navigation != null) await MobileThemeStyler.PushAsync(Navigation, new FarmDeviceDetailPage(_management, d));
                 };
                 devBadge.GestureRecognizers.Add(tap);
                 devicesLayout.Children.Add(devBadge);
@@ -361,7 +358,7 @@ public sealed class FarmGardenDetailPage : ContentPage
 
     private async Task EditGardenAsync()
     {
-        await Navigation.PushAsync(new FarmGardenFormPage(_management, _garden, onSaved: async () =>
+        await MobileThemeStyler.PushAsync(Navigation, new FarmGardenFormPage(_management, _garden, onSaved: async () =>
         {
             var refreshed = await _management.GetGardenByIdAsync(_garden.Id);
             if (refreshed != null)
@@ -411,12 +408,12 @@ public sealed class FarmGardenDetailPage : ContentPage
 
     private async Task AddParcelAsync()
     {
-        await Navigation.PushAsync(new FarmParcelFormPage(_management, new List<GardenSummary> { _garden }, null, preselectedGardenId: _garden.Id, onSaved: async () => await LoadParcelsAsync()));
+        await MobileThemeStyler.PushAsync(Navigation, new FarmParcelFormPage(_management, new List<GardenSummary> { _garden }, null, preselectedGardenId: _garden.Id, onSaved: async () => await LoadParcelsAsync()));
     }
 
     private async Task EditParcelAsync(ParcelSummary p)
     {
-        await Navigation.PushAsync(new FarmParcelFormPage(_management, new List<GardenSummary> { _garden }, p, preselectedGardenId: _garden.Id, onSaved: async () => await LoadParcelsAsync()));
+        await MobileThemeStyler.PushAsync(Navigation, new FarmParcelFormPage(_management, new List<GardenSummary> { _garden }, p, preselectedGardenId: _garden.Id, onSaved: async () => await LoadParcelsAsync()));
     }
 
     private async Task DeleteGardenAsync()

@@ -68,7 +68,7 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
         _feedback.Text = "Đang lưu ghi chép...";
         try
         {
-            var request = new JournalRequest(_date.Date ?? DateTime.Today, activity, _notes.Text?.Trim(), _existing?.PhotoUrl);
+            var request = new JournalRequest(_date.Date, activity, _notes.Text?.Trim(), _existing?.PhotoUrl);
             if (_existing is null) await _farmerService.CreateJournalAsync(request);
             else await _farmerService.UpdateJournalAsync(_existing.Id, request);
             await _onSaved();

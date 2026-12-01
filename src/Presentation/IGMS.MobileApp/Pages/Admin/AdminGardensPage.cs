@@ -124,6 +124,16 @@ public sealed class AdminGardensPage : WorkspaceTabView
         };
         actions.SetColumn(remove, 1);
 
+        var name = new Label { Text = garden.Name, FontSize = 17, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20"), LineBreakMode = LineBreakMode.TailTruncation };
+        var gardenId = new Label { Text = $"GD-{garden.Id:D2}", FontSize = 10, TextColor = Color.FromArgb("#66756B"), VerticalTextAlignment = TextAlignment.Center };
+        var header = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children = { name, gardenId }
+        };
+        Grid.SetColumn(gardenId, 1);
+
         return new Border
         {
             Stroke = Color.FromArgb("#E0ECE0"),
@@ -135,15 +145,7 @@ public sealed class AdminGardensPage : WorkspaceTabView
                 Spacing = 8,
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-                        Children =
-                        {
-                            new Label { Text = garden.Name, FontSize = 17, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20"), LineBreakMode = LineBreakMode.TailTruncation },
-                            new Label { Text = $"GD-{garden.Id:D2}", FontSize = 10, TextColor = Color.FromArgb("#66756B"), VerticalTextAlignment = TextAlignment.Center }
-                        }
-                    },
+                    header,
                     new Label { Text = garden.Location ?? "Chưa cập nhật vị trí", FontSize = 12, TextColor = Color.FromArgb("#556B58") },
                     new Label { Text = $"Cao độ {garden.ElevationMeters?.ToString("N0", CultureInfo.InvariantCulture) ?? "—"} m · {garden.ParcelCount} lô · {garden.TotalParcelAreaSquareMeters:N0} m²", FontSize = 11, TextColor = Color.FromArgb("#66756B") },
                     actions

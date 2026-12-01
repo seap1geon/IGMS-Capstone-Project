@@ -186,7 +186,7 @@ public sealed class DevicesPage : WorkspaceTabView
         {
             SelectionMode = SelectionMode.None,
             ItemsSource = _devices,
-            ItemTemplate = new DataTemplate(CreateDeviceCard),
+            ItemTemplate = MobileThemeStyler.CreateAdaptiveTemplate(CreateDeviceCard),
             Header = controlHeader,
             Footer = new Label
             {
@@ -221,6 +221,7 @@ public sealed class DevicesPage : WorkspaceTabView
         onlineLabel.VerticalTextAlignment = TextAlignment.Center;
         onlineLabel.SetBinding(Label.TextProperty, nameof(FarmerDevice.DeviceStatusText));
         onlineLabel.SetBinding(Label.TextColorProperty, nameof(FarmerDevice.DeviceStatusColor));
+        MobileThemeStyler.ExcludeFromThemeStyling(onlineLabel, Label.TextColorProperty);
         var onlineBadge = new Border
         {
             StrokeThickness = 0,
@@ -232,6 +233,7 @@ public sealed class DevicesPage : WorkspaceTabView
             Content = onlineLabel
         };
         onlineBadge.SetBinding(BackgroundColorProperty, nameof(FarmerDevice.DeviceStatusBackground));
+        MobileThemeStyler.ExcludeFromThemeStyling(onlineBadge, VisualElement.BackgroundColorProperty);
         var header = new Grid
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
@@ -278,6 +280,7 @@ public sealed class DevicesPage : WorkspaceTabView
         var irrigationLabel = FarmerUi.Label("", 11, FarmerUi.Muted, FontAttributes.Bold);
         irrigationLabel.SetBinding(Label.TextProperty, nameof(FarmerDevice.IrrigationStatusText));
         irrigationLabel.SetBinding(Label.TextColorProperty, nameof(FarmerDevice.IrrigationStatusColor));
+        MobileThemeStyler.ExcludeFromThemeStyling(irrigationLabel, Label.TextColorProperty);
         var irrigationStatus = new Border
         {
             StrokeThickness = 0,
@@ -289,6 +292,7 @@ public sealed class DevicesPage : WorkspaceTabView
             Content = irrigationLabel
         };
         irrigationStatus.SetBinding(BackgroundColorProperty, nameof(FarmerDevice.IrrigationStatusBackground));
+        MobileThemeStyler.ExcludeFromThemeStyling(irrigationStatus, VisualElement.BackgroundColorProperty);
 
         var stop = new Button
         {

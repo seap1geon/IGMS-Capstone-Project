@@ -312,32 +312,35 @@ public sealed class AdminStaffPage : WorkspaceTabView
         }
     };
 
-    private static Border PersonCard(string name, string email, string detail, Button action) => new()
+    private static Border PersonCard(string name, string email, string detail, Button action)
     {
-        Stroke = Color.FromArgb("#E0ECE0"),
-        StrokeShape = new RoundRectangle { CornerRadius = 12 },
-        BackgroundColor = Colors.White,
-        Padding = 12,
-        Content = new Grid
+        var details = new VerticalStackLayout
+        {
+            Spacing = 2,
+            Children =
+            {
+                new Label { Text = name, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#24352A"), MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation },
+                new Label { Text = email, FontSize = 11, TextColor = Color.FromArgb("#66756B"), MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation },
+                new Label { Text = detail, FontSize = 10, TextColor = Color.FromArgb("#2E7D32"), LineBreakMode = LineBreakMode.TailTruncation }
+            }
+        };
+        var content = new Grid
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
             ColumnSpacing = 8,
-            Children =
-            {
-                new VerticalStackLayout
-                {
-                    Spacing = 2,
-                    Children =
-                    {
-                        new Label { Text = name, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#24352A") },
-                        new Label { Text = email, FontSize = 11, TextColor = Color.FromArgb("#66756B") },
-                        new Label { Text = detail, FontSize = 10, TextColor = Color.FromArgb("#2E7D32") }
-                    }
-                },
-                action
-            }
-        }
-    };
+            Children = { details, action }
+        };
+        Grid.SetColumn(action, 1);
+
+        return new Border
+        {
+            Stroke = Color.FromArgb("#E0ECE0"),
+            StrokeShape = new RoundRectangle { CornerRadius = 12 },
+            BackgroundColor = Colors.White,
+            Padding = 12,
+            Content = content
+        };
+    }
 
     private void RenderEmpty(string message)
     {

@@ -99,6 +99,14 @@ public sealed class FarmDeviceDetailPage : ContentPage
             Content = _deviceStatusLabel
         };
 
+        var deviceHeader = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children = { _deviceCodeLabel, _deviceStatusBorder }
+        };
+        Grid.SetColumn(_deviceStatusBorder, 1);
+
         // Device Info Card
         var infoCard = new Border
         {
@@ -113,19 +121,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
                 Spacing = 10,
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Auto }
-                        },
-                        Children =
-                        {
-                            _deviceCodeLabel,
-                            _deviceStatusBorder
-                        }
-                    },
+                    deviceHeader,
                     new Label
                     {
                         Text = $"Loại thiết bị: {device.DeviceType ?? "SensorNode"} · Giao thức MQTT v5",
@@ -317,6 +313,27 @@ public sealed class FarmDeviceDetailPage : ContentPage
     {
         var isSoilOk = item.SoilMoisture >= 60 && item.SoilMoisture <= 80;
         var soilColor = isSoilOk ? Color.FromArgb("#2E7D32") : Color.FromArgb("#E65100");
+        var timestamp = new Label
+        {
+            Text = $"⏰ {item.Timestamp.ToLocalTime():HH:mm:ss · dd/MM/yyyy}",
+            FontSize = 13,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Color.FromArgb("#1B5E20")
+        };
+        var radioInfo = new Label
+        {
+            Text = $"🔋 {item.BatteryPct}% · 📶 {item.RssiDbm} dBm",
+            FontSize = 11,
+            TextColor = Colors.Gray,
+            HorizontalOptions = LayoutOptions.End
+        };
+        var historyHeader = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children = { timestamp, radioInfo }
+        };
+        Grid.SetColumn(radioInfo, 1);
 
         return new Border
         {
@@ -330,31 +347,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
                 Spacing = 8,
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Auto }
-                        },
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = $"⏰ {item.Timestamp.ToLocalTime():HH:mm:ss · dd/MM/yyyy}",
-                                FontSize = 13,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Color.FromArgb("#1B5E20")
-                            },
-                            new Label
-                            {
-                                Text = $"🔋 {item.BatteryPct}% · 📶 {item.RssiDbm} dBm",
-                                FontSize = 11,
-                                TextColor = Colors.Gray,
-                                HorizontalOptions = LayoutOptions.End
-                            }
-                        }
-                    },
+                    historyHeader,
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F6F9F6") },
                     new Grid
                     {
@@ -433,7 +426,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
     {
         var gardens = await _management.GetGardensAsync();
         var parcels = await _management.GetParcelsAsync();
-        await Navigation.PushAsync(new FarmDeviceFormPage(_management, gardens, parcels, _device, onSaved: async () =>
+        await MobileThemeStyler.PushAsync(Navigation, new FarmDeviceFormPage(_management, gardens, parcels, _device, onSaved: async () =>
         {
             var refreshed = await _management.GetDeviceByIdAsync(_device.Id);
             if (refreshed != null)

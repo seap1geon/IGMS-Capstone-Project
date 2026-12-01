@@ -251,6 +251,51 @@ public sealed class FarmTelemetryPage : WorkspaceTabView
         var statusColor = (isSoilOk && isTempOk && isHumidOk) ? Color.FromArgb("#2E7D32") : Color.FromArgb("#E65100");
         var statusText = (isSoilOk && isTempOk && isHumidOk) ? "● Tiểu khí hậu lý tưởng" : "▲ Cần chú ý điều chỉnh";
 
+        var deviceTitle = new Label { Text = r.DeviceId, FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20"), LineBreakMode = LineBreakMode.TailTruncation };
+        var status = new Border
+        {
+            Stroke = Colors.Transparent,
+            BackgroundColor = statusBg,
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            Padding = new Thickness(8, 4),
+            HorizontalOptions = LayoutOptions.End,
+            Content = new Label { Text = statusText, FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = statusColor }
+        };
+        var header = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children = { deviceTitle, status }
+        };
+        Grid.SetColumn(status, 1);
+
+        var lightStatus = new Label { Text = $"Độ rọi tán rừng: {AssessLight(r.LightLux)}", FontSize = 11, TextColor = Color.FromArgb("#556B58"), VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation };
+        var radioInfo = new Label { Text = $"🔋 {r.BatteryPct}% · 📶 {r.RssiDbm} dBm", FontSize = 11, TextColor = Colors.Gray, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
+        var footer = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 8,
+            Children = { lightStatus, radioInfo }
+        };
+        Grid.SetColumn(radioInfo, 1);
+
+        var metrics = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star)
+            },
+            ColumnSpacing = 6,
+            Children =
+            {
+                CreateMetricColumn("💧 Ẩm đất", $"{r.SoilMoisture:F1}%", isSoilOk ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828"), 0),
+                CreateMetricColumn("🌡️ Nhiệt độ", $"{r.AirTemp:F1}°C", isTempOk ? Color.FromArgb("#2E7D32") : Color.FromArgb("#E65100"), 1),
+                CreateMetricColumn("🌫️ Ẩm khí", $"{r.AirHumidity:F1}%", isHumidOk ? Color.FromArgb("#0277BD") : Color.FromArgb("#E65100"), 2),
+                CreateMetricColumn("☀️ Ánh sáng", $"{r.LightLux:N0} lx", Color.FromArgb("#F57F17"), 3)
+            }
+        };
+
         return new Border
         {
             Stroke = Color.FromArgb("#D0E7D2"),
@@ -263,84 +308,11 @@ public sealed class FarmTelemetryPage : WorkspaceTabView
                 Spacing = 10,
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Auto }
-                        },
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = r.DeviceId,
-                                FontSize = 16,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Color.FromArgb("#1B5E20")
-                            },
-                            new Border
-                            {
-                                Stroke = Colors.Transparent,
-                                BackgroundColor = statusBg,
-                                StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                                Padding = new Thickness(8, 4),
-                                HorizontalOptions = LayoutOptions.End,
-                                Content = new Label
-                                {
-                                    Text = statusText,
-                                    FontSize = 11,
-                                    FontAttributes = FontAttributes.Bold,
-                                    TextColor = statusColor
-                                }
-                            }
-                        }
-                    },
+                    header,
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star }
-                        },
-                        Children =
-                        {
-                            CreateMetricColumn("💧 Ẩm đất", $"{r.SoilMoisture:F1}%", isSoilOk ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828"), 0),
-                            CreateMetricColumn("🌡️ Nhiệt độ", $"{r.AirTemp:F1}°C", isTempOk ? Color.FromArgb("#2E7D32") : Color.FromArgb("#E65100"), 1),
-                            CreateMetricColumn("🌫️ Ẩm khí", $"{r.AirHumidity:F1}%", isHumidOk ? Color.FromArgb("#0277BD") : Color.FromArgb("#E65100"), 2),
-                            CreateMetricColumn("☀️ Ánh sáng", $"{r.LightLux:N0} lx", Color.FromArgb("#F57F17"), 3)
-                        }
-                    },
+                    metrics,
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Auto }
-                        },
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = $"Độ rọi tán rừng: {AssessLight(r.LightLux)}",
-                                FontSize = 11,
-                                TextColor = Color.FromArgb("#556B58"),
-                                VerticalOptions = LayoutOptions.Center
-                            },
-                            new Label
-                            {
-                                Text = $"🔋 {r.BatteryPct}% · 📶 {r.RssiDbm} dBm",
-                                FontSize = 11,
-                                TextColor = Colors.Gray,
-                                HorizontalOptions = LayoutOptions.End,
-                                VerticalOptions = LayoutOptions.Center
-                            }
-                        }
-                    }
+                    footer
                 }
             }
         };

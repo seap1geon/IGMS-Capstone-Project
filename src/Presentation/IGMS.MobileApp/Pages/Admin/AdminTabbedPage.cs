@@ -6,7 +6,7 @@ namespace IGMS.MobileApp;
 public class AdminTabbedPage : RoleWorkspacePage
 {
     public AdminTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
-        : base(authService, farmerService, telemetryHub, "Quản trị hệ thống", CreateTabs(farmerService))
+        : base(authService, farmerService, telemetryHub, "Quản trị hệ thống", CreateTabs(farmerService), showNotificationSettings: false)
     {
     }
 

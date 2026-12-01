@@ -380,65 +380,51 @@ public sealed class FarmOverviewPage : ContentView
 
     private static Border CreateTelemetryRowCard(TelemetryReading r)
     {
+        var device = new VerticalStackLayout
+        {
+            Spacing = 2,
+            Children =
+            {
+                new Label
+                {
+                    Text = $"📡 {r.DeviceId}",
+                    FontSize = 13,
+                    FontAttributes = FontAttributes.Bold,
+                    TextColor = Color.FromArgb("#1B5E20"),
+                    LineBreakMode = LineBreakMode.TailTruncation
+                },
+                new Label
+                {
+                    Text = $"Vườn #{r.GardenId} · {r.Timestamp.ToLocalTime():HH:mm:ss dd/MM}",
+                    FontSize = 10,
+                    TextColor = Color.FromArgb("#757575")
+                }
+            }
+        };
+        var readings = new HorizontalStackLayout
+        {
+            Spacing = 8,
+            VerticalOptions = LayoutOptions.Center,
+            Children =
+            {
+                new Label { Text = $"💧 {r.SoilMoisture:F1}%", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
+                new Label { Text = $"🌡️ {r.AirTemp:F1}°C", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#A86A0A") }
+            }
+        };
+        var content = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 12,
+            Children = { device, readings }
+        };
+        Grid.SetColumn(readings, 1);
         return new Border
         {
             Stroke = Color.FromArgb("#E0ECE0"),
             StrokeShape = new RoundRectangle { CornerRadius = 12 },
             BackgroundColor = Colors.White,
             Padding = new Thickness(14, 10),
-            Content = new Grid
-            {
-                ColumnDefinitions =
-                {
-                    new ColumnDefinition { Width = GridLength.Star },
-                    new ColumnDefinition { Width = GridLength.Auto }
-                },
-                Children =
-                {
-                    new VerticalStackLayout
-                    {
-                        Spacing = 2,
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = $"📡 {r.DeviceId}",
-                                FontSize = 13,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Color.FromArgb("#1B5E20")
-                            },
-                            new Label
-                            {
-                                Text = $"Vườn #{r.GardenId} · {r.Timestamp.ToLocalTime():HH:mm:ss dd/MM}",
-                                FontSize = 10,
-                                TextColor = Color.FromArgb("#757575")
-                            }
-                        }
-                    },
-                    new HorizontalStackLayout
-                    {
-                        Spacing = 8,
-                        VerticalOptions = LayoutOptions.Center,
-                        Children =
-                        {
-                            new Label
-                            {
-                                Text = $"💧 {r.SoilMoisture:F1}%",
-                                FontSize = 11,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Color.FromArgb("#1B5E20")
-                            },
-                            new Label
-                            {
-                                Text = $"🌡️ {r.AirTemp:F1}°C",
-                                FontSize = 11,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = Color.FromArgb("#A86A0A")
-                            }
-                        }
-                    }
-                }
-            }
+            Content = content
         };
     }
 }

@@ -44,7 +44,7 @@ public sealed class CollectionPage<T> : WorkspaceTabView
                 }
             }
         };
-        _list.ItemTemplate = new DataTemplate(() =>
+        _list.ItemTemplate = MobileThemeStyler.CreateAdaptiveTemplate(() =>
         {
             var itemTitle = new Label { FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") };
             var detail = new Label { TextColor = Color.FromArgb("#66756B"), FontSize = 13 };

@@ -36,6 +36,7 @@ public class IGMSDbContext : IdentityDbContext<ApplicationUser, ApplicationRole,
     public DbSet<IrrigationCommandLog> IrrigationCommandLogs => Set<IrrigationCommandLog>();
     public DbSet<FarmingJournal> FarmingJournals => Set<FarmingJournal>();
     public DbSet<UserRefreshToken> UserRefreshTokens => Set<UserRefreshToken>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

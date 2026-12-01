@@ -149,3 +149,7 @@ firmware/esp32/secrets.h
 !/tests/IGMS.IrrigationChecks/Program.cs
 !/tests/IGMS.IrrigationChecks/HttpChecks.cs
 !/tests/IGMS.IrrigationChecks/SqlServerChecks.cs
+
+# Firebase mobile app configuration (per-environment client files)
+/src/Presentation/IGMS.MobileApp/Platforms/Android/google-services.json
+/src/Presentation/IGMS.MobileApp/Platforms/iOS/Resources/GoogleService-Info.plist
