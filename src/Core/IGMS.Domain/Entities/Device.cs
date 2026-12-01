@@ -17,6 +17,10 @@ public class Device : BaseEntity
     public DateTime? InstallDate { get; set; }
     public string? FirmwareVersion { get; set; }
     public string? Description { get; set; }
+    public string? HardwareSwitchMode { get; set; }
+    public string? HardwareLightStatus { get; set; }
+    public string? HardwarePumpStatus { get; set; }
+    public DateTime? HardwareStateUpdatedAt { get; set; }
 
     // Navigation properties
     public Garden Garden { get; set; } = null!;

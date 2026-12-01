@@ -225,7 +225,7 @@ public partial class FarmManagerController : Controller
             .ToListAsync(cancellationToken);
 
         var latestCmd = await _context.IrrigationCommandLogs.AsNoTracking()
-            .Where(c => c.GardenId == targetGardenId.Value)
+            .Where(c => c.GardenId == targetGardenId.Value && c.RelayId == 1)
             .OrderByDescending(c => c.CommandSentAt)
             .FirstOrDefaultAsync(cancellationToken);
         var pumpStatus = OperationalReporting.PumpStatus(latestCmd, DateTime.UtcNow);
@@ -603,7 +603,7 @@ public partial class FarmManagerController : Controller
         }).ToList();
 
         var scopedDeviceIds = nodeModels.Select(node => node.Id).ToArray();
-        var deviceRules = await GetScopedDevices()
+        var deviceStates = await GetScopedDevices()
             .Where(device => scopedDeviceIds.Contains(device.Id))
             .Select(device => new
             {
@@ -611,14 +611,22 @@ public partial class FarmManagerController : Controller
                 device.IrrigationRuleId,
                 RuleName = device.IrrigationRule != null && device.IrrigationRule.OwnerUserId == CurrentUserId
                     ? device.IrrigationRule.RuleName
-                    : null
+                    : null,
+                device.HardwareSwitchMode,
+                device.HardwareLightStatus,
+                device.HardwarePumpStatus,
+                device.HardwareStateUpdatedAt
             })
             .ToDictionaryAsync(device => device.Id);
         foreach (var node in nodeModels)
         {
-            if (!deviceRules.TryGetValue(node.Id, out var assignment)) continue;
-            node.AppliedRuleId = assignment.IrrigationRuleId;
-            node.AppliedRuleName = assignment.RuleName;
+            if (!deviceStates.TryGetValue(node.Id, out var deviceState)) continue;
+            node.AppliedRuleId = deviceState.IrrigationRuleId;
+            node.AppliedRuleName = deviceState.RuleName;
+            node.SwitchMode = MonitoringRules.NormalizeSwitchMode(deviceState.HardwareSwitchMode) ?? "AUTO";
+            node.LightStatus = MonitoringRules.NormalizeRelayStatus(deviceState.HardwareLightStatus) ?? "OFF";
+            node.HardwarePumpStatus = deviceState.HardwarePumpStatus;
+            node.HardwareStateUpdatedAt = deviceState.HardwareStateUpdatedAt;
         }
 
         ViewBag.SelectedGardenId = gardenId;
@@ -661,7 +669,7 @@ public partial class FarmManagerController : Controller
         var gardenIds = nodes.Select(node => node.GardenId).Distinct().ToList();
         var deviceCodes = nodes.Select(node => node.DeviceCode).Distinct().ToList();
         var latestCommands = await _context.IrrigationCommandLogs.AsNoTracking()
-            .Where(command => !command.IsDeleted && gardenIds.Contains(command.GardenId) && deviceCodes.Contains(command.DeviceId))
+            .Where(command => !command.IsDeleted && command.RelayId == 1 && gardenIds.Contains(command.GardenId) && deviceCodes.Contains(command.DeviceId))
             .GroupBy(command => new { command.GardenId, command.DeviceId })
             .Select(group => group.OrderByDescending(command => command.CommandSentAt).First())
             .ToListAsync();
@@ -669,10 +677,10 @@ public partial class FarmManagerController : Controller
         foreach (var node in nodes)
         {
             var command = latestCommands.FirstOrDefault(item => item.GardenId == node.GardenId && item.DeviceId == node.DeviceCode);
-            if (command == null) continue;
-            var sentAt = DateTime.SpecifyKind(command.CommandSentAt, DateTimeKind.Utc);
-            if (MonitoringRules.IsIrrigating(command.Action, command.Status, sentAt, command.DurationSec, nowUtc))
-                result[node.Id] = MonitoringRules.IrrigationRemainingSeconds(sentAt, command.DurationSec, nowUtc);
+            var pumpState = OperationalReporting.ResolvePumpState(node.IsOnline, command, node.HardwarePumpStatus, node.HardwareStateUpdatedAt, nowUtc);
+            node.PumpStatus = pumpState.PumpStatus;
+            if (pumpState.IsIrrigating && pumpState.RemainingSec > 0)
+                result[node.Id] = pumpState.RemainingSec;
         }
         return result;
     }
@@ -1207,7 +1215,7 @@ public partial class FarmManagerController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveRule(AutoIrrigationRuleViewModel input, int[]? selectedDeviceIds, bool confirmReassignment = false)
+    public async Task<IActionResult> SaveRule(AutoIrrigationRuleViewModel input, int[]? selectedDeviceIds, bool confirmReassignment = false, bool enableAfterAssign = false)
     {
         var ruleName = input.RuleName?.Trim() ?? string.Empty;
         if (ruleName.Length == 0 || ruleName.Length > 200
@@ -1297,6 +1305,10 @@ public partial class FarmManagerController : Controller
         {
             rule.IsEnabled = false;
             rule.IsSynced = false;
+        }
+        else if (enableAfterAssign)
+        {
+            rule.IsEnabled = true;
         }
 
         if (isNewRule) _context.IrrigationRules.Add(rule);

@@ -125,9 +125,17 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             if (input.Action == "ON" && !options.AllowStartCommands)
                 return new IrrigationResult(503, "Bật tưới đang khóa cho đến khi xác nhận firmware tự ngắt van an toàn. Bạn vẫn có thể gửi OFF.");
             var now = Now;
+            var switchMode = MonitoringRules.NormalizeSwitchMode(device.HardwareSwitchMode);
+            var isTelemetryOnline = device.HardwareStateUpdatedAt.HasValue
+                && (now - DateTime.SpecifyKind(device.HardwareStateUpdatedAt.Value, DateTimeKind.Utc)) <= MonitoringRules.OnlineWindow;
+            if (isTelemetryOnline && switchMode == "OFF")
+                return new IrrigationResult(409, "Công tắc tủ điện đang ở nấc TẮT — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.");
+            if (isTelemetryOnline && input.Action == "ON" && switchMode == "MANUAL")
+                return new IrrigationResult(409, "Công tắc tủ điện đang ở nấc THỦ CÔNG — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.");
+
             if (input.Action == "ON")
             {
-                var activeOn = await db.IrrigationCommandLogs
+                var activeOn = await db.IrrigationCommandLogs.AsNoTracking()
                     .Where(c => c.GardenId == gardenId &&
                                 c.DeviceId == input.DeviceId &&
                                 c.RelayId == input.RelayId &&
@@ -148,9 +156,46 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
                         (off.Status == "Acknowledged" || off.Status == "SUCCESS") &&
                         off.Id > activeOn.Id, ct);
 
-                    if (!hasAcknowledgedOff)
+                    var sentAtUtc = DateTime.SpecifyKind(activeOn.CommandSentAt, DateTimeKind.Utc);
+                    var hwUpdatedUtc = device.HardwareStateUpdatedAt.HasValue
+                        ? DateTime.SpecifyKind(device.HardwareStateUpdatedAt.Value, DateTimeKind.Utc)
+                        : (DateTime?)null;
+                    var hwRelayStatus = input.RelayId == 3
+                        ? MonitoringRules.NormalizeRelayStatus(device.HardwareLightStatus)
+                        : MonitoringRules.NormalizeRelayStatus(device.HardwarePumpStatus);
+                    var hwConfirmedOffAfterTimeout = activeOn.Status == "TIMEOUT"
+                        && isTelemetryOnline
+                        && hwUpdatedUtc.HasValue && hwUpdatedUtc.Value > sentAtUtc
+                        && hwRelayStatus == "OFF";
+
+                    if (!hasAcknowledgedOff && !hwConfirmedOffAfterTimeout)
                     {
-                        return new IrrigationResult(409, "Relay đang có lệnh bật chờ phản hồi hoặc còn trong thời lượng dự kiến. Có thể gửi OFF.");
+                        var lockWindowSec = Math.Max(0, options.AckTimeoutSeconds);
+                        var waitRemainingSec = Math.Max(1, (int)Math.Ceiling((sentAtUtc.AddSeconds(activeOn.DurationSec + lockWindowSec) - now).TotalSeconds));
+                        var runStartUtc = activeOn.ExecutedAt.HasValue
+                            ? DateTime.SpecifyKind(activeOn.ExecutedAt.Value, DateTimeKind.Utc)
+                            : sentAtUtc;
+                        var runRemainingSec = Math.Max(0, (int)Math.Ceiling((runStartUtc.AddSeconds(activeOn.DurationSec) - now).TotalSeconds));
+                        var relayLabel = input.RelayId == 3 ? "đèn LED" : "tưới";
+
+                        string msg;
+                        if (activeOn.Status is "Acknowledged" or "SUCCESS")
+                        {
+                            msg = runRemainingSec > 0
+                                ? $"Lệnh {relayLabel} hiện tại còn {FormatDurationVi(runRemainingSec)} (tự mở khóa gửi lại sau {FormatDurationVi(waitRemainingSec)}). Có thể gửi OFF."
+                                : $"Lệnh {relayLabel} vừa hết thời lượng, đang chờ xác nhận hoàn tất (còn {FormatDurationVi(waitRemainingSec)}). Có thể gửi OFF.";
+                        }
+                        else if (activeOn.Status == "Pending" && sentAtUtc.AddSeconds(lockWindowSec) > now)
+                        {
+                            var ackWaitSec = Math.Max(1, (int)Math.Ceiling((sentAtUtc.AddSeconds(lockWindowSec) - now).TotalSeconds));
+                            msg = $"Relay {relayLabel} đang có lệnh bật ({FormatDurationVi(activeOn.DurationSec)}) chờ phản hồi (chờ ACK còn {FormatDurationVi(ackWaitSec)}, mở khóa sau {FormatDurationVi(waitRemainingSec)}). Có thể gửi OFF.";
+                        }
+                        else
+                        {
+                            msg = $"Relay {relayLabel} đang chờ kết thúc chu kỳ lệnh trước — còn {FormatDurationVi(waitRemainingSec)} nữa mới gửi lại được (hoặc gửi OFF).";
+                        }
+
+                        return new IrrigationResult(409, msg);
                     }
                 }
             }
@@ -187,6 +232,44 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
                 Snapshot(await db.IrrigationCommandLogs.AsNoTracking().SingleAsync(c => c.CommandId == commandId)));
         }
         return new(202, reservation.Message, Snapshot(await db.IrrigationCommandLogs.AsNoTracking().SingleAsync(c => c.CommandId == commandId, ct)));
+    }
+
+    public async Task<LightThresholdResult> UpdateLightThresholdAsync(ClaimsPrincipal actor, LightThresholdRequest input, CancellationToken ct = default)
+    {
+        var user = await ActorAsync(actor, ct);
+        if (user is null) return new(401, "Tài khoản hoặc phiên đăng nhập không còn hợp lệ.");
+        if (string.IsNullOrWhiteSpace(input.DeviceId) || input.DeviceId.Length > 100 ||
+            input.DeviceId.Contains('/') || input.DeviceId.Contains('+') || input.DeviceId.Contains('#') ||
+            !double.IsFinite(input.LowThreshold) || !double.IsFinite(input.HighThreshold) ||
+            input.LowThreshold < 10 || input.HighThreshold > 100000 || input.LowThreshold >= input.HighThreshold)
+            return new(400, "Ngưỡng không hợp lệ (Ngưỡng bật phải nhỏ hơn ngưỡng tắt, từ 10 - 100.000 Lux).");
+
+        var roles = await RolesAsync(user, actor, ct);
+        var query = AllowedDevices(user, roles).Where(d => d.DeviceCode == input.DeviceId);
+        if (input.GardenId.HasValue)
+        {
+            if (!await Gardens(user, roles).AnyAsync(g => g.Id == input.GardenId.Value, ct))
+                return new(403, "Bạn không có quyền điều khiển vườn này.");
+            query = query.Where(d => d.GardenId == input.GardenId.Value);
+        }
+
+        var devices = await query.Take(2).ToListAsync(ct);
+        if (devices.Count == 0)
+            return new(404, "Không tìm thấy thiết bị đang hoạt động trong phạm vi được phép.");
+        if (devices.Count > 1)
+            return new(400, "Thiếu mã vườn để xác định thiết bị cần cấu hình.");
+
+        var device = devices[0];
+        var payload = new
+        {
+            light_threshold_low = input.LowThreshold,
+            light_threshold_high = input.HighThreshold,
+            is_auto_light = input.IsAutoLightEnabled ?? true,
+            updated_at = Now.ToString("o")
+        };
+
+        await mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, payload, ct);
+        return new(200, "Đã gửi cấu hình ngưỡng ánh sáng qua MQTT xuống thiết bị thành công.", input.LowThreshold, input.HighThreshold);
     }
 
     private async Task LockAsync(string resource, CancellationToken ct)
@@ -246,20 +329,37 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
 
         if (ack.Status == "SUCCESS")
         {
-            var offLog = await db.IrrigationCommandLogs.FirstOrDefaultAsync(c => c.CommandId == ack.CommandId && c.Action == "OFF", ct);
-            if (offLog != null)
+            var matched = await db.IrrigationCommandLogs.AsNoTracking()
+                .Where(c => c.CommandId == ack.CommandId)
+                .Select(c => new { c.Action })
+                .SingleOrDefaultAsync(ct);
+            if (matched?.Action == "OFF")
             {
                 await db.IrrigationCommandLogs.Where(c => c.GardenId == gardenId && c.DeviceId == deviceId &&
                     c.RelayId == ack.RelayId && c.Action == "ON" && (c.Status == "Pending" || c.Status == "Acknowledged") &&
-                    c.Id < offLog.Id)
+                    c.Id < db.IrrigationCommandLogs.Where(off => off.CommandId == ack.CommandId).Select(off => off.Id).First())
                     .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "COMPLETED").SetProperty(c => c.ExecutedAt, ack.ExecutedAt), ct);
             }
+            if (matched is not null)
+                await UpdateDeviceRelayStateAsync(device.Id, ack.RelayId, matched.Action, ack.ExecutedAt, ct);
         }
 
         Audit("device:" + deviceId, $"ACK {ack.CommandId}: {status}; vườn {gardenId}, relay {ack.RelayId}.");
         await db.SaveChangesAsync(ct);
         return true;
     }
+
+    private Task UpdateDeviceRelayStateAsync(int deviceId, int relayId, string relayState, DateTime utcNow, CancellationToken ct) =>
+        relayId switch
+        {
+            1 => db.Devices.Where(d => d.Id == deviceId).ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.HardwarePumpStatus, relayState)
+                .SetProperty(d => d.HardwareStateUpdatedAt, utcNow), ct),
+            3 => db.Devices.Where(d => d.Id == deviceId).ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.HardwareLightStatus, relayState)
+                .SetProperty(d => d.HardwareStateUpdatedAt, utcNow), ct),
+            _ => Task.CompletedTask
+        };
 
     private async Task<bool> RecordAutomaticEventAsync(Device device, CommandAckDto ack, CancellationToken ct)
     {
@@ -302,6 +402,14 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
         commands.Where(c => !c.IsDeleted && c.CommandSentAt < Cutoff && (c.Status == "Pending" || c.Status == "DeliveryUnknown"))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, "TIMEOUT")
                 .SetProperty(c => c.FailureReason, "Hết thời gian chờ ACK. Trạng thái van chưa được xác nhận; không tự phát lại lệnh."), ct);
+
+    private static string FormatDurationVi(int totalSeconds)
+    {
+        if (totalSeconds < 60) return $"{totalSeconds} giây";
+        var minutes = totalSeconds / 60;
+        var seconds = totalSeconds % 60;
+        return seconds == 0 ? $"{minutes} phút" : $"{minutes} phút {seconds} giây";
+    }
 
     private void Audit(string actor, string description) => db.AdminAuditLogs.Add(new() { Actor = actor, Action = "IRRIGATION", Timestamp = Now, Description = description });
     private static IrrigationStatus Snapshot(IrrigationCommandLog c) => new(c.CommandId, c.GardenId, c.DeviceId, c.RelayId,

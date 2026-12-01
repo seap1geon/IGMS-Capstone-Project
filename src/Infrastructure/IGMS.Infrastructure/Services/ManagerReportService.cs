@@ -295,7 +295,7 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
             .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Timestamp).First());
 
         var latestCommands = await db.IrrigationCommandLogs.AsNoTracking()
-            .Where(c => !c.IsDeleted && gardenIds.Contains(c.GardenId))
+            .Where(c => !c.IsDeleted && c.RelayId == 1 && gardenIds.Contains(c.GardenId))
             .GroupBy(c => new { c.GardenId, c.DeviceId })
             .Select(g => g.OrderByDescending(c => c.CommandSentAt).First())
             .ToListAsync(ct);

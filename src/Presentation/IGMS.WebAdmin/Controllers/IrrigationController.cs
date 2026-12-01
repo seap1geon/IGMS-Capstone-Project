@@ -61,6 +61,10 @@ public sealed class IrrigationController(IHttpClientFactory clients, IServicePro
     public Task<IActionResult> Command(string commandId, CancellationToken ct) =>
         ForwardAsync(HttpMethod.Get, "api/irrigation/commands/" + Uri.EscapeDataString(commandId), ct);
 
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> UpdateLightThreshold([FromBody] LightThresholdRequest input, CancellationToken ct) =>
+        ForwardAsync(HttpMethod.Post, "api/irrigation/light-threshold", ct, input);
+
     private HttpClient Api()
     {
         var client = clients.CreateClient("IGMS.WebApi");

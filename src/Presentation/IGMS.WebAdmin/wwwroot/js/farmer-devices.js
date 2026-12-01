@@ -57,6 +57,9 @@
         modalTitle: document.getElementById("manualControlModalLabel"),
         modalSubtitle: document.getElementById("modal-device-subtitle"),
         modalSafetyAlert: document.getElementById("modal-safety-alert"),
+        modalSwitchModeAlert: document.getElementById("modal-switch-mode-alert"),
+        modalSwitchModeAlertIcon: document.getElementById("modal-switch-mode-alert-icon"),
+        modalSwitchModeAlertText: document.getElementById("modal-switch-mode-alert-text"),
         tabIrrigation: document.getElementById("tab-irrigation"),
         tabLight: document.getElementById("tab-light"),
         modalRefLight: document.getElementById("modal-ref-light"),
@@ -774,8 +777,9 @@
         const remSec = remaining(deviceCode);
         if (DOM.modalIrrigationStatusBadge) {
             if (remSec > 0) {
+                const badgeClock = `${String(Math.floor(remSec / 60)).padStart(2, "0")}:${String(remSec % 60).padStart(2, "0")}`;
                 DOM.modalIrrigationStatusBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
-                DOM.modalIrrigationStatusBadge.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Đang tưới`;
+                DOM.modalIrrigationStatusBadge.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Đang tưới · ${badgeClock}`;
             } else {
                 DOM.modalIrrigationStatusBadge.className = "badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 small";
                 DOM.modalIrrigationStatusBadge.textContent = "Van: Tắt";
@@ -790,15 +794,11 @@
         if (DOM.modalSafetyAlert) {
             DOM.modalSafetyAlert.classList.toggle("d-none", state.manualEnabled);
         }
-        if (DOM.modalBtnStart) {
-            DOM.modalBtnStart.disabled = !state.manualEnabled || state.isBusy;
-            DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (10p)`;
-        }
 
         // Duration presets reset
         syncModalDuration(10, "min");
 
-        // Update 3-Way Hardware Switch status in Modal
+        // Update 3-Way Hardware Switch status in Modal (also enforces remote start lock)
         updateModalSwitchMode(device.switchMode || "AUTO");
 
         // Irrigating countdown check & Footer Stop Button
@@ -840,11 +840,22 @@
         }
     }
 
+    function switchBlocksRemoteControl(mode = state.activeSwitchMode) {
+        const normalized = (mode || "AUTO").toUpperCase();
+        return normalized === "OFF" || normalized === "MANUAL";
+    }
+
+    function syncModalStartButton() {
+        if (!DOM.modalBtnStart) return;
+        DOM.modalBtnStart.disabled = !state.manualEnabled || switchBlocksRemoteControl() || state.isBusy;
+    }
+
     /**
      * Update 3-Way Rotary Hardware Switch Mode in Modal (LA38 Switch)
      */
     function updateModalSwitchMode(mode) {
         mode = (mode || "AUTO").toUpperCase();
+        state.activeSwitchMode = mode;
         const pills = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
         pills.forEach(p => {
             if (!p) return;
@@ -859,6 +870,11 @@
             if (DOM.switchCardManual) {
                 DOM.switchCardManual.className = "badge switch-seg-pill active";
             }
+            if (DOM.modalSwitchModeAlert) {
+                DOM.modalSwitchModeAlert.className = "alert alert-warning border-warning-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small";
+                if (DOM.modalSwitchModeAlertIcon) DOM.modalSwitchModeAlertIcon.className = "bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0";
+                if (DOM.modalSwitchModeAlertText) DOM.modalSwitchModeAlertText.innerHTML = "<strong>Công tắc tủ điện đang ở nấc THỦ CÔNG</strong> — hãy chuyển sang <strong>TỰ ĐỘNG</strong> để điều khiển từ xa.";
+            }
         } else if (mode === "OFF") {
             if (DOM.modalSwitchBadge) {
                 DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
@@ -866,6 +882,11 @@
             }
             if (DOM.switchCardOff) {
                 DOM.switchCardOff.className = "badge switch-seg-pill active";
+            }
+            if (DOM.modalSwitchModeAlert) {
+                DOM.modalSwitchModeAlert.className = "alert alert-danger border-danger-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small";
+                if (DOM.modalSwitchModeAlertIcon) DOM.modalSwitchModeAlertIcon.className = "bi bi-shield-lock-fill fs-5 text-danger flex-shrink-0";
+                if (DOM.modalSwitchModeAlertText) DOM.modalSwitchModeAlertText.innerHTML = "<strong>Công tắc tủ điện đang ở nấc TẮT</strong> — hãy chuyển sang <strong>TỰ ĐỘNG</strong> để điều khiển từ xa.";
             }
         } else {
             // Default AUTO
@@ -876,7 +897,11 @@
             if (DOM.switchCardAuto) {
                 DOM.switchCardAuto.className = "badge switch-seg-pill active";
             }
+            if (DOM.modalSwitchModeAlert) {
+                DOM.modalSwitchModeAlert.className = "alert alert-danger border-danger-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small d-none";
+            }
         }
+        syncModalStartButton();
     }
 
     /**
@@ -944,9 +969,7 @@
                 if (DOM.modalSafetyAlert) {
                     DOM.modalSafetyAlert.classList.toggle("d-none", state.manualEnabled);
                 }
-                if (DOM.modalBtnStart) {
-                    DOM.modalBtnStart.disabled = !state.manualEnabled || state.isBusy;
-                }
+                syncModalStartButton();
             });
         }
 
@@ -1326,6 +1349,11 @@
         if (DOM.modalBtnStart) {
             DOM.modalBtnStart.addEventListener("click", async function () {
                 if (!state.manualEnabled || state.isBusy) return;
+                if (switchBlocksRemoteControl()) {
+                    const swLabel = state.activeSwitchMode === "MANUAL" ? "THỦ CÔNG" : "TẮT";
+                    window.igmsToast?.(`Công tắc tủ điện đang ở nấc ${swLabel} — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.`, "warning", 4500);
+                    return;
+                }
                 const code = state.activeModalDeviceCode;
                 if (!code) return;
 
@@ -1337,7 +1365,7 @@
                 const targetText = isLed ? "bật đèn LED" : "bật tưới";
 
                 try {
-                    const dur = (state.modalSelectedRelay === 3) ? (state.modalSelectedLightDuration || 30) : (state.modalSelectedDuration || 600);
+                    const dur = isLed ? (state.modalSelectedLightDuration || 30) : (state.modalSelectedDuration || 600);
                     await sendCommand(code, "ON", dur, state.modalSelectedRelay);
 
                     state.deadlines[code] = Date.now() + dur * 1000;
@@ -1352,13 +1380,13 @@
                     const modalInstance = bootstrap.Modal.getInstance(DOM.modalEl);
                     if (modalInstance) modalInstance.hide();
                 } catch (err) {
-                    if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                    if (window.igmsToast) window.igmsToast(err.message, "danger", 5500);
                 } finally {
                     state.isBusy = false;
-                    DOM.modalBtnStart.disabled = !state.manualEnabled;
-                    const durLabel = formatShortDuration(state.modalSelectedDuration);
+                    syncModalStartButton();
+                    const durLabel = formatShortDuration(isLed ? (state.modalSelectedLightDuration || 30) : state.modalSelectedDuration);
                     if (isLed) {
-                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật đèn LED (${durLabel})`;
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật Đèn LED (${durLabel})`;
                     } else {
                         DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${durLabel})`;
                     }
@@ -1595,6 +1623,10 @@
                 }
                 updateCardIrrigatingState(deviceId, true);
                 if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                    if (DOM.modalIrrigationStatusBadge) {
+                        DOM.modalIrrigationStatusBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                        DOM.modalIrrigationStatusBadge.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Đang tưới`;
+                    }
                     if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "";
                     if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
                         DOM.modalBtnStop.disabled = false;
@@ -1607,6 +1639,10 @@
                 }
                 updateCardIrrigatingState(deviceId, false);
                 if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                    if (DOM.modalIrrigationStatusBadge) {
+                        DOM.modalIrrigationStatusBadge.className = "badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 small";
+                        DOM.modalIrrigationStatusBadge.textContent = "Van: Tắt";
+                    }
                     if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
                     if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
                         DOM.modalBtnStop.disabled = true;
@@ -1640,6 +1676,13 @@
                 const ass = getTempAssessment(dev.airTemperature);
                 DOM.modalRefTempBadge.className = `badge rounded-pill d-block mt-1 small ${ass.cls}`;
                 DOM.modalRefTempBadge.textContent = ass.text;
+            }
+
+            if (DOM.modalRefLight && dev.lightLux != null) DOM.modalRefLight.textContent = `${Math.round(dev.lightLux)} lx`;
+            if (DOM.modalRefLightBadge) {
+                const ass = getLightAssessment(dev.lightLux);
+                DOM.modalRefLightBadge.className = `badge rounded-pill small px-2 py-0.5 text-truncate d-block ${ass.cls}`;
+                DOM.modalRefLightBadge.textContent = ass.text;
             }
 
             if (DOM.modalRefTime) DOM.modalRefTime.textContent = `Đo lúc ${formatTime(dev.lastReadingAt)}`;
@@ -1704,8 +1747,13 @@
                     }
 
                     // Update Modal if active
-                    if (state.activeModalDeviceCode === code && DOM.modalCountdownVal) {
-                        DOM.modalCountdownVal.textContent = `${minStr}:${secStr}`;
+                    if (state.activeModalDeviceCode === code) {
+                        if (DOM.modalIrrigationStatusBadge) {
+                            const clock = `${String(minStr).padStart(2, "0")}:${secStr}`;
+                            DOM.modalIrrigationStatusBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                            DOM.modalIrrigationStatusBadge.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Đang tưới · ${clock}`;
+                        }
+                        if (DOM.modalCountdownVal) DOM.modalCountdownVal.textContent = `${minStr}:${secStr}`;
                         const total = state.totalDurations[code] || 600;
                         const pct = Math.min(100, Math.max(1, Math.round((sec / total) * 100)));
                         if (DOM.modalProgressBar) DOM.modalProgressBar.style.width = `${pct}%`;
