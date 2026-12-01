@@ -1,7 +1,7 @@
 @model IGMS.WebAdmin.Models.GardenStaffPageViewModel
 @using IGMS.Application.DTOs
 @{
-    Layout = Model.IsAdmin ? "_LayoutAdmin" : "_LayoutManager";
+    Layout = Model.IsAdmin ? "_Layout" : "_LayoutManager";
     var selected = Model.Selected;
     var culture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
 }

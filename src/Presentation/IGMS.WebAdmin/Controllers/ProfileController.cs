@@ -99,10 +99,7 @@ public class ProfileController : Controller
         var changePasswordResult = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
         if (!changePasswordResult.Succeeded)
         {
-            foreach (var error in changePasswordResult.Errors)
-            {
-                TempData["ErrorMessage"] = error.Description;
-            }
+            TempData["ErrorMessage"] = string.Join("; ", changePasswordResult.Errors.Select(error => error.Description));
             return RedirectToAction(nameof(Index));
         }
 
