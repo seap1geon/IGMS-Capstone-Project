@@ -105,7 +105,7 @@ public class DevicesController : ControllerBase
         if (await _dbContext.Devices.AnyAsync(d => d.DeviceCode == code))
             return Conflict(new { message = $"Mã thiết bị '{code}' đã tồn tại trong hệ thống (kể cả thiết bị đã xóa). Vui lòng chọn mã khác." });
         if (!farmManager && request.Status is "Active" or "Inactive" or "Maintenance")
-            return BadRequest(new { message = "Choose Pending or Disabled when registering a device." });
+            return BadRequest(new { message = "Vui lòng chọn trạng thái Chờ kết nối hoặc Ngừng sử dụng khi đăng ký thiết bị." });
 
         // Mobile sends Active when registering. Telemetry establishes the actual connection state.
         var status = request.Status is null or "Active" ? "Pending" : request.Status;
@@ -146,16 +146,16 @@ public class DevicesController : ControllerBase
             return BadRequest(new { message = "Vui lòng nhập mã thiết bị." });
         if (!string.IsNullOrWhiteSpace(request.DeviceCode) &&
             !string.Equals(existing.DeviceCode, request.DeviceCode, farmManager ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            return BadRequest(new { message = "Device code cannot be changed after registration." });
+            return BadRequest(new { message = "Không thể thay đổi mã thiết bị sau khi đã đăng ký." });
         if (existing.ParcelId.HasValue && existing.GardenId != gardenId)
-            return BadRequest(new { message = "Detach the device from its parcel before changing garden." });
+            return BadRequest(new { message = "Cần tháo thiết bị khỏi lô trước khi chuyển sang vườn khác." });
         var parcelId = farmManager ? request.ParcelId : request.ParcelId ?? existing.ParcelId;
         var error = await ValidateLocationAsync(gardenId, parcelId);
         if (error != null) return error;
         if (!farmManager && request.Status is "Inactive" or "Maintenance")
-            return BadRequest(new { message = "Invalid device status." });
+            return BadRequest(new { message = "Trạng thái thiết bị không hợp lệ." });
         if (request.Status == "Active" && existing.Status != "Active")
-            return BadRequest(new { message = "Connection status must be established by telemetry." });
+            return BadRequest(new { message = "Trạng thái hoạt động phải được thiết lập tự động qua dữ liệu thực tế từ thiết bị." });
         if (!string.IsNullOrWhiteSpace(request.DeviceType)) existing.DeviceType = request.DeviceType.Trim();
         existing.GardenId = gardenId;
         existing.ParcelId = parcelId;
@@ -198,7 +198,7 @@ public class DevicesController : ControllerBase
     private async Task<IActionResult?> ValidateLocationAsync(int gardenId, int? parcelId)
     {
         if (!await _dbContext.Gardens.AnyAsync(g => g.Id == gardenId && !g.IsDeleted))
-            return UnprocessableEntity(new { message = "Garden does not exist or is deleted." });
+            return UnprocessableEntity(new { message = "Vườn không tồn tại hoặc đã bị xóa." });
         if (parcelId.HasValue && !await _dbContext.Parcels.AnyAsync(p => p.Id == parcelId && p.GardenId == gardenId && !p.IsDeleted))
             return BadRequest(new { message = "Lô được chọn không thuộc vườn quản lý." });
         return null;

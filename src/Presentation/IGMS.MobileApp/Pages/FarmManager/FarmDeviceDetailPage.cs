@@ -69,7 +69,6 @@ public sealed class FarmDeviceDetailPage : ContentPage
                 }
             }
         };
-        Grid.SetColumn(topBar.Content as Grid, 0);
 
         var isActive = string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase);
         var statusColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
@@ -85,7 +84,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
 
         _deviceStatusLabel = new Label
         {
-            Text = isActive ? "● Active (Online)" : "○ Offline",
+            Text = isActive ? "● Đang kết nối" : "○ Mất kết nối",
             FontSize = 12,
             FontAttributes = FontAttributes.Bold,
             TextColor = statusColor
@@ -154,21 +153,6 @@ public sealed class FarmDeviceDetailPage : ContentPage
                             CreateField("Firmware:", device.FirmwareVersion ?? "v1.2.4-esp32", 1, 0),
                             CreateField("Mô tả:", device.Description ?? "Node quan trắc sâm", 1, 1)
                         }
-                    },
-                    new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star }
-                        },
-                        ColumnSpacing = 8,
-                        Children =
-                        {
-                            CreateActionButton("✏️ Chỉnh Sửa Thiết Bị", Color.FromArgb("#2E7D32"), async () => await EditDeviceAsync(), 0),
-                            CreateActionButton("🗑️ Xóa Thiết Bị", Color.FromArgb("#C62828"), async () => await DeleteDeviceAsync(), 1)
-                        }
                     }
                 }
             }
@@ -234,6 +218,13 @@ public sealed class FarmDeviceDetailPage : ContentPage
         };
         Grid.SetRow(topBar, 0);
         Grid.SetRow(_refreshView, 1);
+
+        // Sửa, xóa thiết bị trong menu "⋮" trên thanh tiêu đề.
+        ManagerUi.AddTrailing(topBar, ManagerUi.MoreButton(device.DeviceCode, () =>
+        [
+            new ManagerUi.MenuAction("Sửa thiết bị", EditDeviceAsync),
+            new ManagerUi.MenuAction("Xóa thiết bị", DeleteDeviceAsync, Destructive: true)
+        ], onDark: true));
 
         Content = pageGrid;
     }
@@ -457,7 +448,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
             }
             _deviceCodeLabel.Text = _device.DeviceCode;
             var isActive = string.Equals(_device.Status, "Active", StringComparison.OrdinalIgnoreCase);
-            _deviceStatusLabel.Text = isActive ? "● Active (Online)" : "○ Offline";
+            _deviceStatusLabel.Text = isActive ? "● Đang kết nối" : "○ Mất kết nối";
             _deviceStatusLabel.TextColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
             _deviceStatusBorder.BackgroundColor = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
         }));

@@ -20,11 +20,17 @@
         searchQuery: "",
         activeModalDeviceCode: null,
         modalSelectedRelay: 1,
+        modalSelectedLightDuration: 30,
+        ledStates: {},
         modalSelectedDuration: 600, // 10 mins default
         isBusy: false,
         deadlines: {}, // deviceCode -> timestamp ms
         totalDurations: {} // deviceCode -> total duration in seconds
     };
+
+    const ONLINE_WINDOW_MS = 15 * 60 * 1000;
+    const WATCHDOG_INTERVAL_MS = 30 * 1000;
+    const OFFLINE_CONTROL_TITLE = "Thiết bị đang mất kết nối, không thể điều khiển từ xa";
 
     // DOM Elements Cache
     const DOM = {
@@ -32,6 +38,7 @@
         manualSwitch: document.getElementById("manual-irrigation"),
         emergencyBtn: document.getElementById("emergency-irrigation"),
         reloadBtn: document.getElementById("reload-devices"),
+        onlineBadge: document.getElementById("devices-online-badge"),
         countText: document.getElementById("devices-count-text"),
         emergencyDialog: document.getElementById("emergency-irrigation-dialog"),
         confirmEmergencyBtn: document.getElementById("confirm-emergency-irrigation"),
@@ -50,6 +57,21 @@
         modalTitle: document.getElementById("manualControlModalLabel"),
         modalSubtitle: document.getElementById("modal-device-subtitle"),
         modalSafetyAlert: document.getElementById("modal-safety-alert"),
+        tabIrrigation: document.getElementById("tab-irrigation"),
+        tabLight: document.getElementById("tab-light"),
+        modalRefLight: document.getElementById("modal-ref-light"),
+        modalRefLightBadge: document.getElementById("modal-ref-light-badge"),
+        modalIrrigationStatusBadge: document.getElementById("modal-irrigation-status-badge"),
+        modalLightCard: document.getElementById("modal-light-card"),
+        modalLightStatusText: document.getElementById("modal-light-status-text"),
+        modalLightStatusBadge: document.getElementById("modal-light-status-badge"),
+        modalLightBulbIcon: document.getElementById("modal-light-bulb-icon"),
+        modalLightLuxReading: document.getElementById("modal-light-lux-reading"),
+        btnQuickLightOn: document.getElementById("btn-quick-light-on"),
+        labelQuickLightOn: document.getElementById("label-quick-light-on"),
+        btnQuickLightOff: document.getElementById("btn-quick-light-off"),
+        btnSaveLightThreshold: document.getElementById("btn-save-light-threshold"),
+        lightDurationPresets: document.querySelectorAll("#manualControlModal .light-preset-btn"),
         modalRefTime: document.getElementById("modal-ref-time"),
         modalRefSoil: document.getElementById("modal-ref-soil"),
         modalRefSoilBadge: document.getElementById("modal-ref-soil-badge"),
@@ -84,8 +106,13 @@
     // Helper: Parse Date guaranteeing UTC interpretation if string lacks timezone
     function parseUtcDate(dateStr) {
         if (!dateStr) return null;
-        if (dateStr instanceof Date) return dateStr;
+        if (dateStr instanceof Date) return isNaN(dateStr.getTime()) ? null : dateStr;
         let s = String(dateStr).trim();
+        if (!s) return null;
+        if (/^\d+$/.test(s)) {
+            const msDate = new Date(Number(s));
+            return isNaN(msDate.getTime()) ? null : msDate;
+        }
         if (s.includes('T') && !s.endsWith('Z') && !/[+-]\d{2}:?\d{2}$/.test(s)) {
             s += 'Z';
         }
@@ -93,13 +120,52 @@
         return isNaN(d.getTime()) ? null : d;
     }
 
-    // Helper: Format Time
-    function formatTime(iso) {
+    function getDeviceLastSeenIso(device) {
+        if (!device) return "";
+        const raw = device.lastTelemetryUtc || device.lastReadingAt;
+        const parsed = parseUtcDate(raw);
+        return parsed ? parsed.toISOString() : "";
+    }
+
+    function isTimestampWithinOnlineWindow(isoOrMs, nowMs = Date.now()) {
+        const d = parseUtcDate(isoOrMs);
+        if (!d) return false;
+        const elapsed = nowMs - d.getTime();
+        return elapsed <= ONLINE_WINDOW_MS;
+    }
+
+    function computeDeviceOnline(device, nowMs = Date.now(), domLastSeenUtc = null) {
+        if (!device || String(device.status || "").toLowerCase() === "disabled") return false;
+        const candidate = domLastSeenUtc || getDeviceLastSeenIso(device);
+        if (!candidate) return false;
+        // Prefer live SignalR / client window check; if server flagged offline on initial load, stay offline until fresher telemetry arrives.
+        const withinWindow = isTimestampWithinOnlineWindow(candidate, nowMs);
+        if (!withinWindow) return false;
+        if (typeof device.isOnline === "boolean") return device.isOnline;
+        return true;
+    }
+
+    // Helper: Format Time (same calendar day -> HH:mm:ss; older days -> HH:mm · dd/MM (X ngày trước))
+    function formatTime(iso, nowMs = Date.now()) {
         if (!iso) return "Chưa có số đo";
         try {
             const d = parseUtcDate(iso);
-            if (!d || isNaN(d.getTime())) return "Chưa có số đo";
-            return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            if (!d) return "Chưa có số đo";
+
+            const now = new Date(nowMs);
+            const pad2 = n => String(n).padStart(2, "0");
+            const isSameDay = d.getFullYear() === now.getFullYear()
+                && d.getMonth() === now.getMonth()
+                && d.getDate() === now.getDate();
+
+            if (isSameDay) {
+                return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+            }
+
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+            const readingDayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+            const diffDays = Math.max(1, Math.round((todayStart - readingDayStart) / 86400000));
+            return `${pad2(d.getHours())}:${pad2(d.getMinutes())} · ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} (${diffDays} ngày trước)`;
         } catch {
             return "Chưa có số đo";
         }
@@ -131,6 +197,14 @@
         if (val < 65) return { text: "Hơi khô (50-65%)", cls: "bg-warning-subtle text-warning-emphasis" };
         if (val <= 85) return { text: "Lý tưởng (65-85%)", cls: "bg-success-subtle text-success" };
         return { text: "Quá ẩm (> 85%)", cls: "bg-info-subtle text-info-emphasis" };
+    }
+
+    function getLightAssessment(val) {
+        if (val == null) return { text: "Chưa có dữ liệu", cls: "bg-secondary-subtle text-secondary" };
+        if (val < 200) return { text: "Thiếu sáng (< 200 lx)", cls: "bg-warning-subtle text-warning-emphasis" };
+        if (val < 500) return { text: "Ánh sáng dịu (200-500 lx)", cls: "bg-info-subtle text-info-emphasis" };
+        if (val <= 4000) return { text: "Quang hợp tốt (> 500 lx)", cls: "bg-success-subtle text-success" };
+        return { text: "Nắng gắt (> 4000 lx)", cls: "bg-danger-subtle text-danger" };
     }
 
     function getTempAssessment(val) {
@@ -206,14 +280,103 @@
         `;
     }
 
+    function syncCardOnlineUI(deviceCode, nowMs = Date.now()) {
+        const dev = state.devices.find(d => d.deviceCode === deviceCode);
+        const card = document.getElementById(`card-device-${deviceCode}`);
+        if (!dev || !card) return false;
+
+        const lastSeenIso = card.getAttribute("data-last-seen-utc") || getDeviceLastSeenIso(dev);
+        const isOnline = computeDeviceOnline(dev, nowMs, lastSeenIso);
+        dev.isOnline = isOnline;
+
+        const isIrrigating = remaining(deviceCode) > 0;
+        card.setAttribute("data-status", isIrrigating ? "irrigating" : (isOnline ? "online" : "offline"));
+
+        const badgeOnline = document.getElementById(`badge-online-${deviceCode}`);
+        if (badgeOnline) {
+            badgeOnline.className = `badge ${isOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle"} rounded-pill px-2.5 py-1 small fw-semibold`;
+            badgeOnline.innerHTML = isOnline
+                ? '<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến'
+                : '<span aria-hidden="true" class="me-1">●</span>Mất kết nối';
+        }
+
+        const formattedTime = formatTime(lastSeenIso, nowMs);
+        const timeEl = document.getElementById(`time-${deviceCode}`);
+        if (timeEl) {
+            timeEl.innerHTML = `<i class="bi bi-clock me-0.5"></i>${formattedTime}`;
+        }
+
+        const staleLabel = document.getElementById(`stale-label-${deviceCode}`);
+        const staleTimeEl = document.getElementById(`stale-time-${deviceCode}`);
+        if (staleLabel) {
+            staleLabel.classList.toggle("d-none", isOnline);
+        }
+        if (staleTimeEl) {
+            staleTimeEl.textContent = lastSeenIso ? formattedTime : "Chưa có dữ liệu";
+        }
+
+        const metricsBody = document.getElementById(`metrics-body-${deviceCode}`);
+        if (metricsBody) {
+            metricsBody.classList.toggle("opacity-75", !isOnline);
+        }
+
+        const controlBtn = card.querySelector(".btn-open-modal");
+        if (controlBtn) {
+            controlBtn.disabled = !isOnline;
+            if (isOnline) {
+                controlBtn.className = "btn btn-sm btn-primary-igms rounded-pill px-3 py-1 fw-semibold btn-open-modal";
+                controlBtn.setAttribute("title", "Mở bảng điều khiển thiết bị");
+            } else {
+                controlBtn.className = "btn btn-sm btn-light border text-body-tertiary rounded-pill px-3 py-1 fw-semibold btn-open-modal";
+                controlBtn.setAttribute("title", OFFLINE_CONTROL_TITLE);
+            }
+        }
+
+        return isOnline;
+    }
+
+    function updateHeaderDeviceSummary(nowMs = Date.now()) {
+        if (!DOM.countText) return;
+        const total = state.devices.length;
+        if (total === 0) {
+            if (DOM.onlineBadge) {
+                DOM.onlineBadge.className = "devices-status-pill is-empty badge rounded-pill small d-inline-flex align-items-center";
+            }
+            DOM.countText.textContent = "0 thiết bị";
+            return;
+        }
+
+        const onlineCount = state.devices.filter(d => {
+            const card = document.getElementById(`card-device-${d.deviceCode}`);
+            const rawSeen = card?.getAttribute("data-last-seen-utc") || getDeviceLastSeenIso(d);
+            return computeDeviceOnline(d, nowMs, rawSeen);
+        }).length;
+        const offlineCount = total - onlineCount;
+
+        if (onlineCount === 0) {
+            if (DOM.onlineBadge) {
+                DOM.onlineBadge.className = "devices-status-pill is-offline badge rounded-pill small d-inline-flex align-items-center";
+            }
+            DOM.countText.textContent = `0 thiết bị trực tuyến · ${offlineCount} mất kết nối`;
+        } else {
+            if (DOM.onlineBadge) {
+                DOM.onlineBadge.className = "devices-status-pill badge rounded-pill small d-inline-flex align-items-center";
+            }
+            DOM.countText.textContent = `${onlineCount} thiết bị trực tuyến`;
+        }
+    }
+
     /**
      * Render a Single Bento Device Card
      */
     function createDeviceCard(device) {
-        const lastReadingDate = parseUtcDate(device.lastReadingAt);
-        const isOnline = device.status === "Active" || (lastReadingDate != null && ((Date.now() - lastReadingDate.getTime()) / (1000 * 60) < 15));
+        const nowMs = Date.now();
+        const lastSeenUtcIso = getDeviceLastSeenIso(device);
+        const isOnline = computeDeviceOnline(device, nowMs, lastSeenUtcIso);
+        device.isOnline = isOnline;
         const remSec = remaining(device.deviceCode);
         const isCurrentlyIrrigating = remSec > 0;
+        const formattedTime = formatTime(lastSeenUtcIso, nowMs);
 
         const soilFormatted = device.soilMoisture == null ? "—" : Number(device.soilMoisture).toFixed(1);
         const tempFormatted = device.airTemperature == null ? "—" : Number(device.airTemperature).toFixed(1);
@@ -237,7 +400,8 @@
                  data-zone="${device.parcelId || ""}"
                  data-zone-name="${parcelName}"
                  data-status="${statusAttr}"
-                 data-irrigating="${isCurrentlyIrrigating}">
+                 data-irrigating="${isCurrentlyIrrigating}"
+                 data-last-seen-utc="${lastSeenUtcIso}">
 
                 <!-- 1. Card Header -->
                 <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
@@ -253,17 +417,22 @@
                         </div>
                     </div>
                     <div class="text-end flex-shrink-0">
-                        <span class="badge ${isOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border"} rounded-pill px-2.5 py-1 small" id="badge-online-${device.deviceCode}">
-                            ${isOnline ? '<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến' : '<i class="bi bi-circle-fill text-muted me-1" style="font-size: 6px;"></i>Mất kết nối'}
+                        <span class="badge ${isOnline ? "bg-success-subtle text-success border border-success-subtle" : "bg-danger-subtle text-danger border border-danger-subtle"} rounded-pill px-2.5 py-1 small fw-semibold" id="badge-online-${device.deviceCode}">
+                            ${isOnline ? '<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến' : '<span aria-hidden="true" class="me-1">●</span>Mất kết nối'}
                         </span>
                         <div class="text-muted small mt-0.5" style="font-size: 0.72rem;" id="time-${device.deviceCode}">
-                            <i class="bi bi-clock me-0.5"></i>${formatTime(device.lastReadingAt)}
+                            <i class="bi bi-clock me-0.5"></i>${formattedTime}
                         </div>
                     </div>
                 </div>
 
                 <!-- 2. Card Body: Dữ liệu vi khí hậu thực địa -->
                 <div class="card-body p-0 mb-3">
+                    <div class="d-flex align-items-center justify-content-between text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-2 px-2.5 py-1 mb-2 small ${isOnline ? "d-none" : ""}" id="stale-label-${device.deviceCode}" style="font-size: 0.72rem;">
+                        <span class="fw-medium"><i class="bi bi-clock-history me-1"></i>Dữ liệu đo lần cuối</span>
+                        <span class="fw-semibold" id="stale-time-${device.deviceCode}">${lastSeenUtcIso ? formattedTime : "Chưa có dữ liệu"}</span>
+                    </div>
+                    <div id="metrics-body-${device.deviceCode}" class="${!isOnline ? "opacity-75" : ""}">
                     <!-- 2 Ô lớn phía trên: Độ ẩm đất & Nhiệt độ -->
                     <div class="row g-2 mb-2">
                         <div class="col-6">
@@ -329,31 +498,31 @@
                             </div>
                         </div>
                     </div>
+                    </div>
                 </div>
 
-                <!-- 3. Card Footer: Trạng thái Van & Nút mở Popup Điều khiển -->
-                <div class="mt-auto pt-2.5 border-top d-flex align-items-center justify-content-between gap-2">
-                    <div id="valve-status-wrapper-${device.deviceCode}">
-                        ${isCurrentlyIrrigating ? `
-                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1.5">
-                                <span class="pulse-badge-dot bg-success"></span>
-                                <span>Đang tưới (<span class="card-countdown font-monospace">${Math.floor(remSec / 60)}:${String(remSec % 60).padStart(2, "0")}</span>)</span>
-                            </span>
-                        ` : `
-                            <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1">
-                                <i class="bi bi-dash-circle text-muted"></i>Van: Tắt
-                            </span>
-                        `}
+                <!-- 3. Card Footer: Trạng thái Van & Đèn LED + Nút Điều khiển -->
+                <div class="mt-auto pt-2.5 border-top d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-1.5" id="actuators-status-${device.deviceCode}">
+                        <!-- Van Tưới -->
+                        <span class="badge ${isCurrentlyIrrigating ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-secondary border"} rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1" id="badge-valve-${device.deviceCode}">
+                            ${isCurrentlyIrrigating ? `<span class="pulse-badge-dot bg-success me-1"></span>Tưới: BẬT (${Math.floor(remSec / 60)}:${String(remSec % 60).padStart(2, "0")})` : `<i class="bi bi-droplet me-0.5 text-muted"></i>Tưới: Tắt`}
+                        </span>
+                        <!-- Đèn LED -->
+                        <span class="badge ${device.lightStatus === "ON" ? "bg-warning-subtle text-warning-emphasis border border-warning-subtle" : "bg-light text-secondary border"} rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1" id="badge-led-${device.deviceCode}">
+                            ${device.lightStatus === "ON" ? `<i class="bi bi-lightbulb-fill text-warning me-0.5"></i>Đèn: BẬT` : `<i class="bi bi-lightbulb me-0.5 text-muted"></i>Đèn: Tắt`}
+                        </span>
                     </div>
-                    <div class="d-flex align-items-center gap-1.5">
+                    <div class="d-flex align-items-center gap-1.5 justify-content-end">
                         <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 fw-semibold btn-stop-inline"
                                 data-device-code="${device.deviceCode}"
                                 style="${isCurrentlyIrrigating ? "" : "display: none;"}">
-                            <i class="bi bi-x-octagon me-0.5"></i>Tắt ngay
+                            <i class="bi bi-x-octagon me-0.5"></i>Tắt tưới
                         </button>
-                        <button type="button" class="btn btn-sm btn-primary-igms rounded-pill px-3 py-1 fw-semibold btn-open-modal"
-                                data-device-code="${device.deviceCode}">
-                            <i class="bi bi-droplet me-1"></i>Điều khiển tưới
+                        <button type="button" class="btn btn-sm ${isOnline ? "btn-primary-igms" : "btn-light border text-body-tertiary"} rounded-pill px-3 py-1 fw-semibold btn-open-modal"
+                                data-device-code="${device.deviceCode}"
+                                ${isOnline ? 'title="Mở bảng điều khiển thiết bị"' : `disabled title="${OFFLINE_CONTROL_TITLE}"`}>
+                            <i class="bi bi-sliders me-1"></i>Điều khiển
                         </button>
                     </div>
                 </div>
@@ -380,7 +549,7 @@
                     </div>
                 </div>
             `;
-            if (DOM.countText) DOM.countText.textContent = "0 thiết bị";
+            updateHeaderDeviceSummary();
             return;
         }
 
@@ -390,11 +559,7 @@
         });
         DOM.grid.appendChild(fragment);
 
-        const onlineCount = state.devices.filter(d => d.status === "Active").length;
-        if (DOM.countText) {
-            DOM.countText.textContent = `${onlineCount} thiết bị trực tuyến`;
-        }
-
+        updateHeaderDeviceSummary();
         applyFilters();
     }
 
@@ -552,11 +717,24 @@
     function openManualControlModal(deviceCode) {
         const device = state.devices.find(d => d.deviceCode === deviceCode);
         if (!device || !DOM.modalEl) return;
+        const card = document.getElementById(`card-device-${deviceCode}`);
+        const rawLastSeen = card?.getAttribute("data-last-seen-utc") || getDeviceLastSeenIso(device);
+        if (!computeDeviceOnline(device, Date.now(), rawLastSeen)) {
+            if (window.igmsToast) window.igmsToast(OFFLINE_CONTROL_TITLE, "warning", 3500);
+            return;
+        }
 
         state.activeModalDeviceCode = deviceCode;
-        state.modalSelectedRelay = 1; // Bơm (Relay 2) & Van (Relay 1) liên động đồng thời qua Relay 1
+        state.modalSelectedRelay = 1; // Mặc định: Hệ thống tưới (Relay 1 & 2)
         state.modalSelectedDuration = 600;
+        state.modalSelectedLightDuration = 30;
         state.modalSelectedUnit = "min";
+
+        // Reset Tab về Tab 1: Hệ thống tưới
+        if (DOM.tabIrrigation) {
+            const tabTrigger = new bootstrap.Tab(DOM.tabIrrigation);
+            tabTrigger.show();
+        }
 
         // Always synchronize manualEnabled with switch status
         state.manualEnabled = DOM.manualSwitch ? DOM.manualSwitch.checked : true;
@@ -568,22 +746,45 @@
             DOM.modalSubtitle.textContent = `Mã thiết bị: ${device.deviceCode} • ${parcelName}`;
         }
 
-        // Set Context Box Readings
+        // Set Context Box Readings (Độ ẩm đất, Nhiệt độ, Ánh sáng)
         const soilAssessment = getSoilAssessment(device.soilMoisture);
         const tempAssessment = getTempAssessment(device.airTemperature);
+        const lightAssessment = getLightAssessment(device.lightLux);
 
         if (DOM.modalRefTime) DOM.modalRefTime.textContent = `Đo lúc ${formatTime(device.lastReadingAt)}`;
         if (DOM.modalRefSoil) DOM.modalRefSoil.textContent = device.soilMoisture != null ? `${Number(device.soilMoisture).toFixed(1)}%` : "—%";
         if (DOM.modalRefSoilBadge) {
-            DOM.modalRefSoilBadge.className = `badge rounded-pill d-block mt-1 small ${soilAssessment.cls}`;
+            DOM.modalRefSoilBadge.className = `badge rounded-pill small px-2 py-0.5 text-truncate d-block ${soilAssessment.cls}`;
             DOM.modalRefSoilBadge.textContent = soilAssessment.text;
         }
 
         if (DOM.modalRefTemp) DOM.modalRefTemp.textContent = device.airTemperature != null ? `${Number(device.airTemperature).toFixed(1)}°C` : "—°C";
         if (DOM.modalRefTempBadge) {
-            DOM.modalRefTempBadge.className = `badge rounded-pill d-block mt-1 small ${tempAssessment.cls}`;
+            DOM.modalRefTempBadge.className = `badge rounded-pill small px-2 py-0.5 text-truncate d-block ${tempAssessment.cls}`;
             DOM.modalRefTempBadge.textContent = tempAssessment.text;
         }
+
+        if (DOM.modalRefLight) DOM.modalRefLight.textContent = device.lightLux != null ? `${Math.round(device.lightLux)} lx` : "— lx";
+        if (DOM.modalRefLightBadge) {
+            DOM.modalRefLightBadge.className = `badge rounded-pill small px-2 py-0.5 text-truncate d-block ${lightAssessment.cls}`;
+            DOM.modalRefLightBadge.textContent = lightAssessment.text;
+        }
+
+        // Update Tab 1 Irrigation Status
+        const remSec = remaining(deviceCode);
+        if (DOM.modalIrrigationStatusBadge) {
+            if (remSec > 0) {
+                DOM.modalIrrigationStatusBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                DOM.modalIrrigationStatusBadge.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Đang tưới`;
+            } else {
+                DOM.modalIrrigationStatusBadge.className = "badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 small";
+                DOM.modalIrrigationStatusBadge.textContent = "Van: Tắt";
+            }
+        }
+
+        // Update Tab 2 Light Status UI
+        const isLedOn = (device.lightStatus === "ON" || state.ledStates[deviceCode] === true);
+        updateModalLightUi(isLedOn, device.lightLux);
 
         // Safety Switch Warning (d-none toggle)
         if (DOM.modalSafetyAlert) {
@@ -600,18 +801,43 @@
         // Update 3-Way Hardware Switch status in Modal
         updateModalSwitchMode(device.switchMode || "AUTO");
 
-        // Irrigating countdown check
-        const remSec = remaining(deviceCode);
-        if (remSec > 0) {
-            if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "";
-            if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "";
-        } else {
-            if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
-            if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "none";
+        // Irrigating countdown check & Footer Stop Button
+        if (DOM.modalBtnStop) {
+            DOM.modalBtnStop.style.display = "";
+            DOM.modalBtnStop.disabled = (remSec <= 0);
+            DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+        }
+        if (DOM.modalIrrigatingProgress) {
+            DOM.modalIrrigatingProgress.style.display = remSec > 0 ? "" : "none";
         }
 
         const modalInstance = bootstrap.Modal.getOrCreateInstance(DOM.modalEl);
         modalInstance.show();
+    }
+
+    function updateModalLightUi(isLedOn, lux) {
+        if (DOM.modalLightStatusText) DOM.modalLightStatusText.textContent = isLedOn ? "Đèn LED: Đang Bật" : "Đèn LED: Đang Tắt";
+        if (DOM.modalLightStatusBadge) {
+            if (isLedOn) {
+                DOM.modalLightStatusBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 small fw-bold d-block text-truncate";
+                DOM.modalLightStatusBadge.innerHTML = `<i class="bi bi-lightbulb-fill text-warning me-1"></i>Đèn: ĐANG BẬT (D25)`;
+            } else {
+                DOM.modalLightStatusBadge.className = "badge bg-light text-secondary border rounded-pill px-2 py-0.5 small d-block text-truncate";
+                DOM.modalLightStatusBadge.innerHTML = `<i class="bi bi-lightbulb text-muted me-1"></i>Đèn: TẮT (D25)`;
+            }
+        }
+        if (DOM.modalLightBulbIcon) {
+            DOM.modalLightBulbIcon.className = `bi bi-lightbulb-fill fs-4 ${isLedOn ? "text-warning" : "text-secondary"}`;
+        }
+        if (DOM.modalLightLuxReading) {
+            DOM.modalLightLuxReading.textContent = lux != null ? Math.round(lux) : "--";
+        }
+        // Update footer stop button state if currently on LED tab
+        if (state.modalSelectedRelay === 3 && DOM.modalBtnStop) {
+            DOM.modalBtnStop.style.display = "";
+            DOM.modalBtnStop.disabled = !isLedOn;
+            DOM.modalBtnStop.innerHTML = `<i class="bi bi-power me-1"></i>Tắt Đèn`;
+        }
     }
 
     /**
@@ -619,49 +845,36 @@
      */
     function updateModalSwitchMode(mode) {
         mode = (mode || "AUTO").toUpperCase();
-        if (!DOM.modalSwitchBadge) return;
-
-        // Reset all 3 card styles
-        const cards = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
-        cards.forEach(card => {
-            if (!card) return;
-            card.className = "p-2.5 rounded-3 border bg-white shadow-xs h-100 transition-all text-center";
-            const dirEl = card.querySelector(".switch-dir");
-            const titleEl = card.querySelector(".switch-title");
-            if (dirEl) dirEl.className = "switch-dir d-block text-muted mb-1 small";
-            if (titleEl) titleEl.className = "switch-title text-dark d-block";
+        const pills = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
+        pills.forEach(p => {
+            if (!p) return;
+            p.className = "badge switch-seg-pill";
         });
 
         if (mode === "MANUAL") {
-            DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
-            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc MANUAL (Tưới tại chỗ)`;
+            if (DOM.modalSwitchBadge) {
+                DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc Thủ công (Tưới tại chỗ)`;
+            }
             if (DOM.switchCardManual) {
-                DOM.switchCardManual.className = "p-2.5 rounded-3 border border-warning bg-warning-subtle shadow-xs h-100 transition-all text-center";
-                const dirEl = DOM.switchCardManual.querySelector(".switch-dir");
-                const titleEl = DOM.switchCardManual.querySelector(".switch-title");
-                if (dirEl) dirEl.className = "switch-dir d-block text-warning-emphasis fw-semibold mb-1 small";
-                if (titleEl) titleEl.className = "switch-title text-warning-emphasis d-block fw-bold";
+                DOM.switchCardManual.className = "badge switch-seg-pill active";
             }
         } else if (mode === "OFF") {
-            DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
-            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc OFF (Khóa an toàn)`;
+            if (DOM.modalSwitchBadge) {
+                DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc Tắt (Khóa an toàn)`;
+            }
             if (DOM.switchCardOff) {
-                DOM.switchCardOff.className = "p-2.5 rounded-3 border border-danger bg-danger-subtle shadow-xs h-100 transition-all text-center";
-                const dirEl = DOM.switchCardOff.querySelector(".switch-dir");
-                const titleEl = DOM.switchCardOff.querySelector(".switch-title");
-                if (dirEl) dirEl.className = "switch-dir d-block text-danger fw-semibold mb-1 small";
-                if (titleEl) titleEl.className = "switch-title text-danger d-block fw-bold";
+                DOM.switchCardOff.className = "badge switch-seg-pill active";
             }
         } else {
             // Default AUTO
-            DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
-            DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc AUTO (Cho phép từ xa)`;
+            if (DOM.modalSwitchBadge) {
+                DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
+                DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc Tự động (Cho phép từ xa)`;
+            }
             if (DOM.switchCardAuto) {
-                DOM.switchCardAuto.className = "p-2.5 rounded-3 border border-success bg-success-subtle shadow-xs h-100 transition-all text-center";
-                const dirEl = DOM.switchCardAuto.querySelector(".switch-dir");
-                const titleEl = DOM.switchCardAuto.querySelector(".switch-title");
-                if (dirEl) dirEl.className = "switch-dir d-block text-success fw-semibold mb-1 small";
-                if (titleEl) titleEl.className = "switch-title text-success d-block fw-bold";
+                DOM.switchCardAuto.className = "badge switch-seg-pill active";
             }
         }
     }
@@ -701,7 +914,12 @@
         }
 
         if (DOM.modalBtnStart) {
-            DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${formatShortDuration(state.modalSelectedDuration)})`;
+            const shortDur = formatShortDuration(state.modalSelectedDuration);
+            if (state.modalSelectedRelay === 3) {
+                DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật đèn LED (${shortDur})`;
+            } else {
+                DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${shortDur})`;
+            }
         }
 
         // Update presets active class
@@ -888,7 +1106,223 @@
             });
         }
 
-        // 9. Modal Start Irrigation button
+        // 8b. Chuyển đổi Tab (Tưới Nước vs Đèn LED)
+        if (DOM.tabIrrigation) {
+            DOM.tabIrrigation.addEventListener("click", function () {
+                state.modalSelectedRelay = 1;
+                const durLabel = formatShortDuration(state.modalSelectedDuration);
+                if (DOM.modalBtnStart) {
+                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1.5"></i>Bắt đầu tưới (${durLabel})`;
+                }
+                const remSec = remaining(state.activeModalDeviceCode);
+                if (DOM.modalBtnStop) {
+                    DOM.modalBtnStop.style.display = "";
+                    DOM.modalBtnStop.disabled = (remSec <= 0);
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+                }
+            });
+        }
+
+        if (DOM.tabLight) {
+            DOM.tabLight.addEventListener("click", function () {
+                state.modalSelectedRelay = 3;
+                const durLabel = formatShortDuration(state.modalSelectedLightDuration || 30);
+                if (DOM.modalBtnStart) {
+                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1.5"></i>Bật Đèn LED (${durLabel})`;
+                }
+                const dev = state.devices.find(d => d.deviceCode === state.activeModalDeviceCode);
+                const isLedOn = (dev?.lightStatus === "ON" || state.ledStates[state.activeModalDeviceCode] === true);
+                if (DOM.modalBtnStop) {
+                    DOM.modalBtnStop.style.display = "";
+                    DOM.modalBtnStop.disabled = !isLedOn;
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-power me-1"></i>Tắt Đèn`;
+                }
+            });
+        }
+
+        // Custom Light Duration listener
+        const customLightInput = document.getElementById("modal-custom-light-input");
+        const lightUnitMenu = document.getElementById("modal-light-unit-menu");
+        const lightUnitLabel = document.getElementById("modal-light-unit-label");
+        let lightUnit = "sec";
+
+        function syncLightCustomDuration() {
+            let val = parseInt(customLightInput?.value, 10);
+            if (isNaN(val) || val < 1) val = 1;
+            state.modalSelectedLightDuration = lightUnit === "min" ? val * 60 : val;
+            const durLabel = formatShortDuration(state.modalSelectedLightDuration);
+            if (DOM.lightDurationPresets) {
+                DOM.lightDurationPresets.forEach(b => b.classList.remove("active"));
+            }
+            if (state.modalSelectedRelay === 3 && DOM.modalBtnStart) {
+                DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1.5"></i>Bật Đèn LED (${durLabel})`;
+            }
+        }
+
+        if (customLightInput) {
+            customLightInput.addEventListener("input", syncLightCustomDuration);
+        }
+
+        if (lightUnitMenu) {
+            lightUnitMenu.addEventListener("click", function (e) {
+                const btn = e.target.closest(".btn-light-unit-choice");
+                if (!btn) return;
+                lightUnit = btn.dataset.unit || "sec";
+                if (lightUnitLabel) lightUnitLabel.textContent = lightUnit === "min" ? "Phút" : "Giây";
+                lightUnitMenu.querySelectorAll(".btn-light-unit-choice").forEach(b => {
+                    b.classList.remove("active");
+                    const icon = b.querySelector(".light-unit-check-icon");
+                    if (icon) icon.classList.add("d-none");
+                });
+                btn.classList.add("active");
+                const icon = btn.querySelector(".light-unit-check-icon");
+                if (icon) icon.classList.remove("d-none");
+                syncLightCustomDuration();
+            });
+        }
+
+        // 8c. Light Duration Presets click
+        if (DOM.lightDurationPresets) {
+            DOM.lightDurationPresets.forEach(btn => {
+                btn.addEventListener("click", function () {
+                    DOM.lightDurationPresets.forEach(b => b.classList.remove("active"));
+                    this.classList.add("active");
+                    const val = parseInt(this.dataset.val, 10) || 30;
+                    const unit = this.dataset.unit || "sec";
+                    state.modalSelectedLightDuration = unit === "min" ? val * 60 : val;
+                    const durLabel = formatShortDuration(state.modalSelectedLightDuration);
+                    if (DOM.labelQuickLightOn) DOM.labelQuickLightOn.textContent = `Bật Đèn LED (${durLabel})`;
+                    if (state.modalSelectedRelay === 3 && DOM.modalBtnStart) {
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật Đèn LED (${durLabel})`;
+                    }
+                });
+            });
+        }
+
+        // 8d. Quick Light On / Off inside Tab 2
+        if (DOM.btnQuickLightOn) {
+            DOM.btnQuickLightOn.addEventListener("click", async function () {
+                const code = state.activeModalDeviceCode;
+                if (!code || state.isBusy) return;
+                state.isBusy = true;
+                DOM.btnQuickLightOn.disabled = true;
+                const dur = state.modalSelectedLightDuration || 30;
+                try {
+                    await sendCommand(code, "ON", dur, 3);
+                    const dev = state.devices.find(d => d.deviceCode === code);
+                    if (dev) dev.lightStatus = "ON";
+                    state.ledStates[code] = true;
+                    updateModalLightUi(true, dev?.lightLux);
+
+                    const badgeLed = document.getElementById(`badge-led-${code}`);
+                    if (badgeLed) {
+                        badgeLed.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1";
+                        badgeLed.innerHTML = `<i class="bi bi-lightbulb-fill text-warning me-0.5"></i>Đèn: BẬT`;
+                    }
+
+                    if (window.igmsToast) window.igmsToast(`Đã bật đèn LED cho ${code} (${formatDurationLabel(dur)}).`, "success", 3500);
+                } catch (err) {
+                    if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                } finally {
+                    state.isBusy = false;
+                    DOM.btnQuickLightOn.disabled = false;
+                }
+            });
+        }
+
+                // 8e. Save Light Threshold & Sync to ESP32 via MQTT
+        if (DOM.btnSaveLightThreshold) {
+            DOM.btnSaveLightThreshold.addEventListener("click", async function () {
+                const code = state.activeModalDeviceCode;
+                if (!code || state.isBusy) return;
+
+                const inputLow = document.getElementById("input-cfg-lux-low");
+                const inputHigh = document.getElementById("input-cfg-lux-high");
+                const low = parseFloat(inputLow?.value) || 200;
+                const high = parseFloat(inputHigh?.value) || 500;
+
+                if (low >= high) {
+                    if (window.igmsToast) window.igmsToast("Ngưỡng bật phải nhỏ hơn ngưỡng tắt (< " + high + " lx)!", "warning", 3500);
+                    return;
+                }
+
+                state.isBusy = true;
+                DOM.btnSaveLightThreshold.disabled = true;
+                DOM.btnSaveLightThreshold.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang đồng bộ...`;
+
+                try {
+                    const headers = { "Content-Type": "application/json" };
+                    if (token) headers["RequestVerificationToken"] = token;
+
+                    const url = root.dataset.thresholdUrl || "/Farmer/UpdateLightThreshold";
+                    const res = await fetch(url, {
+                        method: "POST",
+                        headers,
+                        body: JSON.stringify({
+                            deviceId: code,
+                            lowThreshold: low,
+                            highThreshold: high,
+                            isAutoLightEnabled: true
+                        })
+                    });
+
+                    if (!res.ok) {
+                        let errMsg = "Không thể đồng bộ cấu hình.";
+                        try {
+                            const errData = await res.json();
+                            if (errData?.message) errMsg = errData.message;
+                        } catch {}
+                        throw new Error(errMsg);
+                    }
+
+                    if (window.igmsToast) {
+                        window.igmsToast(`Đã đồng bộ ngưỡng ánh sáng (< ${low} lx, >= ${high} lx) xuống ESP32!`, "success", 4000);
+                    }
+
+                    const ruleNote = document.getElementById("modal-light-rule-note");
+                    if (ruleNote) {
+                        ruleNote.innerHTML = `<i class="bi bi-magic me-1 text-success"></i>Tự động: Bật khi &lt; ${low} lx, Tắt khi &ge; ${high} lx`;
+                    }
+                } catch (err) {
+                    if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                } finally {
+                    state.isBusy = false;
+                    DOM.btnSaveLightThreshold.disabled = false;
+                    DOM.btnSaveLightThreshold.innerHTML = `<i class="bi bi-cloud-arrow-up-fill text-warning"></i><span>Lưu & Đồng bộ xuống ESP32</span>`;
+                }
+            });
+        }
+
+        if (DOM.btnQuickLightOff) {
+            DOM.btnQuickLightOff.addEventListener("click", async function () {
+                const code = state.activeModalDeviceCode;
+                if (!code || state.isBusy) return;
+                state.isBusy = true;
+                DOM.btnQuickLightOff.disabled = true;
+                try {
+                    await sendCommand(code, "OFF", 1, 3);
+                    const dev = state.devices.find(d => d.deviceCode === code);
+                    if (dev) dev.lightStatus = "OFF";
+                    state.ledStates[code] = false;
+                    updateModalLightUi(false, dev?.lightLux);
+
+                    const badgeLed = document.getElementById(`badge-led-${code}`);
+                    if (badgeLed) {
+                        badgeLed.className = "badge bg-light text-secondary border rounded-pill px-2.5 py-1 small fw-semibold d-inline-flex align-items-center gap-1";
+                        badgeLed.innerHTML = `<i class="bi bi-lightbulb me-0.5 text-muted"></i>Đèn: Tắt`;
+                    }
+
+                    if (window.igmsToast) window.igmsToast(`Đã tắt đèn LED cho ${code}.`, "info", 3500);
+                } catch (err) {
+                    if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
+                } finally {
+                    state.isBusy = false;
+                    DOM.btnQuickLightOff.disabled = false;
+                }
+            });
+        }
+
+        // 9. Modal Start Irrigation/LED button
         if (DOM.modalBtnStart) {
             DOM.modalBtnStart.addEventListener("click", async function () {
                 if (!state.manualEnabled || state.isBusy) return;
@@ -899,8 +1333,11 @@
                 DOM.modalBtnStart.disabled = true;
                 DOM.modalBtnStart.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang phát lệnh...`;
 
+                const isLed = (state.modalSelectedRelay === 3);
+                const targetText = isLed ? "bật đèn LED" : "bật tưới";
+
                 try {
-                    const dur = state.modalSelectedDuration || 600;
+                    const dur = (state.modalSelectedRelay === 3) ? (state.modalSelectedLightDuration || 30) : (state.modalSelectedDuration || 600);
                     await sendCommand(code, "ON", dur, state.modalSelectedRelay);
 
                     state.deadlines[code] = Date.now() + dur * 1000;
@@ -908,7 +1345,7 @@
                     updateCardIrrigatingState(code, true, dur);
 
                     if (window.igmsToast) {
-                        window.igmsToast(`Đã gửi lệnh bật tưới cho ${code} (${formatDurationLabel(dur)}).`, "success", 3500);
+                        window.igmsToast(`Đã gửi lệnh ${targetText} cho ${code} (${formatDurationLabel(dur)}).`, "success", 3500);
                     }
 
                     // Close Modal
@@ -919,12 +1356,17 @@
                 } finally {
                     state.isBusy = false;
                     DOM.modalBtnStart.disabled = !state.manualEnabled;
-                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${formatShortDuration(state.modalSelectedDuration)})`;
+                    const durLabel = formatShortDuration(state.modalSelectedDuration);
+                    if (isLed) {
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật đèn LED (${durLabel})`;
+                    } else {
+                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${durLabel})`;
+                    }
                 }
             });
         }
 
-        // 10. Modal Stop Irrigation button
+        // 10. Modal Stop Irrigation/LED button
         if (DOM.modalBtnStop) {
             DOM.modalBtnStop.addEventListener("click", async function () {
                 const code = state.activeModalDeviceCode;
@@ -933,13 +1375,16 @@
                 DOM.modalBtnStop.disabled = true;
                 DOM.modalBtnStop.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>Đang ngắt...`;
 
+                const isLed = (state.modalSelectedRelay === 3);
+                const targetText = isLed ? "tắt đèn LED" : "tắt tưới";
+
                 try {
                     await sendCommand(code, "OFF", 1, state.modalSelectedRelay);
                     delete state.deadlines[code];
                     updateCardIrrigatingState(code, false);
 
                     if (window.igmsToast) {
-                        window.igmsToast(`Đã gửi lệnh tắt tưới cho ${code}.`, "info", 3500);
+                        window.igmsToast(`Đã gửi lệnh ${targetText} cho ${code}.`, "info", 3500);
                     }
 
                     const modalInstance = bootstrap.Modal.getInstance(DOM.modalEl);
@@ -947,8 +1392,8 @@
                 } catch (err) {
                     if (window.igmsToast) window.igmsToast(err.message, "danger", 4000);
                 } finally {
-                    DOM.modalBtnStop.disabled = false;
-                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Dừng tưới`;
+                    DOM.modalBtnStop.disabled = true;
+                    DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>${isLed ? "Tắt Đèn" : "Tắt Tưới"}`;
                 }
             });
         }
@@ -999,8 +1444,12 @@
         const card = document.getElementById(`card-device-${deviceCode}`);
         if (!card) return;
 
+        const dev = state.devices.find(d => d.deviceCode === deviceCode);
+        const nowMs = Date.now();
+        const isOnline = computeDeviceOnline(dev, nowMs, card.getAttribute("data-last-seen-utc"));
+
         card.setAttribute("data-irrigating", isIrrigating ? "true" : "false");
-        card.setAttribute("data-status", isIrrigating ? "irrigating" : "online");
+        card.setAttribute("data-status", isIrrigating ? "irrigating" : (isOnline ? "online" : "offline"));
 
         const wrapper = document.getElementById(`valve-status-wrapper-${deviceCode}`);
         const btnStop = card.querySelector(".btn-stop-inline");
@@ -1086,12 +1535,17 @@
         const swMode = payload.switch_mode ?? payload.switchMode;
         if (swMode) dev.switchMode = swMode;
 
-        dev.lastReadingAt = new Date().toISOString();
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        dev.lastReadingAt = nowIso;
+        dev.lastTelemetryUtc = nowIso;
+        dev.isOnline = true;
         dev.status = "Active";
 
         // Update Card DOM directly
         const card = document.getElementById(`card-device-${deviceId}`);
         if (card) {
+            card.setAttribute("data-last-seen-utc", nowIso);
             const soilEl = document.getElementById(`soil-${deviceId}`);
             if (soilEl && dev.soilMoisture != null) soilEl.textContent = dev.soilMoisture.toFixed(1);
 
@@ -1118,20 +1572,58 @@
             const lightEl = document.getElementById(`light-${deviceId}`);
             if (lightEl && dev.lightLux != null) lightEl.textContent = `${Math.round(dev.lightLux).toLocaleString("vi-VN")} lx`;
 
-            const timeEl = document.getElementById(`time-${deviceId}`);
-            if (timeEl) timeEl.innerHTML = `<i class="bi bi-clock me-0.5"></i>${formatTime(dev.lastReadingAt)}`;
-
-            // Online badge
-            const badgeOnline = document.getElementById(`badge-online-${deviceId}`);
-            if (badgeOnline) {
-                badgeOnline.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
-                badgeOnline.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Trực tuyến`;
-            }
+            syncCardOnlineUI(deviceId, nowMs);
 
             // Visual feedback flash
             card.classList.remove("kpi-card-flash");
             void card.offsetWidth;
             card.classList.add("kpi-card-flash");
+        }
+
+        updateHeaderDeviceSummary(nowMs);
+        applyFilters();
+
+        // Real-time Actuator Status Sync from Telemetry
+        const pumpStatus = payload.pump_status ?? payload.pumpStatus;
+        if (pumpStatus) {
+            dev.pumpStatus = pumpStatus;
+            const isPumpOn = (pumpStatus === "ON" || pumpStatus === "BẬT" || pumpStatus === "ĐANG TƯỚI");
+            if (isPumpOn) {
+                if (remaining(deviceId) <= 0) {
+                    const dur = Number(payload.duration_sec ?? payload.durationSec) || 60;
+                    state.deadlines[deviceId] = Date.now() + dur * 1000;
+                }
+                updateCardIrrigatingState(deviceId, true);
+                if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                    if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "";
+                    if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
+                        DOM.modalBtnStop.disabled = false;
+                        DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+                    }
+                }
+            } else {
+                if (state.deadlines[deviceId]) {
+                    delete state.deadlines[deviceId];
+                }
+                updateCardIrrigatingState(deviceId, false);
+                if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                    if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
+                    if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
+                        DOM.modalBtnStop.disabled = true;
+                        DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+                    }
+                }
+            }
+        }
+
+        const lightStatus = payload.light_status ?? payload.lightStatus;
+        if (lightStatus) {
+            dev.lightStatus = lightStatus;
+            const isLedOn = (lightStatus === "ON" || lightStatus === "BẬT");
+            state.ledStates[deviceId] = isLedOn;
+            if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                updateModalLightUi(isLedOn, dev.lightLux);
+            }
         }
 
         // If Modal is open for this device, update its context box too!
@@ -1224,7 +1716,10 @@
                     updateCardIrrigatingState(code, false);
                     if (state.activeModalDeviceCode === code) {
                         if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
-                        if (DOM.modalBtnStop) DOM.modalBtnStop.style.display = "none";
+                        if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
+                            DOM.modalBtnStop.disabled = true;
+                            DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
+                        }
                     }
                 }
             });
@@ -1234,8 +1729,8 @@
     /**
      * Load Dashboard Data
      */
-    async function loadDashboardData() {
-        renderSkeleton();
+    async function loadDashboardData(showSkeleton = true) {
+        if (showSkeleton) renderSkeleton();
 
         try {
             const resp = await fetch(root.dataset.devicesUrl, { credentials: "same-origin", cache: "no-store" });
@@ -1277,17 +1772,59 @@
         }
     }
 
+    let onlineWatchdogTimer = null;
+
+    function startOnlineWatchdog() {
+        if (onlineWatchdogTimer) clearInterval(onlineWatchdogTimer);
+        onlineWatchdogTimer = setInterval(() => {
+            if (!state.devices || state.devices.length === 0) return;
+
+            const nowMs = Date.now();
+            let anyFlipped = false;
+
+            state.devices.forEach((dev) => {
+                const code = dev.deviceCode;
+                if (!code) return;
+
+                const card = document.getElementById(`card-device-${code}`);
+                const domLastSeen = card ? card.getAttribute("data-last-seen-utc") : null;
+                const effectiveLastSeen = domLastSeen || getDeviceLastSeenIso(dev);
+                const parsedLastSeen = parseUtcDate(effectiveLastSeen);
+                const lastSeenMs = parsedLastSeen ? parsedLastSeen.getTime() : NaN;
+                const timedOut = !Number.isFinite(lastSeenMs) || (nowMs - lastSeenMs > ONLINE_WINDOW_MS);
+                const isOnlineNow = !timedOut && computeDeviceOnline(dev, nowMs, domLastSeen);
+
+                const badgeOnline = document.getElementById(`badge-online-${code}`);
+                const domShowsOnline = badgeOnline
+                    ? badgeOnline.textContent.includes("Trực tuyến")
+                    : Boolean(dev.isOnline);
+
+                if (domShowsOnline !== isOnlineNow || Boolean(dev.isOnline) !== isOnlineNow) {
+                    dev.isOnline = isOnlineNow;
+                    if (card) syncCardOnlineUI(code, nowMs);
+                    anyFlipped = true;
+                }
+            });
+
+            if (anyFlipped) {
+                updateHeaderDeviceSummary(nowMs);
+                applyFilters();
+            }
+        }, WATCHDOG_INTERVAL_MS);
+    }
+
     // Initialize on DOMContentLoaded
     document.addEventListener("DOMContentLoaded", () => {
         setupEvents();
-        loadDashboardData();
+        loadDashboardData(true);
         startSignalR();
         startCountdownTicker();
+        startOnlineWatchdog();
 
         // Background sync every 25s if idle
         setInterval(() => {
             if (!state.isBusy && !Object.keys(state.deadlines).some(c => remaining(c) > 0)) {
-                loadDashboardData();
+                loadDashboardData(false);
             }
         }, 25000);
     });

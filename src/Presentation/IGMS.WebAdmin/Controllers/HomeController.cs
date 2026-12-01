@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using IGMS.WebAdmin.Models;
 
@@ -23,9 +24,24 @@ public class HomeController : Controller
         return View();
     }
 
+    /// <summary>Lỗi chưa xử lý (500): hiện trang lỗi của IGMS thay cho trang mặc định.</summary>
+    [AllowAnonymous]
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
     {
-        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+        Response.StatusCode = StatusCodes.Status500InternalServerError;
+        return View("Error", ErrorViewModel.For(500, Activity.Current?.Id ?? HttpContext.TraceIdentifier));
+    }
+
+    /// <summary>Trang cho các mã lỗi trả về không kèm nội dung (404, 400, 403...).</summary>
+    [AllowAnonymous]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    [Route("Home/StatusCode/{code:int}")]
+    public IActionResult StatusCodePage(int code)
+    {
+        var requestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
+        var model = ErrorViewModel.For(code, requestId);
+        Response.StatusCode = code is >= 400 and <= 599 ? code : StatusCodes.Status500InternalServerError;
+        return View("Error", model);
     }
 }

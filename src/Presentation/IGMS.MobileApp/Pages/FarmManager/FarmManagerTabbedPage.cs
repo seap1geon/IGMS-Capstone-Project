@@ -24,7 +24,7 @@ public class FarmManagerTabbedPage : RoleTabbedPage
         _parcels = new FarmParcelsPage(management);
         _devices = new FarmDevicesPage(management);
         _telemetry = new FarmTelemetryPage(management, telemetryHub);
-        _irrigation = new FarmIrrigationPage(management);
+        _irrigation = new FarmIrrigationPage(FarmManagerApi.Resolve(authService));
 
         Children.Add(new ContentPage { Title = "Vườn Sâm", IconImageSource = CreateTabIcon("🌿"), Content = _gardens });
         Children.Add(new ContentPage { Title = "Lô Sâm", IconImageSource = CreateTabIcon("🌱"), Content = _parcels });

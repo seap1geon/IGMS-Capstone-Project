@@ -9,7 +9,7 @@
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
         <div class="d-flex align-items-center gap-3">
             <div class="rounded-3 p-2 bg-success-subtle text-success"><i class="bi bi-tree-fill fs-4"></i></div>
-            <div><h4 class="mb-0 fw-bold">Quản lý Vườn sâm</h4><p class="text-muted small mb-0">@(User.IsInRole("SystemAdmin") ? "Quản lý thông tin vùng trồng. Phân công người quản lý tại trang Người dùng." : "Mỗi vườn có thể có nhiều lô; bạn có thể thêm lô ngay hoặc bổ sung sau.")</p></div>
+            <div><h4 class="mb-0 fw-bold">Quản lý Vườn sâm</h4><p class="text-muted small mb-0">@(User.IsInRole("SystemAdmin") ? "Quản lý thông tin vùng trồng. Phân công quản lý và nông hộ tại trang Nhân sự vườn." : "Mỗi vườn có thể có nhiều lô; bạn có thể thêm lô ngay hoặc bổ sung sau.")</p></div>
         </div>
         <button class="btn btn-success rounded-pill px-4 py-2 shadow-sm fw-medium d-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createGardenModal">
             <i class="bi bi-plus-circle-fill"></i> Tạo Vườn Mới
@@ -99,9 +99,12 @@
                     <i class="bi bi-trash3 me-1"></i> Xóa vườn
                 </button>
                 <div class="d-flex align-items-center gap-2 ms-auto">
-                    <a class="btn btn-light text-primary rounded-pill px-3 fw-medium border" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">
-                        <i class="bi bi-grid me-1"></i> Xem các lô
-                    </a>
+                    @if (!User.IsInRole("SystemAdmin"))
+                    {
+                        <a class="btn btn-light text-primary rounded-pill px-3 fw-medium border" asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@garden.Id">
+                            <i class="bi bi-grid me-1"></i> Xem các lô
+                        </a>
+                    }
                     <button type="button" class="btn btn-light rounded-pill px-3 fw-medium border" data-bs-dismiss="modal">Đóng</button>
                     <button class="btn btn-primary rounded-pill px-4 fw-medium shadow-sm" type="submit">Lưu thay đổi</button>
                 </div>

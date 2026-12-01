@@ -38,7 +38,8 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IGMSDbContext>();
         var devices = await db.Devices.AsNoTracking()
-            .Where(device => device.Status == "Active" && !device.IsDeleted && !device.Garden.IsDeleted)
+            .Where(device => device.Status == "Active" && !device.IsDeleted && !device.Garden.IsDeleted
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix))
             .Select(device => new
             {
                 device.DeviceCode,
@@ -63,8 +64,8 @@ public sealed class DeviceOfflineMonitorService : BackgroundService
                 AlertType = "DeviceOffline",
                 Severity = "Critical",
                 Message = device.LastReading.HasValue
-                    ? $"Device has not sent telemetry for more than {offlineAfter.TotalMinutes:F0} minutes. Last reading: {device.LastReading.Value:O}."
-                    : $"Device has not sent any telemetry for more than {offlineAfter.TotalMinutes:F0} minutes.",
+                    ? $"Thiết bị ngừng gửi dữ liệu quá {offlineAfter.TotalMinutes:F0} phút. Ghi nhận cuối: {device.LastReading.Value.AddHours(7):HH:mm · dd/MM/yyyy}."
+                    : $"Thiết bị ngừng gửi dữ liệu quá {offlineAfter.TotalMinutes:F0} phút.",
                 TriggeredAt = now,
                 CreatedAt = now
             }, cancellationToken);

@@ -161,6 +161,25 @@ Check(await db.AdminAuditLogs.CountAsync(a => a.Action == "IRRIGATION") >= 5, "D
 Console.WriteLine($"PASS: {checks} relational command checks; SQLite in-memory and recording MQTT only. No production DB or devices contacted.");
 await HttpChecks.RunAsync(connection, stamp, args.Contains("--capture-ui"));
 
+var reportNow = DateTime.UtcNow;
+var example = new IrrigationCommandLog { Action = "ON", Status = "Pending", CommandSentAt = reportNow, DurationSec = 60 };
+Check(OperationalReporting.PumpStatus(example, reportNow) == "PENDING", "Pending ON is not watering");
+example.Status = "Acknowledged";
+Check(OperationalReporting.PumpStatus(example, reportNow.AddSeconds(10)) == "ON", "Acknowledged ON within expected duration");
+Check(OperationalReporting.PumpStatus(example, reportNow.AddSeconds(61)) == "UNKNOWN", "Elapsed duration does not prove OFF");
+example.Status = "COMPLETED";
+Check(OperationalReporting.PumpStatus(example, reportNow) == "OFF", "Explicit completion indicates OFF");
+Check(new[] { example, new IrrigationCommandLog { Action = "OFF", Status = "SUCCESS" }, new IrrigationCommandLog { Action = "ON", Status = "Pending" } }.AsQueryable().ConfirmedStarts().Count() == 1, "Report excludes OFF and pending commands but retains completed ON");
+Check(await db.ClimateComplianceAsync(db.TelemetryLogs.Where(t => false), CancellationToken.None) == null, "Climate report returns unknown without eligible samples");
+var profile = new ParcelClimateProfile { ParcelId = lot.Id, Approved = true, EffectiveAt = reportNow.AddDays(-1), HighTemperatureC = 20, LowHumidityRh = 80 };
+db.ParcelClimateProfiles.Add(profile);
+await db.SaveChangesAsync();
+db.TelemetryLogs.AddRange(new TelemetryLog { GardenId = 4, ParcelId = lot.Id, ClimateProfileId = profile.Id, DeviceId = "QA_NODE", Timestamp = reportNow, DataSource = "Device", AirTemp = 20, AirHumidity = 80, AirTemperatureMeasured = true, AirHumidityMeasured = true },
+    new TelemetryLog { GardenId = 4, ParcelId = lot.Id, ClimateProfileId = profile.Id, DeviceId = "QA_NODE", Timestamp = reportNow, DataSource = "Device", AirTemp = 21, AirHumidity = 80, AirTemperatureMeasured = true, AirHumidityMeasured = true },
+    new TelemetryLog { GardenId = 4, ParcelId = lot.Id, ClimateProfileId = profile.Id, DeviceId = "QA_NODE", Timestamp = reportNow, DataSource = "Device", AirTemp = 0, AirHumidity = 0 });
+await db.SaveChangesAsync();
+Check(await db.ClimateComplianceAsync(db.TelemetryLogs.Where(t => t.ClimateProfileId == profile.Id), CancellationToken.None) == 50, "Historical profile evaluates measured samples and includes threshold equality");
+
 sealed class TestClock : TimeProvider
 {
     private DateTimeOffset now = DateTimeOffset.UtcNow;

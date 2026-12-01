@@ -53,25 +53,33 @@ public class FarmerController : ControllerBase
         var deviceDtos = devices.Select(d => {
             readings.TryGetValue(d.DeviceCode, out var reading);
             if (EnforceParcelAccess && reading?.ParcelId != d.ParcelId) reading = null;
+            DateTime? lastTelemetryUtc = reading?.Timestamp != null
+                ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc)
+                : null;
+            bool isOnline = !string.Equals(d.Status, "Disabled", StringComparison.OrdinalIgnoreCase)
+                && lastTelemetryUtc.HasValue
+                && (nowUtc - lastTelemetryUtc.Value) <= MonitoringRules.OnlineWindow;
             var hasCmd = latestDevCommands.TryGetValue(d.DeviceCode, out var dCmd) &&
                 (!EnforceParcelAccess || dCmd.ParcelId == d.ParcelId);
-            bool isIrrigating = hasCmd && dCmd != null && dCmd.Action == "ON" && dCmd.Status != "FAILED" && dCmd.Status != "COMPLETED" && dCmd.Status != "TIMEOUT" && dCmd.CommandSentAt.AddSeconds(dCmd.DurationSec) > nowUtc;
-            int remainingSec = isIrrigating ? Math.Max(0, (int)(dCmd!.CommandSentAt.AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
+            var pumpStatus = OperationalReporting.PumpStatus(hasCmd ? dCmd : null, nowUtc);
+            bool isIrrigating = pumpStatus == "ON";
+            int remainingSec = isIrrigating ? Math.Max(0, (int)((dCmd!.ExecutedAt ?? dCmd.CommandSentAt).AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
             string? parcelName = d.ParcelId.HasValue && parcelMap.TryGetValue(d.ParcelId.Value, out var p) ? p.Name : null;
             return new FarmerDeviceDto(
                 d.Id, d.DeviceCode, d.DeviceType, d.Status,
-                reading?.Timestamp != null ? DateTime.SpecifyKind(reading.Timestamp, DateTimeKind.Utc) : null,
+                lastTelemetryUtc,
                 reading?.SoilMoisture, reading?.AirTemp, reading?.AirHumidity,
-                isIrrigating, remainingSec, isIrrigating ? "ON" : "OFF",
+                isIrrigating, remainingSec, pumpStatus,
                 reading?.LightLux, reading?.BatteryPct, reading?.RssiDbm,
-                d.ParcelId, parcelName
+                d.ParcelId, parcelName,
+                isOnline, lastTelemetryUtc
             );
         }).ToList();
 
         var parcelDtos = parcels.Select(p => {
             var pDevices = deviceDtos.Where(d => d.ParcelId == p.Id).ToList();
             var devCodes = pDevices.Select(d => d.DeviceCode).ToList();
-            var onlineDevices = pDevices.Where(d => d.LastReadingAt.HasValue && (nowUtc - d.LastReadingAt.Value).TotalMinutes < 15).ToList();
+            var onlineDevices = pDevices.Where(d => d.IsOnline).ToList();
             var pReadings = pDevices.Where(d => d.SoilMoisture.HasValue).ToList();
             var avgSoil = pReadings.Count > 0 ? (double?)Math.Round(pReadings.Average(d => d.SoilMoisture!.Value), 1) : null;
             var avgTemp = pReadings.Count > 0 && pReadings.Any(d => d.AirTemperature.HasValue) ? (double?)Math.Round(pReadings.Where(d => d.AirTemperature.HasValue).Average(d => d.AirTemperature!.Value), 1) : null;
@@ -167,6 +175,29 @@ public class FarmerController : ControllerBase
         });
     }
 
+    [HttpPost("config/light-threshold")]
+    public async Task<IActionResult> UpdateLightThreshold([FromBody] UpdateLightThresholdDto input, CancellationToken cancellationToken)
+    {
+        if (input.LowThreshold < 10 || input.HighThreshold > 100000 || input.LowThreshold >= input.HighThreshold)
+            return BadRequest(new { message = "Ngưỡng không hợp lệ (Ngưỡng bật phải nhỏ hơn ngưỡng tắt, từ 10 - 100.000 Lux)." });
+
+        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
+
+        var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == input.DeviceId && d.GardenId == gardenId && !d.IsDeleted, cancellationToken);
+        if (device is null) return NotFound(new { message = "Không tìm thấy thiết bị trong vườn." });
+
+        var payload = new
+        {
+            light_threshold_low = input.LowThreshold,
+            light_threshold_high = input.HighThreshold,
+            is_auto_light = input.IsAutoLightEnabled ?? true,
+            updated_at = DateTime.UtcNow.ToString("o")
+        };
+
+        await _mqtt.PublishDeviceConfigAsync(gardenId, input.DeviceId, payload, cancellationToken);
+        return Ok(new { message = "Đã gửi cấu hình ngưỡng ánh sáng qua MQTT xuống thiết bị thành công.", low = input.LowThreshold, high = input.HighThreshold });
+    }
+
     [HttpGet("irrigation/{commandId}")]
     public async Task<IActionResult> IrrigationStatus(string commandId, CancellationToken ct)
     {
@@ -177,14 +208,14 @@ public class FarmerController : ControllerBase
     [HttpGet("reports/environment")]
     public async Task<ActionResult<IReadOnlyList<EnvironmentReportPoint>>> GetEnvironmentReport(DateTime from, DateTime to, int? parcelId = null, string? deviceId = null, CancellationToken cancellationToken = default)
     {
-        if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Choose a valid range up to 92 days." });
+        if (from == default || to == default || to < from || to - from > TimeSpan.FromDays(92)) return BadRequest(new { message = "Vui lòng chọn khoảng thời gian hợp lệ tối đa 92 ngày." });
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
 
         var telemetryQuery = VisibleTelemetry(gardenId).Where(t => t.Timestamp >= from && t.Timestamp <= to);
         if (parcelId.HasValue) telemetryQuery = telemetryQuery.Where(t => t.ParcelId == parcelId.Value);
         if (!string.IsNullOrWhiteSpace(deviceId)) telemetryQuery = telemetryQuery.Where(t => t.DeviceId == deviceId);
 
-        var commandsQuery = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= from && c.CommandSentAt <= to && (c.Status == "SUCCESS" || c.Status == "Acknowledged"));
+        var commandsQuery = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= from && c.CommandSentAt <= to).ConfirmedStarts();
         if (parcelId.HasValue) commandsQuery = commandsQuery.Where(c => c.ParcelId == parcelId.Value);
         if (!string.IsNullOrWhiteSpace(deviceId)) commandsQuery = commandsQuery.Where(c => c.DeviceId == deviceId);
 
@@ -287,14 +318,14 @@ public class FarmerController : ControllerBase
             avgHum = Math.Round(await telemetry.AverageAsync(t => (double)t.AirHumidity, cancellationToken), 1);
             avgLight = Math.Round(await telemetry.AverageAsync(t => (double)t.LightLux, cancellationToken), 1);
 
-            var optimalCount = await telemetry.CountAsync(t => t.AirTemp >= 15 && t.AirTemp <= 25 && t.SoilMoisture >= 60 && t.SoilMoisture <= 75, cancellationToken);
-            optimalPct = Math.Round(optimalCount * 100.0 / count, 1);
+            optimalPct = await _db.ClimateComplianceAsync(telemetry, cancellationToken);
         }
 
-        var totalIrrigationCount = await commands.CountAsync(c => c.Status == "SUCCESS" || c.Status == "Acknowledged", cancellationToken);
-        var autoIrrigationCount = await commands.CountAsync(c => c.CommandSource == "Automatic" && (c.Status == "SUCCESS" || c.Status == "Acknowledged"), cancellationToken);
-        var manualIrrigationCount = await commands.CountAsync(c => c.CommandSource == "Manual" && (c.Status == "SUCCESS" || c.Status == "Acknowledged"), cancellationToken);
-        var totalIrrigationSec = await commands.Where(c => c.Status == "SUCCESS" || c.Status == "Acknowledged").SumAsync(c => (int?)c.DurationSec, cancellationToken) ?? 0;
+        var starts = commands.ConfirmedStarts();
+        var totalIrrigationCount = await starts.CountAsync(cancellationToken);
+        var autoIrrigationCount = await starts.CountAsync(c => c.CommandSource == "Automatic", cancellationToken);
+        var manualIrrigationCount = await starts.CountAsync(c => c.CommandSource == "Manual", cancellationToken);
+        var totalIrrigationSec = await starts.SumAsync(c => (int?)c.DurationSec, cancellationToken) ?? 0;
         var totalIrrigationMinutes = Math.Round(totalIrrigationSec / 60.0, 1);
 
         var alertCount = await alerts.CountAsync(cancellationToken);
@@ -305,7 +336,7 @@ public class FarmerController : ControllerBase
         var parcels = await VisibleParcels(gardenId).OrderBy(p => p.Name).ToListAsync(cancellationToken);
         var allDevices = await VisibleDevices(gardenId).ToListAsync(cancellationToken);
         var gardenTelemetry = VisibleTelemetry(gardenId).Where(t => t.Timestamp >= start && t.Timestamp <= end);
-        var gardenCommands = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= start && c.CommandSentAt <= end && (c.Status == "SUCCESS" || c.Status == "Acknowledged"));
+        var gardenCommands = VisibleCommands(gardenId).Where(c => c.CommandSentAt >= start && c.CommandSentAt <= end).ConfirmedStarts();
         var gardenAlerts = VisibleAlerts(gardenId).Where(a => a.TriggeredAt >= start && a.TriggeredAt <= end);
 
         var parcelTelemetryGroup = await gardenTelemetry
@@ -394,7 +425,7 @@ public class FarmerController : ControllerBase
         }
 
         // Recent 5 Irrigations
-        var recentCmds = await commands
+        var recentCmds = await starts
             .OrderByDescending(c => c.CommandSentAt)
             .Take(5)
             .ToListAsync(cancellationToken);
@@ -414,9 +445,9 @@ public class FarmerController : ControllerBase
 
         // Smart Insights (2-3 concise insights)
         var insights = new List<string>();
-        if (count > 0)
+        if (optimalPct.HasValue)
         {
-            insights.Add($"Vi khí hậu đạt chuẩn sinh trưởng sâm Ngọc Linh {optimalPct}% thời gian (Độ ẩm đất TB {avgSoil}%, nhiệt độ TB {avgTemp}°C).");
+            insights.Add($"{optimalPct}% mẫu đủ dữ liệu đạt ngưỡng nhiệt độ và độ ẩm không khí theo hồ sơ khí hậu tại thời điểm đo.");
         }
         else
         {
@@ -425,7 +456,7 @@ public class FarmerController : ControllerBase
 
         if (totalIrrigationCount > 0)
         {
-            insights.Add($"Đã kích hoạt {totalIrrigationCount} chu kỳ tưới ({autoIrrigationCount} tự động, {manualIrrigationCount} thủ công) với tổng thời lượng {totalIrrigationMinutes} phút cấp ẩm.");
+            insights.Add($"Đã xác nhận {totalIrrigationCount} lệnh bật tưới ({autoIrrigationCount} tự động, {manualIrrigationCount} thủ công), tổng thời lượng yêu cầu {totalIrrigationMinutes} phút; chưa phải thời lượng thực đo.");
         }
         else
         {
@@ -439,11 +470,11 @@ public class FarmerController : ControllerBase
         }
         else if (alertCount > 0)
         {
-            insights.Add($"Ghi nhận {alertCount} cảnh báo ({ackAlertCount} đã xử lý), cảm biến hoạt động với độ tin cậy {sensorQuality ?? 100}%.");
+            insights.Add($"Ghi nhận {alertCount} cảnh báo ({ackAlertCount} đã xác nhận).");
         }
         else
         {
-            insights.Add($"Hệ thống vận hành an toàn và ổn định, độ tin cậy telemetry đạt {sensorQuality ?? 100}%.");
+            insights.Add(sensorQuality.HasValue ? $"Tỷ lệ mẫu trong phạm vi kiểm tra dữ liệu: {sensorQuality}%." : "Chưa đủ dữ liệu để đánh giá chất lượng telemetry.");
         }
 
         return Ok(new FarmerReportSummaryDto(
@@ -485,7 +516,7 @@ public class FarmerController : ControllerBase
     [HttpPost("journals")]
     public async Task<ActionResult<FarmerJournalDto>> CreateJournal(UpsertFarmerJournalRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "An activity type is required." });
+        if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "Vui lòng nhập loại hoạt động canh tác." });
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
 
         var parcelId = request.ParcelId;
@@ -509,7 +540,7 @@ public class FarmerController : ControllerBase
         if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         var entry = await VisibleJournals(gardenId).FirstOrDefaultAsync(j => j.Id == id && j.UserId == userId, cancellationToken);
-        if (entry is null) return NotFound(); if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "An activity type is required." });
+        if (entry is null) return NotFound(); if (string.IsNullOrWhiteSpace(request.ActivityType) || request.ActivityType.Length > 100) return BadRequest(new { message = "Vui lòng nhập loại hoạt động canh tác." });
         var parcelId = EnforceParcelAccess ? request.ParcelId ?? entry.ParcelId : request.ParcelId;
         if (parcelId.HasValue && !await VisibleParcels(gardenId).AnyAsync(p => p.Id == parcelId, cancellationToken))
             return BadRequest(new { message = "Lô nằm ngoài phạm vi truy cập của bạn." });
@@ -548,7 +579,7 @@ public class FarmerController : ControllerBase
                 timestamp = DateTime.SpecifyKind(t.Timestamp, DateTimeKind.Utc),
                 t.DeviceId, t.ParcelId, t.AirTemp, t.AirHumidity, t.SoilMoisture, t.LightLux, t.BatteryPct, t.RssiDbm
             }),
-            defaultPumpStatus = command?.Action == "ON" && command.Status is "SUCCESS" or "Acknowledged" or "Pending" ? "ĐANG TƯỚI" : "TẮT"
+            defaultPumpStatus = OperationalReporting.PumpStatus(command, DateTime.UtcNow)
         });
     }
 
@@ -626,7 +657,7 @@ public class FarmerController : ControllerBase
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null);
 public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null, int? ParcelId = null, DateTime? RecoveredAt = null, int? ClimateProfileId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
@@ -638,3 +669,5 @@ public sealed record FarmerReportSummaryDto(DateTime PeriodStartUtc, DateTime Pe
 public sealed record FarmerParcelDto(int Id, string Name);
 public sealed record FarmerJournalDto(long Id, int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, string? UserId);
 public sealed record UpsertFarmerJournalRequest(int? ParcelId, DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
+
+public sealed record UpdateLightThresholdDto(string DeviceId, double LowThreshold, double HighThreshold, bool? IsAutoLightEnabled = true);

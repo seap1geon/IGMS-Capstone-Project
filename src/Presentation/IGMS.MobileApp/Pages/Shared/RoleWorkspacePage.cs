@@ -173,7 +173,7 @@ public abstract class RoleWorkspacePage : ContentPage
 
     private async Task LogoutAsync()
     {
-        if (!await DisplayAlertAsync("Đăng xuất", "Bạn có muốn kết thúc phiên làm việc này không?", "Đăng xuất", "Ở lại"))
+        if (!await DisplayAlert("Đăng xuất", "Bạn có muốn kết thúc phiên làm việc này không?", "Đăng xuất", "Ở lại"))
             return;
         await _authService.LogoutAsync();
         Application.Current!.MainPage = new NavigationPage(new MainPage(_authService, _farmerService, _telemetryHub))

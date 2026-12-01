@@ -61,10 +61,10 @@ The engineering team has **4 members**: 3 from the SE (Software Engineering) tra
 
 | Member Name | Student ID | Track | Academic Role | Primary Responsibilities |
 | --- | --- | --- | --- | --- |
-| **Nguyen Van Nhat Nam** | **DE190458** | SE | **Project Leader, Architect & DevOps** | Solution Architecture (.NET 8 Clean Architecture), Ingestion Pipeline, SignalR Streaming, Web Admin Portal, CI/CD, SRS/SDD Lead[cite: 1, 4] |
-| **Nguyen Thanh Minh** | **DE180825** | SE | **Backend Core & IoT Integrator** | ASP.NET Core Web API, EF Core Migrations, MQTT Broker Integration, Threshold & Rules Engine[cite: 1, 4] |
-| **Le Xuan Son** | **DE190646** | SE | **Mobile Lead (.NET MAUI)** | Cross-platform Mobile Client (Android/iOS), Live Telemetry Gauges, Offline SQLite Sync, Push Notifications[cite: 1, 4] |
-| **Pham Tuan Dung** | **DE180069** | IC IoT | **Hardware Engineer & Frontend Support** | ESP32 Firmware (C/C++), Sensor Integration, Relay Control via MQTT; additionally supports the SE team with Mobile UI frontend development[cite: 1, 4] |
+| **Nguyen Van Nhat Nam** | **DE190458** | SE | **Leader / Fullstack Developer / Architect** | Solution Architecture (.NET 8 Clean Architecture), Ingestion Pipeline, SignalR Streaming, Web Admin Portal, CI/CD, SRS/SDD Lead[cite: 1, 4] |
+| **Nguyen Thanh Minh** | **DE180825** | SE | **Backend & Mobile app / Database** | ASP.NET Core Web API, EF Core Migrations, Database Design, Mobile UI & Backend API Integration[cite: 1, 4] |
+| **Le Xuan Son** | **DE190646** | SE | **Backend & Mobile app** | Cross-platform Mobile Client (Android/iOS), Live Telemetry Gauges, Offline SQLite Sync, Push Notifications[cite: 1, 4] |
+| **Pham Tuan Dung** | **DE180069** | IC IoT | **Hardware Engineer / ESP32 Firmware & Support Frontend** | ESP32 Firmware (C/C++), Sensor Integration, Relay Control via MQTT, Hardware Watchdog; additionally supports the SE team with Frontend development[cite: 1, 4] |
 
 ---
 
@@ -177,8 +177,6 @@ IGMS-Capstone-Project/
 │       ├── IGMS.WebApi/              # ASP.NET Core 8 Web API, Swagger, JWT Bearer Auth
 │       ├── IGMS.WebAdmin/            # Blazor Server / MVC Web Management Portal
 │       └── IGMS.MobileApp/           # .NET MAUI Cross-Platform Client (Android & iOS)
-├── tools/
-│   └── IGMS.HardwareSimulator/       # C# Console App simulating ESP32 nodes & ACK packets
 ├── Dockerfile.WebApi                 # Container image for the Web API
 ├── Dockerfile.WebAdmin               # Container image for the Web Admin
 ├── docker-compose.yml                # Local infrastructure (EMQX Broker, SQL Server 2022)
@@ -244,16 +242,21 @@ dotnet run
 
 * Access the admin UI at: `http://localhost:5197` (auto-redirects to Login page)
 
-### 7.7 Launch Hardware Simulator
+### 7.7 Bật cảm biến giả lập cho buổi demo
 
-In a separate terminal, launch the simulator to broadcast synthetic ginseng sensor metrics and process actuation commands[cite: 1, 8]:
+Chọn 1–12 ID **lô** đã tồn tại trong database demo. Nên chọn các lô chưa có cảm biến thật để dễ đối chiếu. Farm Manager có thể lấy ID từ trang hồ sơ khí hậu của lô, trong tham số `parcelId` trên URL.
 
-```bash
-cd tools/IGMS.HardwareSimulator
-dotnet run
+```powershell
+$env:DemoTelemetry__Enabled = 'true'
+$env:DemoTelemetry__ParcelIds = '12,15,18'
+dotnet run --project src/Presentation/IGMS.WebApi
 ```
 
-The simulator publishes MQTT telemetry every 5 seconds. On an empty database, WebApi seeds demo gardens, parcels, and a simulator device on startup. Configure `IGMS_DEVICE_ID`, `IGMS_GARDEN_ID`, `IGMS_MQTT_HOST`, `IGMS_MQTT_PORT`, and `IGMS_TELEMETRY_INTERVAL_MS` environment variables to target a different registered device or broker.
+Thay các ID ví dụ bằng ID thực. WebAPI tạo một thiết bị `SIM-<ID vườn>-<ID lô>` cho mỗi lô đã chọn, điền trước 24 mẫu theo giờ và gửi mẫu mới mỗi 30 giây. Dùng một instance WebAPI phát dữ liệu cho mỗi database demo. WebAdmin lấy dữ liệu qua các luồng giám sát, biểu đồ và SignalR hiện có. Để Farmer thấy một lô, hãy phân công lô đó cho tài khoản theo cấu hình phân quyền của môi trường.
+
+Trên máy chủ demo, đặt hai biến cùng tên cho **WebAPI** và khởi động lại dịch vụ. Cảm biến giả lập mang nhãn **Giả lập**, nguồn đọc là `Simulator` và chỉ phục vụ giám sát. Biểu đồ chọn tất cả lô có thể tổng hợp cả hai nguồn. Các phép đánh giá khí hậu dựa trên mẫu đo thật, cảnh báo vận hành và điều khiển tưới vẫn dựa trên thiết bị thật.
+
+Đặt `DemoTelemetry__Enabled=false` rồi khởi động lại WebAPI để dừng tạo mẫu. Dữ liệu đã ghi vẫn có thể xem trong lịch sử. Nếu chỉ muốn ngừng một lô, bỏ ID đó khỏi danh sách và khởi động lại.
 
 ---
 

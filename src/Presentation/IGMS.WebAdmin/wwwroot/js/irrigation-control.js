@@ -24,10 +24,10 @@
             if (current !== generation) return;
             try {
                 const response = await fetch(root.dataset.statusUrl + "?commandId=" + encodeURIComponent(commandId), { credentials: "same-origin" });
-                if (!response.ok) throw new Error("status unavailable");
+                if (!response.ok) throw new Error("Không lấy được trạng thái lệnh");
                 const body = await response.json();
                 if (current !== generation) return;
-                if (!body.command) throw new Error("status missing");
+                if (!body.command) throw new Error("Thiếu dữ liệu trạng thái lệnh");
                 render(body.command);
                 if (!["Pending", "DeliveryUnknown"].includes(body.command.status)) return;
             } catch {

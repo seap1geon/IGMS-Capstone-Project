@@ -2,18 +2,18 @@ using System.ComponentModel.DataAnnotations;
 
 namespace IGMS.Application.DTOs;
 
-public sealed class ParcelUpsertDto
+public sealed class ParcelUpsertDto : IValidatableObject
 {
     [Range(1, int.MaxValue)]
     public int GardenId { get; set; }
 
-    [Required, StringLength(200)]
+    [Required(ErrorMessage = "Hãy nhập tên lô."), StringLength(EntityNameRules.ParcelNameMax, ErrorMessage = "Tên lô tối đa 100 ký tự.")]
     public string Name { get; set; } = string.Empty;
 
-    [Range(0.01, 100000000)]
+    [Range(0.01, 100000000, ErrorMessage = "Diện tích lô phải lớn hơn 0 m².")]
     public double? AreaSquareMeters { get; set; }
 
-    [Range(0, 100000000)]
+    [Range(0, 100000000, ErrorMessage = "Số cây không được âm.")]
     public int? PlantCount { get; set; }
 
     [StringLength(100)]
@@ -32,6 +32,13 @@ public sealed class ParcelUpsertDto
     public List<ParcelDeviceConfigurationDto> DeviceConfigurations { get; set; } = new();
     public bool AddNewDevice { get; set; }
     public ParcelDeviceDraftDto NewDevice { get; set; } = new();
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        var nameError = EntityNameRules.ValidateParcelName(Name);
+        if (nameError != null)
+            yield return new ValidationResult(nameError, new[] { nameof(Name) });
+    }
 }
 
 public sealed class ParcelDeviceConfigurationDto

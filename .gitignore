@@ -116,7 +116,6 @@ Private.md
 
 ## Local Documentation and Tools
 /docs/
-/tools/
 /tests/
 
 # Shared agent workflow configuration; keep other local docs ignored.

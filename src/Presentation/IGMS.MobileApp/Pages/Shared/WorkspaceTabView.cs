@@ -10,12 +10,12 @@ public static class WorkspaceDialogs
 {
     private static Page Host => Application.Current?.MainPage is NavigationPage navigation
         ? navigation.CurrentPage
-        : Application.Current?.MainPage ?? throw new InvalidOperationException("No active page is available.");
+        : Application.Current?.MainPage ?? throw new InvalidOperationException("Không tìm thấy màn hình đang hoạt động.");
 
-    public static Task DisplayAlertAsync(string title, string message, string cancel) => Host.DisplayAlertAsync(title, message, cancel);
-    public static Task<bool> DisplayAlertAsync(string title, string message, string accept, string cancel) => Host.DisplayAlertAsync(title, message, accept, cancel);
-    public static Task<string> DisplayActionSheetAsync(string title, string cancel, string? destruction, params string[] buttons) => Host.DisplayActionSheetAsync(title, cancel, destruction, buttons);
-    public static Task<string?> DisplayPromptAsync(string title, string message, string? initialValue = null, string accept = "OK", string cancel = "Cancel", int maxLength = -1) =>
+    public static Task DisplayAlertAsync(string title, string message, string cancel) => Host.DisplayAlert(title, message, cancel);
+    public static Task<bool> DisplayAlertAsync(string title, string message, string accept, string cancel) => Host.DisplayAlert(title, message, accept, cancel);
+    public static Task<string> DisplayActionSheetAsync(string title, string cancel, string? destruction, params string[] buttons) => Host.DisplayActionSheet(title, cancel, destruction, buttons);
+    public static Task<string?> DisplayPromptAsync(string title, string message, string? initialValue = null, string accept = "Đồng ý", string cancel = "Hủy", int maxLength = -1) =>
         Host.DisplayPromptAsync(title, message, initialValue: initialValue, accept: accept, cancel: cancel, maxLength: maxLength);
     public static Task PushPageAsync(Page page) => Host.Navigation.PushAsync(page);
 

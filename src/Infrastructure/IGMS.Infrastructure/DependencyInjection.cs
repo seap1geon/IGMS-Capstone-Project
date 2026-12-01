@@ -18,6 +18,7 @@ public static class DependencyInjection
         // Register MQTT consumer as hosted background service
         services.AddSingleton<TelemetrySubscriptions>();
         services.AddHostedService<MqttTelemetryConsumerService>();
+        services.AddHostedService<DemoTelemetryService>();
         services.AddSingleton(TimeProvider.System);
         services.AddOptions<IrrigationOptions>().BindConfiguration("Irrigation")
             .Validate(o => o.MaxDurationSeconds is >= 1 and <= 2700 && o.AckTimeoutSeconds is >= 5 and <= 300,
@@ -38,6 +39,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IAccountInvitationService, AccountInvitationService>();
         services.AddScoped<IGardenStaffService, GardenStaffService>();
+        services.AddScoped<IStaffNotificationService, StaffNotificationService>();
         services.AddScoped<IManagerReportService, ManagerReportService>();
 
         // Register Email service

@@ -51,20 +51,6 @@ public sealed class FarmDevicesPage : ContentView
                             TextColor = Color.FromArgb("#556B58")
                         }
                     }
-                },
-                new Button
-                {
-                    Text = "+ Thêm Thiết Bị",
-                    FontSize = 12,
-                    FontAttributes = FontAttributes.Bold,
-                    BackgroundColor = Color.FromArgb("#2E7D32"),
-                    TextColor = Colors.White,
-                    CornerRadius = 10,
-                    HeightRequest = 38,
-                    Padding = new Thickness(14, 0),
-                    HorizontalOptions = LayoutOptions.End,
-                    VerticalOptions = LayoutOptions.Center,
-                    Command = new Command(async () => await AddDeviceAsync())
                 }
             }
         };
@@ -91,7 +77,7 @@ public sealed class FarmDevicesPage : ContentView
             }
         };
 
-        _listContainer = new VerticalStackLayout { Spacing = 14, Padding = new Thickness(20, 0, 20, 24) };
+        _listContainer = new VerticalStackLayout { Spacing = 14, Padding = new Thickness(20, 0, 20, 96) };
 
         _refreshView = new RefreshView
         {
@@ -106,7 +92,8 @@ public sealed class FarmDevicesPage : ContentView
         };
         _refreshView.Refreshing += async (_, _) => await LoadDataAsync();
 
-        Content = _refreshView;
+        // Thêm thiết bị bằng nút "+" nổi; sửa, xóa nằm trong menu "⋮" của từng thiết bị.
+        Content = ManagerUi.Overlay(_refreshView, ManagerUi.Fab(AddDeviceAsync));
     }
 
     public async Task RefreshDataAsync()
@@ -138,7 +125,7 @@ public sealed class FarmDevicesPage : ContentView
                     Padding = 24,
                     Content = new Label
                     {
-                        Text = "Chưa có thiết bị IoT nào được kích hoạt. Nhấn '+ Thêm Thiết Bị' để đăng ký.",
+                        Text = "Chưa có thiết bị IoT nào được kích hoạt. Nhấn nút + để đăng ký.",
                         HorizontalOptions = LayoutOptions.Center,
                         TextColor = Colors.Gray
                     }
@@ -195,7 +182,7 @@ public sealed class FarmDevicesPage : ContentView
         var isActive = string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase);
         var statusColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
         var statusBg = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
-        var statusText = isActive ? "● Active (Online)" : "○ Offline";
+        var statusText = isActive ? "● Đang kết nối" : "○ Mất kết nối";
 
         var isRelay = (device.DeviceType ?? "").Contains("Relay", StringComparison.OrdinalIgnoreCase) ||
                       (device.DeviceType ?? "").Contains("Actuator", StringComparison.OrdinalIgnoreCase);
@@ -214,6 +201,38 @@ public sealed class FarmDevicesPage : ContentView
         var parcelInfo = device.ParcelId.HasValue
             ? (_parcels.FirstOrDefault(p => p.Id == device.ParcelId.Value)?.Name ?? $"Lô #{device.ParcelId}")
             : "Chưa gắn vào lô";
+
+        var headerRight = new HorizontalStackLayout
+        {
+            Spacing = 2,
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Start,
+            Children =
+            {
+                new Border
+                {
+                    Stroke = Colors.Transparent,
+                    BackgroundColor = statusBg,
+                    StrokeShape = new RoundRectangle { CornerRadius = 999 },
+                    Padding = new Thickness(8, 4),
+                    VerticalOptions = LayoutOptions.Center,
+                    Content = new Label
+                    {
+                        Text = statusText,
+                        FontSize = 11,
+                        FontAttributes = FontAttributes.Bold,
+                        TextColor = statusColor
+                    }
+                },
+                ManagerUi.MoreButton(device.DeviceCode, () =>
+                [
+                    new ManagerUi.MenuAction("Xem thông số vi khí hậu", () => OpenDeviceDetailAsync(device)),
+                    new ManagerUi.MenuAction("Sửa thiết bị", () => EditDeviceAsync(device)),
+                    new ManagerUi.MenuAction("Xóa thiết bị", () => DeleteDeviceAsync(device), Destructive: true)
+                ])
+            }
+        };
+        Grid.SetColumn(headerRight, 1);
 
         var cardContent = new VerticalStackLayout
         {
@@ -236,21 +255,7 @@ public sealed class FarmDevicesPage : ContentView
                             FontAttributes = FontAttributes.Bold,
                             TextColor = Color.FromArgb("#1B5E20")
                         },
-                        new Border
-                        {
-                            Stroke = Colors.Transparent,
-                            BackgroundColor = statusBg,
-                            StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                            Padding = new Thickness(8, 4),
-                            HorizontalOptions = LayoutOptions.End,
-                            Content = new Label
-                            {
-                                Text = statusText,
-                                FontSize = 11,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = statusColor
-                            }
-                        }
+                        headerRight
                     }
                 },
                 new Label
@@ -284,32 +289,12 @@ public sealed class FarmDevicesPage : ContentView
                         }
                     }
                 },
-                new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                new Grid
+                new Label
                 {
-                    ColumnDefinitions =
-                    {
-                        new ColumnDefinition { Width = GridLength.Star },
-                        new ColumnDefinition { Width = GridLength.Auto },
-                        new ColumnDefinition { Width = GridLength.Auto }
-                    },
-                    ColumnSpacing = 8,
-                    Children =
-                    {
-                        new Button
-                        {
-                            Text = "📊 Xem Thông Số Vi Khí Hậu",
-                            FontSize = 11,
-                            FontAttributes = FontAttributes.Bold,
-                            BackgroundColor = Color.FromArgb("#E8F5E9"),
-                            TextColor = Color.FromArgb("#1B5E20"),
-                            CornerRadius = 8,
-                            HeightRequest = 34,
-                            Command = new Command(async () => await OpenDeviceDetailAsync(device))
-                        },
-                        CreateMiniBtn("✏️ Sửa", Color.FromArgb("#2E7D32"), async () => await EditDeviceAsync(device), 1),
-                        CreateMiniBtn("🗑️ Xóa", Color.FromArgb("#C62828"), async () => await DeleteDeviceAsync(device), 2)
-                    }
+                    Text = "Chạm để xem thông số vi khí hậu ›",
+                    FontSize = 12,
+                    FontAttributes = FontAttributes.Bold,
+                    TextColor = Color.FromArgb("#2E7D32")
                 }
             }
         };

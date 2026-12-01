@@ -24,7 +24,7 @@
 
 <link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
 
-<div class="container-fluid p-0 manager-rules d-flex flex-column gap-3" data-ginseng-rules>
+<div class="container-fluid px-0 pt-0 manager-rules d-flex flex-column gap-3" data-ginseng-rules>
     @* ---------- Toolbar ---------- *@
     <section class="ig-card nd-toolbar d-print-none" aria-label="Thao tác quy tắc tưới">
         <div class="nd-toolbar-left">
@@ -128,383 +128,558 @@
         </section>
     }
 
-    @* ---------- Lịch sinh trưởng ---------- *@
-    <section class="ig-card gi-pad" aria-label="Lịch sinh trưởng sâm Ngọc Linh">
-        <div class="gi-section-head p-0 mb-2">
-            <span class="ig-card-title">Lịch sinh trưởng sâm Ngọc Linh</span>
-            <span class="ig-card-sub">Mùa khô T11–T4 · mùa mưa T5–T10</span>
-        </div>
-        <div class="gi-months">
-            @for (var month = 1; month <= 12; month++)
-            {
-                <span class="@(month == ginseng.LocalNow.Month ? "is-now" : "")">T@(month)</span>
-            }
-        </div>
-        <div class="gi-stages">
-            @foreach (var band in new[] { (IGMS.Domain.Ginseng.GinsengGrowthStages.Emergence, 3, "emergence"), (IGMS.Domain.Ginseng.GinsengGrowthStages.LeafFlower, 2, "leaf"), (IGMS.Domain.Ginseng.GinsengGrowthStages.RainySeason, 4, "rainy"), (IGMS.Domain.Ginseng.GinsengGrowthStages.Dormancy, 3, "dormancy") })
-            {
-                <div class="gi-stage gi-stage-@band.Item3 @(band.Item1 == ginseng.CurrentStage ? "is-now" : "")" style="grid-column: span @band.Item2;">
-                    @IGMS.Domain.Ginseng.GinsengGrowthStages.Label(band.Item1)
-                </div>
-            }
-        </div>
-        <div class="gi-seasons" aria-hidden="true">
-            <span class="is-dry" style="grid-column: span 4;"></span>
-            <span class="is-wet" style="grid-column: span 6;"></span>
-            <span class="is-dry" style="grid-column: span 2;"></span>
-        </div>
-        <div class="ig-card-sub mt-2">Vườn ươm, cây mới trồng và lô có bệnh rễ, củ dùng quy tắc riêng, không theo dải trên.</div>
-    </section>
+    @{
+        var customRuleCount = rules.Count;
+        var stageRuleTotal = IGMS.Domain.Ginseng.GinsengGrowthStages.All.Count;
+        var libraryCount = customRuleCount + stageRuleTotal;
+    }
 
-    @* ---------- Điều kiện tự dừng tưới ---------- *@
-    <section class="ig-card gi-pad" aria-label="Điều kiện tự dừng tưới">
-        <form asp-action="SaveGuardSettings" method="post" class="m-0" data-gi-guard-form>
-            @Html.AntiForgeryToken()
-            <div class="gi-section-head p-0 mb-1">
-                <span class="ig-card-title">Điều kiện tự dừng tưới</span>
-                <button type="submit" class="ig-btn ig-btn-sm d-print-none" data-gi-guard-save><i class="bi bi-save"></i>Lưu điều kiện</button>
-            </div>
-            <div class="ig-card-sub mb-3">Đất khô vẫn không tưới khi thời tiết dễ gây bệnh cho sâm. Hệ thống tạm tắt tưới tự động và tự tưới lại khi hết nguy cơ. Bật/tắt công tắc được lưu ngay; sửa ngưỡng thì bấm "Lưu điều kiện". Ngưỡng là giá trị đề xuất.</div>
-            <div class="gi-guards">
-                @{
-                    var rootRot = ginseng.Guard(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot);
-                    var leaf = ginseng.Guard(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease);
-                    var frost = ginseng.Guard(IGMS.Domain.Ginseng.IrrigationGuardTypes.Frost);
-                    int HeldCount(string type) => ginseng.Holds.Where(h => h.GuardType == type).Select(h => h.ParcelId ?? -h.DeviceId).Distinct().Count();
-                }
-                <div class="gi-guard">
-                    <div class="gi-guard-head">
-                        <span class="gi-guard-title">Phòng thối củ</span>
-                        <span class="form-check form-switch m-0">
-                            <input class="form-check-input" type="checkbox" role="switch" name="RootRotEnabled" value="true" checked="@rootRot.IsEnabled" aria-label="Bật phòng thối củ">
-                            <input type="hidden" name="RootRotEnabled" value="false">
-                        </span>
-                    </div>
-                    <div class="gi-guard-line">Dừng khi không khí ≥ <input class="gi-in" type="number" name="RootRotHumidity" value="@rootRot.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="50" max="100" step="0.5" aria-label="Ẩm không khí dừng tưới">% trong <input class="gi-in" type="number" name="RootRotMinutes" value="@rootRot.SustainMinutes" min="5" max="720" aria-label="Số phút liên tục"> phút, hoặc đất ≥ <input class="gi-in" type="number" name="RootRotSoil" value="@((rootRot.SecondaryValue ?? 80).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" min="30" max="100" step="0.5" aria-label="Độ ẩm đất gây úng">%</div>
-                    <div class="gi-guard-line">Mở lại khi không khí &lt; <input class="gi-in" type="number" name="RootRotRelease" value="@rootRot.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại">%</div>
-                    <div class="gi-sub">Vì sao: đất úng là điều kiện nấm thối rễ, thối củ phát triển.</div>
-                    <div class="gi-sub">Cần làm: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot).</div>
-                    @{ var rootHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot); }
-                    <span class="ig-chip @(rootHeld > 0 ? "ig-chip-amber" : rootRot.IsEnabled ? "ig-chip-green" : "ig-chip-gray") gi-guard-state">@(rootHeld > 0 ? $"Đang dừng {rootHeld} lô" : rootRot.IsEnabled ? "An toàn" : "Đang tắt")</span>
-                </div>
-                <div class="gi-guard">
-                    <div class="gi-guard-head">
-                        <span class="gi-guard-title">Phòng bệnh lá</span>
-                        <span class="form-check form-switch m-0">
-                            <input class="form-check-input" type="checkbox" role="switch" name="LeafEnabled" value="true" checked="@leaf.IsEnabled" aria-label="Bật phòng bệnh lá">
-                            <input type="hidden" name="LeafEnabled" value="false">
-                        </span>
-                    </div>
-                    <div class="gi-guard-line">Không tưới từ <input class="gi-in" type="number" name="LeafStartHour" value="@(leaf.StartHour ?? 18)" min="0" max="23" aria-label="Giờ bắt đầu">h đến <input class="gi-in" type="number" name="LeafEndHour" value="@(leaf.EndHour ?? 6)" min="0" max="23" aria-label="Giờ kết thúc">h</div>
-                    <div class="gi-guard-line">hoặc không khí ≥ <input class="gi-in" type="number" name="LeafHumidity" value="@leaf.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="50" max="100" step="0.5" aria-label="Ẩm không khí dừng tưới">%, mở lại khi &lt; <input class="gi-in" type="number" name="LeafRelease" value="@leaf.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại">%</div>
-                    <div class="gi-sub">Vì sao: lá ướt qua đêm làm đốm lá, thán thư lây lan.</div>
-                    <div class="gi-sub">Cần làm: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease).</div>
-                    @{ var leafHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease); }
-                    <span class="ig-chip @(leafHeld > 0 ? "ig-chip-amber" : leaf.IsEnabled ? "ig-chip-green" : "ig-chip-gray") gi-guard-state">@(leafHeld > 0 ? $"Đang dừng {leafHeld} lô" : leaf.IsEnabled ? "An toàn" : "Đang tắt")</span>
-                </div>
-                <div class="gi-guard">
-                    <div class="gi-guard-head">
-                        <span class="gi-guard-title">Phòng sương muối</span>
-                        <span class="form-check form-switch m-0">
-                            <input class="form-check-input" type="checkbox" role="switch" name="FrostEnabled" value="true" checked="@frost.IsEnabled" aria-label="Bật phòng sương muối">
-                            <input type="hidden" name="FrostEnabled" value="false">
-                        </span>
-                    </div>
-                    <div class="gi-guard-line">Dừng khi nhiệt độ &lt; <input class="gi-in" type="number" name="FrostTemperature" value="@frost.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="-10" max="20" step="0.5" aria-label="Nhiệt độ dừng tưới">°C</div>
-                    <div class="gi-guard-line">Mở lại khi ≥ <input class="gi-in" type="number" name="FrostRelease" value="@frost.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="-10" max="25" step="0.5" aria-label="Nhiệt độ mở lại">°C</div>
-                    <div class="gi-sub">Vì sao: tưới lúc rét làm cây lạnh thêm, dễ chết mầm.</div>
-                    <div class="gi-sub">Cần làm: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.Frost).</div>
-                    @{ var frostHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.Frost); }
-                    <span class="ig-chip @(frostHeld > 0 ? "ig-chip-amber" : frost.IsEnabled ? "ig-chip-green" : "ig-chip-gray") gi-guard-state">@(frostHeld > 0 ? $"Đang dừng {frostHeld} lô" : frost.IsEnabled ? "An toàn" : "Đang tắt")</span>
-                </div>
-            </div>
-        </form>
-    </section>
+    @* ---------- Segmented Admin Tabs (3 Tab Quản Trị) ---------- *@
+    <div class="gi-tabs-wrap d-print-none">
+        <ul class="nav nav-pills gi-tabs" id="aiRulesTabs" role="tablist" aria-label="Nhóm cấu hình luật tưới">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="ai-tab-operating-btn" data-bs-toggle="pill" data-bs-target="#ai-tab-operating" type="button" role="tab" aria-selected="true">
+                    <i class="bi bi-cpu"></i>
+                    <span>Đang vận hành</span>
+                    <span class="gi-tab-count">@ginseng.Devices.Count thiết bị</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="ai-tab-guards-btn" data-bs-toggle="pill" data-bs-target="#ai-tab-guards" type="button" role="tab" aria-selected="false">
+                    <i class="bi bi-shield-check"></i>
+                    <span>Lá chắn an toàn</span>
+                    <span class="gi-tab-count">3 điều kiện</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="ai-tab-library-btn" data-bs-toggle="pill" data-bs-target="#ai-tab-library" type="button" role="tab" aria-selected="false">
+                    <i class="bi bi-collection"></i>
+                    <span>Thư viện quy tắc</span>
+                    <span class="gi-tab-count">@libraryCount</span>
+                </button>
+            </li>
+        </ul>
+    </div>
 
-    @* ---------- Thiết bị đang áp dụng (quy tắc gắn vào từng ESP32) ---------- *@
-    <section class="ig-card overflow-hidden" aria-label="Thiết bị đang áp dụng">
-        <div class="gi-section-head">
-            <span class="ig-card-title">Thiết bị đang áp dụng</span>
-            <span class="ig-card-sub">@ginseng.Devices.Count thiết bị · chỉ thiết bị mới nhận quy tắc tưới</span>
-        </div>
-        @if (ginseng.Devices.Count == 0)
-        {
-            <div class="ig-list-empty"><i class="bi bi-cpu text-secondary"></i>Chưa có thiết bị đang hoạt động trong phạm vi quản lý.</div>
-        }
-        else
-        {
-            <div class="gi-table" role="table">
-                <div class="gi-row gi-row-head gi-cols-parcel" role="row">
-                    <span>Thiết bị</span><span>Quy tắc</span>
-                    <span title="Thiết bị có đang được tự bật van khi đất khô hay không">Tưới tự động</span><span></span>
-                </div>
-                @foreach (var device in ginseng.Devices)
-                {
-                    <div class="gi-row gi-cols-parcel" role="row">
-                        <span>
-                            <strong class="font-monospace">@device.DeviceCode</strong>
-                            <span class="gi-sub d-block">@((device.ParcelName ?? "Chưa gắn lô") + " · " + device.GardenName + (device.ParcelId.HasValue ? " · " + IGMS.Domain.Ginseng.GinsengParcelTypes.Label(device.ParcelType) : ""))</span>
-                        </span>
-                        <span>
-                            <span class="d-block">@(device.RuleName ?? "Chưa gắn quy tắc")</span>
-                            @if (device.RuleId.HasValue || device.Diseases.Count > 0)
-                            {
-                                <span class="d-inline-flex flex-wrap gap-1 mt-1">
-                                    @if (device.RuleId.HasValue)
-                                    {
-                                        <span class="ig-chip @(device.IsAuto ? "ig-chip-blue" : "ig-chip-gray")">@(device.IsAuto ? "Tự động theo giai đoạn" : "Thủ công")</span>
-                                    }
-                                    @foreach (var disease in device.Diseases)
-                                    {
-                                        <span class="ig-chip ig-chip-red">@disease</span>
-                                    }
-                                </span>
-                            }
-                        </span>
-                        <span>
-                            @if (!device.RuleId.HasValue)
-                            {
-                                <span class="ig-chip ig-chip-gray">Không tưới tự động</span>
-                            }
-                            else if (device.Holds.Count > 0)
-                            {
-                                <span class="ig-chip ig-chip-amber" title="@(string.Join("; ", device.Holds.Select(h => h.Reason + " · " + h.ReleaseText)))">Tạm dừng: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Label(device.Holds[0].GuardType).ToLowerInvariant()</span>
-                                <span class="gi-sub d-block mt-1">@device.Holds[0].Reason</span>
-                            }
-                            else if (!device.RuleEnabled)
-                            {
-                                <span class="ig-chip ig-chip-gray">Quy tắc đang tắt</span>
-                            }
-                            else
-                            {
-                                <span class="ig-chip ig-chip-green">Đang chạy</span>
-                            }
-                        </span>
-                        <span class="text-end d-print-none">
-                            <button type="button" class="ig-btn ig-btn-sm" data-bs-toggle="modal" data-bs-target="#deviceModeModal-@device.DeviceId">Đổi</button>
-                        </span>
+    <div class="tab-content" id="aiRulesTabsContent">
+        @* ========== TAB 1: ĐANG VẬN HÀNH ========== *@
+        <div class="tab-pane fade show active" id="ai-tab-operating" role="tabpanel" aria-labelledby="ai-tab-operating-btn" tabindex="0">
+            <div class="d-flex flex-column gap-3">
+                @* ---------- Thiết bị đang áp dụng (trên cùng) ---------- *@
+                <section class="ig-card overflow-hidden" aria-label="Thiết bị đang áp dụng">
+                    <div class="gi-section-head">
+                        <span class="ig-card-title">Thiết bị đang áp dụng</span>
+                        <span class="ig-card-sub">@ginseng.Devices.Count thiết bị · chỉ thiết bị mới nhận quy tắc tưới</span>
                     </div>
-                }
-            </div>
-        }
-    </section>
+                    @if (ginseng.Devices.Count == 0)
+                    {
+                        <div class="ig-list-empty"><i class="bi bi-cpu text-secondary"></i>Chưa có thiết bị đang hoạt động trong phạm vi quản lý.</div>
+                    }
+                    else
+                    {
+                        <div class="gi-table" role="table">
+                            <div class="gi-row gi-row-head gi-cols-parcel" role="row">
+                                <span>Thiết bị</span><span>Quy tắc</span>
+                                <span title="Thiết bị có đang được tự bật van khi đất khô hay không">Tưới tự động</span><span></span>
+                            </div>
+                            @foreach (var device in ginseng.Devices)
+                            {
+                                <div class="gi-row gi-cols-parcel" role="row">
+                                    <span>
+                                        <strong class="font-monospace">@device.DeviceCode</strong>
+                                        <span class="gi-sub d-block">@((device.ParcelName ?? "Chưa gắn lô") + " · " + device.GardenName + (device.ParcelId.HasValue ? " · " + IGMS.Domain.Ginseng.GinsengParcelTypes.Label(device.ParcelType) : ""))</span>
+                                    </span>
+                                    <span>
+                                        <span class="d-block">@(device.RuleName ?? "Chưa gắn quy tắc")</span>
+                                        @if (device.RuleId.HasValue || device.Diseases.Count > 0)
+                                        {
+                                            <span class="d-inline-flex flex-wrap gap-1 mt-1">
+                                                @if (device.RuleId.HasValue)
+                                                {
+                                                    <span class="ig-chip @(device.IsAuto ? "ig-chip-blue" : "ig-chip-gray")">@(device.IsAuto ? "Tự động theo giai đoạn" : "Thủ công")</span>
+                                                }
+                                                @foreach (var disease in device.Diseases)
+                                                {
+                                                    <span class="ig-chip ig-chip-red">@disease</span>
+                                                }
+                                            </span>
+                                        }
+                                    </span>
+                                    <span>
+                                        @if (!device.RuleId.HasValue)
+                                        {
+                                            <span class="ig-chip ig-chip-gray">Không tưới tự động</span>
+                                        }
+                                        else if (device.Holds.Count > 0)
+                                        {
+                                            <span class="ig-chip ig-chip-amber" title="@(string.Join("; ", device.Holds.Select(h => h.Reason + " · " + h.ReleaseText)))">Tạm dừng: @IGMS.Domain.Ginseng.IrrigationGuardTypes.Label(device.Holds[0].GuardType).ToLowerInvariant()</span>
+                                            <span class="gi-sub d-block mt-1">@device.Holds[0].Reason</span>
+                                        }
+                                        else if (!device.RuleEnabled)
+                                        {
+                                            <span class="ig-chip ig-chip-gray">Quy tắc đang tắt</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="ig-chip ig-chip-green">Đang chạy</span>
+                                        }
+                                    </span>
+                                    <span class="text-end d-print-none">
+                                        <button type="button" class="ig-btn ig-btn-sm" data-bs-toggle="modal" data-bs-target="#deviceModeModal-@device.DeviceId">Đổi</button>
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
 
-    @* ---------- Quy tắc theo giai đoạn ---------- *@
-    <section class="ig-card overflow-hidden" aria-label="Quy tắc theo giai đoạn">
-        <div class="gi-section-head">
-            <span class="ig-card-title">Quy tắc theo giai đoạn</span>
-            @if (ginseng.HasTemplates)
-            {
-                <span class="ig-card-sub">@ginseng.StageRules.Count quy tắc mẫu · sửa được</span>
-            }
-            else
-            {
-                <form asp-action="SetupGinsengRules" method="post" class="m-0 d-print-none">
-                    @Html.AntiForgeryToken()
-                    <button type="submit" class="ig-btn ig-btn-sm ig-btn-primary"><i class="bi bi-magic"></i>Tạo bộ quy tắc mẫu</button>
-                </form>
-            }
-        </div>
-        @if (!ginseng.HasTemplates)
-        {
-            <div class="gi-note mx-3 mb-2"><i class="bi bi-info-circle me-1"></i>Các giá trị dưới đây là giá trị đề xuất, chưa được lưu. Bấm "Tạo bộ quy tắc mẫu" để tạo 8 quy tắc và bật 3 điều kiện tự dừng tưới.</div>
-        }
-        <div class="gi-table" role="table">
-            <div class="gi-row gi-row-head gi-cols-stage" role="row"><span>Quy tắc</span><span>Khô</span><span>Ẩm</span><span>Tưới</span><span>Nghỉ ngấm</span><span></span></div>
-            @foreach (var stage in IGMS.Domain.Ginseng.GinsengGrowthStages.All)
-            {
-                var stageRule = ginseng.StageRule(stage.Code);
-                var inUse = stageRule != null && ginseng.Devices.Any(d => d.RuleId == stageRule.Id);
-                <div class="gi-row gi-cols-stage @(inUse ? "is-active" : "") @(stageRule == null ? "is-draft" : "")" role="row" title="@stage.Note">
-                    <span>
-                        <strong>@stage.Name</strong> <span class="gi-sub">@stage.MonthsLabel</span>
-                        @if (inUse)
+                @* ---------- Lịch sinh trưởng sâm Ngọc Linh (bên dưới) ---------- *@
+                <section class="ig-card gi-pad" aria-label="Lịch sinh trưởng sâm Ngọc Linh">
+                    <div class="gi-section-head p-0 mb-2">
+                        <span class="ig-card-title">Lịch sinh trưởng sâm Ngọc Linh</span>
+                        <span class="ig-card-sub">Mùa khô T11–T4 · mùa mưa T5–T10</span>
+                    </div>
+                    <div class="gi-months">
+                        @for (var month = 1; month <= 12; month++)
                         {
-                            <span class="ig-chip ig-chip-amber ms-1">Đang dùng</span>
+                            <span class="@(month == ginseng.LocalNow.Month ? "is-now" : "")">T@(month)</span>
                         }
-                    </span>
-                    <span class="gi-num">@((stageRule?.DryThreshold ?? stage.DryThreshold).ToString("0.#"))%</span>
-                    <span class="gi-num">@((stageRule?.WetThreshold ?? stage.WetThreshold).ToString("0.#"))%</span>
-                    <span class="gi-num">@(stageRule?.PumpDurationSeconds ?? stage.PumpDurationSeconds) s</span>
-                    <span class="gi-num">@(stageRule?.CooldownSeconds ?? stage.CooldownSeconds) s</span>
-                    <span class="text-end d-print-none">
-                        @if (stageRule != null)
+                    </div>
+                    <div class="gi-stages">
+                        @foreach (var band in new[] { (IGMS.Domain.Ginseng.GinsengGrowthStages.Emergence, 3, "emergence"), (IGMS.Domain.Ginseng.GinsengGrowthStages.LeafFlower, 2, "leaf"), (IGMS.Domain.Ginseng.GinsengGrowthStages.RainySeason, 4, "rainy"), (IGMS.Domain.Ginseng.GinsengGrowthStages.Dormancy, 3, "dormancy") })
                         {
-                            <button type="button" class="ig-btn ig-btn-sm" data-bs-toggle="modal" data-bs-target="#stageRuleModal-@stageRule.Id">Sửa</button>
+                            <div class="gi-stage gi-stage-@band.Item3 @(band.Item1 == ginseng.CurrentStage ? "is-now" : "")" style="grid-column: span @band.Item2;">
+                                @IGMS.Domain.Ginseng.GinsengGrowthStages.Label(band.Item1)
+                            </div>
+                        }
+                    </div>
+                    <div class="gi-seasons" aria-hidden="true">
+                        <span class="is-dry" style="grid-column: span 4;"></span>
+                        <span class="is-wet" style="grid-column: span 6;"></span>
+                        <span class="is-dry" style="grid-column: span 2;"></span>
+                    </div>
+                    <div class="ig-card-sub mt-2">Vườn ươm, cây mới trồng và lô có bệnh rễ, củ dùng quy tắc riêng, không theo dải trên.</div>
+                </section>
+            </div>
+        </div>
+
+        @* ========== TAB 2: LÁ CHẮN AN TOÀN ========== *@
+        <div class="tab-pane fade" id="ai-tab-guards" role="tabpanel" aria-labelledby="ai-tab-guards-btn">
+            <section class="ig-card gi-pad" aria-label="Điều kiện tự dừng tưới">
+                <form asp-action="SaveGuardSettings" method="post" class="m-0" data-gi-guard-form>
+                    @Html.AntiForgeryToken()
+                    <div class="gi-section-head p-0 mb-1">
+                        <span class="ig-card-title">Điều kiện tự dừng tưới</span>
+                        <button type="submit" class="ig-btn ig-btn-sm d-print-none" data-gi-guard-save><i class="bi bi-save"></i>Lưu điều kiện</button>
+                    </div>
+                    <div class="ig-card-sub mb-3">Đất khô vẫn không tưới khi thời tiết dễ gây bệnh cho sâm. Hệ thống tạm tắt tưới tự động và tự tưới lại khi hết nguy cơ. Bật/tắt công tắc được lưu ngay; sửa ngưỡng thì bấm "Lưu điều kiện". Ngưỡng là giá trị đề xuất.</div>
+                    <div class="gi-guards">
+                        @{
+                            var rootRot = ginseng.Guard(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot);
+                            var leaf = ginseng.Guard(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease);
+                            var frost = ginseng.Guard(IGMS.Domain.Ginseng.IrrigationGuardTypes.Frost);
+                            int HeldCount(string type) => ginseng.Holds.Where(h => h.GuardType == type).Select(h => h.ParcelId ?? -h.DeviceId).Distinct().Count();
+                            var rootRotInfo = $"Vì sao: đất úng là điều kiện nấm thối rễ, thối củ phát triển.\nCần làm: {IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot)}.";
+                            var leafInfo = $"Vì sao: lá ướt qua đêm làm đốm lá, thán thư lây lan.\nCần làm: {IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease)}.";
+                            var frostInfo = $"Vì sao: tưới lúc rét làm cây lạnh thêm, dễ chết mầm.\nCần làm: {IGMS.Domain.Ginseng.IrrigationGuardTypes.Action(IGMS.Domain.Ginseng.IrrigationGuardTypes.Frost)}.";
+                        }
+                        <div class="gi-guard">
+                            <div class="gi-guard-head">
+                                <span class="gi-guard-title-wrap">
+                                    <span class="gi-guard-title">Phòng thối củ</span>
+                                    <button type="button" class="gi-guard-info-btn" data-gi-tooltip data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="@rootRotInfo" aria-label="Giải thích điều kiện phòng thối củ">
+                                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    </button>
+                                </span>
+                                <span class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" name="RootRotEnabled" value="true" checked="@rootRot.IsEnabled" aria-label="Bật phòng thối củ">
+                                    <input type="hidden" name="RootRotEnabled" value="false">
+                                </span>
+                            </div>
+                            <div class="gi-guard-rows">
+                                <div class="gi-guard-row">
+                                    <span class="gi-guard-row-label">Tạm dừng khi</span>
+                                    <div class="gi-guard-row-expr">
+                                        <span>Không khí ≥</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="RootRotHumidity" value="@rootRot.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="50" max="100" step="0.5" aria-label="Ẩm không khí dừng tưới"><span>%</span></span>
+                                        <span>trong</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="RootRotMinutes" value="@rootRot.SustainMinutes" min="5" max="720" aria-label="Số phút liên tục"><span>phút</span></span>
+                                        <span>hoặc đất ≥</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="RootRotSoil" value="@((rootRot.SecondaryValue ?? 80).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" min="30" max="100" step="0.5" aria-label="Độ ẩm đất gây úng"><span>%</span></span>
+                                    </div>
+                                </div>
+                                <div class="gi-guard-row">
+                                    <span class="gi-guard-row-label">Mở lại khi</span>
+                                    <div class="gi-guard-row-expr">
+                                        <span>Không khí &lt;</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="RootRotRelease" data-igms-less-than="RootRotHumidity" data-igms-less-than-msg="Độ ẩm mở lại phải thấp hơn độ ẩm dừng tưới." value="@rootRot.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại"><span>%</span></span>
+                                    </div>
+                                </div>
+                            </div>
+                            @{ var rootHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.RootRot); }
+                            <span class="ig-chip @(rootHeld > 0 ? "ig-chip-amber" : rootRot.IsEnabled ? "ig-chip-green" : "ig-chip-gray") gi-guard-state">@(rootHeld > 0 ? $"Đang dừng {rootHeld} lô" : rootRot.IsEnabled ? "An toàn" : "Đang tắt")</span>
+                        </div>
+
+                        <div class="gi-guard">
+                            <div class="gi-guard-head">
+                                <span class="gi-guard-title-wrap">
+                                    <span class="gi-guard-title">Phòng bệnh lá</span>
+                                    <button type="button" class="gi-guard-info-btn" data-gi-tooltip data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="@leafInfo" aria-label="Giải thích điều kiện phòng bệnh lá">
+                                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    </button>
+                                </span>
+                                <span class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" name="LeafEnabled" value="true" checked="@leaf.IsEnabled" aria-label="Bật phòng bệnh lá">
+                                    <input type="hidden" name="LeafEnabled" value="false">
+                                </span>
+                            </div>
+                            <div class="gi-guard-rows">
+                                <div class="gi-guard-row">
+                                    <span class="gi-guard-row-label">Tạm dừng khi</span>
+                                    <div class="gi-guard-row-expr">
+                                        <span>Từ</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="LeafStartHour" value="@(leaf.StartHour ?? 18)" min="0" max="23" aria-label="Giờ bắt đầu"><span>h</span></span>
+                                        <span>đến</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="LeafEndHour" value="@(leaf.EndHour ?? 6)" min="0" max="23" aria-label="Giờ kết thúc"><span>h</span></span>
+                                        <span>hoặc khí ≥</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="LeafHumidity" value="@leaf.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="50" max="100" step="0.5" aria-label="Ẩm không khí dừng tưới"><span>%</span></span>
+                                    </div>
+                                </div>
+                                <div class="gi-guard-row">
+                                    <span class="gi-guard-row-label">Mở lại khi</span>
+                                    <div class="gi-guard-row-expr">
+                                        <span>Không khí &lt;</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="LeafRelease" data-igms-less-than="LeafHumidity" data-igms-less-than-msg="Độ ẩm mở lại phải thấp hơn độ ẩm dừng tưới." value="@leaf.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="40" max="100" step="0.5" aria-label="Ẩm không khí mở lại"><span>%</span></span>
+                                    </div>
+                                </div>
+                            </div>
+                            @{ var leafHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.LeafDisease); }
+                            <span class="ig-chip @(leafHeld > 0 ? "ig-chip-amber" : leaf.IsEnabled ? "ig-chip-green" : "ig-chip-gray") gi-guard-state">@(leafHeld > 0 ? $"Đang dừng {leafHeld} lô" : leaf.IsEnabled ? "An toàn" : "Đang tắt")</span>
+                        </div>
+
+                        <div class="gi-guard">
+                            <div class="gi-guard-head">
+                                <span class="gi-guard-title-wrap">
+                                    <span class="gi-guard-title">Phòng sương muối</span>
+                                    <button type="button" class="gi-guard-info-btn" data-gi-tooltip data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="@frostInfo" aria-label="Giải thích điều kiện phòng sương muối">
+                                        <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                    </button>
+                                </span>
+                                <span class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" name="FrostEnabled" value="true" checked="@frost.IsEnabled" aria-label="Bật phòng sương muối">
+                                    <input type="hidden" name="FrostEnabled" value="false">
+                                </span>
+                            </div>
+                            <div class="gi-guard-rows">
+                                <div class="gi-guard-row">
+                                    <span class="gi-guard-row-label">Tạm dừng khi</span>
+                                    <div class="gi-guard-row-expr">
+                                        <span>Nhiệt độ &lt;</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="FrostTemperature" data-igms-less-than="FrostRelease" data-igms-less-than-msg="Nhiệt độ dừng tưới phải thấp hơn nhiệt độ mở lại." value="@frost.TriggerValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="-10" max="20" step="0.5" aria-label="Nhiệt độ dừng tưới"><span>°C</span></span>
+                                    </div>
+                                </div>
+                                <div class="gi-guard-row">
+                                    <span class="gi-guard-row-label">Mở lại khi</span>
+                                    <div class="gi-guard-row-expr">
+                                        <span>Nhiệt độ ≥</span>
+                                        <span class="gi-in-unit"><input class="gi-in" type="number" name="FrostRelease" value="@frost.ReleaseValue.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" min="-10" max="25" step="0.5" aria-label="Nhiệt độ mở lại"><span>°C</span></span>
+                                    </div>
+                                </div>
+                            </div>
+                            @{ var frostHeld = HeldCount(IGMS.Domain.Ginseng.IrrigationGuardTypes.Frost); }
+                            <span class="ig-chip @(frostHeld > 0 ? "ig-chip-amber" : frost.IsEnabled ? "ig-chip-green" : "ig-chip-gray") gi-guard-state">@(frostHeld > 0 ? $"Đang dừng {frostHeld} lô" : frost.IsEnabled ? "An toàn" : "Đang tắt")</span>
+                        </div>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+        @* ========== TAB 3: THƯ VIỆN QUY TẮC (2 CỘT TRÁI – PHẢI GỌN GÀNG) ========== *@
+        <div class="tab-pane fade" id="ai-tab-library" role="tabpanel" aria-labelledby="ai-tab-library-btn">
+            @{
+                var sortedRules = rules
+                    .OrderByDescending(r => r.IsEnabled)
+                    .ThenByDescending(r => (r.AppliedDevices?.Count ?? 0) > 0)
+                    .ThenByDescending(r => r.AppliedDevices?.Select(d => d.DeviceId).Distinct().Count() ?? 0)
+                    .ThenBy(r => r.RuleName)
+                    .ToList();
+                var enabledRuleCount = sortedRules.Count(r => r.IsEnabled);
+            }
+            <div class="row g-3 align-items-start">
+                @* ---------- CỘT TRÁI: BẢNG QUY TẮC TÙY CHỈNH (3 CỘT) ---------- *@
+                <div class="col-12 col-xl-6">
+                    <section class="ig-card overflow-hidden" aria-labelledby="customRulesHeading">
+                        <div class="gi-rule-toolbar">
+                            <div class="gi-rule-toolbar-top">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="ig-card-title" id="customRulesHeading">Quy tắc tùy chỉnh</span>
+                                    <span class="badge rounded-pill text-bg-light border" id="customRuleVisibleCount">@sortedRules.Count quy tắc</span>
+                                </div>
+                                <button type="button" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold d-print-none" data-bs-toggle="modal" data-bs-target="#createRuleModal">
+                                    <i class="bi bi-plus-lg me-1"></i>Tạo quy tắc mới
+                                </button>
+                            </div>
+                            @if (sortedRules.Any())
+                            {
+                                <div class="gi-rule-tools d-print-none">
+                                    <div class="gi-rule-search">
+                                        <i class="bi bi-search" aria-hidden="true"></i>
+                                        <input type="search" id="customRuleSearch" class="form-control form-control-sm" placeholder="Tìm quy tắc..." aria-label="Tìm quy tắc tùy chỉnh" />
+                                    </div>
+                                    <div class="gi-rule-filter-group" role="group" aria-label="Lọc trạng thái quy tắc">
+                                        <button type="button" class="gi-filter-pill is-active" data-rule-filter="all">Tất cả</button>
+                                        <button type="button" class="gi-filter-pill" data-rule-filter="active">Đang chạy (@enabledRuleCount)</button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        @if (!sortedRules.Any())
+                        {
+                            <div class="text-center p-4 border-top">
+                                <i class="bi bi-sliders2 fs-2 d-block mb-2 text-secondary"></i>
+                                <div class="fw-semibold mb-1">Chưa có quy tắc tùy chỉnh</div>
+                                <p class="text-muted small mb-3">Có thể tạo quy tắc trước rồi gán thiết bị sau.</p>
+                                <button type="button" class="btn btn-sm btn-success rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#createRuleModal">Tạo quy tắc</button>
+                            </div>
                         }
                         else
                         {
-                            <span class="ig-chip ig-chip-gray">Chưa tạo</span>
+                            <div class="gi-custom-table-wrap" role="region" aria-labelledby="customRulesHeading">
+                                <table class="gi-custom-table" id="customRulesTable">
+                                    <thead>
+                                        <tr>
+                                            <th>Quy tắc &amp; ngưỡng</th>
+                                            <th class="text-center">Bật/tắt</th>
+                                            <th class="text-end">Thao tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var rule in sortedRules)
+                                        {
+                                            var kind = RuleKind(rule);
+                                            var targets = rule.AppliedDevices ?? new List<IGMS.WebAdmin.Models.IrrigationRuleDeviceTargetViewModel>();
+                                            var deviceCount = targets.Select(d => d.DeviceId).Distinct().Count();
+                                            <tr class="@(rule.IsEnabled ? "is-enabled-row" : "")"
+                                                data-rule-row
+                                                data-rule-name="@rule.RuleName.ToLowerInvariant()"
+                                                data-rule-active="@(rule.IsEnabled ? "true" : "false")"
+                                                data-rule-edit-modal="#editRuleModal-@rule.Id">
+                                                <td>
+                                                    <div class="gi-rule-name-cell">
+                                                        <span class="gi-rule-mini-icon @(kind == "protection" ? "is-protection" : "")" aria-hidden="true">
+                                                            <i class="bi @(kind == "protection" ? "bi-cloud-rain-heavy" : "bi-droplet-half")"></i>
+                                                        </span>
+                                                        <div>
+                                                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                                                <span class="gi-rule-title-truncate fw-semibold" title="@rule.RuleName">@rule.RuleName</span>
+                                                                @if (rule.IsEnabled)
+                                                                {
+                                                                    <span class="ig-chip ig-chip-green flex-shrink-0">Đang chạy</span>
+                                                                }
+                                                                else if (deviceCount > 0)
+                                                                {
+                                                                    <span class="ig-chip ig-chip-gray flex-shrink-0">Tạm dừng</span>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span class="ig-chip ig-chip-gray flex-shrink-0">Chưa gán</span>
+                                                                }
+                                                            </div>
+                                                            <div class="gi-sub text-truncate">
+                                                                @deviceCount thiết bị • Khô &lt; @rule.DryThreshold.ToString("0.#")% – Dừng ≥ @rule.WetThreshold.ToString("0.#")%
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td class="text-center">
+                                                    <form asp-action="ToggleRule" method="post" class="m-0 d-inline-block">
+                                                        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
+                                                        <div class="form-check form-switch m-0">
+                                                            <input class="form-check-input" type="checkbox" role="switch" @(rule.IsEnabled ? "checked" : "") disabled="@(!rule.IsEnabled && deviceCount == 0)" onchange="this.form.submit();" aria-label="Bật hoặc tắt quy tắc @rule.RuleName">
+                                                        </div>
+                                                    </form>
+                                                </td>
+                                                <td class="text-end d-print-none">
+                                                    <div class="gi-rule-row-actions">
+                                                        @if (deviceCount > 0)
+                                                        {
+                                                            <form asp-action="SyncRule" method="post" class="m-0">
+                                                                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
+                                                                <button class="ig-btn ig-btn-sm" type="submit" title="Đồng bộ cấu hình xuống ESP32"><i class="bi bi-arrow-repeat"></i><span>Đồng bộ</span></button>
+                                                            </form>
+                                                        }
+                                                        <button class="ig-btn ig-btn-sm gi-icon-btn" type="button" data-bs-toggle="modal" data-bs-target="#editRuleModal-@rule.Id" aria-label="Chỉnh sửa @rule.RuleName" title="Chỉnh sửa quy tắc"><i class="bi bi-pencil"></i></button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                        <tr id="customRuleFilterEmpty" hidden>
+                                            <td colspan="3" class="text-center text-muted py-4">Không có quy tắc phù hợp với bộ lọc.</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="gi-table-footer d-print-none" id="customRulePaginationBar" hidden>
+                                <span class="small text-body-secondary" id="customRulePageInfo"></span>
+                                <nav aria-label="Phân trang quy tắc tùy chỉnh">
+                                    <ul class="pagination pagination-sm gi-pagination mb-0" id="customRulePaginationList"></ul>
+                                </nav>
+                            </div>
                         }
-                    </span>
+                    </section>
                 </div>
-            }
-        </div>
-    </section>
 
-    <div class="d-flex align-items-center justify-content-between mt-2">
-        <h5 class="fw-bold mb-0">Quy tắc tùy chỉnh</h5>
-        <span class="badge rounded-pill text-bg-light border">@rules.Count quy tắc</span>
-    </div>
-
-    @if (!rules.Any())
-    {
-        <div class="rule-empty text-center p-5">
-            <i class="bi bi-sliders2 fs-1 d-block mb-2"></i>
-            <h5 class="fw-bold">Chưa có quy tắc tùy chỉnh</h5>
-            <p class="text-muted mb-3">Có thể tạo quy tắc trước rồi gán thiết bị sau. Quy tắc chưa gán thiết bị sẽ ở trạng thái nháp.</p>
-            <button type="button" class="btn btn-success rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#createRuleModal">Tạo quy tắc</button>
-        </div>
-    }
-    else
-    {
-        <div class="d-flex flex-column gap-3">
-            @foreach (var rule in rules)
-            {
-                var kind = RuleKind(rule);
-                var targets = rule.AppliedDevices ?? new List<IGMS.WebAdmin.Models.IrrigationRuleDeviceTargetViewModel>();
-                var gardenCount = targets.Select(d => d.GardenId).Distinct().Count();
-                var parcelCount = targets.Where(d => d.ParcelId.HasValue).Select(d => d.ParcelId!.Value).Distinct().Count();
-                <article class="rule-card rule-card--@kind">
-                    <header class="rule-card-header">
-                        <div class="d-flex align-items-start gap-3 min-w-0">
-                            <span class="rule-kind-icon"><i class="bi @(kind == "protection" ? "bi-cloud-rain-heavy" : "bi-droplet-half")"></i></span>
-                            <div class="min-w-0">
-                                <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
-                                    <h5 class="rule-title mb-0">@rule.RuleName</h5>
-                                    <span class="rule-kind-badge">@(kind == "protection" ? "Bảo vệ thời tiết" : "Tưới tiêu")</span>
-                                    <span class="rule-state @(rule.IsEnabled ? "is-enabled" : "is-disabled")">@(rule.IsEnabled ? "Đang hoạt động" : targets.Count == 0 ? "Chưa gán thiết bị" : "Đã tạm dừng")</span>
-                                </div>
-                                <div class="rule-summary text-muted">
-                                    <span><i class="bi bi-cpu me-1"></i>@targets.Select(d => d.DeviceId).Distinct().Count() thiết bị</span>
-                                    <span>@gardenCount vườn</span><span>@parcelCount lô</span>
-                                    <span class="rule-summary-condition">Đất khô &lt; @rule.DryThreshold.ToString("F1")% · dừng ≥ @rule.WetThreshold.ToString("F1")%</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="rule-header-actions">
-                            <form asp-action="ToggleRule" method="post" class="m-0">
-                                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
-                                <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" role="switch" @(rule.IsEnabled ? "checked" : "") disabled="@(!rule.IsEnabled && targets.Count == 0)" onchange="this.form.submit();" aria-label="Bật hoặc tắt quy tắc"></div>
-                            </form>
-                            <button class="btn btn-sm btn-outline-secondary rounded-pill" type="button" data-bs-toggle="collapse" data-bs-target="#ruleDetails-@rule.Id" aria-expanded="false" aria-controls="ruleDetails-@rule.Id">Chi tiết</button>
-                        </div>
-                    </header>
-
-                    <div class="rule-card-footer">
-                        <span class="rule-sync @(rule.IsSynced ? "is-synced" : "is-pending")">
-                            <i class="bi @(rule.IsSynced ? "bi-check-circle" : "bi-exclamation-circle") me-1"></i>
-                            @(rule.IsSynced ? $"Đồng bộ {(rule.LastSyncedAt?.ToLocalTime().ToString("HH:mm:ss") ?? "hoàn tất")}" : "Chưa đồng bộ đủ thiết bị")
-                        </span>
-                        <span class="text-muted small"><i class="bi bi-clock me-1"></i>@rule.ScheduleType</span>
-                        <div class="rule-actions ms-md-auto">
-                            <form asp-action="SyncRule" method="post" class="m-0">
-                                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
-                                <button class="btn btn-sm btn-outline-success rounded-pill" type="submit" disabled="@(targets.Count == 0)"><i class="bi bi-arrow-repeat me-1"></i>Đồng bộ</button>
-                            </form>
-                            <button class="btn btn-sm btn-outline-primary rounded-pill" type="button" data-bs-toggle="modal" data-bs-target="#editRuleModal-@rule.Id"><i class="bi bi-pencil me-1"></i>Sửa</button>
-                            <button class="btn btn-sm btn-outline-danger rounded-pill" type="button" data-bs-toggle="modal" data-bs-target="#deleteRuleModal-@rule.Id"><i class="bi bi-trash me-1"></i>Xóa</button>
-                        </div>
-                    </div>
-
-                    <div class="collapse" id="ruleDetails-@rule.Id">
-                        <div class="rule-details">
-                            <div class="row g-2 mb-3">
-                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Ngưỡng bật tưới</span><strong class="text-danger">&lt; @rule.DryThreshold.ToString("F1")%</strong></div></div>
-                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Ngưỡng dừng tưới</span><strong class="text-success">≥ @rule.WetThreshold.ToString("F1")%</strong></div></div>
-                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Thời gian tưới / lần</span><strong>@rule.PumpDurationSeconds giây</strong></div></div>
-                                <div class="col-6 col-lg-3"><div class="rule-metric"><span>Thời gian nghỉ ngấm</span><strong>@rule.CooldownSeconds giây</strong></div></div>
-                            </div>
-                            <div class="rule-targets-heading"><i class="bi bi-diagram-3 me-2"></i>Vườn, lô và thiết bị áp dụng</div>
-                            @if (!targets.Any())
+                @* ---------- CỘT PHẢI: BẢNG 8 QUY TẮC THEO GIAI ĐOẠN (3 CỘT) ---------- *@
+                <div class="col-12 col-xl-6">
+                    <section class="ig-card overflow-hidden" aria-labelledby="stageRulesHeading">
+                        <div class="gi-section-head">
+                            <span class="ig-card-title" id="stageRulesHeading">8 Quy tắc theo giai đoạn</span>
+                            @if (ginseng.HasTemplates)
                             {
-                                <div class="text-muted small py-2">Quy tắc chưa gán thiết bị. Bạn có thể chọn thiết bị khi chỉnh sửa quy tắc hoặc từ mục Thiết bị IoT.</div>
+                                <span class="ig-card-sub">Chuẩn GACP-WHO</span>
                             }
                             else
                             {
-                                <div class="row g-2">
-                                    @foreach (var garden in targets.GroupBy(d => new { d.GardenId, d.GardenName }))
-                                    {
-                                        <div class="col-12 col-xl-6">
-                                            <section class="rule-target-garden">
-                                                <div class="rule-target-garden-name"><i class="bi bi-tree me-2"></i>@garden.Key.GardenName</div>
-                                                @foreach (var parcelGroup in garden.GroupBy(d => new { d.ParcelId, d.ParcelName }))
-                                                {
-                                                    <div class="rule-target-parcel">
-                                                        <div class="rule-target-parcel-name">@(parcelGroup.Key.ParcelName ?? "Chưa gắn lô")</div>
-                                                        <ul class="rule-target-devices">
-                                                            @foreach (var target in parcelGroup)
-                                                            {
-                                                                <li><span class="font-monospace">@target.DeviceCode</span><span class="text-muted">@target.DeviceType</span><code>igms/actuator/@target.GardenId/@target.DeviceCode/config</code></li>
-                                                            }
-                                                        </ul>
-                                                    </div>
-                                                }
-                                            </section>
-                                        </div>
-                                    }
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="ig-card-sub">Chuẩn GACP-WHO</span>
+                                    <form asp-action="SetupGinsengRules" method="post" class="m-0 d-print-none">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="ig-btn ig-btn-sm ig-btn-primary"><i class="bi bi-magic"></i>Tạo mẫu</button>
+                                    </form>
                                 </div>
                             }
                         </div>
-                    </div>
-                </article>
+                        @if (!ginseng.HasTemplates)
+                        {
+                            <div class="gi-note mx-3 mb-2"><i class="bi bi-info-circle me-1"></i>Giá trị đề xuất (chưa lưu). Bấm "Tạo mẫu" để kích hoạt 8 quy tắc và 3 lá chắn an toàn.</div>
+                        }
+                        <div class="gi-stage-table-wrap" role="region" aria-labelledby="stageRulesHeading">
+                            <table class="gi-stage-table">
+                                <thead>
+                                    <tr>
+                                        <th>Giai đoạn</th>
+                                        <th>Độ ẩm</th>
+                                        <th class="text-end">Tưới / Nghỉ</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var stage in IGMS.Domain.Ginseng.GinsengGrowthStages.All)
+                                    {
+                                        var stageRule = ginseng.StageRule(stage.Code);
+                                        var inUse = stageRule != null && ginseng.Devices.Any(d => d.RuleId == stageRule.Id);
+                                        var isCurrentStage = stage.Code == ginseng.CurrentStage;
+                                        var dryVal = (stageRule?.DryThreshold ?? stage.DryThreshold).ToString("0.#");
+                                        var wetVal = (stageRule?.WetThreshold ?? stage.WetThreshold).ToString("0.#");
+                                        var pumpVal = stageRule?.PumpDurationSeconds ?? stage.PumpDurationSeconds;
+                                        var coolVal = stageRule?.CooldownSeconds ?? stage.CooldownSeconds;
+                                        <tr class="@(inUse ? "is-active" : "") @(isCurrentStage ? "is-current-stage" : "") @(stageRule == null ? "is-draft" : "")"
+                                            title="@stage.Note"
+                                            data-stage-edit-modal="@(stageRule != null ? $"#stageRuleModal-{stageRule.Id}" : "")">
+                                            <td>
+                                                <div class="d-flex align-items-center flex-wrap gap-1">
+                                                    <strong class="text-truncate">@stage.Name</strong>
+                                                    @if (isCurrentStage)
+                                                    {
+                                                        <span class="ig-chip ig-chip-green">Hiện tại</span>
+                                                    }
+                                                    @if (inUse)
+                                                    {
+                                                        <span class="ig-chip ig-chip-amber">Đang dùng</span>
+                                                    }
+                                                </div>
+                                                <div class="gi-sub">@stage.MonthsLabel</div>
+                                            </td>
+                                            <td class="gi-num text-nowrap">@(dryVal)% – @(wetVal)%</td>
+                                            <td class="text-end text-nowrap">
+                                                <div class="d-inline-flex align-items-center justify-content-end gap-2">
+                                                    <span class="gi-num">@(pumpVal)s / @(coolVal)s</span>
+                                                    @if (stageRule != null)
+                                                    {
+                                                        <button type="button" class="ig-btn ig-btn-sm gi-icon-btn d-print-none" data-bs-toggle="modal" data-bs-target="#stageRuleModal-@stageRule.Id" aria-label="Sửa quy tắc @stage.Name" title="Sửa thông số"><i class="bi bi-pencil"></i></button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="ig-chip ig-chip-gray">Mẫu</span>
+                                                    }
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 
-                <div class="modal fade" id="editRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-rule-dialog">
-                        <div class="modal-content manager-rule-modal">
-                            <form asp-action="SaveRule" method="post" data-rule-save>
-                                @Html.AntiForgeryToken()<input type="hidden" name="Id" value="@rule.Id" />
-                                <input type="hidden" name="confirmReassignment" value="false" />
-                                <div class="modal-header">
-                                    <div><h5 class="modal-title fw-bold">Chỉnh sửa quy tắc</h5><small class="text-muted">Chọn thiết bị; vườn và lô sẽ lấy từ thiết bị.</small></div>
-                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
-                                </div>
-                                <div class="modal-body">
-                                    <label class="form-label small fw-semibold">Tên quy tắc</label>
-                                    <input type="text" class="form-control mb-3" name="RuleName" value="@rule.RuleName" required />
-                                    <div class="rule-device-picker mb-3">
-                                        <div class="small fw-semibold mb-1">Thiết bị áp dụng <span class="text-muted">(tùy chọn)</span></div>
-                                        <div class="text-muted small mb-2">Có thể bỏ trống để lưu quy tắc chưa gán thiết bị, hoặc chọn nhiều thiết bị. Mỗi thiết bị chỉ dùng một quy tắc tại một thời điểm.</div>
-                                        @if (!devices.Any()) { <div class="text-muted small">Không có thiết bị đang hoạt động.</div> }
-                                        @foreach (var deviceGarden in devices.GroupBy(d => new { d.GardenId, GardenName = d.Garden?.Name ?? "Vườn chưa xác định" }))
-                                        {
-                                            <div class="rule-device-garden-label">@deviceGarden.Key.GardenName</div>
-                                            @foreach (var device in deviceGarden)
-                                            {
-                                                <label class="rule-device-option">
-                                                    <input type="checkbox" name="selectedDeviceIds" value="@device.Id" checked="@(device.IrrigationRuleId == rule.Id)" data-assigned-rule-id="@(device.IrrigationRuleId ?? 0)" data-assigned-rule-name="@(device.IrrigationRule?.RuleName ?? "")" />
-                                                    <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @(device.DeviceType ?? "SensorNode")@(device.IrrigationRuleId.HasValue && device.IrrigationRuleId != rule.Id ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
-                                                </label>
-                                            }
-                                        }
-                                    </div>
-                                    <input type="hidden" name="ActuatorTypeId" value="@rule.ActuatorTypeId" />
-                                    <div class="row g-2">
-                                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" value="@rule.DryThreshold" required /></div>
-                                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="@rule.WetThreshold" required /></div>
-                                        <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="@rule.PumpDurationSeconds" required /></div>
-                                        <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="@rule.CooldownSeconds" required /></div>
-                                    </div>
-                                </div>
-                                <div class="modal-footer"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Đóng</button><button type="submit" class="btn btn-primary rounded-pill"><i class="bi bi-cloud-arrow-down me-1"></i>Lưu thay đổi</button></div>
-                            </form>
+@* ---------- Modals Quy tắc tùy chỉnh (đặt ngoài tab-content để Bootstrap modal không bị ẩn bởi tab) ---------- *@
+@foreach (var rule in rules)
+{
+    <div class="modal fade" id="editRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-rule-dialog">
+            <div class="modal-content manager-rule-modal">
+                <form asp-action="SaveRule" method="post" data-rule-save>
+                    @Html.AntiForgeryToken()<input type="hidden" name="Id" value="@rule.Id" />
+                    <input type="hidden" name="confirmReassignment" value="false" />
+                    <div class="modal-header">
+                        <div><h5 class="modal-title fw-bold">Chỉnh sửa quy tắc</h5><small class="text-muted">Chọn thiết bị; vườn và lô sẽ lấy từ thiết bị.</small></div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <label class="form-label small fw-semibold">Tên quy tắc</label>
+                        <input type="text" class="form-control mb-3" name="RuleName" value="@rule.RuleName" required />
+                        <div class="rule-device-picker mb-3">
+                            <div class="small fw-semibold mb-1">Thiết bị áp dụng <span class="text-muted">(tùy chọn)</span></div>
+                            <div class="text-muted small mb-2">Có thể bỏ trống để lưu quy tắc chưa gán thiết bị, hoặc chọn nhiều thiết bị. Mỗi thiết bị chỉ dùng một quy tắc tại một thời điểm.</div>
+                            @if (!devices.Any()) { <div class="text-muted small">Không có thiết bị đang hoạt động.</div> }
+                            @foreach (var deviceGarden in devices.GroupBy(d => new { d.GardenId, GardenName = d.Garden?.Name ?? "Vườn chưa xác định" }))
+                            {
+                                <div class="rule-device-garden-label">@deviceGarden.Key.GardenName</div>
+                                @foreach (var device in deviceGarden)
+                                {
+                                    <label class="rule-device-option">
+                                        <input type="checkbox" name="selectedDeviceIds" value="@device.Id" checked="@(device.IrrigationRuleId == rule.Id)" data-assigned-rule-id="@(device.IrrigationRuleId ?? 0)" data-assigned-rule-name="@(device.IrrigationRule?.RuleName ?? "")" />
+                                        <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @WebAdminDisplay.DeviceTypeLabel(device.DeviceType)@(device.IrrigationRuleId.HasValue && device.IrrigationRuleId != rule.Id ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
+                                    </label>
+                                }
+                            }
+                        </div>
+                        <input type="hidden" name="ActuatorTypeId" value="@rule.ActuatorTypeId" />
+                        <div class="row g-2">
+                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" data-igms-less-than="WetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="@rule.DryThreshold" required /></div>
+                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="@rule.WetThreshold" required /></div>
+                            <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="@rule.PumpDurationSeconds" required /></div>
+                            <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="@rule.CooldownSeconds" required /></div>
                         </div>
                     </div>
-                </div>
-
-                <div class="modal fade" id="deleteRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content manager-rule-modal">
-                        <form asp-action="DeleteRule" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
-                            <div class="modal-header"><h6 class="modal-title fw-bold">Xóa quy tắc?</h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
-                            <div class="modal-body"><p class="small mb-0">Bạn có chắc muốn xóa “@rule.RuleName” không?</p></div>
-                            <div class="modal-footer"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-danger rounded-pill">Xóa</button></div>
-                        </form>
-                    </div></div>
-                </div>
-            }
+                    <div class="modal-footer d-flex justify-content-between align-items-center gap-2">
+                        <button type="button" class="btn btn-outline-danger rounded-pill px-3" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#deleteRuleModal-@rule.Id">
+                            <i class="bi bi-trash me-1"></i>Xóa quy tắc
+                        </button>
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Hủy</button>
+                            <button type="submit" class="btn btn-success rounded-pill px-3"><i class="bi bi-cloud-arrow-down me-1"></i>Lưu quy tắc</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
         </div>
-    }
-</div>
+    </div>
+
+    <div class="modal fade" id="deleteRuleModal-@rule.Id" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm"><div class="modal-content manager-rule-modal">
+            <form asp-action="DeleteRule" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
+                <div class="modal-header"><h6 class="modal-title fw-bold">Xóa quy tắc?</h6><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+                <div class="modal-body"><p class="small mb-0">Bạn có chắc muốn xóa “@rule.RuleName” không?</p></div>
+                <div class="modal-footer"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Hủy</button><button type="submit" class="btn btn-danger rounded-pill">Xóa</button></div>
+            </form>
+        </div></div>
+    </div>
+}
 
 @* ---------- Modal chọn quy tắc cho thiết bị ---------- *@
 @foreach (var device in ginseng.Devices)
@@ -524,6 +699,14 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
                     <div class="modal-body px-4 py-3 d-flex flex-column gap-3">
+                        <div class="gi-note" style="background:#f8fafc;color:#334155;">
+                            <span class="fw-semibold">Đang dùng:</span>
+                            @(device.RuleName ?? "Chưa gắn quy tắc")
+                            @if (device.RuleId.HasValue)
+                            {
+                                <span class="ig-chip @(device.IsAuto ? "ig-chip-blue" : "ig-chip-gray") ms-1">@(device.IsAuto ? "Tự động theo giai đoạn" : "Thủ công")</span>
+                            }
+                        </div>
                         <div class="gi-mode-options">
                             <label class="gi-mode-option">
                                 <input type="radio" name="mode" value="@IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto" checked="@isAuto" />
@@ -536,13 +719,32 @@
                         </div>
                         <div data-gi-manual-only class="@(isAuto ? "d-none" : "")">
                             <label class="form-label small fw-semibold mb-1">Quy tắc tùy chỉnh</label>
-                            <select name="ruleId" class="form-select form-select-sm">
-                                <option value="">Giữ quy tắc hiện tại</option>
+                            @{
+                                // Chỉ cho "giữ nguyên" khi thiết bị đang dùng sẵn một quy tắc tùy chỉnh.
+                                var canKeep = device.RuleId.HasValue && !isAuto;
+                            }
+                            <select name="ruleId" class="form-select form-select-sm" data-gi-must-choose="@(canKeep ? "false" : "true")">
+                                @if (canKeep)
+                                {
+                                    <option value="">Giữ nguyên: @device.RuleName</option>
+                                }
+                                else
+                                {
+                                    <option value="" selected disabled>Chọn quy tắc tùy chỉnh</option>
+                                }
                                 @foreach (var rule in ginseng.CustomRules)
                                 {
                                     <option value="@rule.Id" selected="@(!isAuto && device.RuleId == rule.Id)">@rule.RuleName (khô &lt; @rule.DryThreshold.ToString("0.#")%, dừng ≥ @rule.WetThreshold.ToString("0.#")%)</option>
                                 }
                             </select>
+                            @if (ginseng.CustomRules.Count == 0)
+                            {
+                                <div class="gi-sub mt-1">Chưa có quy tắc tùy chỉnh. Bấm "Tạo quy tắc" ở đầu trang để tạo, rồi quay lại chọn.</div>
+                            }
+                            else if (!canKeep)
+                            {
+                                <div class="gi-sub mt-1">Chuyển sang thủ công cần chọn một quy tắc cụ thể cho thiết bị.</div>
+                            }
                         </div>
                         @if (device.ParcelId.HasValue)
                         {
@@ -597,7 +799,7 @@
                     </div>
                     <div class="modal-body px-4 py-3">
                         <div class="row g-3">
-                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="dryThreshold" value="@stageRule.DryThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
+                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="dryThreshold" data-igms-less-than="wetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="@stageRule.DryThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="30" max="95" class="form-control" name="wetThreshold" value="@stageRule.WetThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="pumpDurationSeconds" value="@stageRule.PumpDurationSeconds" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="cooldownSeconds" value="@stageRule.CooldownSeconds" required /></div>
@@ -638,7 +840,7 @@
                             {
                                 <label class="rule-device-option">
                                     <input type="checkbox" name="selectedDeviceIds" value="@device.Id" checked="@(preselectedDeviceId == device.Id)" data-assigned-rule-id="@(device.IrrigationRuleId ?? 0)" data-assigned-rule-name="@(device.IrrigationRule?.RuleName ?? "")" />
-                                    <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @(device.DeviceType ?? "SensorNode")@(device.IrrigationRuleId.HasValue ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
+                                    <span><strong class="font-monospace">@device.DeviceCode</strong><small>@(device.Parcel?.Name ?? "Chưa gắn lô") · @WebAdminDisplay.DeviceTypeLabel(device.DeviceType)@(device.IrrigationRuleId.HasValue ? $" · Đang dùng quy tắc: {device.IrrigationRule?.RuleName}" : "")</small></span>
                                 </label>
                             }
                         }
@@ -646,13 +848,16 @@
                     <input type="hidden" name="ActuatorTypeId" value="@(actuatorTypes.FirstOrDefault()?.Id ?? 1)" />
                     <div class="rule-actuator-note"><i class="bi bi-water me-2"></i>Cơ cấu chấp hành: @(actuatorTypes.FirstOrDefault()?.Name ?? "Van/relay đã cấu hình cho thiết bị")</div>
                     <div class="row g-2 mt-1">
-                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" value="50" required /></div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" data-igms-less-than="WetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="50" required /></div>
                         <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="75" required /></div>
                         <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="15" required /></div>
                         <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="60" required /></div>
                     </div>
                 </div>
-                <div class="modal-footer"><button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Đóng</button><button type="submit" class="btn btn-success rounded-pill"><i class="bi bi-cloud-arrow-down me-1"></i>Lưu quy tắc</button></div>
+                <div class="modal-footer d-flex justify-content-end align-items-center gap-2">
+                    <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-success rounded-pill px-3"><i class="bi bi-cloud-arrow-down me-1"></i>Lưu quy tắc</button>
+                </div>
             </form>
         </div>
     </div>
@@ -669,12 +874,21 @@ document.querySelectorAll('form[data-rule-save]').forEach(form => {
         confirmation.value = 'false';
         if (conflicts.length === 0) return;
 
+        if (form.dataset.reassignConfirmed === '1') { confirmation.value = 'true'; return; }
         const codes = conflicts.map(input => input.closest('.rule-device-option')?.querySelector('strong')?.textContent?.trim()).filter(Boolean);
-        if (!window.confirm(`Thiết bị ${codes.join(', ')} đang dùng quy tắc khác. Chuyển các thiết bị này sang quy tắc đang lưu? Quy tắc cũ sẽ không còn áp dụng cho chúng.`)) {
-            event.preventDefault();
-            return;
-        }
-        confirmation.value = 'true';
+        // Hỏi bằng hộp xác nhận của IGMS; đồng ý thì gửi lại form với confirmReassignment = true.
+        event.preventDefault();
+        const submitter = event.submitter;
+        window.igmsConfirm({
+            title: 'Chuyển thiết bị sang quy tắc này?',
+            message: `Thiết bị ${codes.join(', ')} đang dùng quy tắc khác. Quy tắc cũ sẽ không còn áp dụng cho các thiết bị này.`,
+            confirmText: 'Chuyển và lưu'
+        }).then(confirmed => {
+            if (!confirmed) return;
+            form.dataset.reassignConfirmed = '1';
+            try { form.requestSubmit(submitter || undefined); }
+            finally { delete form.dataset.reassignConfirmed; }
+        });
     });
 });
 </script>
@@ -695,6 +909,9 @@ document.querySelectorAll('form[data-gi-mode-form]').forEach(form => {
     const sync = () => {
         const manual = form.querySelector('input[name="mode"]:checked')?.value === 'Manual';
         form.querySelector('[data-gi-manual-only]')?.classList.toggle('d-none', !manual);
+        const select = form.querySelector('select[name="ruleId"]');
+        // Bắt buộc chọn quy tắc khi chuyển một thiết bị đang tự động (hoặc chưa có quy tắc) sang thủ công.
+        if (select) select.required = manual && select.dataset.giMustChoose === 'true';
     };
     form.querySelectorAll('input[name="mode"]').forEach(input => input.addEventListener('change', sync));
     sync();
@@ -725,6 +942,257 @@ document.querySelectorAll('form[data-gi-guard-form]').forEach(form => {
             if (saveButton) {
                 saveButton.classList.add('ig-btn-primary');
                 saveButton.innerHTML = '<i class="bi bi-save"></i>Lưu thay đổi';
+            }
+        });
+    });
+});
+</script>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // Khởi tạo Tooltip cho nút thông tin điều kiện tự dừng tưới (hỗ trợ hover, focus bàn phím và chạm)
+    if (window.bootstrap?.Tooltip) {
+        const guardTooltips = [...document.querySelectorAll('[data-gi-tooltip]')].map(el => new bootstrap.Tooltip(el, {
+            trigger: 'hover focus click',
+            container: 'body',
+            customClass: 'gi-guard-tooltip'
+        }));
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') guardTooltips.forEach(t => t.hide());
+        });
+    }
+
+    // Hỗ trợ điều hướng bàn phím Left/Right trên thanh tabs & giữ tab sau khi lưu form
+    const tabList = document.getElementById('aiRulesTabs');
+    const returnKey = 'igms.autoIrrigation.returnTab';
+    const tabs = tabList ? [...tabList.querySelectorAll('[role="tab"]')] : [];
+
+    const activateTab = targetSelector => {
+        const btn = tabs.find(t => (t.dataset.bsTarget || t.getAttribute('href')) === targetSelector);
+        if (!btn) return;
+        window.bootstrap?.Tab?.getOrCreateInstance(btn).show();
+        btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+
+    const savedReturn = (() => {
+        try {
+            const val = sessionStorage.getItem(returnKey);
+            sessionStorage.removeItem(returnKey);
+            return val;
+        } catch {
+            return null;
+        }
+    })();
+
+    const queryTab = new URLSearchParams(window.location.search).get('tab');
+    const tabAliases = { operating: '#ai-tab-operating', guards: '#ai-tab-guards', library: '#ai-tab-library' };
+    const initialTab = tabAliases[queryTab] || savedReturn;
+    if (initialTab) activateTab(initialTab);
+
+    tabs.forEach((btn, idx) => {
+        btn.addEventListener('shown.bs.tab', () => {
+            btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        });
+        btn.addEventListener('keydown', e => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            e.preventDefault();
+            let nextIdx = idx;
+            if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = tabs.length - 1;
+            const next = tabs[nextIdx];
+            next.focus();
+            window.bootstrap?.Tab?.getOrCreateInstance(next).show();
+        });
+    });
+
+    const rememberTabOnSubmit = (selector, tabTarget) => {
+        document.querySelectorAll(selector).forEach(form => {
+            form.addEventListener('submit', () => {
+                try { sessionStorage.setItem(returnKey, tabTarget); } catch { }
+            });
+        });
+    };
+    rememberTabOnSubmit('#ai-tab-operating form', '#ai-tab-operating');
+    rememberTabOnSubmit('#ai-tab-guards form', '#ai-tab-guards');
+    rememberTabOnSubmit('#ai-tab-library form', '#ai-tab-library');
+    rememberTabOnSubmit('#createRuleModal form, [id^="editRuleModal-"] form, [id^="deleteRuleModal-"] form, [id^="stageRuleModal-"] form', '#ai-tab-library');
+    rememberTabOnSubmit('[id^="deviceModeModal-"] form', '#ai-tab-operating');
+
+    // Tìm kiếm nhanh, lọc trạng thái & phân trang client-side (5 dòng/trang) + click hàng mở popup Sửa
+    const pageSize = 5;
+    const pageReturnKey = 'igms.autoIrrigation.customRulePage';
+    const ruleSearch = document.getElementById('customRuleSearch');
+    const ruleTableBody = document.querySelector('#customRulesTable tbody');
+    const ruleEmptyRow = document.getElementById('customRuleFilterEmpty');
+    const ruleCountBadge = document.getElementById('customRuleVisibleCount');
+    const filterButtons = [...document.querySelectorAll('[data-rule-filter]')];
+    const paginationBar = document.getElementById('customRulePaginationBar');
+    const paginationInfo = document.getElementById('customRulePageInfo');
+    const paginationList = document.getElementById('customRulePaginationList');
+    let currentFilter = 'all';
+    let currentPage = (() => {
+        try {
+            const saved = parseInt(sessionStorage.getItem(pageReturnKey) || '1', 10);
+            sessionStorage.removeItem(pageReturnKey);
+            return Number.isFinite(saved) && saved >= 1 ? saved : 1;
+        } catch {
+            return 1;
+        }
+    })();
+
+    const getRuleRows = () => ruleTableBody
+        ? [...ruleTableBody.querySelectorAll('tr[data-rule-row]')]
+        : [];
+
+    function buildPageItems(totalPages, activePage) {
+        if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+        const pages = new Set([1, totalPages, activePage - 1, activePage, activePage + 1]);
+        const sorted = [...pages].filter(p => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+        const result = [];
+        for (let i = 0; i < sorted.length; i++) {
+            if (i > 0 && sorted[i] - sorted[i - 1] > 1) result.push('...');
+            result.push(sorted[i]);
+        }
+        return result;
+    }
+
+    function appendPageButton(label, targetPage, { active = false, disabled = false, ariaLabel = null } = {}) {
+        const li = document.createElement('li');
+        li.className = `page-item${active ? ' active' : ''}${disabled ? ' disabled' : ''}`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'page-link';
+        btn.textContent = String(label);
+        btn.disabled = disabled;
+        if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+        if (active) btn.setAttribute('aria-current', 'page');
+        if (!disabled && !active && typeof targetPage === 'number') {
+            btn.addEventListener('click', () => {
+                currentPage = targetPage;
+                renderCustomRules();
+            });
+        }
+        li.appendChild(btn);
+        paginationList.appendChild(li);
+    }
+
+    function renderCustomRules() {
+        const rows = getRuleRows();
+        if (!rows.length) {
+            if (paginationBar) paginationBar.hidden = true;
+            return;
+        }
+
+        const q = (ruleSearch?.value || '').trim().toLowerCase();
+        const filtered = rows.filter(row => {
+            const name = row.dataset.ruleName || '';
+            const isActive = row.dataset.ruleActive === 'true';
+            const matchFilter = currentFilter === 'all' || isActive;
+            const matchSearch = !q || name.includes(q);
+            return matchFilter && matchSearch;
+        });
+
+        const totalFiltered = filtered.length;
+        const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
+        currentPage = Math.min(Math.max(1, currentPage), totalPages);
+
+        const startIdx = (currentPage - 1) * pageSize;
+        const endIdx = Math.min(startIdx + pageSize, totalFiltered);
+        const visibleSet = new Set(filtered.slice(startIdx, endIdx));
+
+        rows.forEach(row => {
+            row.hidden = !visibleSet.has(row);
+        });
+        if (ruleEmptyRow) ruleEmptyRow.hidden = totalFiltered > 0;
+
+        if (ruleCountBadge) {
+            ruleCountBadge.textContent = (q || currentFilter !== 'all')
+                ? `${totalFiltered} / ${rows.length} quy tắc`
+                : `${rows.length} quy tắc`;
+        }
+
+        if (paginationBar && paginationInfo && paginationList) {
+            if (totalFiltered <= pageSize) {
+                paginationBar.hidden = true;
+                paginationList.replaceChildren();
+            } else {
+                paginationBar.hidden = false;
+                paginationInfo.textContent = `Hiển thị ${startIdx + 1}–${endIdx} / ${totalFiltered} quy tắc`;
+                paginationList.replaceChildren();
+
+                appendPageButton('‹', currentPage - 1, {
+                    disabled: currentPage <= 1,
+                    ariaLabel: 'Trang trước'
+                });
+                buildPageItems(totalPages, currentPage).forEach(item => {
+                    if (item === '...') {
+                        appendPageButton('…', null, { disabled: true, ariaLabel: 'Các trang ở giữa' });
+                    } else {
+                        appendPageButton(item, item, {
+                            active: item === currentPage,
+                            ariaLabel: `Trang ${item}`
+                        });
+                    }
+                });
+                appendPageButton('›', currentPage + 1, {
+                    disabled: currentPage >= totalPages,
+                    ariaLabel: 'Trang sau'
+                });
+            }
+        }
+    }
+
+    ruleSearch?.addEventListener('input', () => {
+        currentPage = 1;
+        renderCustomRules();
+    });
+    filterButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            currentFilter = btn.dataset.ruleFilter || 'all';
+            filterButtons.forEach(b => b.classList.toggle('is-active', b === btn));
+            currentPage = 1;
+            renderCustomRules();
+        });
+    });
+
+    getRuleRows().forEach(row => {
+        row.addEventListener('click', e => {
+            if (e.target.closest('a, button, input, label, form, .form-check')) return;
+            const targetSel = row.dataset.ruleEditModal;
+            const modalEl = targetSel ? document.querySelector(targetSel) : null;
+            if (modalEl && window.bootstrap?.Modal) {
+                window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            }
+        });
+    });
+
+    // Giữ vị trí trang hiện tại khi sửa/bật-tắt/đồng bộ/xóa (nếu xóa hết dòng cuối tự lùi về trang trước),
+    // còn tạo quy tắc mới đưa về trang 1 để thấy ngay trong danh sách ưu tiên.
+    document.querySelectorAll('#customRulesTable form, [id^="editRuleModal-"] form, [id^="deleteRuleModal-"] form').forEach(form => {
+        form.addEventListener('submit', () => {
+            try { sessionStorage.setItem(pageReturnKey, String(currentPage)); } catch { }
+        });
+    });
+    document.querySelector('#createRuleModal form')?.addEventListener('submit', () => {
+        try { sessionStorage.setItem(pageReturnKey, '1'); } catch { }
+    });
+
+    if (ruleTableBody && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(() => renderCustomRules()).observe(ruleTableBody, { childList: true });
+    }
+    window.igmsRefreshCustomRulePagination = renderCustomRules;
+    renderCustomRules();
+
+    document.querySelectorAll('[data-stage-edit-modal]').forEach(row => {
+        const targetSel = row.dataset.stageEditModal;
+        if (!targetSel) return;
+        row.addEventListener('click', e => {
+            if (e.target.closest('a, button, input, label, form')) return;
+            const modalEl = document.querySelector(targetSel);
+            if (modalEl && window.bootstrap?.Modal) {
+                window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
             }
         });
     });

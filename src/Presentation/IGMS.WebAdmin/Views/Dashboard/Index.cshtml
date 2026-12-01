@@ -1,6 +1,6 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
-    ViewData["Title"] = "Real-Time Dashboard";
+    ViewData["Title"] = "Giám sát thời gian thực";
 }
 
 <!-- Grid of 6 Bento Box Metric Cards -->
@@ -104,7 +104,7 @@
             </div>
             <div class="d-flex align-items-center gap-1 text-success small mt-2">
                 <i class="bi bi-lightning-charge-fill" style="font-size: 0.75rem;"></i>
-                <span class="fw-semibold">Solar Active</span>
+                <span class="fw-semibold">Pin mặt trời</span>
                 <span class="text-muted" style="font-size: 0.75rem;">đang nạp tốt</span>
             </div>
         </div>
@@ -140,14 +140,14 @@
                 <i class="bi bi-activity fs-5"></i>
             </div>
             <div>
-                <h6 class="mb-0 fw-bold text-dark">Dòng Dữ Liệu Cảm Biến Thời Gian Thực (Live Telemetry Feed)</h6>
+                <h6 class="mb-0 fw-bold text-dark">Dòng Dữ Liệu Cảm Biến Thời Gian Thực</h6>
                 <small class="text-muted" style="font-size: 0.75rem;">Dữ liệu tự động cập nhật trực tiếp từ Broker EMQX qua SignalR Hub</small>
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
             <span class="small text-muted d-none d-sm-inline">Trạng thái Hub:</span>
             <span id="connection-status" class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2 fw-medium">
-                Disconnected
+                Mất kết nối
             </span>
         </div>
     </div>
@@ -161,7 +161,7 @@
                     <th scope="col" class="py-3 px-4 border-0">Nhiệt Độ (°C)</th>
                     <th scope="col" class="py-3 px-4 border-0">Độ Ẩm Khí (%)</th>
                     <th scope="col" class="py-3 px-4 border-0">Ánh Sáng (Lux)</th>
-                    <th scope="col" class="py-3 px-4 border-0">Pin Node (%)</th>
+                    <th scope="col" class="py-3 px-4 border-0">Pin cảm biến (%)</th>
                     <th scope="col" class="py-3 px-4 border-0">Sóng RSSI (dBm)</th>
                 </tr>
             </thead>
@@ -174,7 +174,7 @@
 
 @section Scripts {
     <!-- 1. Import SignalR JS client via CDN -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
     <!-- 2. Vanilla JS Real-Time Telemetry Script -->
     <script>
@@ -274,7 +274,7 @@
                             <i class="bi bi-clock me-1 text-muted"></i> ${timestamp.toLocaleTimeString()}
                         </td>
                         <td class="py-3 px-4 border-bottom fw-semibold text-dark">
-                            <span class="badge bg-light text-dark border me-1">Node</span> ${deviceId}
+                            <span class="badge bg-light text-dark border me-1">Thiết bị</span> ${deviceId}
                         </td>
                         <td class="py-3 px-4 border-bottom">${moistureBadge}</td>
                         <td class="py-3 px-4 border-bottom text-dark fw-medium">${Number(airTemp).toFixed(1)}</td>
@@ -299,18 +299,18 @@
 
             // SignalR Connection Lifecycle Events
             connection.onreconnecting(function () {
-                setConnectionStatus("Reconnecting...", "bg-warning-subtle text-warning border-warning-subtle");
+                setConnectionStatus("Đang kết nối lại...", "bg-warning-subtle text-warning border-warning-subtle");
             });
 
             connection.onreconnected(function () {
-                setConnectionStatus("Connected", "bg-success-subtle text-success border-success-subtle");
+                setConnectionStatus("Đã kết nối", "bg-success-subtle text-success border-success-subtle");
                 connection.invoke("JoinGardenGroup", "1").catch(function (err) {
                     console.error("Failed to re-join garden group:", err);
                 });
             });
 
             connection.onclose(function () {
-                setConnectionStatus("Disconnected", "bg-danger-subtle text-danger border-danger-subtle");
+                setConnectionStatus("Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle");
             });
 
             // Start Connection and Join Garden 1 Group
@@ -318,14 +318,14 @@
                 try {
                     await connection.start();
                     console.log("SignalR Telemetry connected successfully.");
-                    setConnectionStatus("Connected", "bg-success-subtle text-success border-success-subtle");
+                    setConnectionStatus("Đã kết nối", "bg-success-subtle text-success border-success-subtle");
 
                     // Join Garden 1 group to receive broadcasts from ESP32 hardware node
                     await connection.invoke("JoinGardenGroup", "1");
                     console.log("Joined garden_1 group.");
                 } catch (err) {
                     console.warn("SignalR connection error, will retry in 5s:", err);
-                    setConnectionStatus("Disconnected", "bg-danger-subtle text-danger border-danger-subtle");
+                    setConnectionStatus("Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle");
                     setTimeout(startSignalR, 5000);
                 }
             }

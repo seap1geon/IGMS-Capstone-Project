@@ -13,17 +13,18 @@
     <title>@ViewData["Title"] - IGMS Quản Lý Vùng Trồng</title>
 
     <!-- Bootstrap 5 CSS via CDN -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
     
     <!-- Bootstrap Icons via CDN -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
     
     <!-- Choices.js CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
     <!-- Custom Bento Box & Site Styles -->
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/interactions.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/igms-feedback.css" asp-append-version="true" />
 </head>
 <body class="igms-portal">
     <a href="#main-content" class="skip-link">Đến nội dung chính</a>
@@ -70,22 +71,22 @@
                                     <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Gardens" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
                                        asp-controller="FarmManager" asp-action="Gardens">
                                         <i class="bi bi-tree-fill"></i>
-                                        <span class="sidebar-link-text">Vườn Sâm (Gardens)</span>
+                                        <span class="sidebar-link-text">Vườn sâm</span>
                                     </a>
                                     <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Parcels" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
                                        asp-controller="FarmManager" asp-action="Parcels">
                                         <i class="bi bi-bounding-box"></i>
-                                        <span class="sidebar-link-text">Lô Canh Tác (Parcels)</span>
+                                        <span class="sidebar-link-text">Lô Canh Tác</span>
                                     </a>
                                     <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Nodes" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
                                        asp-controller="FarmManager" asp-action="Nodes">
                                         <i class="bi bi-cpu-fill"></i>
-                                        <span class="sidebar-link-text">Thiết Bị IoT (Nodes)</span>
+                                        <span class="sidebar-link-text">Thiết bị IoT</span>
                                     </a>
                                     <a class="nav-link py-2 px-3 rounded-3 d-flex align-items-center gap-2 small @(currentAction == "Staff" ? "active fw-bold text-white bg-white-10" : "text-white-50")"
                                        asp-controller="GardenStaff" asp-action="Index">
                                         <i class="bi bi-person-lines-fill"></i>
-                                        <span class="sidebar-link-text">Nông hộ (Staff)</span>
+                                        <span class="sidebar-link-text">Nông hộ</span>
                                     </a>
                                 </div>
                             </div>
@@ -199,27 +200,30 @@
             </main>
 
             <!-- Bottom Footer -->
-            <footer class="bg-white border-top py-3 px-4 text-muted small d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
+            <footer class="igms-footer bg-white border-top py-3 px-4 text-muted small d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
                 <div>
                     &copy; 2026 <strong>IGMS Quản Lý</strong> - Nền tảng điều hành và giám sát vi khí hậu sâm Ngọc Linh.
                 </div>
                 <div class="d-flex align-items-center gap-3">
-                    <span class="badge bg-light text-secondary border">Phân Quyền: Farm Manager</span>
+                    <span class="badge bg-light text-secondary border">Vai trò: Quản lý vùng trồng</span>
                 </div>
             </footer>
         </div>
     </div>
 
     <!-- Bootstrap 5 Bundle JS (Popper included) -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <!-- Choices.js JS via CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- jQuery via CDN (loaded before validation scripts) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
 
     <!-- Page Specific Scripts -->
     <partial name="_InteractionDialogs" />
     @await Html.PartialAsync("_FarmAssistant", (int?)ViewData["FarmAssistantParcelId"])
     <script src="~/js/interactions.js" asp-append-version="true"></script>
+    <script src="~/js/igms-form-validation.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

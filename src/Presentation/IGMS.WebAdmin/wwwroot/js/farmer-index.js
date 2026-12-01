@@ -214,33 +214,33 @@
             div.setAttribute("data-parcel-id", p.id);
 
             div.innerHTML = `
-                <div class="d-flex align-items-center justify-content-between gap-2 flex-nowrap">
+                <div class="zone-item-layout">
                     <!-- 1. Tên lô & trạm -->
-                    <div class="d-flex align-items-center gap-2.5 flex-shrink-0" style="min-width: 130px; max-width: 190px;">
+                    <div class="zone-item-identity">
                         <div class="zone-icon-box rounded-3 d-flex align-items-center justify-content-center bg-success-subtle text-success flex-shrink-0" style="width: 38px; height: 38px;">
                             <i class="bi bi-bounding-box-circles fs-5"></i>
                         </div>
-                        <div class="text-truncate">
-                            <h6 class="mb-0 fw-bold text-dark text-truncate" style="font-size: 0.92rem;">${p.name}</h6>
-                            <small class="text-muted text-truncate d-block" style="font-size: 0.75rem;">
+                        <div class="min-w-0 flex-grow-1">
+                            <h6 class="mb-0 fw-bold text-dark zone-item-title" style="font-size: 0.92rem;">${p.name}</h6>
+                            <small class="text-muted d-block zone-item-meta" style="font-size: 0.75rem;">
                                 <span id="zone-station-stat-${p.id}">${onlineDevs}/${totalDevs} trạm</span> • <span>${areaText}</span>
                             </small>
                         </div>
                     </div>
 
                     <!-- 2. Mini-metrics pill -->
-                    <div class="d-inline-flex align-items-center gap-2 bg-light rounded-pill px-3 py-1 border flex-shrink-0" style="font-size: 0.8rem;">
-                        <span class="d-flex align-items-center text-muted">
+                    <div class="zone-item-metrics d-inline-flex flex-wrap align-items-center gap-2 bg-light rounded-pill px-3 py-1 border" style="font-size: 0.8rem;">
+                        <span class="d-inline-flex align-items-center text-muted text-nowrap">
                             <i class="bi bi-moisture text-success me-1"></i>Ẩm: <strong class="font-monospace text-dark ms-1" id="zone-soil-${p.id}">${avgSoil !== "--" ? avgSoil + "%" : "--%"}</strong>
                         </span>
-                        <span class="text-muted opacity-50">|</span>
-                        <span class="d-flex align-items-center text-muted">
+                        <span class="text-muted opacity-50 zone-metric-sep">|</span>
+                        <span class="d-inline-flex align-items-center text-muted text-nowrap">
                             <i class="bi bi-thermometer-half text-warning me-1"></i>Nhiệt: <strong class="font-monospace text-dark ms-1" id="zone-temp-${p.id}">${avgTemp !== "--" ? avgTemp + "°C" : "--°C"}</strong>
                         </span>
                     </div>
 
                     <!-- 3. Badge & Chi tiết -->
-                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <div class="zone-item-actions d-flex flex-wrap align-items-center gap-2">
                         <div id="zone-status-badge-${p.id}">${statusBadgeHtml}</div>
                         <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1 fw-semibold btn-zone-detail" data-parcel-id="${p.id}" style="font-size: 0.78rem;">
                             <i class="bi bi-info-circle me-1"></i>Chi tiết
@@ -278,6 +278,7 @@
             const online = isDeviceOnline(d);
             const soil = d.soilMoisture !== null && d.soilMoisture !== undefined ? Number(d.soilMoisture).toFixed(1) : null;
             const isIrrigating = d.isIrrigating;
+            const isDemo = d.deviceCode.toUpperCase().startsWith("SIM-");
 
             let soilBadgeClass = "bg-success-subtle text-success border border-success-subtle";
             if (soil !== null) {
@@ -299,29 +300,30 @@
             div.setAttribute("data-parcel-id", d.parcelId || "");
 
             div.innerHTML = `
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <div class="d-flex align-items-center gap-2.5">
+                <div class="device-mini-layout">
+                    <div class="device-mini-info">
                         <span class="device-status-dot ${online ? "online" : "offline"}" id="dev-dot-${d.deviceCode}"></span>
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <strong class="font-monospace text-dark fs-6">${d.deviceCode}</strong>
+                        <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <strong class="font-monospace text-dark fs-6 text-break">${d.deviceCode}</strong>
+                                ${isDemo ? '<span class="badge bg-info-subtle text-info-emphasis">Giả lập</span>' : ''}
                             </div>
                             <small class="text-muted d-block" style="font-size: 0.78rem;">
                                 <span>${parcelName}</span> • 
-                                <span class="text-secondary"><i class="bi bi-wifi me-1"></i><span id="dev-rssi-${d.deviceCode}">${rssiVal}</span> dBm</span>
+                                <span class="text-secondary text-nowrap"><i class="bi bi-wifi me-1"></i><span id="dev-rssi-${d.deviceCode}">${rssiVal}</span> dBm</span>
                             </small>
                         </div>
                     </div>
-                    <div class="d-flex align-items-center gap-2 text-end">
-                        <span class="badge ${soilBadgeClass} font-monospace px-2 py-1" id="dev-soil-badge-${d.deviceCode}">
-                            ${soil !== null ? soil + "%" : "--%"}
-                        </span>
-                        <span class="badge ${valveBadgeClass} rounded-pill px-2 py-1" id="dev-valve-badge-${d.deviceCode}">
-                            ${isIrrigating ? "Đang tưới" : "Van: Tắt"}
-                        </span>
-                    </div>
-                    <div class="text-end ps-1">
-                        <i class="bi bi-arrow-right text-muted device-arrow-icon fs-5"></i>
+                    <div class="device-mini-status">
+                        <div class="d-flex flex-wrap align-items-center gap-1.5">
+                            <span class="badge ${soilBadgeClass} font-monospace px-2 py-1" id="dev-soil-badge-${d.deviceCode}">
+                                ${soil !== null ? soil + "%" : "--%"}
+                            </span>
+                            <span class="badge ${valveBadgeClass} rounded-pill px-2 py-1" id="dev-valve-badge-${d.deviceCode}">
+                                ${isDemo ? "Chỉ giám sát" : isIrrigating ? "Đang tưới (ước tính)" : d.pumpStatus === "OFF" ? "Van: Tắt (ACK)" : d.pumpStatus === "PENDING" ? "Chờ phản hồi" : "Van: Chưa xác định"}
+                            </span>
+                        </div>
+                        <i class="bi bi-arrow-right text-muted device-arrow-icon fs-5 flex-shrink-0" aria-hidden="true"></i>
                     </div>
                 </div>
             `;
@@ -610,7 +612,7 @@
 
         const valveBadge = document.getElementById(`dev-valve-badge-${deviceId}`);
         if (valveBadge) {
-            valveBadge.textContent = device.isIrrigating ? "Đang tưới" : "Van: Tắt";
+            valveBadge.textContent = device.isIrrigating ? "Đang tưới" : device.pumpStatus === "OFF" ? "Van: Tắt" : device.pumpStatus === "PENDING" ? "Chờ phản hồi" : "Van: Chưa xác định";
             valveBadge.className = device.isIrrigating
                 ? "badge bg-primary text-white rounded-pill px-2 py-1"
                 : "badge bg-light text-secondary border rounded-pill px-2 py-1";

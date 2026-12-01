@@ -51,12 +51,9 @@ dotnet run
 ```
 👉 Truy cập UI Admin tại: http://localhost:5197 (Hệ thống sẽ tự động chuyển hướng đến trang Login).
 
-**Cửa sổ 3 - Khởi chạy Simulator (Phát dữ liệu ảo):**
-```bash
-cd tools/IGMS.HardwareSimulator
-dotnet run
-```
-👉 Console sẽ hiển thị tiến trình: Simulator tự động gửi dữ liệu cảm biến (Nhiệt độ, Độ ẩm đất, Lux...) 5 giây/lần lên MQTT Broker. Backend sẽ bắt lấy dữ liệu này và tự động lưu vào SQL Server!
+**Dữ liệu mô phỏng cho nhiều lô**
+
+WebAPI có thể tạo cảm biến giả lập cho các lô đã có trong môi trường demo. Xem [cách bật và chọn ID lô](README.md#77-bật-cảm-biến-giả-lập-cho-buổi-demo).
 ---
 ## ⚠️ Khắc Phục Lỗi Thường Gặp (Troubleshooting)
 1. **Lỗi `Login failed for user 'sa'` khi chạy database update:**

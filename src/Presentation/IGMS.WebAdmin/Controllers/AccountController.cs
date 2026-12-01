@@ -80,7 +80,7 @@ public class AccountController : Controller
         var user = await _userManager.FindByEmailAsync(model.Email);
         if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
-            TempData["LoginError"] = "Invalid email or password.";
+            TempData["LoginError"] = "Email hoặc mật khẩu không đúng.";
             return View(model);
         }
 
@@ -117,11 +117,11 @@ public class AccountController : Controller
         if (result.IsLockedOut)
         {
             await HttpContext.RecordAuditAsync("WARN", model.Email, "Tài khoản bị khóa do đăng nhập sai nhiều lần", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
-            TempData["LoginError"] = "Account is locked. Please try again later.";
+            TempData["LoginError"] = "Tài khoản đang bị tạm khóa. Vui lòng thử lại sau.";
             return View(model);
         }
 
-        TempData["LoginError"] = "Invalid email or password.";
+        TempData["LoginError"] = "Email hoặc mật khẩu không đúng.";
         return View(model);
     }
 
@@ -255,21 +255,21 @@ public class AccountController : Controller
         var info = await _signInManager.GetExternalLoginInfoAsync();
         if (info == null)
         {
-            TempData["LoginError"] = "Error loading Google login information.";
+            TempData["LoginError"] = "Không thể tải thông tin đăng nhập từ Google.";
             return RedirectToAction(nameof(Login));
         }
 
         var email = info.Principal.FindFirstValue(ClaimTypes.Email);
         if (string.IsNullOrEmpty(email))
         {
-            TempData["LoginError"] = "Unable to retrieve email from Google account.";
+            TempData["LoginError"] = "Không thể lấy địa chỉ email từ tài khoản Google.";
             return RedirectToAction(nameof(Login));
         }
 
         var user = await _userManager.FindByEmailAsync(email);
         if (user == null || !user.IsActive || user.RequiresAccountActivation)
         {
-            TempData["LoginError"] = "No active account found for this Google email. Please contact your administrator.";
+            TempData["LoginError"] = "Không tìm thấy tài khoản đang hoạt động cho email Google này. Vui lòng liên hệ quản trị viên.";
             return RedirectToAction(nameof(Login));
         }
 
@@ -336,7 +336,9 @@ public class AccountController : Controller
     [HttpGet]
     public IActionResult AccessDenied()
     {
-        return View();
+        // Dùng chung trang lỗi của IGMS (tiếng Việt, giữ layout theo vai trò) thay cho trang tiếng Anh cũ.
+        Response.StatusCode = StatusCodes.Status403Forbidden;
+        return View("~/Views/Shared/Error.cshtml", ErrorViewModel.For(403, HttpContext.TraceIdentifier));
     }
 
     // ========================

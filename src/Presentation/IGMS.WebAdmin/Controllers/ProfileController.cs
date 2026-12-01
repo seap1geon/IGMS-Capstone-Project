@@ -43,7 +43,7 @@ public class ProfileController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user == null)
         {
-            return NotFound($"Unable to load user with ID '{_userManager.GetUserId(User)}'.");
+            return NotFound($"Không thể tải thông tin người dùng (ID '{_userManager.GetUserId(User)}').");
         }
 
         await SetFarmerSidebarContextAsync(user);
@@ -99,10 +99,7 @@ public class ProfileController : Controller
         var changePasswordResult = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
         if (!changePasswordResult.Succeeded)
         {
-            foreach (var error in changePasswordResult.Errors)
-            {
-                TempData["ErrorMessage"] = error.Description;
-            }
+            TempData["ErrorMessage"] = string.Join("; ", changePasswordResult.Errors.Select(error => error.Description));
             return RedirectToAction(nameof(Index));
         }
 

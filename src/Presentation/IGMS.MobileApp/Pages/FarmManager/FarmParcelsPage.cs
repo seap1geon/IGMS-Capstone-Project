@@ -42,21 +42,6 @@ public sealed class FarmParcelsPage : ContentView
         };
         Grid.SetColumn(titleStack, 0);
 
-        var addBtn = new Button
-        {
-            Text = "+ Thêm Lô Sâm",
-            FontSize = 12,
-            FontAttributes = FontAttributes.Bold,
-            BackgroundColor = Color.FromArgb("#2E7D32"),
-            TextColor = Colors.White,
-            CornerRadius = 10,
-            HeightRequest = 38,
-            Padding = new Thickness(14, 0),
-            HorizontalOptions = LayoutOptions.End,
-            VerticalOptions = LayoutOptions.Center,
-            Command = new Command(async () => await AddParcelAsync())
-        };
-        Grid.SetColumn(addBtn, 1);
 
         var header = new Grid
         {
@@ -66,7 +51,7 @@ public sealed class FarmParcelsPage : ContentView
                 new ColumnDefinition { Width = GridLength.Star },
                 new ColumnDefinition { Width = GridLength.Auto }
             },
-            Children = { titleStack, addBtn }
+            Children = { titleStack }
         };
 
         _gardenFilterPicker = new Picker
@@ -89,7 +74,7 @@ public sealed class FarmParcelsPage : ContentView
             Content = _gardenFilterPicker
         };
 
-        _listContainer = new VerticalStackLayout { Spacing = 16, Padding = new Thickness(20, 0, 20, 24) };
+        _listContainer = new VerticalStackLayout { Spacing = 16, Padding = new Thickness(20, 0, 20, 96) };
 
         _refreshView = new RefreshView
         {
@@ -104,7 +89,8 @@ public sealed class FarmParcelsPage : ContentView
         };
         _refreshView.Refreshing += async (_, _) => await LoadDataAsync();
 
-        Content = _refreshView;
+        // Thêm lô bằng nút "+" nổi; sửa, xóa nằm trong menu "⋮" của từng lô.
+        Content = ManagerUi.Overlay(_refreshView, ManagerUi.Fab(AddParcelAsync));
     }
 
     public async Task RefreshDataAsync()
@@ -306,7 +292,7 @@ public sealed class FarmParcelsPage : ContentView
                         {
                             new Label
                             {
-                                Text = $"🔌 {dev.DeviceCode}  ({dev.DeviceType ?? "SensorNode"})",
+                                Text = $"🔌 {dev.DeviceCode}  ({(dev.DeviceType is "SensorNode" or "Sensor" or null or "" ? "Cảm biến" : dev.DeviceType is "Actuator" or "ActuatorNode" ? "Bộ điều khiển" : dev.DeviceType)})",
                                 FontSize = 12,
                                 FontAttributes = FontAttributes.Bold,
                                 TextColor = Color.FromArgb("#1B5E20"),
@@ -343,6 +329,37 @@ public sealed class FarmParcelsPage : ContentView
             });
         }
 
+        var headerRight = new HorizontalStackLayout
+        {
+            Spacing = 2,
+            HorizontalOptions = LayoutOptions.End,
+            VerticalOptions = LayoutOptions.Start,
+            Children =
+            {
+                new Border
+                {
+                    Stroke = Colors.Transparent,
+                    BackgroundColor = statusBg,
+                    StrokeShape = new RoundRectangle { CornerRadius = 999 },
+                    Padding = new Thickness(8, 4),
+                    VerticalOptions = LayoutOptions.Center,
+                    Content = new Label
+                    {
+                        Text = statusText,
+                        FontSize = 11,
+                        FontAttributes = FontAttributes.Bold,
+                        TextColor = statusColor
+                    }
+                },
+                ManagerUi.MoreButton(parcel.Name, () =>
+                [
+                    new ManagerUi.MenuAction("Sửa thông tin lô", () => EditParcelAsync(parcel)),
+                    new ManagerUi.MenuAction("Xóa lô", () => DeleteParcelAsync(parcel), Destructive: true)
+                ])
+            }
+        };
+        Grid.SetColumn(headerRight, 1);
+
         return new Border
         {
             Stroke = Color.FromArgb("#D0E7D2"),
@@ -371,41 +388,12 @@ public sealed class FarmParcelsPage : ContentView
                                 FontAttributes = FontAttributes.Bold,
                                 TextColor = Color.FromArgb("#1B5E20")
                             },
-                            new Border
-                            {
-                                Stroke = Colors.Transparent,
-                                BackgroundColor = statusBg,
-                                StrokeShape = new RoundRectangle { CornerRadius = 8 },
-                                Padding = new Thickness(8, 4),
-                                HorizontalOptions = LayoutOptions.End,
-                                Content = new Label
-                                {
-                                    Text = statusText,
-                                    FontSize = 11,
-                                    FontAttributes = FontAttributes.Bold,
-                                    TextColor = statusColor
-                                }
-                            }
+                            headerRight
                         }
                     },
                     CreateParcelMetricsGrid(parcel),
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    devicesStack,
-                    new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star }
-                        },
-                        ColumnSpacing = 8,
-                        Children =
-                        {
-                            CreateActionButton("✏️ Sửa Lô Sâm", Color.FromArgb("#2E7D32"), async () => await EditParcelAsync(parcel), 0),
-                            CreateActionButton("🗑️ Xóa Lô Sâm", Color.FromArgb("#C62828"), async () => await DeleteParcelAsync(parcel), 1)
-                        }
-                    }
+                    devicesStack
                 }
             }
         };

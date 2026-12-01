@@ -16,7 +16,7 @@
                     </label>
                 </div>
                 <span id="devices-online-badge" class="devices-status-pill badge rounded-pill small d-inline-flex align-items-center">
-                    <span class="device-online-dot" aria-hidden="true"></span>
+                    <span class="device-online-dot" id="devices-online-dot" aria-hidden="true"></span>
                     <span id="devices-count-text">Đang tải thiết bị...</span>
                 </span>
             </div>
@@ -39,15 +39,15 @@
             <!-- Nhóm Bộ Lọc (Lô & Trạng Thái) -->
             <div class="d-flex flex-wrap align-items-center gap-2.5">
                 <!-- Dropdown Chọn Lô (Choices.js Searchable Select Chuyên Nghiệp) -->
-                <div style="min-width: 230px; max-width: 300px;" id="zone-filter-container">
+                <div class="farmer-filter-select-wrap" id="zone-filter-container">
                     <select id="zone-filter-select" class="form-select igms-choices" data-search-placeholder="Tìm nhanh tên lô...">
                         <option value="all">Tất cả lô</option>
                     </select>
                 </div>
 
                 <!-- Dropdown Chọn Trạng Thái (Đồng bộ 100% chiều cao 40px, bo góc, font chữ) -->
-                <div class="dropdown" id="status-filter-dropdown-wrapper">
-                    <button class="btn btn-outline-secondary dropdown-toggle rounded-3 px-3 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs igms-filter-btn" type="button" id="status-filter-btn" data-bs-toggle="dropdown" aria-expanded="false" style="min-width: 195px; height: 40px;">
+                <div class="dropdown farmer-filter-status-wrap" id="status-filter-dropdown-wrapper">
+                    <button class="btn btn-outline-secondary dropdown-toggle rounded-3 px-3 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs igms-filter-btn w-100" type="button" id="status-filter-btn" data-bs-toggle="dropdown" aria-expanded="false" style="height: 40px;">
                         <span id="status-filter-label" class="d-flex align-items-center">
                             <i class="bi bi-funnel text-success me-2"></i>
                             <span>Tất cả trạng thái</span>
@@ -83,9 +83,9 @@
             </div>
 
             <!-- Nhóm Tìm Kiếm Liền Khối & Đặt Lại -->
-            <div class="d-flex align-items-center gap-2 flex-grow-1 flex-md-grow-0 justify-content-md-end">
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 flex-md-grow-0 justify-content-md-end">
                 <!-- Ô tìm kiếm liền mạch duy nhất (Không vạch dọc ngăn cách) -->
-                <div class="input-group igms-unified-search border rounded-3 bg-white px-3 shadow-xs align-items-center flex-grow-1" style="height: 40px; min-width: 220px; max-width: 320px;">
+                <div class="input-group igms-unified-search farmer-devices-search-box border rounded-3 bg-white px-3 shadow-xs align-items-center flex-grow-1" style="height: 40px;">
                     <span class="input-group-text border-0 bg-transparent p-0 text-muted me-2">
                         <i class="bi bi-search"></i>
                     </span>
@@ -127,13 +127,8 @@
 </dialog>
 
 @section Scripts {
-    <!-- SignalR client library (local dist with CDN fallback) -->
-    <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
-    <script>
-        if (typeof signalR === 'undefined') {
-            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"><\/script>');
-        }
-    </script>
+    <!-- SignalR client library via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
     <!-- Pass Configuration to External Script -->
     <script>

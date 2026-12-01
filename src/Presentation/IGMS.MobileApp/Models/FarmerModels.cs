@@ -63,8 +63,7 @@ public sealed class FarmerDevice : System.ComponentModel.INotifyPropertyChanged
     public string? ParcelName { get => _parcelName; set { if (SetField(ref _parcelName, value)) RaisePropertyChanged(nameof(ParcelDisplayName)); } }
     public bool IsIrrigating { get => _isIrrigating; set { if (SetField(ref _isIrrigating, value)) RaiseIrrigationProperties(); } }
     public int RemainingDurationSec { get => _remainingDurationSec; set { if (SetField(ref _remainingDurationSec, Math.Max(0, value))) RaisePropertyChanged(nameof(IrrigationStatusText)); } }
-    public bool IsOnline => string.Equals(Status, "Active", StringComparison.OrdinalIgnoreCase) ||
-        LastReadingAt.HasValue && (DateTime.UtcNow - LastReadingAt.Value.ToUniversalTime()).TotalMinutes < 15;
+    public bool IsOnline => LastReadingAt.HasValue && (DateTime.UtcNow - LastReadingAt.Value.ToUniversalTime()) <= TimeSpan.FromMinutes(15);
     public string DeviceStatusText => IsOnline ? "Trực tuyến" : "Mất kết nối";
     public Microsoft.Maui.Graphics.Color DeviceStatusColor => IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#1B5E20") : Microsoft.Maui.Graphics.Color.FromArgb("#B3261E");
     public Microsoft.Maui.Graphics.Color DeviceStatusBackground => IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#E8F5E9") : Microsoft.Maui.Graphics.Color.FromArgb("#FCE9E7");

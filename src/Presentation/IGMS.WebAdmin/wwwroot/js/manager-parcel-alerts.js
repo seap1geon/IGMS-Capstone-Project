@@ -153,7 +153,7 @@
 
         function alertFallback(message) {
             if (typeof window.igmsToast === 'function') window.igmsToast(message, 'danger');
-            else window.alert(message);
+            else console.warn('IGMS:', message);
         }
 
         load();

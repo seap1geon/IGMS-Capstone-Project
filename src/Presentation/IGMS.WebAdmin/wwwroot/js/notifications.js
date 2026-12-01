@@ -96,6 +96,30 @@
             icon: 'bi-broadcast-pin',
             sub: 'Sóng viễn thông suy giảm',
             hint: 'Kiểm tra góc nghiêng của ăng-ten LoRa/Wi-Fi và loại bỏ vật cản kim loại che chắn giữa trạm và bộ thu.'
+        },
+        GardenAssigned: {
+            title: 'Phân công vườn mới',
+            icon: 'bi-tree-fill',
+            sub: 'Cập nhật phân công vườn',
+            hint: 'Kiểm tra danh sách vườn và lô canh tác được giao cho bạn.'
+        },
+        GardenRemoved: {
+            title: 'Thay đổi phân công vườn',
+            icon: 'bi-person-dash-fill',
+            sub: 'Thu hồi hoặc rời vườn',
+            hint: 'Quyền truy cập vườn hoặc các lô liên quan đã được cập nhật.'
+        },
+        StaffAdded: {
+            title: 'Nhân sự vườn mới',
+            icon: 'bi-person-plus-fill',
+            sub: 'Cập nhật thành viên trong vườn',
+            hint: 'Mở trang Nhân sự vườn hoặc Lô canh tác để xem chi tiết.'
+        },
+        StaffRemoved: {
+            title: 'Nhân sự rời vườn',
+            icon: 'bi-person-x-fill',
+            sub: 'Cập nhật thành viên trong vườn',
+            hint: 'Các phân công lô liên quan đã được tự động kết thúc.'
         }
     };
 
@@ -301,7 +325,17 @@
         return [item.gardenName, item.deviceCode, date].filter(Boolean).join(' · ');
     }
 
+    function isStaffNotification(item) {
+        return ['GardenAssigned', 'GardenRemoved', 'StaffAdded', 'StaffRemoved'].includes(item?.type);
+    }
+
     function relatedUrl(item) {
+        if (isStaffNotification(item)) {
+            if (inbox.dataset.role === 'farmer') return new URL('/', location.href);
+            const staffUrl = new URL('/GardenStaff/Index', location.href);
+            if (item?.gardenId) staffUrl.searchParams.set('gardenId', item.gardenId);
+            return staffUrl;
+        }
         const url = new URL(inbox.dataset.relatedUrl, location.href);
         if (item?.id) url.searchParams.set('openAlertId', item.id);
         if (inbox.dataset.role === 'admin' && item?.deviceCode) url.searchParams.set('q', item.deviceCode);
@@ -312,7 +346,10 @@
         return url;
     }
 
-    function relatedLabel() {
+    function relatedLabel(item) {
+        if (isStaffNotification(item)) {
+            return inbox.dataset.role === 'farmer' ? 'Về trang chủ' : 'Mở Nhân sự vườn';
+        }
         return inbox.dataset.role === 'farmer' ? 'Mở trang cảnh báo' : 'Xem thiết bị';
     }
 
@@ -834,7 +871,7 @@
                     body: new URLSearchParams({ id: currentDetailItem.id, __RequestVerificationToken: token })
                 });
 
-                if (response.redirected || !response.ok) throw new Error('Acknowledge failed');
+                if (response.redirected || !response.ok) throw new Error('Không thể xác nhận cảnh báo');
 
                 currentDetailItem.isAcknowledged = true;
 
@@ -988,6 +1025,8 @@
     } else {
         const script = document.createElement('script');
         script.src = 'https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js';
+        script.crossOrigin = 'anonymous';
+        script.referrerPolicy = 'no-referrer';
         script.addEventListener('load', () => void connectRealtime(), { once: true });
         document.head.append(script);
     }

@@ -12,6 +12,7 @@ namespace IGMS.Infrastructure.Services;
 public sealed class GardenStaffService(
     IGMSDbContext db,
     IAccountInvitationService invitations,
+    IStaffNotificationService staffNotifications,
     ILogger<GardenStaffService> logger) : IGardenStaffService
 {
     private const string FarmerRole = "Farmer";
@@ -137,6 +138,7 @@ public sealed class GardenStaffService(
         farmer.UpdatedAt = DateTime.UtcNow;
         Audit(actor, "GardenStaff", $"Thêm nông hộ {farmer.Email} vào vườn #{gardenId} ({garden.Name}).");
         await db.SaveChangesAsync(ct);
+        await staffNotifications.NotifyFarmerAssignedAsync(gardenId, garden.Name, farmer.Id, actor.UserId, actor.Display, ct);
         return StaffResult.Ok($"Đã thêm {farmer.FullName} vào vườn {garden.Name}.");
     }
 
@@ -165,6 +167,7 @@ public sealed class GardenStaffService(
             $"Bỏ nông hộ {farmer.Email} khỏi vườn #{gardenId} ({garden.Name}); kết thúc {openAssignments.Count} phân công lô.");
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        await staffNotifications.NotifyFarmerRemovedAsync(gardenId, garden.Name, farmer.Id, openAssignments.Count, actor.UserId, actor.Display, ct);
         return StaffResult.Ok(openAssignments.Count == 0
             ? $"Đã bỏ {farmer.FullName} khỏi vườn {garden.Name}."
             : $"Đã bỏ {farmer.FullName} khỏi vườn {garden.Name} và kết thúc phân công {openAssignments.Count} lô.");
@@ -220,7 +223,10 @@ public sealed class GardenStaffService(
             StartedAt = DateTime.UtcNow
         });
         Audit(actor, "GardenStaff", $"Giao quản lý vườn #{gardenId} ({garden.Name}) cho {manager.Email}.");
-        return await SaveAsync($"Đã giao vườn {garden.Name} cho {manager.FullName}.", ct);
+        var saveResult = await SaveAsync($"Đã giao vườn {garden.Name} cho {manager.FullName}.", ct);
+        if (saveResult.Status == StaffResultStatus.Ok)
+            await staffNotifications.NotifyManagerAssignedAsync(gardenId, garden.Name, manager.Id, actor.UserId, actor.Display, ct);
+        return saveResult;
     }
 
     public async Task<StaffResult> RemoveManagerAsync(int gardenId, string managerId, StaffActor actor, CancellationToken ct)
@@ -235,7 +241,10 @@ public sealed class GardenStaffService(
         assignment.EndedAt = DateTime.UtcNow;
         assignment.EndedByUserId = actor.UserId;
         Audit(actor, "GardenStaff", $"Thu hồi quyền quản lý vườn #{gardenId} ({assignment.Garden.Name}) của {assignment.Manager.Email}.");
-        return await SaveAsync($"Đã thu hồi quyền quản lý vườn {assignment.Garden.Name} của {assignment.Manager.FullName}.", ct);
+        var saveResult = await SaveAsync($"Đã thu hồi quyền quản lý vườn {assignment.Garden.Name} của {assignment.Manager.FullName}.", ct);
+        if (saveResult.Status == StaffResultStatus.Ok)
+            await staffNotifications.NotifyManagerRemovedAsync(gardenId, assignment.Garden.Name, assignment.ManagerUserId, actor.UserId, actor.Display, ct);
+        return saveResult;
     }
 
     // ------------------------------------------------------------------ helpers

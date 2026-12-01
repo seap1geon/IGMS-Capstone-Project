@@ -9,7 +9,7 @@
 }
 
 <!-- 1. Bento Box Greeting Card -->
-<div class="card rounded-4 border-0 shadow-sm p-4 p-md-4 mb-4 bg-white position-relative overflow-hidden">
+<div class="card rounded-4 border-0 shadow-sm p-3 p-md-4 mb-4 bg-white position-relative overflow-hidden">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4">
         <div class="d-flex align-items-center gap-3">
             <div class="rounded-circle p-3 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="width: 58px; height: 58px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white;">
@@ -145,21 +145,21 @@
 </div>
 
 <!-- 3. Hàng 2: Bố Cục Bento 2 Cột -->
-<div class="row g-4 mt-1">
+<div class="row g-3 g-md-4 mt-1">
     <!-- Khối A (col-lg-7): Quản Lý Lô Canh Tác (Zones Overview) -->
     <div class="col-12 col-lg-7">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100">
             <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
-                <div class="d-flex align-items-center gap-2.5">
+                <div class="d-flex align-items-center gap-2.5 min-w-0">
                     <div class="rounded-3 p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
                         <i class="bi bi-grid-1x2-fill fs-5"></i>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <h5 class="fw-bold text-dark mb-0">Quản Lý Lô Canh Tác</h5>
                         <small class="text-muted">Tổng quan nông học & vi khí hậu từng phân khu sâm Ngọc Linh</small>
                     </div>
                 </div>
-                <div class="text-sm-end">
+                <div class="text-sm-end flex-shrink-0">
                     <span id="zones-count-badge" class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5 fw-semibold">
                         -- Lô
                     </span>
@@ -178,19 +178,19 @@
 
     <!-- Khối B (col-lg-5): Thiết Bị Hoạt Động & Điều Hướng Nhanh -->
     <div class="col-12 col-lg-5">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-4 h-100">
-            <div class="d-flex align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
-                <div class="d-flex align-items-center gap-2.5">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100">
+            <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+                <div class="d-flex align-items-center gap-2.5 min-w-0">
                     <div class="rounded-3 p-2 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
                         <i class="bi bi-hdd-network-fill fs-5"></i>
                     </div>
-                    <div>
+                    <div class="min-w-0">
                         <h5 class="fw-bold text-dark mb-0">Thiết Bị Hoạt Động</h5>
                         <small class="text-muted">Bấm vào thiết bị để điều khiển</small>
                     </div>
                 </div>
                 <!-- Dropdown lọc theo Lô (Choices.js) -->
-                <div style="min-width: 180px;">
+                <div class="farmer-zone-filter-wrap">
                     <select id="filter-device-zone" class="form-select form-select-sm igms-choices" data-search-placeholder="Tìm nhanh tên lô...">
                         <option value="all">Tất cả lô</option>
                     </select>
@@ -310,13 +310,8 @@
 </div>
 
 @section Scripts {
-    <!-- SignalR client library (local dist with CDN fallback) -->
-    <script src="~/lib/signalr/dist/browser/signalr.min.js"></script>
-    <script>
-        if (typeof signalR === 'undefined') {
-            document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"><\/script>');
-        }
-    </script>
+    <!-- SignalR client library via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
     <!-- Pass Configuration to External Script -->
     <script>

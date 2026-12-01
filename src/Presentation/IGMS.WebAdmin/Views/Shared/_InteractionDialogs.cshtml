@@ -2,12 +2,13 @@
     var error = TempData["ErrorMessage"] as string;
     var loginError = TempData["LoginError"] as string;
     var success = TempData["SuccessMessage"] as string;
+    var warning = TempData["WarningMessage"] as string;
 }
-@if (!string.IsNullOrWhiteSpace(error) || !string.IsNullOrWhiteSpace(loginError) || !string.IsNullOrWhiteSpace(success))
+@if (!string.IsNullOrWhiteSpace(error) || !string.IsNullOrWhiteSpace(loginError) || !string.IsNullOrWhiteSpace(success) || !string.IsNullOrWhiteSpace(warning))
 {
-    <div hidden id="igms-flash" data-error="@(error ?? loginError)" data-success="@success"></div>
+    <div hidden id="igms-flash" data-error="@(error ?? loginError)" data-success="@success" data-warning="@warning"></div>
     <noscript>
-        <p role="status">@(error ?? loginError ?? success)</p>
+        <p role="status">@(error ?? loginError ?? warning ?? success)</p>
     </noscript>
 }
 

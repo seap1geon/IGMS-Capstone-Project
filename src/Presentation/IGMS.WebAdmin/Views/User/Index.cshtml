@@ -2,11 +2,12 @@
 @{
     ViewData["Title"] = "Quản lý người dùng";
 }
+<link rel="stylesheet" href="~/css/user-garden-picker.css" asp-append-version="true" />
 
 <div class="container-fluid px-4">
     <h1 class="mt-4">Quản lý người dùng</h1>
     <ol class="breadcrumb mb-4">
-        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Dashboard</a></li>
+        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Tổng quan</a></li>
         <li class="breadcrumb-item active">Người dùng</li>
     </ol>
 
@@ -48,12 +49,14 @@
                     {
                         var statusLabel = (user.IsActive && user.RequiresAccountActivation) ? "Chờ kích hoạt" : (user.IsActive ? "Đang hoạt động" : "Đã khóa");
                         var statusClass = (user.IsActive && user.RequiresAccountActivation) ? "warning" : (user.IsActive ? "success" : "danger");
+                        var roleLabel = WebAdminDisplay.RoleLabel(user.Role);
                         <tr data-user-row
                             class="igms-interactive-item"
                             data-user-id="@user.Id"
                             data-name="@user.FullName"
                             data-email="@user.Email"
                             data-role="@user.Role"
+                            data-role-label="@roleLabel"
                             data-garden="@(user.AssignedGardenName ?? "Chưa phân công")"
                             data-is-active="@user.IsActive.ToString().ToLowerInvariant()"
                             data-needs-activation="@user.RequiresAccountActivation.ToString().ToLowerInvariant()"
@@ -63,7 +66,7 @@
                             tabindex="0" role="button" aria-label="Xem chi tiết tài khoản @user.FullName">
                             <td><strong>@user.FullName</strong></td>
                             <td class="font-monospace text-muted small">@user.Email</td>
-                            <td><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">@user.Role</span></td>
+                            <td><span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">@roleLabel</span></td>
                             <td>@(user.AssignedGardenName ?? "-")</td>
                             <td>
                                 @if (user.IsActive && user.RequiresAccountActivation)
@@ -104,8 +107,8 @@
             <div class="min-w-0">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h2 id="user-dialog-name" class="h5 fw-bold mb-0 text-truncate">Người dùng</h2>
-                    <span id="user-dialog-role" class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 small fw-semibold">Role</span>
-                    <span id="user-dialog-status" class="badge rounded-pill px-2.5 py-1 small fw-semibold">Status</span>
+                    <span id="user-dialog-role" class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2.5 py-1 small fw-semibold">Vai trò</span>
+                    <span id="user-dialog-status" class="badge rounded-pill px-2.5 py-1 small fw-semibold">Trạng thái</span>
                 </div>
                 <div class="small text-muted font-monospace" id="user-dialog-email">email@example.com</div>
             </div>
@@ -170,6 +173,7 @@
 </dialog>
 
 @section Scripts {
+    <script src="~/js/user-garden-picker.js" asp-append-version="true"></script>
 <script>
 (() => {
     const input = document.getElementById('userSearch');
@@ -206,8 +210,8 @@
                 document.getElementById('user-dialog-name').textContent = d.name;
                 document.getElementById('user-dialog-email').textContent = d.email;
                 document.getElementById('user-dialog-email-full').textContent = d.email;
-                document.getElementById('user-dialog-role').textContent = d.role;
-                document.getElementById('user-dialog-role-desc').textContent = d.role === 'FarmManager' ? 'Quản lý nông trại (Farm Manager)' : (d.role === 'SystemAdmin' ? 'Quản trị hệ thống (System Admin)' : 'Nông dân (Farmer)');
+                document.getElementById('user-dialog-role').textContent = d.roleLabel || d.role;
+                document.getElementById('user-dialog-role-desc').textContent = d.role === 'FarmManager' ? 'Quản lý vùng trồng' : (d.role === 'SystemAdmin' ? 'Quản trị hệ thống' : d.role === 'Farmer' ? 'Nông hộ' : (d.roleLabel || 'Chưa phân quyền'));
                 document.getElementById('user-dialog-garden').textContent = d.garden;
 
                 const statusBadge = document.getElementById('user-dialog-status');

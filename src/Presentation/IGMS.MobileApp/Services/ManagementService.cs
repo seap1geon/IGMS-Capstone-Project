@@ -30,13 +30,18 @@ public sealed class ManagementService(FarmerService api)
     public Task DeleteDeviceAsync(int id) => api.SendForRoleAsync(HttpMethod.Delete, $"api/Devices/{id}");
 
     // Telemetry & Device history
-    public Task<List<TelemetryReading>> GetLatestTelemetryAsync() => api.GetForRoleAsync<List<TelemetryReading>>("api/Telemetry/latest");
-    public Task<List<DeviceHistoryItem>> GetDeviceTelemetryHistoryAsync(string deviceCode) =>
-        api.GetForRoleAsync<List<DeviceHistoryItem>>($"api/Telemetry/device/{deviceCode}");
+    // api/Telemetry/latest trả tên trường snake_case (device_id, soil_moisture...), nên đọc qua LatestTelemetryWire.
+    public async Task<List<TelemetryReading>> GetLatestTelemetryAsync() =>
+        (await api.GetForRoleAsync<List<LatestTelemetryWire>>("api/Telemetry/latest")).Select(item => item.ToReading()).ToList();
+
+    // Hiển thị 100 mốc gần nhất để màn hình chi tiết thiết bị không phải vẽ toàn bộ lịch sử.
+    public async Task<List<DeviceHistoryItem>> GetDeviceTelemetryHistoryAsync(string deviceCode)
+    {
+        var items = await api.GetForRoleAsync<List<DeviceHistoryItem>>($"api/Telemetry/device/{Uri.EscapeDataString(deviceCode)}");
+        return items.OrderByDescending(item => item.Timestamp).Take(100).ToList();
+    }
 
     // Irrigation
-    public Task TriggerIrrigationAsync(int parcelId, int durationMinutes) =>
-        api.SendForRoleAsync(HttpMethod.Post, "api/Irrigation/trigger", new { parcelId, durationSec = durationMinutes * 60, action = "ON" });
     public Task TriggerIrrigationAsync(int gardenId, string deviceId, int relayId, string action, int durationSec) =>
         api.SendForRoleAsync(HttpMethod.Post, "api/Irrigation/trigger", new { gardenId, deviceId, relayId, action, durationSec });
 

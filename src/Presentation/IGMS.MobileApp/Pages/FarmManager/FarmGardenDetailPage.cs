@@ -109,21 +109,6 @@ public sealed class FarmGardenDetailPage : ContentPage
                             CreateActionButton("🧭 Chỉ đường", Color.FromArgb("#1565C0"), async () => await OpenGardenMapAsync(directions: true), 1)
                         }
                     },
-                    new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star }
-                        },
-                        ColumnSpacing = 10,
-                        Children =
-                        {
-                            CreateActionButton("✏️ Chỉnh Sửa Vườn", Color.FromArgb("#2E7D32"), async () => await EditGardenAsync(), 0),
-                            CreateActionButton("🗑️ Xóa Vườn", Color.FromArgb("#C62828"), async () => await DeleteGardenAsync(), 1)
-                        }
-                    }
                 }
             }
         };
@@ -146,24 +131,11 @@ public sealed class FarmGardenDetailPage : ContentPage
                         new Label { Text = "Danh Sách Lô Canh Tác", FontSize = 18, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
                         new Label { Text = "Các luống ươm và trồng sâm thuộc vườn này", FontSize = 12, TextColor = Color.FromArgb("#556B58") }
                     }
-                },
-                new Button
-                {
-                    Text = "+ Thêm Lô",
-                    FontSize = 12,
-                    FontAttributes = FontAttributes.Bold,
-                    BackgroundColor = Color.FromArgb("#2E7D32"),
-                    TextColor = Colors.White,
-                    CornerRadius = 8,
-                    HeightRequest = 36,
-                    HorizontalOptions = LayoutOptions.End,
-                    VerticalOptions = LayoutOptions.Center,
-                    Command = new Command(async () => await AddParcelAsync())
                 }
             }
         };
 
-        _parcelsContainer = new VerticalStackLayout { Spacing = 12, Padding = new Thickness(20, 0, 20, 24) };
+        _parcelsContainer = new VerticalStackLayout { Spacing = 12, Padding = new Thickness(20, 0, 20, 96) };
 
         _refreshView = new RefreshView
         {
@@ -193,6 +165,15 @@ public sealed class FarmGardenDetailPage : ContentPage
         };
         Grid.SetRow(topBar, 0);
         Grid.SetRow(_refreshView, 1);
+
+        // Sửa, xóa vườn trong menu "⋮" trên thanh tiêu đề; thêm lô bằng nút "+" nổi.
+        ManagerUi.AddTrailing(topBar, ManagerUi.MoreButton(garden.Name, () =>
+        [
+            new ManagerUi.MenuAction("Sửa thông tin vườn", EditGardenAsync),
+            new ManagerUi.MenuAction("Thêm lô vào vườn", AddParcelAsync),
+            new ManagerUi.MenuAction("Xóa vườn", DeleteGardenAsync, Destructive: true)
+        ], onDark: true));
+        pageGrid.Add(ManagerUi.Fab(AddParcelAsync), 0, 1);
 
         Content = pageGrid;
     }
@@ -291,8 +272,8 @@ public sealed class FarmGardenDetailPage : ContentPage
                         },
                         Children =
                         {
-                            new Label { Text = $"🔌 {d.DeviceCode} ({d.DeviceType ?? "Sensor"})", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
-                            new Label { Text = d.Status, FontSize = 11, TextColor = string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb("#2E7D32") : Colors.Red, HorizontalOptions = LayoutOptions.End }
+                            new Label { Text = $"🔌 {d.DeviceCode} ({(d.DeviceType is "SensorNode" or "Sensor" or null or "" ? "Cảm biến" : d.DeviceType is "Actuator" or "ActuatorNode" ? "Bộ điều khiển" : d.DeviceType)})", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
+                            new Label { Text = d.Status switch { "Active" or "Online" => "Đang kết nối", "Pending" => "Chờ kết nối", "Disabled" => "Ngừng sử dụng", "Offline" or "Inactive" => "Mất kết nối", _ => d.Status }, FontSize = 11, TextColor = string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb("#2E7D32") : Colors.Red, HorizontalOptions = LayoutOptions.End }
                         }
                     }
                 };
@@ -309,6 +290,22 @@ public sealed class FarmGardenDetailPage : ContentPage
         {
             devicesLayout.Children.Add(new Label { Text = "⚠️ Chưa có thiết bị cảm biến nào gắn vào lô này", FontSize = 11, TextColor = Colors.Gray });
         }
+
+        var parcelRight = new HorizontalStackLayout
+        {
+            Spacing = 2,
+            HorizontalOptions = LayoutOptions.End,
+            Children =
+            {
+                new Label { Text = $"{p.AreaSquareMeters?.ToString("N0") ?? "--"} m²", FontSize = 12, TextColor = Color.FromArgb("#424242"), VerticalOptions = LayoutOptions.Center },
+                ManagerUi.MoreButton(p.Name, () =>
+                [
+                    new ManagerUi.MenuAction("Sửa thông tin lô", () => EditParcelAsync(p)),
+                    new ManagerUi.MenuAction("Xóa lô", () => DeleteParcelAsync(p), Destructive: true)
+                ])
+            }
+        };
+        Grid.SetColumn(parcelRight, 1);
 
         return new Border
         {
@@ -332,27 +329,12 @@ public sealed class FarmGardenDetailPage : ContentPage
                         Children =
                         {
                             new Label { Text = p.Name, FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") },
-                            new Label { Text = $"{p.AreaSquareMeters?.ToString("N0") ?? "--"} m²", FontSize = 12, TextColor = Color.FromArgb("#424242"), HorizontalOptions = LayoutOptions.End }
+                            parcelRight
                         }
                     },
                     new Label { Text = $"Trạng thái: {p.CultivationStatus} · Ngưỡng tưới: {p.IrrigationThreshold:F0}%", FontSize = 12, TextColor = Color.FromArgb("#556B58") },
                     new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    devicesLayout,
-                    new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F4F0") },
-                    new Grid
-                    {
-                        ColumnDefinitions =
-                        {
-                            new ColumnDefinition { Width = GridLength.Star },
-                            new ColumnDefinition { Width = GridLength.Star }
-                        },
-                        ColumnSpacing = 8,
-                        Children =
-                        {
-                            CreateActionButton("✏️ Sửa Lô", Color.FromArgb("#2E7D32"), async () => await EditParcelAsync(p), 0),
-                            CreateActionButton("🗑️ Xóa Lô", Color.FromArgb("#C62828"), async () => await DeleteParcelAsync(p), 1)
-                        }
-                    }
+                    devicesLayout
                 }
             }
         };

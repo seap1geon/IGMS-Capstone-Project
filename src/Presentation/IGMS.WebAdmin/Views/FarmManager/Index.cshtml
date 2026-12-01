@@ -1,210 +1,177 @@
 @{
     Layout = "_LayoutManager";
-    ViewData["Title"] = "Tổng Quan Nông Trại";
+    ViewData["Title"] = "Tổng quan nông trại";
 }
 
 <link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/manager-overview.css" asp-append-version="true" />
 
-<section class="ma-panel" data-manager-analytics
-         data-scope-url="@Url.Action("AnalyticsScope", "FarmManager")"
+@* Trang Tổng quan: số liệu tổng hợp và ma trận giám sát thiết bị của mọi vườn, mọi lô trên một màn hình.
+   Biểu đồ xu hướng nằm ở trang Báo cáo; chi tiết từng lô ở trang Khí hậu & phân tích lô. *@
+<section class="ma-panel ov-page" data-overview
+         data-overview-url="@Url.Action("MonitoringOverview", "FarmManager")"
          data-summary-url="@Url.Action("AnalyticsSummary", "FarmManager")"
-         data-series-url="@Url.Action("AnalyticsSeries", "FarmManager")"
-         data-scope-name="Tất cả vườn quản lý"
-         data-default-range="7d">
+         data-incidents-url="@Url.Action("RecentIncidents", "FarmManager")"
+         data-ack-url="@Url.Action("AcknowledgeAlert", "FarmManager")"
+         data-climate-url="@Url.Action("ParcelClimate", "FarmManager")"
+         data-nodes-url="@Url.Action("Nodes", "FarmManager")"
+         data-parcels-url="@Url.Action("Parcels", "FarmManager")"
+         data-hub-base-url="@ViewBag.WebApiHubBaseUrl"
+         data-token-url="@ViewBag.TelemetryTokenUrl">
+    @Html.AntiForgeryToken()
 
     <div class="ma-print-head d-none d-print-block">
-        <div class="fw-bold">HỆ THỐNG IGMS · BÁO CÁO VI KHÍ HẬU VÀ VẬN HÀNH TƯỚI</div>
-        <div>Phạm vi: <strong data-ma="print-scope">Tất cả vườn quản lý</strong> · Thời gian: <strong data-ma="print-period">--</strong></div>
+        <div class="fw-bold">HỆ THỐNG IGMS · TỔNG QUAN GIÁM SÁT THIẾT BỊ</div>
+        <div>Phạm vi: <strong>Tất cả vườn quản lý</strong> · Thời điểm: <strong data-ov="print-time">--</strong></div>
     </div>
 
-    <!-- ======================================================== -->
-    <!-- 1. KHUNG TỔNG QUAN HỢP NHẤT (FARM OVERVIEW & TELEMETRY HUB) -->
-    <!-- Hợp nhất 3 thẻ tài sản và 4 thẻ vi khí hậu vào chung một khung -->
-    <!-- ======================================================== -->
     <div class="overview-unified-card">
-        <!-- Khung Header -->
         <div class="overview-header">
             <div class="overview-title-group">
                 <div class="overview-title-icon">
                     <i class="bi bi-bounding-box-circles"></i>
                 </div>
                 <div>
-                    <h3 class="overview-title">Trung Tâm Giám Sát &amp; Điều Hành Vùng Trồng</h3>
+                    <h3 class="overview-title">Trung tâm giám sát &amp; điều hành vùng trồng</h3>
                     <div class="overview-scope-badge mt-1">
                         <i class="bi bi-shield-check text-success"></i>
-                        <span>Phạm vi: <strong>@(ViewBag.GardenCount ?? 0) Vườn sâm</strong> · <strong>@(ViewBag.ParcelCount ?? 0) Lô canh tác</strong> (@(((double)(ViewBag.TotalArea ?? 0d)).ToString("N0")) m²)</span>
+                        <span>Phạm vi: <strong>@(ViewBag.GardenCount ?? 0) vườn sâm</strong> · <strong>@(ViewBag.ParcelCount ?? 0) lô canh tác</strong> (@(((double)(ViewBag.TotalArea ?? 0d)).ToString("N0")) m²) · tự làm mới mỗi 30 giây</span>
                     </div>
                 </div>
             </div>
 
             <div class="d-flex align-items-center gap-2">
-                <span class="overview-status-pill">
-                    <span class="pulse-dot"></span> Hệ thống trạm IoT &amp; EMQX trực tuyến
+                <span class="overview-status-pill" data-ov="live-pill">
+                    <span class="pulse-dot"></span> <span data-ov="live-text">Hệ thống trạm IoT &amp; EMQX trực tuyến</span>
                 </span>
+                <span class="ig-card-sub" data-ov="updated">Đang tải…</span>
             </div>
         </div>
 
-        <!-- Khung Body -->
         <div class="overview-body">
-            <!-- Nhóm 1: Quy mô quản lý & Tài sản nông trại (3 thẻ compact) -->
             <div>
-                <div class="metric-subheading">
-                    <span>Quy mô quản lý &amp; Tài sản nông trại</span>
-                </div>
+                <div class="metric-subheading"><span>Quy mô quản lý</span></div>
                 <div class="asset-metrics-grid mt-2">
-                    <!-- Thẻ 1: Vườn Sâm -->
                     <div class="compact-asset-card">
                         <div class="asset-info">
-                            <span class="asset-label">Tổng Số Vườn Sâm</span>
+                            <span class="asset-label">Vườn sâm</span>
                             <div class="asset-num-row">
                                 <span class="asset-num">@(ViewBag.GardenCount ?? 0)</span>
-                                <span class="asset-unit">Vườn Sâm</span>
+                                <span class="asset-unit">vườn</span>
                             </div>
                             <span class="asset-meta text-muted">Vùng trồng chuẩn GACP-WHO</span>
                         </div>
                         <div class="asset-action">
-                            <div class="asset-icon-box green">
-                                <i class="bi bi-tree-fill"></i>
-                            </div>
-                            <a asp-controller="FarmManager" asp-action="Gardens" class="asset-link-tag">
-                                Quản lý <i class="bi bi-arrow-right"></i>
-                            </a>
+                            <div class="asset-icon-box green"><i class="bi bi-tree-fill"></i></div>
+                            <a asp-controller="FarmManager" asp-action="Gardens" class="asset-link-tag">Quản lý <i class="bi bi-arrow-right"></i></a>
                         </div>
                     </div>
-
-                    <!-- Thẻ 2: Lô Canh Tác -->
                     <div class="compact-asset-card">
                         <div class="asset-info">
-                            <span class="asset-label">Tổng Số Lô Canh Tác</span>
+                            <span class="asset-label">Lô canh tác</span>
                             <div class="asset-num-row">
                                 <span class="asset-num">@(ViewBag.ParcelCount ?? 0)</span>
-                                <span class="asset-unit">Phân Khu</span>
+                                <span class="asset-unit">lô</span>
                             </div>
                             <span class="asset-meta text-muted">Tổng diện tích: <strong>@(((double)(ViewBag.TotalArea ?? 0d)).ToString("N0")) m²</strong></span>
                         </div>
                         <div class="asset-action">
-                            <div class="asset-icon-box blue">
-                                <i class="bi bi-bounding-box"></i>
-                            </div>
-                            <a asp-controller="FarmManager" asp-action="Parcels" class="asset-link-tag">
-                                Quản lý <i class="bi bi-arrow-right"></i>
-                            </a>
+                            <div class="asset-icon-box blue"><i class="bi bi-bounding-box"></i></div>
+                            <a asp-controller="FarmManager" asp-action="Parcels" class="asset-link-tag">Quản lý <i class="bi bi-arrow-right"></i></a>
                         </div>
                     </div>
-
-                    <!-- Thẻ 3: Thiết Bị IoT -->
                     <div class="compact-asset-card">
                         <div class="asset-info">
-                            <span class="asset-label">Thiết Bị IoT Trực Tuyến</span>
+                            <span class="asset-label">Thiết bị IoT</span>
                             <div class="asset-num-row">
-                                <span class="asset-num">@(ViewBag.NodeCount ?? 0)</span>
-                                <span class="asset-unit">Trạm Thiết Bị</span>
+                                <span class="asset-num" data-ov="device-total">@(ViewBag.NodeCount ?? 0)</span>
+                                <span class="asset-unit">thiết bị</span>
                             </div>
-                            <span class="asset-meta text-muted">@(ViewBag.NodeCount ?? 0) trạm cảm biến &amp; van relay</span>
+                            <span class="asset-meta text-muted" data-ov="device-online-text">Đang kiểm tra kết nối…</span>
                         </div>
                         <div class="asset-action">
-                            <div class="asset-icon-box amber">
-                                <i class="bi bi-cpu-fill"></i>
-                            </div>
-                            <a asp-controller="FarmManager" asp-action="Nodes" class="asset-link-tag">
-                                Quản lý <i class="bi bi-arrow-right"></i>
-                            </a>
+                            <div class="asset-icon-box amber"><i class="bi bi-cpu-fill"></i></div>
+                            <a asp-controller="FarmManager" asp-action="Nodes" class="asset-link-tag">Quản lý <i class="bi bi-arrow-right"></i></a>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Nhóm 2: Chỉ số quan trắc vi khí hậu & Vận hành thời gian thực (4 thẻ KPI) -->
             <div>
-                <div class="metric-subheading">
-                    <span>Chỉ số quan trắc vi khí hậu &amp; Vận hành thời gian thực</span>
-                </div>
+                <div class="metric-subheading"><span>Tình trạng 24 giờ qua</span></div>
                 <div class="ma-kpis mt-2">
-                    <!-- KPI 1: Vi khí hậu đạt chuẩn -->
-                    <article class="ma-kpi" data-ma="kpi-climate" data-tone="good">
+                    <article class="ma-kpi" data-ov="kpi-climate" data-tone="good">
                         <div class="ma-kpi-head">
                             <span class="ma-kpi-label">Vi khí hậu đạt chuẩn</span>
                             <span class="ma-kpi-icon"><i class="bi bi-shield-check"></i></span>
                         </div>
                         <div class="ma-kpi-value">
-                            <span class="ma-num" data-ma="optimal">--</span><span class="ma-unit">%</span>
-                            <span class="ma-chip" data-ma="optimal-chip">Chưa có DL</span>
+                            <span class="ma-num" data-ov="optimal">--</span><span class="ma-unit">%</span>
+                            <span class="ma-chip" data-ov="optimal-chip">Chưa có DL</span>
                         </div>
                         <div class="ma-kpi-sub">Thời gian đạt 15–25°C và ẩm đất 60–75%</div>
                         <div class="ma-kpi-foot">
-                            <div class="ma-progress"><span data-ma="optimal-bar"></span></div>
+                            <div class="ma-progress"><span data-ov="optimal-bar"></span></div>
                             <div class="ma-kpi-meta">
-                                <span>Chuẩn sâm Ngọc Linh</span>
-                                <span data-ma="samples">0 bản ghi</span>
+                                <span>Mục tiêu ≥ 70%</span>
+                                <span data-ov="samples">0 bản ghi</span>
                             </div>
                         </div>
                     </article>
 
-                    <!-- KPI 2: Độ ẩm & nhiệt độ TB -->
-                    <article class="ma-kpi" data-tone="sky">
+                    <article class="ma-kpi" data-ov="kpi-range" data-tone="good">
                         <div class="ma-kpi-head">
-                            <span class="ma-kpi-label">Độ ẩm &amp; nhiệt độ TB</span>
-                            <span class="ma-kpi-icon"><i class="bi bi-droplet"></i></span>
-                        </div>
-                        <div class="ma-kpi-split">
-                            <div>
-                                <span class="ma-mini-label">Ẩm đất</span>
-                                <span class="ma-mini-value" data-ma="soil">--</span>
-                            </div>
-                            <div>
-                                <span class="ma-mini-label">Nhiệt độ</span>
-                                <span class="ma-mini-value" data-ma="temp">--</span>
-                            </div>
-                        </div>
-                        <div class="ma-kpi-sub">Ẩm không khí TB <strong data-ma="hum">--</strong></div>
-                        <div class="ma-kpi-foot">
-                            <div class="ma-zones" title="Ẩm đất: dưới 60% thấp · 60–75% tối ưu · trên 75% cao">
-                                <span class="z-low"></span><span class="z-ok"></span><span class="z-high"></span>
-                                <span class="ma-chip" data-ma="soil-zone">Chưa có DL</span>
-                            </div>
-                            <div class="ma-kpi-meta">
-                                <span data-ma="range-soil">Ẩm --</span>
-                                <span data-ma="range-temp">Nhiệt --</span>
-                            </div>
-                        </div>
-                    </article>
-
-                    <!-- KPI 3: Hoạt động tưới tiêu -->
-                    <article class="ma-kpi" data-tone="blue">
-                        <div class="ma-kpi-head">
-                            <span class="ma-kpi-label">Hoạt động tưới tiêu</span>
-                            <span class="ma-kpi-icon"><i class="bi bi-water"></i></span>
+                            <span class="ma-kpi-label">Lô ngoài ngưỡng</span>
+                            <span class="ma-kpi-icon"><i class="bi bi-thermometer-half"></i></span>
                         </div>
                         <div class="ma-kpi-value">
-                            <span class="ma-num" data-ma="irr-count">--</span><span class="ma-unit">lần</span>
-                            <span class="ma-chip" data-state="blue" data-ma="irr-minutes">-- phút</span>
+                            <span class="ma-num" data-ov="out-range">--</span><span class="ma-unit" data-ov="out-range-of">/ -- lô</span>
+                            <span class="ma-chip" data-ov="out-range-chip">--</span>
                         </div>
-                        <div class="ma-kpi-sub">Chu kỳ tưới thành công trong kỳ</div>
+                        <div class="ma-kpi-sub">Có chỉ số vượt hồ sơ ngưỡng của lô</div>
                         <div class="ma-kpi-foot">
-                            <div class="ma-split-bar"><span class="s-auto" data-ma="irr-auto-bar"></span><span class="s-manual" data-ma="irr-manual-bar"></span></div>
+                            <div class="ma-split-bar"><span class="s-bad" data-ov="range-bad-bar"></span><span class="s-warn" data-ov="range-warn-bar"></span><span class="s-ok" data-ov="range-ok-bar"></span></div>
                             <div class="ma-kpi-meta">
-                                <span><i class="ma-dot" style="--dot:#059669"></i><span data-ma="irr-auto">Tự động: --</span></span>
-                                <span><i class="ma-dot" style="--dot:#3b82f6"></i><span data-ma="irr-manual">Thủ công: --</span></span>
+                                <span data-ov="range-reasons">--</span>
+                                <span data-ov="range-ok">--</span>
                             </div>
                         </div>
                     </article>
 
-                    <!-- KPI 4: Cảnh báo & độ tin cậy -->
-                    <article class="ma-kpi" data-ma="kpi-alerts" data-tone="warn">
+                    <article class="ma-kpi" data-ov="kpi-devices" data-tone="sky">
                         <div class="ma-kpi-head">
-                            <span class="ma-kpi-label">Cảnh báo &amp; độ tin cậy</span>
+                            <span class="ma-kpi-label">Thiết bị &amp; tưới</span>
+                            <span class="ma-kpi-icon"><i class="bi bi-wifi"></i></span>
+                        </div>
+                        <div class="ma-kpi-value">
+                            <span class="ma-num" data-ov="online">--</span><span class="ma-unit" data-ov="online-of">/ -- trực tuyến</span>
+                            <span class="ma-chip" data-state="blue" data-ov="irrigating-chip">0 đang tưới</span>
+                        </div>
+                        <div class="ma-kpi-sub">Trực tuyến: có dữ liệu trong 15 phút gần nhất</div>
+                        <div class="ma-kpi-foot">
+                            <div class="ma-progress"><span data-ov="online-bar"></span></div>
+                            <div class="ma-kpi-meta">
+                                <span data-ov="offline">--</span>
+                                <span data-ov="irr-count">--</span>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="ma-kpi" data-ov="kpi-alerts" data-tone="good">
+                        <div class="ma-kpi-head">
+                            <span class="ma-kpi-label">Cảnh báo &amp; bệnh hại</span>
                             <span class="ma-kpi-icon"><i class="bi bi-exclamation-triangle"></i></span>
                         </div>
                         <div class="ma-kpi-value">
-                            <span class="ma-num" data-ma="alerts">--</span><span class="ma-unit">cảnh báo</span>
-                            <span class="ma-chip" data-ma="alerts-open">--</span>
+                            <span class="ma-num" data-ov="open-alerts">--</span><span class="ma-unit">chưa xử lý</span>
+                            <span class="ma-chip" data-ov="disease-chip">--</span>
                         </div>
-                        <div class="ma-kpi-sub">Từ cảm biến và trạm IoT trong phạm vi</div>
+                        <div class="ma-kpi-sub">Cảnh báo thiết bị và sổ theo dõi bệnh hại</div>
                         <div class="ma-kpi-foot">
-                            <div class="ma-progress"><span data-ma="alerts-bar"></span></div>
+                            <div class="ma-split-bar"><span class="s-ok" data-ov="ack-bar"></span><span class="s-bad" data-ov="open-bar"></span></div>
                             <div class="ma-kpi-meta">
-                                <span data-ma="alerts-ack">Đã xử lý --/--</span>
-                                <span data-ma="quality">Dữ liệu hợp lệ --%</span>
+                                <span data-ov="ack">--</span>
+                                <span data-ov="held">--</span>
                             </div>
                         </div>
                     </article>
@@ -213,142 +180,37 @@
         </div>
     </div>
 
-    @* ---------- Việc cần xử lý: lô có bệnh và lô đang khóa tưới (chỉ hiện khi có) ---------- *@
-    @{
-        var parcelHealthList = ViewBag.ParcelHealth as List<IGMS.WebAdmin.Models.ParcelHealthItem> ?? new List<IGMS.WebAdmin.Models.ParcelHealthItem>();
-        var sickParcels = parcelHealthList.Where(item => item.HasDisease).ToList();
-        var heldParcels = parcelHealthList.Where(item => item.IsHeld).ToList();
-    }
-    @if (parcelHealthList.Count > 0)
-    {
-        <section class="ig-card overflow-hidden d-print-none" aria-label="Việc cần xử lý" data-gi-todo>
-            <div class="gi-todo">
-                <span class="gi-todo-title">Việc cần xử lý</span>
-                <button type="button" class="gi-todo-btn is-red" data-gi-todo-target="gi-todo-sick" aria-expanded="false" aria-controls="gi-todo-sick" disabled="@(sickParcels.Count == 0)">
-                    <span class="gi-count is-red">@sickParcels.Count</span>Lô có bệnh
-                </button>
-                <button type="button" class="gi-todo-btn is-amber" data-gi-todo-target="gi-todo-held" aria-expanded="false" aria-controls="gi-todo-held" disabled="@(heldParcels.Count == 0)">
-                    <span class="gi-count is-amber">@heldParcels.Count</span>Lô đang khóa tưới
-                </button>
-                <span class="ig-card-sub ms-auto">Bấm để xem danh sách lô</span>
-            </div>
-            <div class="gi-table d-none" id="gi-todo-sick">
-                <div class="gi-row gi-row-head gi-cols-hold"><span>Lô</span><span>Vườn</span><span>Bệnh</span><span></span></div>
-                @foreach (var item in sickParcels)
-                {
-                    <div class="gi-row gi-cols-hold">
-                        <span><strong>@item.ParcelName</strong></span>
-                        <span>@item.GardenName</span>
-                        <span>
-                            @foreach (var disease in item.Diseases)
-                            {
-                                <span class="ig-chip ig-chip-red me-1">@disease.Name</span>
-                                <span class="gi-sub">@("phát hiện " + disease.DetectedOn.ToString("dd/MM/yyyy") + (disease.AffectedPlants.HasValue ? $" · {disease.AffectedPlants.Value:N0} cây" : ""))</span>
-                            }
-                        </span>
-                        <span class="text-end"><a class="ig-btn ig-btn-sm" asp-action="ParcelClimate" asp-route-parcelId="@item.ParcelId" asp-route-tab="disease">Mở sổ bệnh <i class="bi bi-arrow-right"></i></a></span>
-                    </div>
-                }
-            </div>
-            <div class="gi-table d-none" id="gi-todo-held">
-                <div class="gi-row gi-row-head gi-cols-hold"><span>Lô</span><span>Vườn</span><span>Lý do</span><span></span></div>
-                @foreach (var item in heldParcels)
-                {
-                    <div class="gi-row gi-cols-hold">
-                        <span><strong>@item.ParcelName</strong></span>
-                        <span>@item.GardenName</span>
-                        <span class="gi-sub">@(string.Join("; ", item.HoldReasons))</span>
-                        <span class="text-end"><a class="ig-btn ig-btn-sm" asp-action="AutoIrrigation">Xem luật tưới <i class="bi bi-arrow-right"></i></a></span>
-                    </div>
-                }
-            </div>
-        </section>
-        <script>
-            document.querySelectorAll('[data-gi-todo] [data-gi-todo-target]').forEach(button => {
-                button.addEventListener('click', () => {
-                    const card = button.closest('[data-gi-todo]');
-                    card.querySelectorAll('[data-gi-todo-target]').forEach(other => {
-                        const panel = document.getElementById(other.dataset.giTodoTarget);
-                        const open = other === button && panel.classList.contains('d-none');
-                        panel.classList.toggle('d-none', !open);
-                        other.setAttribute('aria-expanded', open ? 'true' : 'false');
-                    });
-                });
-            });
-        </script>
-    }
+    <div class="alert alert-warning small py-2 px-3 mb-0 d-none" data-ov="error" role="alert"></div>
 
-    <!-- Thông báo lỗi (nếu có) -->
-    <div class="alert alert-warning small py-2 px-3 mb-0 d-none" data-ma="error" role="alert"></div>
+    <partial name="_DeviceMonitorMatrix" />
 
-    <!-- ======================================================== -->
-    <!-- 2. BIỂU ĐỒ XU HƯỚNG VI KHÍ HẬU & BÁO CÁO PHÂN TÍCH       -->
-    <!-- ======================================================== -->
-    <div class="ig-card ma-chart">
-        <div class="ma-toolbar">
-            <div class="ma-toolbar-title">
-                <h3 class="ma-title">Báo Cáo Xu Hướng Vi Khí Hậu &amp; Vận Hành Tưới</h3>
-                <div class="ma-sub">
-                    <span data-ma="scope-label">Tất cả vườn quản lý</span><span> · </span>
-                    <span data-ma="period">--</span> · trung bình theo <span data-ma="granularity">ngày</span>
-                </div>
-            </div>
-            <div class="ma-filters d-print-none">
-                <label class="ma-field">
-                    <span class="ma-field-label">Vườn</span>
-                    <select class="form-select" data-ma="garden" aria-label="Lọc theo vườn">
-                        <option value="">Tất cả vườn</option>
-                    </select>
-                </label>
-                <label class="ma-field">
-                    <span class="ma-field-label">Lô</span>
-                    <select class="form-select" data-ma="parcel" aria-label="Lọc theo lô" disabled>
-                        <option value="">Tất cả lô</option>
-                    </select>
-                </label>
-                <div class="ig-seg" role="group" aria-label="Khoảng thời gian">
-                    <button type="button" data-ma-range="24h">24 giờ</button>
-                    <button type="button" data-ma-range="7d">7 ngày</button>
-                    <button type="button" data-ma-range="30d">30 ngày</button>
-                    <button type="button" data-ma-range="custom">Tùy chọn</button>
-                </div>
-                <div class="ma-custom d-none" data-ma="custom">
-                    <input type="date" class="form-control" data-ma="from" aria-label="Từ ngày">
-                    <span class="text-muted">–</span>
-                    <input type="date" class="form-control" data-ma="to" aria-label="Đến ngày">
-                </div>
-                <button type="button" class="ig-btn ig-btn-export" data-ma="export"><i class="bi bi-download"></i>Xuất CSV</button>
-                <button type="button" class="ig-btn" data-ma="print"><i class="bi bi-printer"></i>In</button>
-            </div>
-        </div>
-
-        <div class="ig-card-head pt-2 border-top">
+    @* ---------- Cảnh báo & bệnh hại mới nhất của mọi lô ---------- *@
+    <section class="ig-card ov-incidents" aria-label="Cảnh báo và bệnh hại mới nhất">
+        <div class="ov-panel-head">
             <div class="min-w-0">
-                <div class="ig-card-sub">Dải tối ưu độ ẩm đất 60–75% và nhiệt độ 15–25°C cho cây sâm Ngọc Linh</div>
+                <h3 class="ig-card-title">Cảnh báo &amp; bệnh hại mới nhất</h3>
+                <div class="ig-card-sub">Của tất cả các lô trong phạm vi quản lý</div>
             </div>
-            <div class="ma-series d-print-none">
-                <button type="button" class="is-on" aria-pressed="true" data-ma-series="0" style="--c:#10b981">Độ ẩm đất</button>
-                <button type="button" class="is-on" aria-pressed="true" data-ma-series="1" style="--c:#f59e0b">Nhiệt độ</button>
-                <button type="button" class="is-on" aria-pressed="true" data-ma-series="2" style="--c:#38bdf8">Ẩm không khí</button>
-                <button type="button" class="is-on" aria-pressed="true" data-ma-series="3" style="--c:#3b82f6">Tưới (phút)</button>
+            <div class="ig-seg d-print-none" role="group" aria-label="Lọc cảnh báo">
+                <button type="button" class="is-active" data-ov-incident-filter="open">Chưa xử lý <span class="ig-seg-count is-red" data-ov="inc-open">0</span></button>
+                <button type="button" data-ov-incident-filter="disease">Bệnh hại <span class="ig-seg-count is-red" data-ov="inc-disease">0</span></button>
+                <button type="button" data-ov-incident-filter="all">30 ngày qua <span class="ig-seg-count" data-ov="inc-all">0</span></button>
             </div>
         </div>
-
-        <div class="ma-chart-body">
-            <div class="ma-chart-canvas" data-ma="canvas-wrap">
-                <canvas data-ma="canvas" role="img" aria-label="Biểu đồ xu hướng vi khí hậu và tưới"></canvas>
-            </div>
-            <div class="ma-empty d-none" data-ma="empty">
-                <span class="ma-empty-icon"><i class="bi bi-broadcast"></i></span>
-                <div class="fw-semibold">Chưa có dữ liệu quan trắc</div>
-                <div class="small text-muted">Phạm vi hoặc khoảng thời gian đã chọn chưa có bản ghi cảm biến.</div>
-            </div>
-            <div class="ma-loading" data-ma="loading"><span class="spinner-border spinner-border-sm text-success" role="status"></span></div>
+        <div class="ig-list-head ov-inc-cols">
+            <span>Sự cố</span><span>Vườn / Lô</span><span>Thời điểm</span><span>Trạng thái</span><span class="ig-cell-end">Thao tác</span>
         </div>
-    </div>
+        <div data-ov="inc-list">
+            <div class="ig-list-empty"><span class="spinner-border spinner-border-sm text-success" role="status"></span></div>
+        </div>
+        <div class="ig-list-foot">
+            <span data-ov="inc-foot">--</span>
+            <button type="button" class="ov-link d-print-none" data-ov="inc-more">Xem thêm <i class="bi bi-chevron-down"></i></button>
+        </div>
+    </section>
 </section>
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="~/js/manager-analytics.js" asp-append-version="true"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="~/js/manager-overview.js" asp-append-version="true"></script>
 }

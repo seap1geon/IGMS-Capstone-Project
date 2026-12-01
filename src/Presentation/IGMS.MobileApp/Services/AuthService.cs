@@ -15,11 +15,11 @@ public sealed class AuthService(HttpClient httpClient)
 
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException("Email or password is incorrect.");
+            throw new InvalidOperationException("Email hoặc mật khẩu không đúng.");
         }
 
         var auth = await response.Content.ReadFromJsonAsync<AuthResponse>()
-            ?? throw new InvalidOperationException("The API returned an invalid login response.");
+            ?? throw new InvalidOperationException("Phản hồi đăng nhập từ máy chủ không hợp lệ.");
 
         await SecureStorage.Default.SetAsync("access_token", auth.AccessToken);
         await SecureStorage.Default.SetAsync("refresh_token", auth.RefreshToken);
@@ -43,7 +43,7 @@ public sealed class AuthService(HttpClient httpClient)
         response.EnsureSuccessStatusCode();
         var auth = await response.Content.ReadFromJsonAsync<AuthResponse>();
         if (auth is null || string.IsNullOrWhiteSpace(auth.AccessToken) || string.IsNullOrWhiteSpace(auth.RefreshToken))
-            throw new InvalidOperationException("The API returned an invalid refresh response.");
+            throw new InvalidOperationException("Phản hồi làm mới phiên đăng nhập không hợp lệ.");
 
         await SecureStorage.Default.SetAsync("access_token", auth.AccessToken);
         await SecureStorage.Default.SetAsync("refresh_token", auth.RefreshToken);
