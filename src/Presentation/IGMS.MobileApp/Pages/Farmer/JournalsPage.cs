@@ -19,10 +19,16 @@ public sealed class JournalsPage : WorkspaceTabView
         SummaryLabel = FarmerUi.Label("Ghi lại công việc thực địa", 13, FarmerUi.Muted);
         var add = new Button { Text = "+ Thêm", BackgroundColor = FarmerUi.Green, TextColor = Colors.White, CornerRadius = 10 };
         add.Clicked += OnCreateClicked;
-        JournalsList = new CollectionView { SelectionMode = SelectionMode.None, Margin = new Thickness(20, 18, 20, 20), ItemTemplate = new DataTemplate(CreateJournalCard) };
+        JournalsList = new CollectionView
+        {
+            SelectionMode = SelectionMode.None,
+            Margin = new Thickness(0),
+            ItemsLayout = new LinearItemsLayout(ItemsLayoutOrientation.Vertical) { ItemSpacing = 10 },
+            ItemTemplate = MobileThemeStyler.CreateAdaptiveTemplate(CreateJournalCard)
+        };
         JournalsList.Header = new VerticalStackLayout
         {
-            Spacing = 14, Padding = new Thickness(0, 0, 0, 14),
+            Spacing = 14, Padding = new Thickness(20, 18, 20, 16),
             Children =
             {
                 new VerticalStackLayout { Spacing = 3, Children = { new Label { Text = "NHẬT KÝ CANH TÁC", FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark }, SummaryLabel } },
@@ -51,7 +57,9 @@ public sealed class JournalsPage : WorkspaceTabView
         var delete = new Button { Text = "Xóa", BackgroundColor = Color.FromArgb("#FCE9E7"), TextColor = Color.FromArgb("#B3261E"), CornerRadius = 10 }; delete.Clicked += OnDeleteClicked; delete.SetBinding(Button.CommandParameterProperty, nameof(FarmerJournal.Id));
         var title = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, Children = { activity, dateShort } }; Grid.SetColumn(dateShort, 1);
         var actions = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 10, Children = { edit, delete } }; Grid.SetColumn(delete, 1);
-        return FarmerUi.Card(new VerticalStackLayout { Spacing = 7, Children = { title, notes, date, actions } }, padding: 16);
+        var card = FarmerUi.Card(new VerticalStackLayout { Spacing = 7, Children = { title, notes, date, actions } }, padding: 16);
+        card.Margin = new Thickness(20, 0);
+        return card;
     }
     public override Task OnTabSelectedAsync() => LoadAsync();
     private async Task LoadAsync()
@@ -68,19 +76,8 @@ public sealed class JournalsPage : WorkspaceTabView
     private async void OnRefreshing(object? sender, EventArgs e) => await LoadAsync();
     private async void OnCreateClicked(object? sender, EventArgs e) => await EditAsync(null);
     private async void OnEditClicked(object? sender, EventArgs e) => await EditAsync(_journals.FirstOrDefault(j => j.Id == Convert.ToInt64(((Button)sender!).CommandParameter)));
-    private async Task EditAsync(FarmerJournal? existing)
-    {
-        var activity = await WorkspaceDialogs.DisplayPromptAsync("Nhật ký canh tác", "Hoạt động", initialValue: existing?.ActivityType, accept: "Tiếp tục", cancel: "Hủy", maxLength: 100);
-        if (string.IsNullOrWhiteSpace(activity)) return;
-        var notes = await WorkspaceDialogs.DisplayPromptAsync("Nhật ký canh tác", "Ghi chú", initialValue: existing?.Notes, accept: "Lưu", cancel: "Hủy");
-        try
-        {
-            var request = new JournalRequest(existing?.EntryDate ?? DateTime.Now, activity.Trim(), notes, existing?.PhotoUrl);
-            if (existing is null) await _farmerService.CreateJournalAsync(request); else await _farmerService.UpdateJournalAsync(existing.Id, request);
-            await LoadAsync();
-        }
-        catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Không thể lưu", ex.Message, "Đóng"); }
-    }
+    private Task EditAsync(FarmerJournal? existing) =>
+        WorkspaceDialogs.PushPageAsync(new FarmerJournalEditPage(_farmerService, existing, LoadAsync));
     private async void OnDeleteClicked(object? sender, EventArgs e)
     {
         var id = Convert.ToInt64(((Button)sender!).CommandParameter);

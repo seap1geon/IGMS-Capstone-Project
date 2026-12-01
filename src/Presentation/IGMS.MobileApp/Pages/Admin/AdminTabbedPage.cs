@@ -6,7 +6,7 @@ namespace IGMS.MobileApp;
 public class AdminTabbedPage : RoleWorkspacePage
 {
     public AdminTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
-        : base(authService, farmerService, telemetryHub, "Quản trị hệ thống", CreateTabs(farmerService))
+        : base(authService, farmerService, telemetryHub, "Quản trị hệ thống", CreateTabs(farmerService), showNotificationSettings: false)
     {
     }
 
@@ -16,8 +16,9 @@ public class AdminTabbedPage : RoleWorkspacePage
         return
         [
             new WorkspaceTab("📊", "Tổng quan", new AdminOverviewPage(management)),
-            new WorkspaceTab("🌿", "Vườn", new CollectionPage<GardenSummary>("Tất cả vườn", management.GetGardensAsync, g => (g.Name, $"{g.Location ?? "Chưa có vị trí"} · {g.ParcelCount} lô"))),
-            new WorkspaceTab("📡", "Thiết bị", new CollectionPage<ManagedDevice>("Tất cả thiết bị", management.GetDevicesAsync, d => (d.DeviceCode, $"{d.DeviceType ?? "Thiết bị"} · {d.Status}"))),
+            new WorkspaceTab("🌿", "Vườn", new AdminGardensPage(management)),
+            new WorkspaceTab("📡", "Thiết bị", new AdminDevicesPage(management)),
+            new WorkspaceTab("👥", "Nhân sự", new AdminStaffPage(management)),
             new WorkspaceTab("👤", "Tài khoản", new AdminAccountPage(management))
         ];
     }

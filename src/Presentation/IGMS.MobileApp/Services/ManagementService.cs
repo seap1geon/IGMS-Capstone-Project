@@ -25,6 +25,8 @@ public sealed class ManagementService(FarmerService api)
     public Task<ManagedDevice> GetDeviceByIdAsync(int id) => api.GetForRoleAsync<ManagedDevice>($"api/Devices/{id}");
     public Task CreateDeviceAsync(ManagedDevice device) => api.SendForRoleAsync(HttpMethod.Post, "api/Devices", device);
     public Task UpdateDeviceAsync(int id, ManagedDevice device) => api.SendForRoleAsync(HttpMethod.Put, $"api/Devices/{id}", device);
+    public Task CreateAdminDeviceAsync(DeviceMutationRequest request) => api.SendForRoleAsync(HttpMethod.Post, "api/Devices", request);
+    public Task UpdateAdminDeviceAsync(int id, DeviceMutationRequest request) => api.SendForRoleAsync(HttpMethod.Put, $"api/Devices/{id}", request);
     public Task DeleteDeviceAsync(int id) => api.SendForRoleAsync(HttpMethod.Delete, $"api/Devices/{id}");
 
     // Telemetry & Device history
@@ -45,5 +47,38 @@ public sealed class ManagementService(FarmerService api)
 
     // User Profile
     public Task<CurrentUser> GetCurrentUserAsync() => api.GetForRoleAsync<CurrentUser>("api/Auth/me");
-    public Task InviteUserAsync(RegisterUserRequest request) => api.SendForRoleAsync(HttpMethod.Post, "api/Auth/register", request);
+    public Task<InvitationResponse> InviteUserAsync(RegisterUserRequest request) => api.SendAndReadForRoleAsync<InvitationResponse>(HttpMethod.Post, "api/Auth/register", request);
+    public Task<InvitationResponse> ResendInvitationAsync(string userId) =>
+        api.SendAndReadForRoleAsync<InvitationResponse>(HttpMethod.Post, $"api/Auth/invitations/{Uri.EscapeDataString(userId)}/resend");
+
+    // SystemAdmin garden staffing (all routes are backed by IGardenStaffService in WebAPI).
+    public Task<List<GardenStaffSummary>> GetGardenStaffOverviewAsync() =>
+        api.GetForRoleAsync<List<GardenStaffSummary>>("api/gardens/staff");
+
+    public Task<GardenStaffDetail> GetGardenStaffAsync(int gardenId) =>
+        api.GetForRoleAsync<GardenStaffDetail>($"api/gardens/{gardenId}/staff");
+
+    public Task<List<StaffCandidate>> GetFarmerCandidatesAsync(int gardenId, string? search = null) =>
+        api.GetForRoleAsync<List<StaffCandidate>>(BuildCandidatePath($"api/gardens/{gardenId}/staff/farmer-candidates", search));
+
+    public Task<List<StaffCandidate>> GetManagerCandidatesAsync(int gardenId, string? search = null) =>
+        api.GetForRoleAsync<List<StaffCandidate>>(BuildCandidatePath($"api/gardens/{gardenId}/staff/manager-candidates", search));
+
+    public Task<StaffActionResponse> AddFarmerToGardenAsync(int gardenId, string userId) =>
+        api.SendAndReadForRoleAsync<StaffActionResponse>(HttpMethod.Post, $"api/gardens/{gardenId}/farmers", new StaffMemberRequest { UserId = userId });
+
+    public Task<StaffActionResponse> RemoveFarmerFromGardenAsync(int gardenId, string userId) =>
+        api.SendAndReadForRoleAsync<StaffActionResponse>(HttpMethod.Delete, $"api/gardens/{gardenId}/farmers/{Uri.EscapeDataString(userId)}");
+
+    public Task<StaffActionResponse> InviteFarmerToGardenAsync(int gardenId, InviteFarmerRequest request) =>
+        api.SendAndReadForRoleAsync<StaffActionResponse>(HttpMethod.Post, $"api/gardens/{gardenId}/farmers/invite", request);
+
+    public Task<StaffActionResponse> AddManagerToGardenAsync(int gardenId, string userId) =>
+        api.SendAndReadForRoleAsync<StaffActionResponse>(HttpMethod.Post, $"api/gardens/{gardenId}/managers", new StaffMemberRequest { UserId = userId });
+
+    public Task<StaffActionResponse> RemoveManagerFromGardenAsync(int gardenId, string userId) =>
+        api.SendAndReadForRoleAsync<StaffActionResponse>(HttpMethod.Delete, $"api/gardens/{gardenId}/managers/{Uri.EscapeDataString(userId)}");
+
+    private static string BuildCandidatePath(string endpoint, string? search) =>
+        string.IsNullOrWhiteSpace(search) ? endpoint : $"{endpoint}?search={Uri.EscapeDataString(search.Trim())}";
 }

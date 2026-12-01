@@ -9,7 +9,7 @@ public abstract class RoleTabbedPage : TabbedPage
     private readonly FarmerService _farmerService;
     private readonly TelemetryHubService _telemetryHub;
 
-    protected RoleTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle)
+    protected RoleTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle, bool showNotificationSettings)
     {
         _authService = authService;
         _farmerService = farmerService;
@@ -23,7 +23,7 @@ public abstract class RoleTabbedPage : TabbedPage
         BackgroundColor = Color.FromArgb("#F6F9F6");
 
         NavigationPage.SetHasBackButton(this, false);
-        NavigationPage.SetTitleView(this, CreateTopBar(roleSubtitle));
+        NavigationPage.SetTitleView(this, CreateTopBar(roleSubtitle, showNotificationSettings));
     }
 
     protected static FontImageSource CreateTabIcon(string glyph) => new()
@@ -32,7 +32,7 @@ public abstract class RoleTabbedPage : TabbedPage
         Size = 18
     };
 
-    private View CreateTopBar(string roleSubtitle)
+    private View CreateTopBar(string roleSubtitle, bool showNotificationSettings)
     {
         var title = new VerticalStackLayout
         {
@@ -58,7 +58,7 @@ public abstract class RoleTabbedPage : TabbedPage
             }
         };
 
-        var logout = new Border
+        var settings = new Border
         {
             Stroke = Color.FromArgb("#81C784"),
             StrokeShape = new RoundRectangle { CornerRadius = 8 },
@@ -67,18 +67,18 @@ public abstract class RoleTabbedPage : TabbedPage
             VerticalOptions = LayoutOptions.Center,
             Content = new Label
             {
-                Text = "🚪 Đăng xuất",
+                Text = "⚙ Settings",
                 FontSize = 10,
                 FontAttributes = FontAttributes.Bold,
                 TextColor = Colors.White
             }
         };
-        logout.GestureRecognizers.Add(new TapGestureRecognizer
+        settings.GestureRecognizers.Add(new TapGestureRecognizer
         {
-            Command = new Command(async () => await LogoutAsync())
+            Command = new Command(async () => await SettingsNavigation.OpenAsync(this, showNotificationSettings))
         });
 
-        return new Grid
+        var topBar = new Grid
         {
             ColumnDefinitions =
             {
@@ -86,24 +86,10 @@ public abstract class RoleTabbedPage : TabbedPage
                 new ColumnDefinition { Width = GridLength.Auto }
             },
             Padding = new Thickness(0, 0, 8, 0),
-            Children = { title, logout }
+                Children = { title, settings }
         };
+        Grid.SetColumn(settings, 1);
+        return topBar;
     }
 
-    private async Task LogoutAsync()
-    {
-        if (!await DisplayAlert("Đăng xuất", "Bạn có muốn kết thúc phiên làm việc này không?", "Đăng xuất", "Ở lại"))
-        {
-            return;
-        }
-
-        await _authService.LogoutAsync();
-        Application.Current!.MainPage = CreateLoginNavigation();
-    }
-
-    private NavigationPage CreateLoginNavigation() => new(new MainPage(_authService, _farmerService, _telemetryHub))
-    {
-        BarBackgroundColor = Color.FromArgb("#1B5E20"),
-        BarTextColor = Colors.White
-    };
 }

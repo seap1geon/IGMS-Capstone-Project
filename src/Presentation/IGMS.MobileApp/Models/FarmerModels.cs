@@ -1,3 +1,5 @@
+using IGMS.MobileApp.Services;
+
 namespace IGMS.MobileApp.Models;
 
 public sealed class FarmerDashboard
@@ -32,7 +34,7 @@ public sealed class FarmerParcelDetail
     public bool IsIrrigating { get; set; }
 }
 
-public sealed class FarmerDevice : System.ComponentModel.INotifyPropertyChanged
+public sealed class FarmerDevice : System.ComponentModel.INotifyPropertyChanged, IThemeAware
 {
     private string _deviceCode = string.Empty;
     private string? _deviceType;
@@ -65,14 +67,28 @@ public sealed class FarmerDevice : System.ComponentModel.INotifyPropertyChanged
     public int RemainingDurationSec { get => _remainingDurationSec; set { if (SetField(ref _remainingDurationSec, Math.Max(0, value))) RaisePropertyChanged(nameof(IrrigationStatusText)); } }
     public bool IsOnline => LastReadingAt.HasValue && (DateTime.UtcNow - LastReadingAt.Value.ToUniversalTime()) <= TimeSpan.FromMinutes(15);
     public string DeviceStatusText => IsOnline ? "Trực tuyến" : "Mất kết nối";
-    public Microsoft.Maui.Graphics.Color DeviceStatusColor => IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#1B5E20") : Microsoft.Maui.Graphics.Color.FromArgb("#B3261E");
-    public Microsoft.Maui.Graphics.Color DeviceStatusBackground => IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#E8F5E9") : Microsoft.Maui.Graphics.Color.FromArgb("#FCE9E7");
+    public Microsoft.Maui.Graphics.Color DeviceStatusColor => MobileThemeStyler.IsDarkMode
+        ? IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#A5D6A7") : Microsoft.Maui.Graphics.Color.FromArgb("#F28B82")
+        : IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#1B5E20") : Microsoft.Maui.Graphics.Color.FromArgb("#B3261E");
+    public Microsoft.Maui.Graphics.Color DeviceStatusBackground => MobileThemeStyler.IsDarkMode
+        ? IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#22372A") : Microsoft.Maui.Graphics.Color.FromArgb("#3B2726")
+        : IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#E8F5E9") : Microsoft.Maui.Graphics.Color.FromArgb("#FCE9E7");
     public string ParcelDisplayName => string.IsNullOrWhiteSpace(ParcelName) ? "Chưa gán lô" : ParcelName;
     public string IrrigationStatusText => IsIrrigating
         ? $"Đang tưới ({RemainingDurationSec / 60}:{RemainingDurationSec % 60:00})"
         : "Van: Tắt";
-    public Microsoft.Maui.Graphics.Color IrrigationStatusColor => IsIrrigating ? Microsoft.Maui.Graphics.Color.FromArgb("#15803D") : Microsoft.Maui.Graphics.Color.FromArgb("#66756B");
-    public Microsoft.Maui.Graphics.Color IrrigationStatusBackground => IsIrrigating ? Microsoft.Maui.Graphics.Color.FromArgb("#ECFDF5") : Microsoft.Maui.Graphics.Color.FromArgb("#F2F5F2");
+    public Microsoft.Maui.Graphics.Color IrrigationStatusColor => MobileThemeStyler.IsDarkMode
+        ? IsIrrigating ? Microsoft.Maui.Graphics.Color.FromArgb("#A5D6A7") : Microsoft.Maui.Graphics.Color.FromArgb("#AAB8AB")
+        : IsIrrigating ? Microsoft.Maui.Graphics.Color.FromArgb("#15803D") : Microsoft.Maui.Graphics.Color.FromArgb("#66756B");
+    public Microsoft.Maui.Graphics.Color IrrigationStatusBackground => MobileThemeStyler.IsDarkMode
+        ? IsIrrigating ? Microsoft.Maui.Graphics.Color.FromArgb("#22372A") : Microsoft.Maui.Graphics.Color.FromArgb("#272D28")
+        : IsIrrigating ? Microsoft.Maui.Graphics.Color.FromArgb("#ECFDF5") : Microsoft.Maui.Graphics.Color.FromArgb("#F2F5F2");
+
+    public void OnThemeChanged(bool isDarkMode)
+    {
+        RaiseDeviceStatusProperties();
+        RaiseIrrigationProperties();
+    }
 
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
 

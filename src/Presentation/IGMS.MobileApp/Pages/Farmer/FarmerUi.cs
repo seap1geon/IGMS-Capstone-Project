@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
@@ -10,6 +12,23 @@ internal static class FarmerUi
     public static readonly Color Surface = Color.FromArgb("#F6F9F6");
     public static readonly Color Text = Color.FromArgb("#24352A");
     public static readonly Color Muted = Color.FromArgb("#66756B");
+
+    public static bool ContainsVietnamese(string? value, string query)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        return NormalizeVietnamese(value).Contains(NormalizeVietnamese(query), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeVietnamese(string value)
+    {
+        var normalized = value.Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
+        var result = new StringBuilder(normalized.Length);
+        foreach (var character in normalized)
+            if (CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark)
+                result.Append(character);
+        return result.ToString().Normalize(NormalizationForm.FormC);
+    }
 
     public static Label Label(string text, double size = 14, Color? color = null, FontAttributes attributes = FontAttributes.None) =>
         new() { Text = text, FontSize = size, TextColor = color ?? Text, FontAttributes = attributes };

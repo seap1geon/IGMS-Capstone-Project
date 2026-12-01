@@ -497,7 +497,9 @@ public static class ManagerUi
 
     public static INavigation? Navigation => Application.Current?.MainPage?.Navigation;
 
-    public static Task PushAsync(Page page) => Navigation?.PushAsync(page) ?? Task.CompletedTask;
+    public static Task PushAsync(Page page) => Navigation is { } navigation
+        ? MobileThemeStyler.PushAsync(navigation, page)
+        : Task.CompletedTask;
 
     public static Task AlertAsync(string title, string message) => Host?.DisplayAlert(title, message, "Đóng") ?? Task.CompletedTask;
 
@@ -582,8 +584,14 @@ public sealed class SegmentedControl : ContentView
         for (var i = 0; i < _items.Count; i++)
         {
             var selected = i == index;
-            _items[i].BackgroundColor = selected ? Colors.White : Colors.Transparent;
-            _labels[i].TextColor = selected ? ManagerUi.Primary : ManagerUi.Muted;
+            MobileThemeStyler.BindThemeColor(
+                _items[i], Border.BackgroundColorProperty,
+                selected ? Colors.White : Colors.Transparent,
+                selected ? Color.FromArgb("#2B412D") : Colors.Transparent);
+            MobileThemeStyler.BindThemeColor(
+                _labels[i], Label.TextColorProperty,
+                selected ? ManagerUi.Primary : ManagerUi.Muted,
+                selected ? Color.FromArgb("#A5D6A7") : Color.FromArgb("#AAB8AB"));
         }
         if (raise) SelectionChanged?.Invoke(this, index);
     }

@@ -11,7 +11,7 @@ public class FarmManagerTabbedPage : RoleTabbedPage
     private readonly FarmIrrigationPage _irrigation;
 
     public FarmManagerTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
-        : base(authService, farmerService, telemetryHub, "Quản lý vườn")
+        : base(authService, farmerService, telemetryHub, "Quản lý vườn", showNotificationSettings: false)
     {
         var management = new ManagementService(farmerService);
         Title = "IGMS Quản Lý Vườn Sâm";

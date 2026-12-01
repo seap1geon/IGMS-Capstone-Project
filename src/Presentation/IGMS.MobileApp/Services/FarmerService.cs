@@ -40,6 +40,7 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
     public Task DeleteJournalAsync(long id) => SendAsync(HttpMethod.Delete, $"api/farmer/journals/{id}");
     public Task<T> GetForRoleAsync<T>(string path) => GetAsync<T>(path);
     public Task SendForRoleAsync(HttpMethod method, string path, object? body = null) => SendAsync(method, path, body);
+    public Task<T> SendAndReadForRoleAsync<T>(HttpMethod method, string path, object? body = null) => SendAndReadAsync<T>(method, path, body);
 
     private static string BuildReportQuery(string endpoint, DateTime? from, DateTime? to, int? parcelId, string? deviceId)
     {
@@ -80,6 +81,23 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
             return;
         }
         await EnsureSuccessAsync(response);
+    }
+
+    private async Task<T> SendAndReadAsync<T>(HttpMethod method, string path, object? body = null)
+    {
+        using var request = await CreateRequestAsync(method, path);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        using var response = await httpClient.SendAsync(request);
+        if (response.StatusCode == HttpStatusCode.Unauthorized && await RetryWithRefreshAsync(response))
+        {
+            using var retry = await CreateRequestAsync(method, path);
+            if (body is not null) retry.Content = JsonContent.Create(body);
+            using var retryResponse = await httpClient.SendAsync(retry);
+            await EnsureSuccessAsync(retryResponse);
+            return await retryResponse.Content.ReadFromJsonAsync<T>() ?? throw new InvalidOperationException("Máy chủ không phản hồi dữ liệu.");
+        }
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<T>() ?? throw new InvalidOperationException("Máy chủ không phản hồi dữ liệu.");
     }
 
     private async Task<bool> RetryWithRefreshAsync(HttpResponseMessage response)

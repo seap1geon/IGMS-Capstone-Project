@@ -216,6 +216,8 @@ public sealed class FarmParcelsPage : ContentView
                     }
                 }
             };
+            var gardenBannerGrid = (Grid)gardenHeaderBanner.Content!;
+            gardenBannerGrid.SetColumn(gardenBannerGrid.Children[1], 1);
 
             var groupContainer = new VerticalStackLayout
             {
@@ -310,6 +312,8 @@ public sealed class FarmParcelsPage : ContentView
                         }
                     }
                 };
+                var deviceBadgeGrid = (Grid)devBadge.Content!;
+                deviceBadgeGrid.SetColumn(deviceBadgeGrid.Children[1], 1);
 
                 // Nhấn vào thiết bị -> chuyển sang xem chi tiết thiết bị đó tại phần thiết bị
                 var devTap = new TapGestureRecognizer();
@@ -464,7 +468,7 @@ public sealed class FarmParcelsPage : ContentView
             var nav = Application.Current?.MainPage?.Navigation;
             if (nav != null)
             {
-                await nav.PushAsync(new FarmDeviceDetailPage(_management, device));
+                await MobileThemeStyler.PushAsync(nav, new FarmDeviceDetailPage(_management, device));
             }
         }
         finally
@@ -479,7 +483,7 @@ public sealed class FarmParcelsPage : ContentView
         var nav = Application.Current?.MainPage?.Navigation;
         if (nav != null)
         {
-            await nav.PushAsync(new FarmParcelFormPage(_management, _gardens, null, onSaved: async () => await LoadDataAsync()));
+            await MobileThemeStyler.PushAsync(nav, new FarmParcelFormPage(_management, _gardens, null, onSaved: async () => await LoadDataAsync()));
         }
     }
 
@@ -488,7 +492,7 @@ public sealed class FarmParcelsPage : ContentView
         var nav = Application.Current?.MainPage?.Navigation;
         if (nav != null)
         {
-            await nav.PushAsync(new FarmParcelFormPage(_management, _gardens, p, onSaved: async () => await LoadDataAsync()));
+            await MobileThemeStyler.PushAsync(nav, new FarmParcelFormPage(_management, _gardens, p, onSaved: async () => await LoadDataAsync()));
         }
     }
 

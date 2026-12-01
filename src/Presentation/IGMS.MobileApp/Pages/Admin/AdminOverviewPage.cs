@@ -8,7 +8,7 @@ public sealed class AdminOverviewPage : WorkspaceTabView
     private readonly ManagementService _management;
     private readonly Label _gardenCount = MetricValue();
     private readonly Label _deviceCount = MetricValue();
-    private readonly Label _onlineCount = MetricValue();
+    private readonly Label _pendingCount = MetricValue();
     private readonly Label _readingCount = MetricValue();
     private readonly Label _status = new() { TextColor = Color.FromArgb("#66756B"), FontSize = 13 };
     private readonly RefreshView _refreshView;
@@ -48,18 +48,18 @@ public sealed class AdminOverviewPage : WorkspaceTabView
 
         var gardenCard = MetricCard("🌱  VƯỜN ĐANG QUẢN LÝ", _gardenCount);
         var deviceCard = MetricCard("📡  THIẾT BỊ", _deviceCount);
-        var onlineCard = MetricCard("●  ĐANG HOẠT ĐỘNG", _onlineCount);
-        var readingCard = MetricCard("◉  DỮ LIỆU MỚI NHẤT", _readingCount);
+        var pendingCard = MetricCard("◌  CHỜ KẾT NỐI", _pendingCount);
+        var readingCard = MetricCard("◉  THIẾT BỊ CÓ DỮ LIỆU", _readingCount);
         var metrics = new Grid
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
             RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) },
             ColumnSpacing = 12,
             RowSpacing = 12,
-            Children = { gardenCard, deviceCard, onlineCard, readingCard }
+            Children = { gardenCard, deviceCard, pendingCard, readingCard }
         };
         metrics.SetColumn(deviceCard, 1);
-        metrics.SetRow(onlineCard, 1);
+        metrics.SetRow(pendingCard, 1);
         metrics.SetRow(readingCard, 1);
         metrics.SetColumn(readingCard, 1);
 
@@ -115,7 +115,7 @@ public sealed class AdminOverviewPage : WorkspaceTabView
 
             _gardenCount.Text = gardens.Count.ToString();
             _deviceCount.Text = devices.Count.ToString();
-            _onlineCount.Text = devices.Count(d => string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) || string.Equals(d.Status, "Online", StringComparison.OrdinalIgnoreCase)).ToString();
+            _pendingCount.Text = devices.Count(d => string.Equals(d.Status, "Pending", StringComparison.OrdinalIgnoreCase)).ToString();
             _readingCount.Text = readings.Count.ToString();
             _status.Text = $"Cập nhật lúc {DateTime.Now:HH:mm}";
         }

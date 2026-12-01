@@ -25,7 +25,8 @@ public sealed class FarmManagerWorkspacePage : ContentPage
     private readonly List<Label> _tabIcons = [];
 
     public FarmManagerWorkspacePage(FarmerService farmerService, TelemetryHubService telemetryHub)
-        : this(IPlatformApplication.Current?.Services.GetService<AuthService>() ?? new AuthService(new HttpClient()), farmerService, telemetryHub)
+        : this(IPlatformApplication.Current?.Services.GetRequiredService<AuthService>()
+            ?? throw new InvalidOperationException("AuthService is not registered in the application services."), farmerService, telemetryHub)
     {
     }
 
@@ -35,7 +36,7 @@ public sealed class FarmManagerWorkspacePage : ContentPage
         _telemetryHub = telemetryHub;
         _api = FarmManagerApi.Resolve(authService);
         Title = "IGMS Quản lý vùng trồng";
-        BackgroundColor = Color.FromArgb("#F6F9F6");
+        MobileThemeStyler.BindThemeColor(this, BackgroundColorProperty, Color.FromArgb("#F6F9F6"), Color.FromArgb("#121812"));
         NavigationPage.SetHasNavigationBar(this, false);
 
         // Android: khi bàn phím mở, thu nhỏ vùng hiển thị (thay vì đẩy cả trang lên) để vẫn cuộn được tới các ô nhập phía dưới.
@@ -116,7 +117,7 @@ public sealed class FarmManagerWorkspacePage : ContentPage
                         VerticalOptions = LayoutOptions.Center,
                         Content = new Label
                         {
-                            Text = "🚪 Đăng xuất",
+                            Text = "⚙ Settings",
                             FontSize = 11,
                             FontAttributes = FontAttributes.Bold,
                             TextColor = Colors.White
@@ -125,13 +126,15 @@ public sealed class FarmManagerWorkspacePage : ContentPage
                         {
                             new TapGestureRecognizer
                             {
-                                Command = new Command(async () => await LogoutAsync())
+                                Command = new Command(async () => await SettingsNavigation.OpenAsync(this, showNotificationSettings: false))
                             }
                         }
                     }
                 }
             }
         };
+        var topBarGrid = (Grid)topBar.Content!;
+        topBarGrid.SetColumn(topBarGrid.Children[1], 1);
 
         Grid.SetColumn((BindableObject)topBar.Content!, 0);
 
@@ -169,6 +172,7 @@ public sealed class FarmManagerWorkspacePage : ContentPage
     {
         base.OnAppearing();
         await SwitchTabAsync(_currentTabIndex);
+        MobileThemeStyler.Apply(this);
     }
 
     private Border CreateBottomNavBar()
@@ -197,13 +201,14 @@ public sealed class FarmManagerWorkspacePage : ContentPage
         grid.Children.Add(CreateTabItem("💧", "Tưới", 5));
         grid.Children.Add(CreateTabItem("☰", "Thêm", 6));
 
-        return new Border
+        var bar = new Border
         {
             Stroke = Color.FromArgb("#E0ECE0"),
             StrokeThickness = 1,
-            BackgroundColor = Colors.White,
             Content = grid
         };
+        MobileThemeStyler.BindThemeColor(bar, Border.BackgroundColorProperty, Colors.White, Color.FromArgb("#202920"));
+        return bar;
     }
 
     private Border CreateTabItem(string icon, string title, int index)
@@ -256,46 +261,66 @@ public sealed class FarmManagerWorkspacePage : ContentPage
 
         _currentTabIndex = index;
 
-        // Update tab bar UI
-        for (int i = 0; i < _tabBorders.Count; i++)
+        ApplyTabSelection(index);
+
+        View? nextContent = index switch
         {
-            var isSelected = (i == index);
-            _tabBorders[i].BackgroundColor = isSelected ? Color.FromArgb("#E8F5E9") : Colors.Transparent;
-            _tabLabels[i].TextColor = isSelected ? Color.FromArgb("#1B5E20") : Color.FromArgb("#757575");
+            0 => _overviewView,
+            1 => _gardensView,
+            2 => _parcelsView,
+            3 => _devicesView,
+            4 => _telemetryView,
+            5 => _irrigationView,
+            6 => _moreView,
+            _ => null
+        };
+        if (nextContent is not null)
+        {
+            MobileThemeStyler.Apply(nextContent);
+            _bodyContainer.Content = nextContent;
         }
 
         // Switch body content
         switch (index)
         {
             case 0:
-                _bodyContainer.Content = _overviewView;
                 await _overviewView.RefreshDataAsync();
                 break;
             case 1:
-                _bodyContainer.Content = _gardensView;
                 await _gardensView.RefreshDataAsync();
                 break;
             case 2:
-                _bodyContainer.Content = _parcelsView;
                 await _parcelsView.RefreshDataAsync();
                 break;
             case 3:
-                _bodyContainer.Content = _devicesView;
                 await _devicesView.RefreshDataAsync();
                 break;
             case 4:
-                _bodyContainer.Content = _telemetryView;
                 await _telemetryView.RefreshDataAsync();
                 _telemetryView.StartAutoRefresh();
                 break;
             case 5:
-                _bodyContainer.Content = _irrigationView;
                 await _irrigationView.RefreshDataAsync();
                 break;
             case 6:
-                _bodyContainer.Content = _moreView;
                 await _moreView.RefreshDataAsync();
                 break;
+        }
+    }
+
+    private void ApplyTabSelection(int selectedIndex)
+    {
+        for (var i = 0; i < _tabBorders.Count; i++)
+        {
+            var selected = i == selectedIndex;
+            MobileThemeStyler.BindThemeColor(
+                _tabBorders[i], Border.BackgroundColorProperty,
+                selected ? Color.FromArgb("#E8F5E9") : Colors.Transparent,
+                selected ? Color.FromArgb("#2B412D") : Colors.Transparent);
+            MobileThemeStyler.BindThemeColor(
+                _tabLabels[i], Label.TextColorProperty,
+                selected ? Color.FromArgb("#1B5E20") : Color.FromArgb("#757575"),
+                selected ? Color.FromArgb("#A5D6A7") : Color.FromArgb("#AAB8AB"));
         }
     }
 
@@ -304,18 +329,9 @@ public sealed class FarmManagerWorkspacePage : ContentPage
         var confirm = await DisplayAlert("Đăng xuất", "Bạn có chắc chắn muốn đăng xuất khỏi phiên làm việc không?", "Đăng xuất", "Hủy");
         if (!confirm) return;
 
-        if (Navigation.NavigationStack.Count > 1)
-        {
-            await Navigation.PopToRootAsync();
-        }
-        else
-        {
-            var authService = IPlatformApplication.Current?.Services.GetService<AuthService>();
-            var farmerService = IPlatformApplication.Current?.Services.GetService<FarmerService>();
-            if (authService != null && farmerService != null)
-            {
-                Application.Current!.MainPage = new NavigationPage(new MainPage(authService, farmerService, _telemetryHub));
-            }
-        }
+        var authService = IPlatformApplication.Current?.Services.GetService<AuthService>();
+        var farmerService = IPlatformApplication.Current?.Services.GetService<FarmerService>();
+        if (authService is not null && farmerService is not null)
+            await MobileNavigation.ShowLoginAsync(authService, farmerService, _telemetryHub);
     }
 }

@@ -16,7 +16,7 @@ public abstract class RoleWorkspacePage : ContentPage
     private WorkspaceTab? _selectedTab;
     private bool _isVisible;
 
-    protected RoleWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle, IReadOnlyList<WorkspaceTab> tabs)
+    protected RoleWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle, IReadOnlyList<WorkspaceTab> tabs, bool showNotificationSettings)
     {
         _authService = authService;
         _farmerService = farmerService;
@@ -35,8 +35,8 @@ public abstract class RoleWorkspacePage : ContentPage
                 new Label { Text = roleSubtitle, FontSize = 11, TextColor = Color.FromArgb("#C8E6C9"), MaxLines = 1, LineBreakMode = LineBreakMode.TailTruncation }
             }
         };
-        var logoutButton = CreateLogoutButton();
-        Grid.SetColumn(logoutButton, 1);
+        var settingsButton = CreateSettingsButton(showNotificationSettings);
+        Grid.SetColumn(settingsButton, 1);
 
         var topBar = new Border
         {
@@ -50,7 +50,7 @@ public abstract class RoleWorkspacePage : ContentPage
                 Children =
                 {
                     roleHeading,
-                    logoutButton
+                    settingsButton
                 }
             }
         };
@@ -103,7 +103,7 @@ public abstract class RoleWorkspacePage : ContentPage
         base.OnDisappearing();
     }
 
-    private Border CreateLogoutButton()
+    private Border CreateSettingsButton(bool showNotificationSettings)
     {
         var button = new Border
         {
@@ -113,9 +113,9 @@ public abstract class RoleWorkspacePage : ContentPage
             Padding = new Thickness(10, 6),
             HorizontalOptions = LayoutOptions.End,
             VerticalOptions = LayoutOptions.Center,
-            Content = new Label { Text = "🚪 Đăng xuất", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White }
+            Content = new Label { Text = "⚙ Settings", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White }
         };
-        button.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await LogoutAsync()) });
+        button.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(async () => await SettingsNavigation.OpenAsync(this, showNotificationSettings)) });
         return button;
     }
 
@@ -160,12 +160,19 @@ public abstract class RoleWorkspacePage : ContentPage
 
         _selectedTab?.View.OnTabDeselected();
         _selectedTab = tab;
+        MobileThemeStyler.Apply(tab.View);
         _body.Content = tab.View;
         for (var i = 0; i < _tabBorders.Count; i++)
         {
             var selected = i == index;
-            _tabBorders[i].BackgroundColor = selected ? Color.FromArgb("#E8F5E9") : Colors.Transparent;
-            _tabLabels[i].TextColor = selected ? Color.FromArgb("#1B5E20") : Color.FromArgb("#757575");
+            MobileThemeStyler.BindThemeColor(
+                _tabBorders[i], Border.BackgroundColorProperty,
+                selected ? Color.FromArgb("#E8F5E9") : Colors.Transparent,
+                selected ? Color.FromArgb("#2B412D") : Colors.Transparent);
+            MobileThemeStyler.BindThemeColor(
+                _tabLabels[i], Label.TextColorProperty,
+                selected ? Color.FromArgb("#1B5E20") : Color.FromArgb("#757575"),
+                selected ? Color.FromArgb("#A5D6A7") : Color.FromArgb("#AAB8AB"));
         }
         if (_isVisible)
             await tab.View.OnTabSelectedAsync();
@@ -176,10 +183,6 @@ public abstract class RoleWorkspacePage : ContentPage
         if (!await DisplayAlert("Đăng xuất", "Bạn có muốn kết thúc phiên làm việc này không?", "Đăng xuất", "Ở lại"))
             return;
         await _authService.LogoutAsync();
-        Application.Current!.MainPage = new NavigationPage(new MainPage(_authService, _farmerService, _telemetryHub))
-        {
-            BarBackgroundColor = Color.FromArgb("#1B5E20"),
-            BarTextColor = Colors.White
-        };
+        await MobileNavigation.ShowLoginAsync(_authService, _farmerService, _telemetryHub);
     }
 }

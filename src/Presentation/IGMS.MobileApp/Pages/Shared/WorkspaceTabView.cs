@@ -17,6 +17,7 @@ public static class WorkspaceDialogs
     public static Task<string> DisplayActionSheetAsync(string title, string cancel, string? destruction, params string[] buttons) => Host.DisplayActionSheet(title, cancel, destruction, buttons);
     public static Task<string?> DisplayPromptAsync(string title, string message, string? initialValue = null, string accept = "Đồng ý", string cancel = "Hủy", int maxLength = -1) =>
         Host.DisplayPromptAsync(title, message, initialValue: initialValue, accept: accept, cancel: cancel, maxLength: maxLength);
+    public static Task PushPageAsync(Page page) => Services.MobileThemeStyler.PushAsync(Host.Navigation, page);
 
     public static async Task<string?> ShowCardAsync(ContentView host, string title, View body, IReadOnlyList<WorkspaceDialogAction> actions, string? actionSectionTitle = null, bool inlineActions = false)
     {

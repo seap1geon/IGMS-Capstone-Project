@@ -57,26 +57,7 @@ public sealed class MainPage : ContentPage
         {
             var auth = await _authService.LoginAsync(EmailEntry.Text.Trim(), PasswordEntry.Text);
             PasswordEntry.Text = string.Empty;
-            var role = auth.User?.Roles.FirstOrDefault();
-            Page workspace = role switch
-            {
-                "SystemAdmin" => new AdminTabbedPage(_authService, _farmerService, _telemetryHub),
-                "FarmManager" => new FarmManagerWorkspacePage(_farmerService, _telemetryHub),
-                _ => new FarmerTabbedPage(_authService, _farmerService, _telemetryHub)
-            };
-
-            if (Application.Current != null)
-            {
-                Application.Current.MainPage = new NavigationPage(workspace)
-                {
-                    BarBackgroundColor = Color.FromArgb("#1B5E20"),
-                    BarTextColor = Colors.White
-                };
-            }
-            else if (Navigation != null)
-            {
-                await Navigation.PushAsync(workspace);
-            }
+            OpenWorkspace(auth.User?.Roles.FirstOrDefault());
         }
         catch (InvalidOperationException exception)
         {
@@ -93,6 +74,20 @@ public sealed class MainPage : ContentPage
         finally
         {
             SetLoading(false);
+        }
+    }
+
+    private void OpenWorkspace(string? role)
+    {
+        var workspace = WorkspacePageFactory.Create(role, _authService, _farmerService, _telemetryHub);
+
+        if (Application.Current is not null)
+        {
+            Application.Current.MainPage = MobileNavigation.CreateRoot(workspace);
+        }
+        else if (Navigation is not null)
+        {
+            MainThread.BeginInvokeOnMainThread(async () => await MobileThemeStyler.PushAsync(Navigation, workspace));
         }
     }
 
