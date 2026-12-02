@@ -34,14 +34,16 @@
         tabIrrigation: $("tab-irrigation"),
         tabLight: $("tab-light"),
         irrigationStatusBadge: $("modal-irrigation-status-badge"),
-        presets: modalEl.querySelectorAll(".duration-preset-btn"),
+        durationControls: $("modal-irrigation-duration-controls"),
+        durationSelect: $("modal-irrigation-duration-select"),
+        customGroup: $("modal-irrigation-custom-group"),
         customInput: $("modal-custom-duration-input"),
-        unitLabel: $("modal-unit-label"),
-        unitMenu: $("modal-unit-menu"),
-        lightPresets: modalEl.querySelectorAll(".light-preset-btn"),
+        unitSelect: $("modal-custom-duration-unit"),
+        lightDurationControls: $("modal-light-duration-controls"),
+        lightDurationSelect: $("modal-light-duration-select"),
+        lightCustomGroup: $("modal-light-custom-group"),
         customLightInput: $("modal-custom-light-input"),
-        lightUnitLabel: $("modal-light-unit-label"),
-        lightUnitMenu: $("modal-light-unit-menu"),
+        lightUnitSelect: $("modal-custom-light-unit"),
         inputLuxLow: $("input-cfg-lux-low"),
         inputLuxHigh: $("input-cfg-lux-high"),
         btnSaveLightThreshold: $("btn-save-light-threshold"),
@@ -324,59 +326,56 @@
         updateLightUi(isNodeLedOn(node, card), light, card);
     }
 
-    function syncDuration(rawValue, rawUnit) {
-        const unit = rawUnit === "sec" ? "sec" : "min";
-        let num = parseInt(rawValue, 10);
-        if (unit === "min") {
-            num = Math.min(Math.max(Number.isNaN(num) ? 1 : num, 1), Math.max(1, Math.floor(maxDurationSec / 60)));
-            state.duration = num * 60;
-        } else {
-            num = Math.min(Math.max(Number.isNaN(num) ? 5 : num, 5), maxDurationSec);
-            state.duration = num;
-        }
-        state.unit = unit;
+    const maxMinutes = Math.max(1, Math.floor(maxDurationSec / 60));
+    const maxLightSec = Math.max(3600, maxDurationSec);
+    const maxLightMin = Math.max(60, Math.floor(maxLightSec / 60));
 
-        if (DOM.customInput) DOM.customInput.value = num;
-        if (DOM.unitLabel) DOM.unitLabel.textContent = unit === "sec" ? "Giây" : "Phút";
-        modalEl.querySelectorAll(".btn-unit-choice").forEach(btn => {
-            const match = btn.dataset.unit === unit;
-            btn.classList.toggle("active", match);
-            btn.querySelector(".unit-check-icon")?.classList.toggle("d-none", !match);
-        });
-        DOM.presets.forEach(btn => {
-            const value = parseInt(btn.dataset.val, 10);
-            const seconds = btn.dataset.unit === "min" ? value * 60 : value;
-            btn.classList.toggle("active", seconds === state.duration);
-        });
-        renderFooterButtons();
+    const irrigationDurationCtrl = window.igmsCreateDurationController?.({
+        controlsEl: DOM.durationControls,
+        selectEl: DOM.durationSelect,
+        customGroupEl: DOM.customGroup,
+        inputEl: DOM.customInput,
+        unitEl: DOM.unitSelect,
+        minMin: 1,
+        maxMin: maxMinutes,
+        minSec: 5,
+        maxSec: maxDurationSec,
+        defaultMin: 10,
+        defaultSec: 30,
+        defaultUnit: "min",
+        onApply: (seconds, unit) => {
+            state.unit = unit;
+            state.duration = seconds;
+            renderFooterButtons();
+        }
+    });
+
+    const lightDurationCtrl = window.igmsCreateDurationController?.({
+        controlsEl: DOM.lightDurationControls,
+        selectEl: DOM.lightDurationSelect,
+        customGroupEl: DOM.lightCustomGroup,
+        inputEl: DOM.customLightInput,
+        unitEl: DOM.lightUnitSelect,
+        minMin: 1,
+        maxMin: maxLightMin,
+        minSec: 1,
+        maxSec: maxLightSec,
+        defaultMin: 15,
+        defaultSec: 30,
+        defaultUnit: "sec",
+        onApply: (seconds, unit) => {
+            state.lightUnit = unit;
+            state.lightDuration = seconds;
+            renderFooterButtons();
+        }
+    });
+
+    function syncDuration(rawValue, rawUnit, opts = {}) {
+        irrigationDurationCtrl?.sync(rawValue, rawUnit, opts);
     }
 
-    function syncLightDuration(rawValue, rawUnit) {
-        const unit = rawUnit === "min" ? "min" : "sec";
-        const maxMin = Math.max(1, Math.floor(maxDurationSec / 60));
-        let num = parseInt(rawValue, 10);
-        if (unit === "min") {
-            num = Math.min(Math.max(Number.isNaN(num) ? 15 : num, 1), maxMin);
-            state.lightDuration = num * 60;
-        } else {
-            num = Math.min(Math.max(Number.isNaN(num) ? 30 : num, 1), maxDurationSec);
-            state.lightDuration = num;
-        }
-        state.lightUnit = unit;
-
-        if (DOM.customLightInput) DOM.customLightInput.value = num;
-        if (DOM.lightUnitLabel) DOM.lightUnitLabel.textContent = unit === "min" ? "Phút" : "Giây";
-        DOM.lightUnitMenu?.querySelectorAll(".btn-light-unit-choice").forEach(btn => {
-            const match = btn.dataset.unit === unit;
-            btn.classList.toggle("active", match);
-            btn.querySelector(".light-unit-check-icon")?.classList.toggle("d-none", !match);
-        });
-        DOM.lightPresets.forEach(btn => {
-            const value = parseInt(btn.dataset.val, 10);
-            const seconds = btn.dataset.unit === "min" ? value * 60 : value;
-            btn.classList.toggle("active", seconds === state.lightDuration);
-        });
-        renderFooterButtons();
+    function syncLightDuration(rawValue, rawUnit, opts = {}) {
+        lightDurationCtrl?.sync(rawValue, rawUnit, opts);
     }
 
     /** Lô đang tạm dừng tưới để phòng bệnh: hiện thông báo, phải tích xác nhận mới bật được nút tưới. */
@@ -462,8 +461,8 @@
 
         fillReferences();
         syncLightThresholdUi(state.active, getCard(state.active.nodeId), true);
-        syncDuration(10, "min");
-        syncLightDuration(30, "sec");
+        syncDuration(10, "min", { isCustom: false, normalizeInput: true });
+        syncLightDuration(30, "sec", { isCustom: false, normalizeInput: true });
         renderModalSession();
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
@@ -673,7 +672,7 @@
         } finally {
             state.busy = false;
             DOM.btnSaveLightThreshold.disabled = false;
-            DOM.btnSaveLightThreshold.innerHTML = '<i class="bi bi-cloud-arrow-up-fill" aria-hidden="true"></i><span>Lưu &amp; Đồng bộ xuống ESP32</span>';
+            DOM.btnSaveLightThreshold.innerHTML = '<i class="bi bi-cloud-arrow-up-fill" aria-hidden="true"></i><span>Lưu &amp; Đồng bộ</span>';
         }
     }
 
@@ -695,20 +694,7 @@
         renderFooterButtons();
     });
 
-    DOM.presets.forEach(btn => btn.addEventListener("click", () => syncDuration(btn.dataset.val, btn.dataset.unit)));
     DOM.holdConfirm?.addEventListener("change", renderFooterButtons);
-    DOM.customInput?.addEventListener("input", () => syncDuration(DOM.customInput.value, state.unit));
-    DOM.unitMenu?.addEventListener("click", event => {
-        const btn = event.target.closest(".btn-unit-choice");
-        if (btn) syncDuration(DOM.customInput?.value || 10, btn.dataset.unit);
-    });
-
-    DOM.lightPresets.forEach(btn => btn.addEventListener("click", () => syncLightDuration(btn.dataset.val, btn.dataset.unit)));
-    DOM.customLightInput?.addEventListener("input", () => syncLightDuration(DOM.customLightInput.value, state.lightUnit));
-    DOM.lightUnitMenu?.addEventListener("click", event => {
-        const btn = event.target.closest(".btn-light-unit-choice");
-        if (btn) syncLightDuration(DOM.customLightInput?.value || 30, btn.dataset.unit);
-    });
     DOM.btnSaveLightThreshold?.addEventListener("click", () => void saveLightThreshold());
 
     DOM.btnStart?.addEventListener("click", () => void start());

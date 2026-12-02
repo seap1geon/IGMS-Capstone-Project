@@ -395,6 +395,78 @@
         }
     };
 
+    /**
+     * Controller dùng chung cho cụm chọn thời lượng ngang (Choices.js preset select + Tùy chỉnh inline).
+     * Giúp Farmer/Devices và FarmManager/Nodes dùng chung 1 luồng chuẩn hóa biên, sync Choices.js và sự kiện.
+     */
+    window.igmsCreateDurationController = config => {
+        function sync(rawVal, rawUnit, opts = {}) {
+            const unit = rawUnit === 'sec' ? 'sec' : 'min';
+            const isCustom = Boolean(opts.isCustom);
+            const normalizeInput = opts.normalizeInput !== false;
+            const minBound = unit === 'min' ? config.minMin : config.minSec;
+            const maxBound = unit === 'min' ? config.maxMin : config.maxSec;
+            const parsed = parseInt(rawVal, 10);
+            const fallback = Number.isFinite(parsed)
+                ? parsed
+                : (unit === 'min' ? config.defaultMin : config.defaultSec);
+            const clamped = Math.min(Math.max(fallback, minBound), maxBound);
+            const totalSeconds = unit === 'min' ? clamped * 60 : clamped;
+
+            config.controlsEl?.classList.toggle('is-custom', isCustom);
+            config.customGroupEl?.classList.toggle('d-none', !isCustom);
+
+            if (config.inputEl) {
+                config.inputEl.min = String(minBound);
+                config.inputEl.max = String(maxBound);
+                if (normalizeInput) config.inputEl.value = String(clamped);
+            }
+            if (config.unitEl) {
+                window.setChoicesValue(config.unitEl, unit);
+            }
+            if (config.selectEl) {
+                const targetKey = isCustom ? 'custom' : `${clamped}:${unit}`;
+                const hasOption = Array.from(config.selectEl.options).some(o => o.value === targetKey);
+                window.setChoicesValue(config.selectEl, hasOption ? targetKey : 'custom');
+            }
+
+            config.onApply?.(totalSeconds, unit);
+        }
+
+        const defaultCustomVal = config.defaultCustom ?? (config.defaultUnit === 'sec' ? config.defaultSec : config.defaultMin);
+        const getCurrentUnit = () => config.unitEl?.value || config.getUnit?.() || config.defaultUnit || 'min';
+
+        config.selectEl?.addEventListener('change', () => {
+            const val = config.selectEl.value;
+            if (val === 'custom') {
+                sync(config.inputEl?.value || defaultCustomVal, getCurrentUnit(), {
+                    isCustom: true,
+                    normalizeInput: true
+                });
+                config.inputEl?.focus();
+                config.inputEl?.select?.();
+                return;
+            }
+            const [numStr, unitStr] = val.split(':');
+            sync(numStr, unitStr, { isCustom: false, normalizeInput: true });
+        });
+
+        config.inputEl?.addEventListener('input', () => {
+            sync(config.inputEl.value, getCurrentUnit(), { isCustom: true, normalizeInput: false });
+        });
+        config.inputEl?.addEventListener('change', () => {
+            sync(config.inputEl.value, getCurrentUnit(), { isCustom: true, normalizeInput: true });
+        });
+        config.unitEl?.addEventListener('change', () => {
+            sync(config.inputEl?.value || defaultCustomVal, config.unitEl.value, {
+                isCustom: true,
+                normalizeInput: true
+            });
+        });
+
+        return { sync };
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
         igmsInitSelects(document);
         startObserver();

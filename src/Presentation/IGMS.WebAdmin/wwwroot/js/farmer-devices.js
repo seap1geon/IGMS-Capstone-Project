@@ -21,8 +21,10 @@
         activeModalDeviceCode: null,
         modalSelectedRelay: 1,
         modalSelectedLightDuration: 30,
+        modalSelectedLightUnit: "sec",
         ledStates: {},
         modalSelectedDuration: 600, // 10 mins default
+        modalSelectedUnit: "min",
         isBusy: false,
         deadlines: {}, // deviceCode -> timestamp ms
         totalDurations: {} // deviceCode -> total duration in seconds
@@ -79,18 +81,22 @@
         inputLuxHigh: document.getElementById("input-cfg-lux-high"),
         modalLightRuleNote: document.getElementById("modal-light-rule-note"),
         btnSaveLightThreshold: document.getElementById("btn-save-light-threshold"),
-        lightDurationPresets: document.querySelectorAll("#manualControlModal .light-preset-btn"),
+        modalLightDurationControls: document.getElementById("modal-light-duration-controls"),
+        modalLightDurationSelect: document.getElementById("modal-light-duration-select"),
+        modalLightCustomGroup: document.getElementById("modal-light-custom-group"),
+        modalCustomLightInput: document.getElementById("modal-custom-light-input"),
+        modalLightUnitSelect: document.getElementById("modal-custom-light-unit"),
         modalRefTime: document.getElementById("modal-ref-time"),
         modalRefSoil: document.getElementById("modal-ref-soil"),
         modalRefSoilBadge: document.getElementById("modal-ref-soil-badge"),
         modalRefTemp: document.getElementById("modal-ref-temp"),
         modalRefTempBadge: document.getElementById("modal-ref-temp-badge"),
         modalDurationLabel: document.getElementById("modal-duration-label"),
-        modalDurationPresets: document.querySelectorAll("#manualControlModal .duration-preset-btn"),
+        modalDurationControls: document.getElementById("modal-irrigation-duration-controls"),
+        modalDurationSelect: document.getElementById("modal-irrigation-duration-select"),
+        modalCustomGroup: document.getElementById("modal-irrigation-custom-group"),
         modalCustomInput: document.getElementById("modal-custom-duration-input"),
-        modalUnitBtn: document.getElementById("modal-unit-dropdown-btn"),
-        modalUnitLabel: document.getElementById("modal-unit-label"),
-        modalUnitMenu: document.getElementById("modal-unit-menu"),
+        modalUnitSelect: document.getElementById("modal-custom-duration-unit"),
         modalSwitchBadge: document.getElementById("modal-switch-mode-badge"),
         switchCardManual: document.getElementById("switch-mode-manual-card"),
         switchCardOff: document.getElementById("switch-mode-off-card"),
@@ -846,8 +852,9 @@
             DOM.modalSafetyAlert.classList.toggle("d-none", state.manualEnabled);
         }
 
-        // Duration presets reset
-        syncModalDuration(10, "min");
+        // Duration dropdowns & custom inline reset
+        syncModalDuration(10, "min", { isCustom: false, normalizeInput: true });
+        syncModalLightDuration(30, "sec", { isCustom: false, normalizeInput: true });
 
         // Update 3-Way Hardware Switch status in Modal (also enforces remote start lock)
         updateModalSwitchMode(device.switchMode || "AUTO");
@@ -975,58 +982,72 @@
         syncModalStartButton();
     }
 
-    /**
-     * Sync Modal Duration Presets and Custom Inputs
-     */
-    function syncModalDuration(numVal, unitVal) {
-        let num = parseInt(numVal, 10);
-        let unit = unitVal === "sec" ? "sec" : "min";
-        state.modalSelectedUnit = unit;
-
-        if (unit === "min") {
-            if (isNaN(num) || num < 1) num = 1;
-            if (num > 45) num = 45;
-            state.modalSelectedDuration = num * 60;
+    function renderModalStartButtonLabel() {
+        if (!DOM.modalBtnStart) return;
+        const isLed = state.modalSelectedRelay === 3;
+        const durSec = isLed
+            ? (state.modalSelectedLightDuration || 30)
+            : (state.modalSelectedDuration || 600);
+        const shortDur = formatShortDuration(durSec);
+        if (isLed) {
+            DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật Đèn LED (${shortDur})`;
         } else {
-            if (isNaN(num) || num < 5) num = 5;
-            if (num > 2700) num = 2700;
-            state.modalSelectedDuration = num;
+            DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${shortDur})`;
         }
+    }
 
-        if (DOM.modalCustomInput) DOM.modalCustomInput.value = num;
-        if (DOM.modalUnitLabel) DOM.modalUnitLabel.textContent = unit === "sec" ? "Giây" : "Phút";
-
-        // Update dropdown item active status & checkmark
-        const unitChoices = document.querySelectorAll(".btn-unit-choice");
-        unitChoices.forEach(btn => {
-            const isMatch = btn.dataset.unit === unit;
-            btn.classList.toggle("active", isMatch);
-            const check = btn.querySelector(".unit-check-icon");
-            if (check) check.classList.toggle("d-none", !isMatch);
-        });
-
-        if (DOM.modalDurationLabel) {
-            DOM.modalDurationLabel.textContent = formatDurationLabel(state.modalSelectedDuration);
-        }
-
-        if (DOM.modalBtnStart) {
-            const shortDur = formatShortDuration(state.modalSelectedDuration);
-            if (state.modalSelectedRelay === 3) {
-                DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật đèn LED (${shortDur})`;
-            } else {
-                DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1"></i>Bắt đầu tưới (${shortDur})`;
+    const irrigationDurationCtrl = window.igmsCreateDurationController?.({
+        controlsEl: DOM.modalDurationControls,
+        selectEl: DOM.modalDurationSelect,
+        customGroupEl: DOM.modalCustomGroup,
+        inputEl: DOM.modalCustomInput,
+        unitEl: DOM.modalUnitSelect,
+        minMin: 1,
+        maxMin: 45,
+        minSec: 5,
+        maxSec: 2700,
+        defaultMin: 10,
+        defaultSec: 30,
+        defaultUnit: "min",
+        onApply: (seconds, unit) => {
+            state.modalSelectedUnit = unit;
+            state.modalSelectedDuration = seconds;
+            if (DOM.modalDurationLabel) {
+                DOM.modalDurationLabel.textContent = formatDurationLabel(seconds);
             }
+            renderModalStartButtonLabel();
         }
+    });
 
-        // Update presets active class
-        if (DOM.modalDurationPresets) {
-            DOM.modalDurationPresets.forEach(btn => {
-                const val = parseInt(btn.dataset.val, 10);
-                const u = btn.dataset.unit;
-                const sec = u === "min" ? val * 60 : val;
-                btn.classList.toggle("active", sec === state.modalSelectedDuration);
-            });
+    const lightDurationCtrl = window.igmsCreateDurationController?.({
+        controlsEl: DOM.modalLightDurationControls,
+        selectEl: DOM.modalLightDurationSelect,
+        customGroupEl: DOM.modalLightCustomGroup,
+        inputEl: DOM.modalCustomLightInput,
+        unitEl: DOM.modalLightUnitSelect,
+        minMin: 1,
+        maxMin: 60,
+        minSec: 1,
+        maxSec: 3600,
+        defaultMin: 15,
+        defaultSec: 30,
+        defaultUnit: "sec",
+        onApply: (seconds, unit) => {
+            state.modalSelectedLightUnit = unit;
+            state.modalSelectedLightDuration = seconds;
+            if (DOM.labelQuickLightOn) {
+                DOM.labelQuickLightOn.textContent = `Bật Đèn LED (${formatShortDuration(seconds)})`;
+            }
+            renderModalStartButtonLabel();
         }
+    });
+
+    function syncModalDuration(numVal, unitVal, opts = {}) {
+        irrigationDurationCtrl?.sync(numVal, unitVal, opts);
+    }
+
+    function syncModalLightDuration(numVal, unitVal, opts = {}) {
+        lightDurationCtrl?.sync(numVal, unitVal, opts);
     }
 
     /**
@@ -1175,39 +1196,11 @@
             });
         }
 
-        // 6. Modal Presets click
-        if (DOM.modalDurationPresets) {
-            DOM.modalDurationPresets.forEach(btn => {
-                btn.addEventListener("click", function () {
-                    syncModalDuration(this.dataset.val, this.dataset.unit);
-                });
-            });
-        }
-
-        // 7. Modal Custom Input
-        if (DOM.modalCustomInput) {
-            DOM.modalCustomInput.addEventListener("input", function () {
-                syncModalDuration(this.value, state.modalSelectedUnit || "min");
-            });
-        }
-
-        // 8. Modal Unit Dropdown choice click
-        if (DOM.modalUnitMenu) {
-            DOM.modalUnitMenu.addEventListener("click", function (e) {
-                const btn = e.target.closest(".btn-unit-choice");
-                if (!btn) return;
-                syncModalDuration(DOM.modalCustomInput?.value || 10, btn.dataset.unit);
-            });
-        }
-
-        // 8b. Chuyển đổi Tab (Tưới Nước vs Đèn LED)
+        // 6–8. Chuyển đổi Tab (Tưới Nước vs Đèn LED; sự kiện chọn thời lượng đã gắn bởi window.igmsCreateDurationController)
         if (DOM.tabIrrigation) {
             DOM.tabIrrigation.addEventListener("click", function () {
                 state.modalSelectedRelay = 1;
-                const durLabel = formatShortDuration(state.modalSelectedDuration);
-                if (DOM.modalBtnStart) {
-                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-droplet-fill me-1.5"></i>Bắt đầu tưới (${durLabel})`;
-                }
+                renderModalStartButtonLabel();
                 const dev = state.devices.find(d => d.deviceCode === state.activeModalDeviceCode);
                 const remSec = remaining(state.activeModalDeviceCode);
                 const isPumpOn = remSec > 0 || dev?.pumpStatus === "ON";
@@ -1223,72 +1216,10 @@
         if (DOM.tabLight) {
             DOM.tabLight.addEventListener("click", function () {
                 state.modalSelectedRelay = 3;
-                const durLabel = formatShortDuration(state.modalSelectedLightDuration || 30);
-                if (DOM.modalBtnStart) {
-                    DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1.5"></i>Bật Đèn LED (${durLabel})`;
-                }
+                renderModalStartButtonLabel();
                 const dev = state.devices.find(d => d.deviceCode === state.activeModalDeviceCode);
                 const isLedOn = isDeviceLedOn(dev);
                 updateModalLightUi(isLedOn, dev?.lightLux, dev);
-            });
-        }
-
-        // Custom Light Duration listener
-        const customLightInput = document.getElementById("modal-custom-light-input");
-        const lightUnitMenu = document.getElementById("modal-light-unit-menu");
-        const lightUnitLabel = document.getElementById("modal-light-unit-label");
-        let lightUnit = "sec";
-
-        function syncLightCustomDuration() {
-            let val = parseInt(customLightInput?.value, 10);
-            if (isNaN(val) || val < 1) val = 1;
-            state.modalSelectedLightDuration = lightUnit === "min" ? val * 60 : val;
-            const durLabel = formatShortDuration(state.modalSelectedLightDuration);
-            if (DOM.lightDurationPresets) {
-                DOM.lightDurationPresets.forEach(b => b.classList.remove("active"));
-            }
-            if (state.modalSelectedRelay === 3 && DOM.modalBtnStart) {
-                DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1.5"></i>Bật Đèn LED (${durLabel})`;
-            }
-        }
-
-        if (customLightInput) {
-            customLightInput.addEventListener("input", syncLightCustomDuration);
-        }
-
-        if (lightUnitMenu) {
-            lightUnitMenu.addEventListener("click", function (e) {
-                const btn = e.target.closest(".btn-light-unit-choice");
-                if (!btn) return;
-                lightUnit = btn.dataset.unit || "sec";
-                if (lightUnitLabel) lightUnitLabel.textContent = lightUnit === "min" ? "Phút" : "Giây";
-                lightUnitMenu.querySelectorAll(".btn-light-unit-choice").forEach(b => {
-                    b.classList.remove("active");
-                    const icon = b.querySelector(".light-unit-check-icon");
-                    if (icon) icon.classList.add("d-none");
-                });
-                btn.classList.add("active");
-                const icon = btn.querySelector(".light-unit-check-icon");
-                if (icon) icon.classList.remove("d-none");
-                syncLightCustomDuration();
-            });
-        }
-
-        // 8c. Light Duration Presets click
-        if (DOM.lightDurationPresets) {
-            DOM.lightDurationPresets.forEach(btn => {
-                btn.addEventListener("click", function () {
-                    DOM.lightDurationPresets.forEach(b => b.classList.remove("active"));
-                    this.classList.add("active");
-                    const val = parseInt(this.dataset.val, 10) || 30;
-                    const unit = this.dataset.unit || "sec";
-                    state.modalSelectedLightDuration = unit === "min" ? val * 60 : val;
-                    const durLabel = formatShortDuration(state.modalSelectedLightDuration);
-                    if (DOM.labelQuickLightOn) DOM.labelQuickLightOn.textContent = `Bật Đèn LED (${durLabel})`;
-                    if (state.modalSelectedRelay === 3 && DOM.modalBtnStart) {
-                        DOM.modalBtnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật Đèn LED (${durLabel})`;
-                    }
-                });
             });
         }
 
@@ -1382,7 +1313,7 @@
                 } finally {
                     state.isBusy = false;
                     DOM.btnSaveLightThreshold.disabled = false;
-                    DOM.btnSaveLightThreshold.innerHTML = `<i class="bi bi-cloud-arrow-up-fill text-warning" aria-hidden="true"></i><span>Lưu & Đồng bộ xuống ESP32</span>`;
+                    DOM.btnSaveLightThreshold.innerHTML = `<i class="bi bi-cloud-arrow-up-fill" aria-hidden="true"></i><span>Lưu &amp; Đồng bộ</span>`;
                 }
             });
         }
