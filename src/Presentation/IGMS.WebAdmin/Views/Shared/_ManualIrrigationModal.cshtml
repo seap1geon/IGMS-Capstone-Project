@@ -30,7 +30,8 @@
         padding-inline: 0.625rem !important;
     }
     #manualControlModal #modal-safety-alert:not(.d-none),
-    #manualControlModal #modal-switch-mode-alert:not(.d-none) {
+    #manualControlModal #modal-switch-mode-alert:not(.d-none),
+    #manualControlModal #modal-light-active-alert:not(.d-none) {
         display: flex;
     }
 
@@ -520,6 +521,14 @@
 
                     <!-- Tab Panel 2: Hệ Thống Đèn LED Quang Hợp (Relay 3 • GPIO 25) -->
                     <div class="tab-pane fade" id="panel-light" role="tabpanel" aria-labelledby="tab-light">
+                        <!-- Thông báo khi đèn LED đang bật sẵn (tự động dưới ngưỡng hoặc thủ công) -->
+                        <div id="modal-light-active-alert" class="alert alert-warning border-warning-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small d-none" role="status">
+                            <i class="bi bi-lightbulb-fill fs-5 text-warning flex-shrink-0" id="modal-light-active-alert-icon" aria-hidden="true"></i>
+                            <div id="modal-light-active-alert-text">
+                                Đèn LED hiện đang bật — có thể bấm <strong>Tắt Đèn</strong> nếu muốn ngắt.
+                            </div>
+                        </div>
+
                         <!-- Chọn thời lượng bật đèn -->
                         <div class="mb-2">
                             <div class="d-flex align-items-center justify-content-between mb-2">
@@ -584,22 +593,26 @@
                                 <div class="col-6">
                                     <label for="input-cfg-lux-low" class="form-label small text-muted mb-1" style="font-size: 0.72rem;">Bật đèn khi &lt; (Lux):</label>
                                     <div class="input-group input-group-sm lux-threshold-group">
-                                        <input type="number" inputmode="numeric" class="form-control text-center fw-bold" id="input-cfg-lux-low" value="200" min="10" max="10000" step="10">
+                                        <input type="number" inputmode="numeric" class="form-control text-center fw-bold" id="input-cfg-lux-low" value="200" min="10" max="99999" step="10">
                                         <span class="input-group-text bg-body-tertiary text-muted px-2">lx</span>
                                     </div>
                                 </div>
                                 <div class="col-6">
                                     <label for="input-cfg-lux-high" class="form-label small text-muted mb-1" style="font-size: 0.72rem;">Tắt đèn khi &ge; (Lux):</label>
                                     <div class="input-group input-group-sm lux-threshold-group">
-                                        <input type="number" inputmode="numeric" class="form-control text-center fw-bold" id="input-cfg-lux-high" value="500" min="50" max="50000" step="50">
+                                        <input type="number" inputmode="numeric" class="form-control text-center fw-bold" id="input-cfg-lux-high" value="500" min="11" max="100000" step="50">
                                         <span class="input-group-text bg-body-tertiary text-muted px-2">lx</span>
                                     </div>
                                 </div>
                             </div>
                             <button type="button" class="btn btn-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold w-100 rounded-pill py-2 shadow-xs modal-icon-label justify-content-center" id="btn-save-light-threshold" style="font-size: 0.85rem;">
-                                <i class="bi bi-cloud-arrow-up-fill"></i>
+                                <i class="bi bi-cloud-arrow-up-fill" aria-hidden="true"></i>
                                 <span>Lưu &amp; Đồng bộ xuống ESP32</span>
                             </button>
+                            <div class="small text-muted mt-2 modal-icon-label" id="modal-light-rule-note" role="status" style="font-size: 0.74rem;">
+                                <i class="bi bi-magic text-success" aria-hidden="true"></i>
+                                <span>Tự động: Bật khi &lt; 200 lx, Tắt khi &ge; 500 lx</span>
+                            </div>
                         </div>
                     </div>
                 </div>

@@ -615,18 +615,25 @@ public partial class FarmManagerController : Controller
                 device.HardwareSwitchMode,
                 device.HardwareLightStatus,
                 device.HardwarePumpStatus,
-                device.HardwareStateUpdatedAt
+                device.HardwareStateUpdatedAt,
+                device.LightThresholdLow,
+                device.LightThresholdHigh,
+                device.IsAutoLightEnabled
             })
             .ToDictionaryAsync(device => device.Id);
         foreach (var node in nodeModels)
         {
             if (!deviceStates.TryGetValue(node.Id, out var deviceState)) continue;
+            var (lightLow, lightHigh) = DeviceConfigPayloads.NormalizeLightThresholds(deviceState.LightThresholdLow, deviceState.LightThresholdHigh);
             node.AppliedRuleId = deviceState.IrrigationRuleId;
             node.AppliedRuleName = deviceState.RuleName;
             node.SwitchMode = MonitoringRules.NormalizeSwitchMode(deviceState.HardwareSwitchMode) ?? "AUTO";
             node.LightStatus = MonitoringRules.NormalizeRelayStatus(deviceState.HardwareLightStatus) ?? "OFF";
             node.HardwarePumpStatus = deviceState.HardwarePumpStatus;
             node.HardwareStateUpdatedAt = deviceState.HardwareStateUpdatedAt;
+            node.LightThresholdLow = lightLow;
+            node.LightThresholdHigh = lightHigh;
+            node.IsAutoLightEnabled = deviceState.IsAutoLightEnabled;
         }
 
         ViewBag.SelectedGardenId = gardenId;
@@ -1158,20 +1165,17 @@ public partial class FarmManagerController : Controller
         {
             try
             {
-                var configPayload = new
-                {
-                    rule_id = rule.Id,
-                    device_id = device.DeviceCode,
-                    dry_threshold = rule.DryThreshold,
-                    wet_threshold = rule.WetThreshold,
-                    pump_time_sec = rule.PumpDurationSeconds,
-                    cooldown_sec = rule.CooldownSeconds,
-                    is_auto = rule.IsEnabled && !heldDeviceIds.Contains(device.Id),
-                    light_threshold_low = rule.LightThresholdLow > 0 ? rule.LightThresholdLow : 200.0,
-                    light_threshold_high = rule.LightThresholdHigh > 0 ? rule.LightThresholdHigh : 500.0,
-                    is_auto_light = rule.IsAutoLightEnabled,
-                    updated_at = DateTime.UtcNow.ToString("o")
-                };
+                var configPayload = DeviceConfigPayloads.ForRule(
+                    rule.Id,
+                    device.DeviceCode,
+                    rule.DryThreshold,
+                    rule.WetThreshold,
+                    rule.PumpDurationSeconds,
+                    rule.CooldownSeconds,
+                    rule.IsEnabled && !heldDeviceIds.Contains(device.Id),
+                    device.LightThresholdLow,
+                    device.LightThresholdHigh,
+                    device.IsAutoLightEnabled);
                 await _mqttService.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, configPayload);
                 _logger.LogInformation("Đã đồng bộ cấu hình quy tắc {RuleId} qua MQTT xuống thiết bị {DeviceId}", rule.Id, device.DeviceCode);
             }
@@ -1190,20 +1194,17 @@ public partial class FarmManagerController : Controller
     {
         try
         {
-            var configPayload = new
-            {
-                rule_id = rule.Id,
-                device_id = device.DeviceCode,
-                dry_threshold = rule.DryThreshold,
-                wet_threshold = rule.WetThreshold,
-                pump_time_sec = rule.PumpDurationSeconds,
-                cooldown_sec = rule.CooldownSeconds,
-                is_auto = false,
-                light_threshold_low = rule.LightThresholdLow > 0 ? rule.LightThresholdLow : 200.0,
-                light_threshold_high = rule.LightThresholdHigh > 0 ? rule.LightThresholdHigh : 500.0,
-                is_auto_light = false,
-                updated_at = DateTime.UtcNow.ToString("o")
-            };
+            var configPayload = DeviceConfigPayloads.ForRule(
+                rule.Id,
+                device.DeviceCode,
+                rule.DryThreshold,
+                rule.WetThreshold,
+                rule.PumpDurationSeconds,
+                rule.CooldownSeconds,
+                isAuto: false,
+                device.LightThresholdLow,
+                device.LightThresholdHigh,
+                device.IsAutoLightEnabled);
             await _mqttService.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, configPayload);
             _logger.LogInformation("Đã gửi lệnh tắt quy tắc {RuleId} trước khi bỏ thiết bị {DeviceCode}", rule.Id, device.DeviceCode);
         }

@@ -1,3 +1,4 @@
+using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
 using IGMS.Domain.Ginseng;
@@ -284,7 +285,16 @@ public sealed class GinsengIrrigationService : IGinsengIrrigationService
         var ids = deviceIds.ToList();
         var devices = await _db.Devices.AsNoTracking()
             .Where(device => ids.Contains(device.Id) && !device.IsDeleted && device.IrrigationRuleId != null)
-            .Select(device => new { device.Id, device.DeviceCode, device.GardenId, Rule = device.IrrigationRule! })
+            .Select(device => new
+            {
+                device.Id,
+                device.DeviceCode,
+                device.GardenId,
+                device.LightThresholdLow,
+                device.LightThresholdHigh,
+                device.IsAutoLightEnabled,
+                Rule = device.IrrigationRule!
+            })
             .ToListAsync(cancellationToken);
         var heldIds = await _db.IrrigationHolds.AsNoTracking()
             .Where(hold => hold.EndedAt == null && ids.Contains(hold.DeviceId))
@@ -296,17 +306,17 @@ public sealed class GinsengIrrigationService : IGinsengIrrigationService
             var rule = device.Rule;
             try
             {
-                await _mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, new
-                {
-                    rule_id = rule.Id,
-                    device_id = device.DeviceCode,
-                    dry_threshold = rule.DryThreshold,
-                    wet_threshold = rule.WetThreshold,
-                    pump_time_sec = rule.PumpDurationSeconds,
-                    cooldown_sec = rule.CooldownSeconds,
-                    is_auto = rule.IsEnabled && !heldIds.Contains(device.Id),
-                    updated_at = DateTime.UtcNow.ToString("o")
-                }, cancellationToken);
+                await _mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, DeviceConfigPayloads.ForRule(
+                    rule.Id,
+                    device.DeviceCode,
+                    rule.DryThreshold,
+                    rule.WetThreshold,
+                    rule.PumpDurationSeconds,
+                    rule.CooldownSeconds,
+                    rule.IsEnabled && !heldIds.Contains(device.Id),
+                    device.LightThresholdLow,
+                    device.LightThresholdHigh,
+                    device.IsAutoLightEnabled), cancellationToken);
                 syncedRuleIds.Add(rule.Id);
             }
             catch (Exception exception)

@@ -29,6 +29,8 @@
         refLight: $("modal-ref-light"),
         refLightBadge: $("modal-ref-light-badge"),
         lightStatusBadge: $("modal-light-status-badge"),
+        lightActiveAlert: $("modal-light-active-alert"),
+        lightActiveAlertText: $("modal-light-active-alert-text"),
         tabIrrigation: $("tab-irrigation"),
         tabLight: $("tab-light"),
         irrigationStatusBadge: $("modal-irrigation-status-badge"),
@@ -157,12 +159,34 @@
         return { text: "Cực nóng (> 32°C)", cls: "bg-danger-subtle text-danger" };
     }
 
-    function lightAssessment(val) {
+    function getLightThresholds(node, card) {
+        const activeCard = card || (node ? getCard(node.nodeId) : null);
+        const rawLow = Number(activeCard?.dataset.lightLow);
+        const rawHigh = Number(activeCard?.dataset.lightHigh);
+        const low = Number.isFinite(rawLow) && rawLow >= 10 && rawLow <= 100000 ? rawLow : 200;
+        const high = Number.isFinite(rawHigh) && rawHigh > low && rawHigh <= 100000 ? rawHigh : Math.max(500, low + 100);
+        const autoLight = activeCard?.dataset.autoLight !== "0";
+        return { low, high, autoLight };
+    }
+
+    function lightAssessment(val, low = 200, high = 500) {
         if (val == null) return { text: "Chưa có dữ liệu", cls: "bg-secondary-subtle text-secondary" };
-        if (val < 200) return { text: "Thiếu sáng (< 200 lx)", cls: "bg-warning-subtle text-warning-emphasis" };
-        if (val < 500) return { text: "Ánh sáng dịu (200-500 lx)", cls: "bg-info-subtle text-info-emphasis" };
-        if (val <= 4000) return { text: "Quang hợp tốt (> 500 lx)", cls: "bg-success-subtle text-success" };
-        return { text: "Nắng gắt (> 4000 lx)", cls: "bg-danger-subtle text-danger" };
+        const hot = Math.max(4000, high);
+        if (val < low) return { text: `Thiếu sáng (< ${low} lx)`, cls: "bg-warning-subtle text-warning-emphasis" };
+        if (val < high) return { text: `Ánh sáng dịu (${low}-${high} lx)`, cls: "bg-info-subtle text-info-emphasis" };
+        if (val <= hot) return { text: `Quang hợp tốt (> ${high} lx)`, cls: "bg-success-subtle text-success" };
+        return { text: `Nắng gắt (> ${hot} lx)`, cls: "bg-danger-subtle text-danger" };
+    }
+
+    function syncLightThresholdUi(node, card, overwriteInputs = false) {
+        const { low, high } = getLightThresholds(node, card);
+        if (overwriteInputs) {
+            if (DOM.inputLuxLow) DOM.inputLuxLow.value = String(low);
+            if (DOM.inputLuxHigh) DOM.inputLuxHigh.value = String(high);
+        }
+        if (DOM.lightRuleNote) {
+            DOM.lightRuleNote.innerHTML = `<i class="bi bi-magic text-success" aria-hidden="true"></i><span>Tự động: Bật khi &lt; ${low} lx, Tắt khi &ge; ${high} lx</span>`;
+        }
     }
 
     function toast(message, type) {
@@ -221,7 +245,7 @@
         }
     }
 
-    function updateLightUi(isLedOn) {
+    function updateLightUi(isLedOn, lux = null, card = null) {
         if (DOM.lightStatusBadge) {
             if (isLedOn) {
                 DOM.lightStatusBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 small fw-bold d-block text-truncate";
@@ -229,6 +253,19 @@
             } else {
                 DOM.lightStatusBadge.className = "badge bg-light text-secondary border rounded-pill px-2 py-0.5 small d-block text-truncate";
                 DOM.lightStatusBadge.innerHTML = `<i class="bi bi-lightbulb text-muted me-1"></i>Đèn: TẮT (D25)`;
+            }
+        }
+        if (DOM.lightActiveAlert) {
+            const node = state.active;
+            const activeCard = card || (node ? getCard(node.nodeId) : null);
+            const { low, autoLight } = getLightThresholds(node, activeCard);
+            const swMode = getActiveSwitchMode(node, activeCard);
+            const isAutoBelowThreshold = autoLight && swMode === "AUTO" && lux != null && Number(lux) < low;
+            DOM.lightActiveAlert.classList.toggle("d-none", !isLedOn);
+            if (isLedOn && DOM.lightActiveAlertText) {
+                DOM.lightActiveAlertText.innerHTML = isAutoBelowThreshold
+                    ? `<strong>Đèn LED đang BẬT tự động</strong> vì ánh sáng thực tế (${Math.round(Number(lux))} lx) đang dưới ngưỡng bật (&lt; ${low} lx). Không cần bật thủ công; hãy bấm <strong>Tắt Đèn</strong> nếu muốn ngắt.`
+                    : `<strong>Đèn LED đang BẬT</strong> (Chân D25) — không cần gửi lệnh bật lại, hãy bấm <strong>Tắt Đèn</strong> nếu muốn ngắt.`;
             }
         }
         if (state.relay === 3) renderFooterButtons();
@@ -253,10 +290,11 @@
         const soil = readNumber(`live-soil-${node.nodeId}`);
         const temp = readNumber(`live-temp-${node.nodeId}`);
         const light = readInteger(`live-light-${node.nodeId}`);
+        const card = getCard(node.nodeId);
+        const { low: lightLow, high: lightHigh } = getLightThresholds(node, card);
         const soilState = soilAssessment(soil);
         const tempState = tempAssessment(temp);
-        const lightState = lightAssessment(light);
-        const card = getCard(node.nodeId);
+        const lightState = lightAssessment(light, lightLow, lightHigh);
         const seen = card?.dataset.lastSeen;
 
         if (DOM.refSoil) DOM.refSoil.textContent = soil != null ? `${soil.toFixed(1)}%` : "—%";
@@ -283,7 +321,7 @@
         }
 
         updateSwitchMode(card?.dataset.switchMode || "AUTO");
-        updateLightUi(isNodeLedOn(node, card));
+        updateLightUi(isNodeLedOn(node, card), light, card);
     }
 
     function syncDuration(rawValue, rawUnit) {
@@ -357,8 +395,14 @@
         const node = state.active;
         const card = node ? getCard(node.nodeId) : null;
         const switchBlocked = switchBlocksRemoteStart(node, card);
+        const ledBlocked = state.relay === 3 && isNodeLedOn(node, card);
         if (DOM.btnStart) {
-            DOM.btnStart.disabled = state.busy || holdBlocksStart() || switchBlocked;
+            DOM.btnStart.disabled = state.busy || holdBlocksStart() || switchBlocked || ledBlocked;
+            if (ledBlocked) {
+                DOM.btnStart.setAttribute("title", "Đèn LED hiện đang BẬT trên thiết bị, không thể bật thủ công thêm.");
+            } else {
+                DOM.btnStart.removeAttribute("title");
+            }
             if (state.relay === 3) {
                 DOM.btnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật Đèn LED (${formatShortDuration(state.lightDuration)})`;
             } else {
@@ -417,6 +461,7 @@
         DOM.safetyAlert?.classList.add("d-none");
 
         fillReferences();
+        syncLightThresholdUi(state.active, getCard(state.active.nodeId), true);
         syncDuration(10, "min");
         syncLightDuration(30, "sec");
         renderModalSession();
@@ -439,7 +484,7 @@
             }
             if (button) {
                 const label = button.querySelector("span");
-                if (label) label.textContent = isActive ? "Đang tưới" : "Điều khiển tưới";
+                if (label) label.textContent = isActive ? "Đang tưới" : "Điều khiển thiết bị";
             }
         });
     }
@@ -506,12 +551,18 @@
     async function start() {
         const node = state.active;
         if (!node || state.busy) return;
-        const swMode = getActiveSwitchMode(node);
+        const card = getCard(node.nodeId);
+        const swMode = getActiveSwitchMode(node, card);
         if (swMode === "OFF" || swMode === "MANUAL") {
             toast(`Công tắc tủ điện đang ở nấc ${swMode === "OFF" ? "TẮT" : "THỦ CÔNG"} — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.`, "warning");
             return;
         }
         const relayId = state.relay;
+        if (relayId === 3 && isNodeLedOn(node, card)) {
+            toast("Đèn LED hiện đang BẬT trên thiết bị — không thể bật thủ công thêm.", "warning");
+            renderFooterButtons();
+            return;
+        }
         const duration = relayId === 3 ? state.lightDuration : state.duration;
         state.busy = true;
         if (DOM.btnStart) {
@@ -520,15 +571,15 @@
         }
         try {
             await sendCommand("ON", duration, relayId);
-            const card = getCard(node.nodeId);
+            const activeCard = getCard(node.nodeId);
             if (relayId === 3) {
-                if (card) card.dataset.lightStatus = "ON";
-                updateLightUi(true);
+                if (activeCard) activeCard.dataset.lightStatus = "ON";
+                updateLightUi(true, readInteger(`live-light-${node.nodeId}`), activeCard);
                 toast(`Đã gửi lệnh bật đèn LED cho ${node.deviceCode} (${formatDurationLabel(duration)}).`, "success");
             } else {
                 state.sessions[deviceKey(node.gardenId, node.deviceCode)] = { deadline: Date.now() + duration * 1000, total: duration };
                 saveSessions();
-                if (card) card.dataset.pumpStatus = "ON";
+                if (activeCard) activeCard.dataset.pumpStatus = "ON";
                 tick();
                 toast(`Đã gửi lệnh bật tưới cho ${node.deviceCode} (${formatDurationLabel(duration)}).`, "success");
             }
@@ -553,7 +604,7 @@
             const card = getCard(node.nodeId);
             if (relayId === 3) {
                 if (card) card.dataset.lightStatus = "OFF";
-                updateLightUi(false);
+                updateLightUi(false, readInteger(`live-light-${node.nodeId}`), card);
                 toast(`Đã gửi lệnh tắt đèn LED cho ${node.deviceCode}.`, "info");
             } else {
                 delete state.sessions[deviceKey(node.gardenId, node.deviceCode)];
@@ -575,10 +626,10 @@
         const node = state.active;
         if (!node || !DOM.btnSaveLightThreshold || state.busy) return;
 
-        const low = parseFloat(DOM.inputLuxLow?.value || "") || 200;
-        const high = parseFloat(DOM.inputLuxHigh?.value || "") || 500;
-        if (low < 10 || high > 100000 || low >= high) {
-            toast(`Ngưỡng bật phải nhỏ hơn ngưỡng tắt (từ 10 - 100.000 lx, hiện tại >= ${high} lx)!`, "warning");
+        const low = parseFloat(DOM.inputLuxLow?.value);
+        const high = parseFloat(DOM.inputLuxHigh?.value);
+        if (!Number.isFinite(low) || !Number.isFinite(high) || low < 10 || high > 100000 || low >= high) {
+            toast("Ngưỡng không hợp lệ (Ngưỡng bật phải nhỏ hơn ngưỡng tắt, từ 10 - 100.000 lx)!", "warning");
             return;
         }
 
@@ -608,16 +659,21 @@
                 throw new Error(body?.message || "Không thể đồng bộ cấu hình ngưỡng ánh sáng.");
             }
 
-            if (DOM.lightRuleNote) {
-                DOM.lightRuleNote.innerHTML = `<i class="bi bi-magic me-1 text-success"></i>Tự động: Bật khi &lt; ${low} lx, Tắt khi &ge; ${high} lx`;
+            const card = getCard(node.nodeId);
+            if (card) {
+                card.dataset.lightLow = String(low);
+                card.dataset.lightHigh = String(high);
+                card.dataset.autoLight = "1";
             }
-            toast(body?.message || `Đã đồng bộ ngưỡng ánh sáng (< ${low} lx, >= ${high} lx) xuống ESP32!`, "success");
+            syncLightThresholdUi(node, card, true);
+            fillReferences();
+            toast(body?.message || `Đã lưu và đồng bộ ngưỡng ánh sáng (< ${low} lx, >= ${high} lx) xuống ESP32!`, "success");
         } catch (error) {
             toast(error.message, "danger");
         } finally {
             state.busy = false;
             DOM.btnSaveLightThreshold.disabled = false;
-            DOM.btnSaveLightThreshold.innerHTML = '<i class="bi bi-cloud-arrow-up-fill"></i><span>Lưu &amp; Đồng bộ xuống ESP32</span>';
+            DOM.btnSaveLightThreshold.innerHTML = '<i class="bi bi-cloud-arrow-up-fill" aria-hidden="true"></i><span>Lưu &amp; Đồng bộ xuống ESP32</span>';
         }
     }
 

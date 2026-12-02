@@ -132,6 +132,24 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
                 return new IrrigationResult(409, "Công tắc tủ điện đang ở nấc TẮT — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.");
             if (isTelemetryOnline && input.Action == "ON" && switchMode == "MANUAL")
                 return new IrrigationResult(409, "Công tắc tủ điện đang ở nấc THỦ CÔNG — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.");
+            if (input.Action == "ON" && input.RelayId == 3 && isTelemetryOnline &&
+                MonitoringRules.NormalizeRelayStatus(device.HardwareLightStatus) == "ON")
+            {
+                var (lightLow, _) = DeviceConfigPayloads.NormalizeLightThresholds(device.LightThresholdLow, device.LightThresholdHigh);
+                var latestLux = await db.TelemetryLogs.AsNoTracking()
+                    .Where(t => t.GardenId == gardenId && t.DeviceId == input.DeviceId && !t.IsDeleted)
+                    .OrderByDescending(t => t.Timestamp)
+                    .Select(t => (double?)t.LightLux)
+                    .FirstOrDefaultAsync(ct);
+
+                if (device.IsAutoLightEnabled && (switchMode is null or "AUTO") && latestLux.HasValue && latestLux.Value < lightLow)
+                {
+                    return new IrrigationResult(409,
+                        $"Đèn LED hiện đang BẬT tự động vì ánh sáng thực tế ({Math.Round(latestLux.Value)} lx) đang dưới ngưỡng bật (< {lightLow:0.#} lx). Không cần gửi lệnh bật thủ công; có thể bấm Tắt Đèn nếu muốn ngắt.");
+                }
+
+                return new IrrigationResult(409, "Đèn LED hiện đang BẬT trên thiết bị. Có thể bấm Tắt Đèn nếu muốn ngắt.");
+            }
 
             if (input.Action == "ON")
             {
@@ -260,16 +278,32 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             return new(400, "Thiếu mã vườn để xác định thiết bị cần cấu hình.");
 
         var device = devices[0];
-        var payload = new
-        {
-            light_threshold_low = input.LowThreshold,
-            light_threshold_high = input.HighThreshold,
-            is_auto_light = input.IsAutoLightEnabled ?? true,
-            updated_at = Now.ToString("o")
-        };
+        var now = Now;
+        var autoLight = input.IsAutoLightEnabled ?? true;
+        var payload = DeviceConfigPayloads.ForLightThreshold(input.LowThreshold, input.HighThreshold, autoLight, now);
 
-        await mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, payload, ct);
-        return new(200, "Đã gửi cấu hình ngưỡng ánh sáng qua MQTT xuống thiết bị thành công.", input.LowThreshold, input.HighThreshold);
+        try
+        {
+            await mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, payload, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "MQTT delivery failed when updating light threshold for {DeviceId}", device.DeviceCode);
+            return new(503, "Chưa gửi được cấu hình ngưỡng ánh sáng xuống ESP32 qua MQTT. Vui lòng kiểm tra kết nối và thử lại.");
+        }
+
+        await db.Devices.Where(d => d.Id == device.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(d => d.LightThresholdLow, input.LowThreshold)
+                .SetProperty(d => d.LightThresholdHigh, input.HighThreshold)
+                .SetProperty(d => d.IsAutoLightEnabled, autoLight)
+                .SetProperty(d => d.UpdatedAt, now)
+                .SetProperty(d => d.UpdatedBy, user.Id), ct);
+
+        Audit(user.Id, $"Cập nhật ngưỡng ánh sáng thiết bị {device.DeviceCode}: bật < {input.LowThreshold:0.#} lx, tắt >= {input.HighThreshold:0.#} lx, auto={autoLight}.");
+        await db.SaveChangesAsync(ct);
+
+        return new(200, "Đã lưu và đồng bộ cấu hình ngưỡng ánh sáng xuống thiết bị thành công.", input.LowThreshold, input.HighThreshold);
     }
 
     private async Task LockAsync(string resource, CancellationToken ct)

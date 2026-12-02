@@ -42,6 +42,9 @@ public class DeviceNodeViewModel
     public string PumpStatus { get; set; } = "OFF";
     public string? HardwarePumpStatus { get; set; }
     public DateTime? HardwareStateUpdatedAt { get; set; }
+    public double LightThresholdLow { get; set; } = 200.0;
+    public double LightThresholdHigh { get; set; } = 500.0;
+    public bool IsAutoLightEnabled { get; set; } = true;
     public List<DeviceTelemetryPointViewModel> RecentReadings { get; set; } = new();
 }
 

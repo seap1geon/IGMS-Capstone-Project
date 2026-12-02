@@ -21,6 +21,9 @@ public class Device : BaseEntity
     public string? HardwareLightStatus { get; set; }
     public string? HardwarePumpStatus { get; set; }
     public DateTime? HardwareStateUpdatedAt { get; set; }
+    public double LightThresholdLow { get; set; } = 200.0;
+    public double LightThresholdHigh { get; set; } = 500.0;
+    public bool IsAutoLightEnabled { get; set; } = true;
 
     // Navigation properties
     public Garden Garden { get; set; } = null!;

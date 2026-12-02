@@ -379,8 +379,23 @@ namespace IGMS.Persistence.Migrations
                     b.Property<int?>("IrrigationRuleId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsAutoLightEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<double>("LightThresholdHigh")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("float")
+                        .HasDefaultValue(500.0);
+
+                    b.Property<double>("LightThresholdLow")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("float")
+                        .HasDefaultValue(200.0);
 
                     b.Property<int?>("ParcelId")
                         .HasColumnType("int");

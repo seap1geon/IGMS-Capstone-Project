@@ -223,6 +223,9 @@
                              data-switch-mode="@node.SwitchMode"
                              data-light-status="@node.LightStatus"
                              data-pump-status="@node.PumpStatus"
+                             data-light-low="@node.LightThresholdLow.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                             data-light-high="@node.LightThresholdHigh.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                             data-auto-light="@(node.IsAutoLightEnabled ? "1" : "0")"
                              data-last-seen="@(node.LastSeen.HasValue ? DateTime.SpecifyKind(node.LastSeen.Value, DateTimeKind.Utc).ToString("O") : "")"
                              tabindex="0" role="button" aria-label="Xem chi tiết thiết bị @node.DeviceCode">
                         <div class="nd-card-head">
@@ -294,7 +297,7 @@
                                                 data-garden-id="@node.GardenId"
                                                 data-parcel-name="@parcelLabel"
                                                 data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")">
-                                            <i class="bi bi-droplet-half"></i><span>Điều khiển tưới</span>
+                                            <i class="bi bi-sliders"></i><span>Điều khiển thiết bị</span>
                                         </button>
                                     </span>
                                 }
@@ -643,7 +646,7 @@
                                             data-garden-id="@node.GardenId"
                                             data-parcel-name="@rowParcel"
                                             data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")"
-                                            aria-label="Điều khiển tưới @node.DeviceCode"><i class="bi bi-droplet-half"></i></button>
+                                            aria-label="Điều khiển thiết bị @node.DeviceCode"><i class="bi bi-sliders"></i></button>
                                 </span>
                             </td>
                         </tr>

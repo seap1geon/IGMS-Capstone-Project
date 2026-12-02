@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
 using IGMS.Domain.Ginseng;
@@ -801,7 +802,7 @@ public sealed class ManagerIrrigationController(
             try
             {
                 await mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode,
-                    config.Payload(device.DeviceCode, rule.IsEnabled && !heldDeviceIds.Contains(device.Id)), ct);
+                    config.Payload(device, rule.IsEnabled && !heldDeviceIds.Contains(device.Id)), ct);
             }
             catch (Exception exception)
             {
@@ -819,7 +820,7 @@ public sealed class ManagerIrrigationController(
     {
         try
         {
-            await mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, config.Payload(device.DeviceCode, false), ct);
+            await mqtt.PublishDeviceConfigAsync(device.GardenId, device.DeviceCode, config.Payload(device, false), ct);
         }
         catch (Exception exception)
         {
@@ -906,17 +907,18 @@ public sealed class ManagerIrrigationController(
         public static RuleConfig From(IrrigationRule rule) =>
             new(rule.Id, rule.DryThreshold, rule.WetThreshold, rule.PumpDurationSeconds, rule.CooldownSeconds, rule.IsEnabled);
 
-        public object Payload(string deviceCode, bool isAuto) => new
-        {
-            rule_id = Id,
-            device_id = deviceCode,
-            dry_threshold = DryThreshold,
-            wet_threshold = WetThreshold,
-            pump_time_sec = PumpDurationSeconds,
-            cooldown_sec = CooldownSeconds,
-            is_auto = isAuto,
-            updated_at = DateTime.UtcNow.ToString("o")
-        };
+        public object Payload(Device device, bool isAuto) =>
+            DeviceConfigPayloads.ForRule(
+                Id,
+                device.DeviceCode,
+                DryThreshold,
+                WetThreshold,
+                PumpDurationSeconds,
+                CooldownSeconds,
+                isAuto,
+                device.LightThresholdLow,
+                device.LightThresholdHigh,
+                device.IsAutoLightEnabled);
     }
 
     #endregion
