@@ -1,0 +1,199 @@
+@{
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
+    var farmerName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
+    var farmerRole = ViewBag.CurrentUserRole as string ?? "Nông hộ";
+    var gardenName = ViewBag.GardenName as string ?? "Chưa được gán vườn";
+    var gardenLocation = ViewBag.GardenLocation as string ?? "";
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <partial name="_ThemeInit" />
+    <title>@ViewData["Title"] - IGMS Nhà Nông</title>
+
+
+    <!-- Bootstrap 5 CSS via CDN -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    
+    <!-- Bootstrap Icons via CDN -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    
+    <!-- Choices.js CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+    <!-- Custom Bento Box & Site Styles -->
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/interactions.css" asp-append-version="true" />
+</head>
+<body class="igms-portal">
+    <a href="#main-content" class="skip-link">Đến nội dung chính</a>
+    @Html.AntiForgeryToken()
+    <div class="farmer-shell d-flex min-vh-100">
+        <!-- ======================================================== -->
+        <!-- 1. PERSISTENT FARMER SIDEBAR (Touch-Friendly & Simple)   -->
+        <!-- ======================================================== -->
+        <aside id="desktopSidebar" aria-label="Thanh điều hướng" class="sidebar-desktop farmer-sidebar d-none d-lg-flex flex-column flex-shrink-0">
+            <div class="sidebar-content">
+                <!-- Brand / Farmer Area -->
+                <div class="sidebar-brand d-flex align-items-center gap-3">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center shadow-sm bg-white overflow-hidden" style="width: 44px; height: 44px;">
+                        <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
+                    </div>
+                    <div class="sidebar-brand-text">
+                        <h5 class="mb-0 fw-bold tracking-tight text-white" style="letter-spacing: -0.02em;">IGMS Nhà Nông</h5>
+                        <small class="text-white-50" style="font-size: 0.725rem;">Trung tâm canh tác thông minh</small>
+                    </div>
+                </div>
+
+                <!-- Simplified Touch-Friendly Navigation Links (Only 3 Items) -->
+                <div class="sidebar-nav flex-grow-1 pt-3">
+                    <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Không gian làm việc</div>
+                    <nav class="nav flex-column gap-2">
+                        <!-- Item 1: Tổng quan (Dashboard) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Index" ? "active" : "")"
+                           asp-controller="Farmer" asp-action="Index">
+                            <i class="bi bi-grid-1x2-fill fs-5"></i>
+                            <span class="sidebar-link-text">Tổng quan</span>
+                        </a>
+
+                        <!-- Item 2: Điều khiển thiết bị (Device Control) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Devices" ? "active" : "")"
+                           asp-controller="Farmer" asp-action="Devices">
+                            <i class="bi bi-toggle2-on fs-5"></i>
+                            <span class="sidebar-link-text">Điều khiển thiết bị</span>
+                        </a>
+
+                        <!-- Item 3: Cảnh báo (Alerts) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Alerts" ? "active" : "")"
+                           asp-controller="Farmer" asp-action="Alerts">
+                            <i class="bi bi-bell-fill fs-5"></i>
+                            <span class="sidebar-link-text">Cảnh báo</span>
+                            <span id="alert-counter" class="sidebar-alert-count badge bg-danger rounded-pill px-2 py-1 small" style="font-size: 0.7rem; display: none;">0</span>
+                        </a>
+
+                        <!-- Item 4: Báo cáo Phân tích (Reports & Analytics) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Reports" ? "active" : "")"
+                           asp-controller="Farmer" asp-action="Reports">
+                            <i class="bi bi-bar-chart-line-fill fs-5"></i>
+                            <span class="sidebar-link-text">Báo cáo Phân tích</span>
+                        </a>
+                    </nav>
+                </div>
+
+                <!-- Sidebar Footer / Farmer Location Info -->
+                <div class="sidebar-footer">
+                    <div class="d-flex align-items-center justify-content-between p-3 rounded-3" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-person-badge-fill text-success fs-5"></i>
+                            <div>
+                                <div class="text-white fw-semibold small">@farmerName (@farmerRole)</div>
+                                <div class="text-white-50" style="font-size: 0.68rem;">@gardenName @(!string.IsNullOrWhiteSpace(gardenLocation) ? $"- {gardenLocation}" : "")</div>
+                            </div>
+                        </div>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill" style="font-size: 0.65rem;">Trực ca</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- ======================================================== -->
+        <!-- 2. MOBILE OFFCANVAS SIDEBAR (Touch-Friendly)             -->
+        <!-- ======================================================== -->
+        <div class="offcanvas offcanvas-start offcanvas-sidebar d-lg-none" tabindex="-1" id="sidebarMobileOffcanvas" aria-labelledby="sidebarMobileLabel">
+            <div class="offcanvas-header border-bottom border-light-subtle pb-3">
+                <div class="d-flex align-items-center gap-2" id="sidebarMobileLabel">
+                    <div class="rounded-3 d-flex align-items-center justify-content-center bg-white overflow-hidden shadow-sm" style="width: 38px; height: 38px;">
+                        <img src="~/images/logo.png" alt="IGMS Logo" class="w-100 h-100" style="object-fit: cover;" />
+                    </div>
+                    <h6 class="mb-0 fw-bold text-white">IGMS Nhà Nông</h6>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Đóng menu"></button>
+            </div>
+            <div class="offcanvas-body p-3 d-flex flex-column">
+                <div class="sidebar-nav flex-grow-1 p-0">
+                    <div class="nav-label text-uppercase mb-3" style="font-size: 0.72rem; letter-spacing: 0.06em; opacity: 0.6;">Không gian làm việc</div>
+                    <nav class="nav flex-column gap-2">
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Index" ? "active" : "")" 
+                           asp-controller="Farmer" asp-action="Index">
+                            <i class="bi bi-grid-1x2-fill fs-5"></i>
+                            <span>Tổng quan</span>
+                        </a>
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Devices" ? "active" : "")" 
+                           asp-controller="Farmer" asp-action="Devices">
+                            <i class="bi bi-toggle2-on fs-5"></i>
+                            <span>Điều khiển thiết bị</span>
+                        </a>
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Alerts" ? "active" : "")" 
+                           asp-controller="Farmer" asp-action="Alerts">
+                            <i class="bi bi-bell-fill fs-5"></i>
+                            <div class="d-flex align-items-center justify-content-between flex-grow-1">
+                                <span>Cảnh báo</span>
+                                <span class="badge bg-danger rounded-pill px-2 py-1 small alert-counter-mobile" style="font-size: 0.7rem; display: none;">0</span>
+                            </div>
+                        </a>
+
+                        <!-- Item 4: Báo cáo Phân tích (Reports & Analytics) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Reports" ? "active" : "")" 
+                           asp-controller="Farmer" asp-action="Reports">
+                            <i class="bi bi-bar-chart-line-fill fs-5"></i>
+                            <span>Báo cáo Phân tích</span>
+                        </a>
+                    </nav>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================== -->
+        <!-- 3. MAIN CONTENT CONTAINER (Top Navbar + Body + Footer)   -->
+        <!-- ======================================================== -->
+        <div class="main-content-wrapper d-flex flex-column flex-grow-1 min-vw-0">
+            <!-- Top Navbar (Shared Partial View) -->
+            <partial name="_Topbar" />
+
+            <!-- Main Body Content Area (Clean Light Gray) -->
+            <main id="main-content" tabindex="-1" class="flex-grow-1 p-3 p-lg-4" style="background-color: var(--igms-bg-light);">
+                @RenderBody()
+            </main>
+
+            <!-- Bottom Footer -->
+            <footer class="igms-footer bg-white border-top py-3 px-3 px-md-4 text-muted small d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2">
+                <div>
+                    &copy; 2026 <strong>IGMS Nông Dân</strong> - Ứng dụng hỗ trợ canh tác sâm Ngọc Linh tại chỗ.
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <span class="badge bg-light text-secondary border">Chế độ Nhà Nông</span>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Bootstrap 5 Bundle JS (Popper included) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- Choices.js JS via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <!-- jQuery via CDN (loaded before validation scripts) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    <script>
+        // Keep both sidebar badges accurate on every farmer page.
+        fetch('/Farmer/DashboardData', { credentials: 'same-origin' })
+            .then(response => response.ok ? response.json() : null)
+            .then(data => {
+                if (!data) return;
+                document.querySelectorAll('#alert-counter, .alert-counter-mobile').forEach(counter => {
+                    counter.textContent = data.unacknowledgedAlertCount;
+                    counter.style.display = data.unacknowledgedAlertCount ? '' : 'none';
+                });
+            })
+            .catch(() => { /* The page itself shows any data-loading failure. */ });
+    </script>
+
+    <!-- Page Specific Scripts -->
+    <partial name="_InteractionDialogs" />
+    @await Html.PartialAsync("_FarmAssistant", (int?)ViewData["FarmAssistantParcelId"])
+    <script src="~/js/interactions.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

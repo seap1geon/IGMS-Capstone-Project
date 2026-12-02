@@ -1,0 +1,175 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@{
+    var hubBaseUrl = Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033";
+    var hubUrl = hubBaseUrl.TrimEnd('/') + "/hubs/notifications";
+}
+@{
+    var relatedUrl = User.IsInRole("SystemAdmin") ? Url.Action("Index", "Device") : User.IsInRole("FarmManager") ? Url.Action("Nodes", "FarmManager") : Url.Action("Alerts", "Farmer");
+}
+<div id="notification-inbox" class="dropdown"
+     data-list-url="@Url.Action("List", "Notifications")"
+     data-hub-url="@hubUrl"
+     data-token-url="@Url.Action("RealtimeToken", "Notifications")"
+     data-critical-url="@Url.Action("Critical", "Notifications")"
+     data-user-id="@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value"
+     data-count-url="@Url.Action("UnreadCount", "Notifications")"
+     data-read-url="@Url.Action("MarkRead", "Notifications")"
+     data-read-all-url="@Url.Action("MarkAllRead", "Notifications")"
+     data-acknowledge-url="@Url.Action("Acknowledge", "Notifications")"
+     data-related-url="@relatedUrl"
+     data-role="@(User.IsInRole("SystemAdmin") ? "admin" : User.IsInRole("FarmManager") ? "manager" : "farmer")">
+    <button id="notification-toggle" type="button" class="btn topbar-icon position-relative"
+            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+            aria-controls="notification-panel" aria-label="Thông báo" title="Thông báo">
+        <i class="bi bi-bell" aria-hidden="true"></i>
+        <span data-notification-count class="notification-count badge rounded-pill bg-danger" hidden aria-hidden="true"></span>
+    </button>
+    <section id="notification-panel" class="dropdown-menu dropdown-menu-end shadow-lg notification-panel"
+             aria-labelledby="notification-heading">
+        <!-- 1. STICKY HEADER -->
+        <header class="notification-header p-3 border-bottom">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h2 id="notification-heading" class="h6 fw-bold mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-bell-fill text-success" aria-hidden="true"></i>
+                        <span>Thông báo</span>
+                    </h2>
+                    <span data-notification-unread-badge class="badge rounded-pill bg-danger-subtle text-danger px-2 py-0 small" style="display: none; font-size: 0.72rem;">0 chưa đọc</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-link text-decoration-none p-0 fw-semibold text-success d-inline-flex align-items-center gap-1" data-notification-read-all disabled>
+                    <i class="bi bi-check2-all" aria-hidden="true"></i>
+                    <span>Đọc tất cả</span>
+                </button>
+            </div>
+            <!-- 2-Tab Fast Filter Segmented Pills -->
+            <div class="btn-group igms-pill-tabs w-100" role="group" aria-label="Bộ lọc thông báo">
+                <input type="radio" class="btn-check" name="notif-filter-tab" id="notif-tab-all" value="all" checked autocomplete="off">
+                <label class="btn flex-fill py-1" for="notif-tab-all">Tất cả <span class="badge bg-secondary-subtle text-secondary rounded-pill ms-1" data-notif-count-all>0</span></label>
+
+                <input type="radio" class="btn-check" name="notif-filter-tab" id="notif-tab-unread" value="unread" autocomplete="off">
+                <label class="btn flex-fill py-1" for="notif-tab-unread">Chưa đọc <span class="badge bg-danger text-white rounded-pill ms-1" data-notif-count-unread>0</span></label>
+            </div>
+        </header>
+
+        <!-- 2. SCROLLABLE BODY -->
+        <div class="notification-body">
+            <p class="small text-muted text-center py-3 mb-0" data-notification-status role="status">Đang tải thông báo…</p>
+            <ul class="list-unstyled mb-0 notification-list" data-notification-list></ul>
+        </div>
+
+        <!-- 3. STICKY FOOTER -->
+        <footer class="notification-footer p-2 px-3 border-top bg-light">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2" data-notification-pages hidden aria-label="Phân trang thông báo">
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-notification-prev><i class="bi bi-chevron-left small me-1"></i>Trước</button>
+                <span class="small text-muted font-monospace" data-notification-page>1 / 1</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-notification-next>Sau<i class="bi bi-chevron-right small ms-1"></i></button>
+            </div>
+            <a href="@relatedUrl" class="btn igms-btn-secondary w-100 btn-sm text-center d-flex align-items-center justify-content-center gap-1 py-2">
+                <i class="bi bi-box-arrow-up-right small text-success me-1" aria-hidden="true"></i>
+                <span class="fw-semibold">Xem tất cả cảnh báo</span>
+            </a>
+        </footer>
+        <form hidden>@Html.AntiForgeryToken()</form>
+    </section>
+</div>
+<section id="critical-notification" class="notification-critical shadow" aria-labelledby="critical-notification-title" hidden>
+    <div class="notification-critical-header">
+        <span class="notification-critical-label"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Nghiêm trọng</span>
+        <button type="button" class="btn-close" data-critical-dismiss aria-label="Đóng cảnh báo nghiêm trọng"></button>
+    </div>
+    <h2 id="critical-notification-title" class="h6 mb-1"></h2>
+    <p class="small text-body-secondary mb-2" data-critical-context></p>
+    <p class="small mb-2" data-critical-extra hidden></p>
+    <button type="button" class="btn btn-sm btn-outline-danger" data-critical-details>Xem chi tiết</button>
+</section>
+<span class="visually-hidden" data-critical-announcement role="alert"></span>
+
+<dialog id="notification-details" class="igms-dialog alert-detail-dialog" aria-labelledby="notification-details-title">
+    <div class="igms-dialog-heading px-3 py-3 border-bottom d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div id="notif-detail-icon-box" class="topbar-page-badge d-flex align-items-center justify-content-center rounded-3 flex-shrink-0">
+                <i id="notif-detail-icon" class="bi bi-bell-fill fs-5"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 id="notification-details-title" class="h5 fw-bold mb-0 text-truncate">Chi tiết cảnh báo</h2>
+                    <span id="notif-detail-device" class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.72rem;">ESP32</span>
+                </div>
+                <div class="small text-muted" id="notif-detail-context">Trạm quan trắc</div>
+            </div>
+        </div>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content p-3 p-md-4">
+        <!-- 2-column Bento Grid Info -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Mức độ nghiêm trọng</div>
+                    <div id="notif-detail-severity"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Trạng thái xử lý</div>
+                    <div id="notif-detail-status"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Thời điểm phát sinh</div>
+                    <div id="notif-detail-time" class="fw-semibold small"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Lần đo đạc cuối cùng</div>
+                    <div id="notif-detail-last-reading" class="fw-semibold small text-muted">Không có dữ liệu</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detailed Description -->
+        <div class="mb-4">
+            <h6 class="fw-bold mb-2 d-flex align-items-center gap-2">
+                <i class="bi bi-card-text text-success"></i> Mô tả sự cố chi tiết
+            </h6>
+            <div class="p-3 rounded-3 bg-body-tertiary border">
+                <p id="notif-detail-message" class="mb-0 text-body lh-base"></p>
+            </div>
+        </div>
+
+        <!-- Troubleshooting Field Guide Box -->
+        <div class="p-3 rounded-3 border border-success-subtle bg-success-subtle bg-opacity-10 mb-2">
+            <div class="d-flex align-items-start gap-2">
+                <i class="bi bi-lightbulb-fill text-success fs-5 flex-shrink-0 mt-1"></i>
+                <div>
+                    <h6 class="fw-bold text-success mb-1">Gợi ý khắc phục ngoài thực địa</h6>
+                    <p id="notif-detail-hint" class="small text-muted mb-0 lh-base"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dialog Footer Actions -->
+        <div class="igms-dialog-actions mt-4 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn igms-btn-secondary" data-close-dialog>Đóng</button>
+                <a id="notif-detail-goto-link" href="#" class="btn btn-outline-success btn-sm d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-box-arrow-up-right"></i>
+                    <span>Xem trên trang Cảnh báo</span>
+                </a>
+            </div>
+            <div id="notif-detail-action-area" class="d-flex align-items-center gap-2">
+                <span id="notif-detail-resolved-notice" class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small fw-semibold d-none" style="display: none;">
+                    <i class="bi bi-check-circle-fill me-1"></i> Cảnh báo này đã được xử lý
+                </span>
+                <button type="button" class="btn btn-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2" id="notif-detail-acknowledge-btn">
+                    <i class="bi bi-check2-circle fs-6"></i>
+                    <span>Đánh dấu đã xử lý</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</dialog>
+
+<script defer src="~/js/notifications.js" asp-append-version="true"></script>

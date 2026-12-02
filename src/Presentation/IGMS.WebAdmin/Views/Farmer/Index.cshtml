@@ -1,0 +1,328 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Tổng quan Nhà Nông";
+    var gardenName = ViewBag.GardenName as string ?? "Chưa được gán vườn";
+    var gardenLocation = ViewBag.GardenLocation as string ?? "";
+    var elevation = ViewBag.GardenElevation as double?;
+    var farmerName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
+}
+
+<!-- 1. Bento Box Greeting Card -->
+<div class="card rounded-4 border-0 shadow-sm p-3 p-md-4 mb-4 bg-white position-relative overflow-hidden">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-circle p-3 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0" style="width: 58px; height: 58px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white;">
+                <i class="bi bi-sun-fill fs-3 text-warning"></i>
+            </div>
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold">
+                        <i class="bi bi-geo-alt-fill me-1"></i>@gardenName
+                    </span>
+                    <span class="badge bg-light text-muted border rounded-pill px-3 py-1 small">
+                        Cao độ: @(elevation?.ToString("N0") ?? "--")m ASL
+                    </span>
+                </div>
+                <h3 class="mb-1 fw-bold text-dark" style="letter-spacing: -0.02em;">Xin chào, @farmerName!</h3>
+                <p class="text-secondary mb-0 small lh-base">
+                    Hệ thống quan trắc sâm Ngọc Linh đang truyền dữ liệu vi khí hậu trực tiếp từ cảm biến ESP32 về trạm giám sát.
+                </p>
+            </div>
+        </div>
+
+        <!-- Real-Time SignalR Stream Indicator -->
+        <div class="flex-shrink-0">
+            <div class="d-flex flex-column align-items-md-end gap-1">
+                <span id="farmer-stream-badge" class="badge rounded-pill bg-light text-secondary border px-3 py-2 fw-medium d-inline-flex align-items-center gap-2 shadow-sm">
+                    <span class="spinner-grow spinner-grow-sm text-success" role="status" style="width: 8px; height: 8px;"></span>
+                    <span id="farmer-stream-text">Đang kết nối luồng cảm biến...</span>
+                </span>
+                <small class="text-muted" style="font-size: 0.72rem;">Cập nhật chu kỳ: <strong>5 giây / lần</strong></small>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 2. Hàng 1: 5 Thẻ KPI Tổng Hợp Toàn Vườn (Farm-Centric Metrics) -->
+<div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4">
+    <!-- Thẻ 1: Độ ẩm đất TB -->
+    <div class="col">
+        <div class="card kpi-metric-card p-3 p-md-3.5 h-100" id="kpi-card-soil" style="border-left: 4px solid var(--igms-primary) !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Độ Ẩm Đất TB</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #ecfdf5; color: #059669;">
+                    <i class="bi bi-moisture fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-1 mb-1">
+                <h3 class="mb-0 fw-bold text-dark fs-2 tabular-nums"><span id="kpi-avg-soil">--</span></h3>
+                <span class="fs-6 text-secondary fw-semibold">%</span>
+            </div>
+            <div id="kpi-soil-range" class="small text-muted text-truncate" style="font-size: 0.76rem;" title="Dải dao động các lô">
+                Đang tính toán dải đo...
+            </div>
+        </div>
+    </div>
+
+    <!-- Thẻ 2: Nhiệt độ TB -->
+    <div class="col">
+        <div class="card kpi-metric-card p-3 p-md-3.5 h-100" id="kpi-card-temp" style="border-left: 4px solid #f59e0b !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Nhiệt Độ TB</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #fefce8; color: #d97706;">
+                    <i class="bi bi-thermometer-half fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-1 mb-1">
+                <h3 class="mb-0 fw-bold text-dark fs-2 tabular-nums"><span id="kpi-avg-temp">--</span></h3>
+                <span class="fs-6 text-secondary fw-semibold">°C</span>
+            </div>
+            <div id="kpi-temp-range" class="small text-muted text-truncate" style="font-size: 0.76rem;" title="Dải dao động các lô">
+                Đang tính toán dải đo...
+            </div>
+        </div>
+    </div>
+
+    <!-- Thẻ 3: Độ ẩm khí TB -->
+    <div class="col">
+        <div class="card kpi-metric-card p-3 p-md-3.5 h-100" id="kpi-card-humidity" style="border-left: 4px solid #06b6d4 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Độ Ẩm Khí TB</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #ecfeff; color: #0891b2;">
+                    <i class="bi bi-droplet-half fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-1 mb-1">
+                <h3 class="mb-0 fw-bold text-dark fs-2 tabular-nums"><span id="kpi-avg-humidity">--</span></h3>
+                <span class="fs-6 text-secondary fw-semibold">%</span>
+            </div>
+            <div id="kpi-humidity-range" class="small text-muted text-truncate" style="font-size: 0.76rem;" title="Dải dao động các lô">
+                Đang tính toán dải đo...
+            </div>
+        </div>
+    </div>
+
+    <!-- Thẻ 4: Cường độ ánh sáng -->
+    <div class="col">
+        <div class="card kpi-metric-card p-3 p-md-3.5 h-100" id="kpi-card-light" style="border-left: 4px solid #eab308 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Ánh Sáng (Lux)</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #fefce8; color: #ca8a04;">
+                    <i class="bi bi-sun-fill fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-1 mb-1">
+                <h3 class="mb-0 fw-bold text-dark fs-2 tabular-nums"><span id="kpi-avg-light">--</span></h3>
+                <span class="fs-6 text-secondary fw-semibold">Lux</span>
+            </div>
+            <div id="kpi-light-range" class="small text-muted text-truncate" style="font-size: 0.76rem;" title="Dải dao động các lô">
+                Đang tính toán dải đo...
+            </div>
+        </div>
+    </div>
+
+    <!-- Thẻ 5: Sức khỏe hệ thống (Thay thế Van bơm & Chế độ cũ) -->
+    <div class="col">
+        <div class="card kpi-metric-card p-3 p-md-3.5 h-100" id="kpi-card-health" style="border-left: 4px solid #6366f1 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Sức Khỏe Hệ Thống</span>
+                <div class="rounded-circle p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; background-color: #eef2ff; color: #4f46e5;">
+                    <i class="bi bi-cpu-fill fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-1 mb-1">
+                <h3 class="mb-0 fw-bold text-dark fs-2 tabular-nums"><span id="kpi-station-ratio">-- / --</span></h3>
+                <span class="fs-6 text-secondary fw-semibold">Trạm</span>
+            </div>
+            <div id="kpi-pump-summary" class="text-truncate mt-1">
+                <span class="badge bg-secondary-subtle text-secondary border rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-circle-fill text-muted" style="font-size: 6px;"></i>Tất cả van đang tắt
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Hàng 2: Bố Cục Bento 2 Cột -->
+<div class="row g-3 g-md-4 mt-1">
+    <!-- Khối A (col-lg-7): Quản Lý Lô Canh Tác (Zones Overview) -->
+    <div class="col-12 col-lg-7">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100">
+            <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+                <div class="d-flex align-items-center gap-2.5 min-w-0">
+                    <div class="rounded-3 p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                        <i class="bi bi-grid-1x2-fill fs-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h5 class="fw-bold text-dark mb-0">Quản Lý Lô Canh Tác</h5>
+                        <small class="text-muted">Tổng quan nông học & vi khí hậu từng phân khu sâm Ngọc Linh</small>
+                    </div>
+                </div>
+                <div class="text-sm-end flex-shrink-0">
+                    <span id="zones-count-badge" class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5 fw-semibold">
+                        -- Lô
+                    </span>
+                </div>
+            </div>
+
+            <!-- Danh sách Lô canh tác -->
+            <div class="d-flex flex-column gap-3" id="zones-list-container">
+                <div class="text-center py-5 text-muted">
+                    <span class="spinner-border spinner-border-sm me-2 text-success" role="status"></span>
+                    Đang nạp dữ liệu phân khu...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Khối B (col-lg-5): Thiết Bị Hoạt Động & Điều Hướng Nhanh -->
+    <div class="col-12 col-lg-5">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100">
+            <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
+                <div class="d-flex align-items-center gap-2.5 min-w-0">
+                    <div class="rounded-3 p-2 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                        <i class="bi bi-hdd-network-fill fs-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h5 class="fw-bold text-dark mb-0">Thiết Bị Hoạt Động</h5>
+                        <small class="text-muted">Bấm vào thiết bị để điều khiển</small>
+                    </div>
+                </div>
+                <!-- Dropdown lọc theo Lô (Choices.js) -->
+                <div class="farmer-zone-filter-wrap">
+                    <select id="filter-device-zone" class="form-select form-select-sm igms-choices" data-search-placeholder="Tìm nhanh tên lô...">
+                        <option value="all">Tất cả lô</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Khung cuộn dọc danh sách thiết bị -->
+            <div class="devices-custom-scroll" id="devices-list-container">
+                <div class="text-center py-5 text-muted">
+                    <span class="spinner-border spinner-border-sm me-2 text-primary" role="status"></span>
+                    Đang nạp danh sách thiết bị...
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 4. Modal Chi Tiết Lô Canh Tác (Bento Grid Inside) -->
+<div class="modal fade" id="zoneDetailModal" tabindex="-1" aria-labelledby="zoneDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content bento-modal border-0 shadow">
+            <div class="modal-header bento-modal-header border-bottom">
+                <div class="d-flex align-items-center gap-2.5">
+                    <div class="rounded-circle p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width: 38px; height: 38px;">
+                        <i class="bi bi-layers-fill fs-5"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold text-dark mb-0" id="zoneDetailModalLabel">Chi Tiết Lô Canh Tác</h5>
+                        <small class="text-muted">Hồ sơ nông học và cấu hình trạm đo sâm Ngọc Linh</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body p-4 bg-light-subtle">
+                <div class="row g-3">
+                    <!-- Khối 1: Thông tin canh tác -->
+                    <div class="col-12 col-md-7">
+                        <div class="card border rounded-3 p-3 bg-white h-100 shadow-sm">
+                            <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+                                <i class="bi bi-flower1 text-success"></i>Thông Tin Canh Tác Sâm Ngọc Linh
+                            </h6>
+                            <div class="row g-2.5 small">
+                                <div class="col-6 mb-2">
+                                    <span class="text-muted d-block">Tên phân khu:</span>
+                                    <strong class="text-dark fs-6" id="modal-info-name">--</strong>
+                                </div>
+                                <div class="col-6 mb-2">
+                                    <span class="text-muted d-block">Mã Lô:</span>
+                                    <span class="badge bg-light text-dark border font-monospace" id="modal-info-id">--</span>
+                                </div>
+                                <div class="col-6 mb-2">
+                                    <span class="text-muted d-block">Diện tích:</span>
+                                    <strong class="text-dark" id="modal-info-area">--</strong>
+                                </div>
+                                <div class="col-6 mb-2">
+                                    <span class="text-muted d-block">Số lượng cây:</span>
+                                    <strong class="text-dark" id="modal-info-plants">--</strong>
+                                </div>
+                                <div class="col-6 mb-2">
+                                    <span class="text-muted d-block">Tuổi cây / Xuống giống:</span>
+                                    <strong class="text-dark" id="modal-info-age">Sâm 3 năm tuổi • Năm 2023</strong>
+                                </div>
+                                <div class="col-6 mb-2">
+                                    <span class="text-muted d-block">Độ che phủ tán rừng:</span>
+                                    <strong class="text-dark text-success" id="modal-info-canopy">75% - 85% (Chuẩn sâm)</strong>
+                                </div>
+                                <div class="col-12 mb-2">
+                                    <span class="text-muted d-block">Thổ nhưỡng:</span>
+                                    <span class="text-dark fw-medium" id="modal-info-soil">Đất mùn hữu cơ thảm mục rừng sương mù</span>
+                                </div>
+                                <div class="col-12">
+                                    <span class="text-muted d-block mb-1">Mô tả / Ghi chú canh tác:</span>
+                                    <p class="text-secondary mb-0 bg-light p-2 rounded-2 border small lh-base" id="modal-info-desc">--</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Khối 2: Hạ tầng IoT & Ngưỡng tự động -->
+                    <div class="col-12 col-md-5">
+                        <div class="card border rounded-3 p-3 bg-white h-100 shadow-sm">
+                            <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+                                <i class="bi bi-hdd-network text-primary"></i>Hạ Tầng IoT & Ngưỡng Tự Động
+                            </h6>
+                            <div class="mb-3">
+                                <label class="small text-muted d-block mb-1">Ngưỡng độ ẩm kích hoạt tưới:</label>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1.5 fw-bold fs-6" id="modal-info-threshold">&lt; 50%</span>
+                                    <small class="text-muted">(Độ ẩm đất)</small>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="small text-muted d-block mb-1">Thời lượng tưới mặc định:</label>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-light text-dark border px-2.5 py-1.5 fw-semibold" id="modal-info-duration">10 phút (600s)</span>
+                                    <small class="text-muted">Relay 1 Phun sương</small>
+                                </div>
+                            </div>
+                            <div class="mb-1">
+                                <label class="small text-muted d-block mb-1.5">Thiết bị lắp đặt tại Lô:</label>
+                                <div class="d-flex flex-column gap-2" id="modal-info-devices-list">
+                                    <!-- Dynamic devices badge with deep-link -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer bento-modal-footer">
+                <button type="button" class="btn btn-light border rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">Đóng</button>
+                <a href="/Farmer/Devices" class="btn btn-primary-igms rounded-pill px-4 fw-semibold" id="modal-btn-to-devices">
+                    <i class="bi bi-sliders me-1"></i>Đến trang Điều khiển thiết bị
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <!-- SignalR client library via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <!-- Pass Configuration to External Script -->
+    <script>
+        window.IGMS_INDEX_CONFIG = {
+            hubEndpoint: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                (Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033").TrimEnd('/') + "/hubs/telemetry")),
+            tokenEndpoint: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("Token", "Telemetry"))),
+            gardenId: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.FindFirst("garden_id")?.Value))
+        };
+    </script>
+
+    <!-- Dedicated Vanilla JS SignalR Controller for Farmer Index -->
+    <script src="~/js/farmer-index.js?v=@DateTime.UtcNow.Ticks"></script>
+}

@@ -8,6 +8,8 @@ namespace IGMS.Application.DTOs;
 /// </summary>
 public class TelemetryDto
 {
+    public int? ParcelId { get; set; }
+
     [JsonPropertyName("device_id")]
     public string DeviceId { get; set; } = string.Empty;
 
@@ -34,4 +36,25 @@ public class TelemetryDto
 
     [JsonPropertyName("rssi_dbm")]
     public int RssiDbm { get; set; }
+
+    [JsonPropertyName("data_source")]
+    public string DataSource { get; set; } = "Device";
+
+    [JsonPropertyName("air_temp_measured")]
+    public bool AirTemperatureMeasured { get; set; }
+
+    [JsonPropertyName("air_humidity_measured")]
+    public bool AirHumidityMeasured { get; set; }
+
+    [JsonIgnore]
+    public int? ClimateProfileId { get; set; }
+
+    [JsonPropertyName("pump_status")]
+    public string? PumpStatus { get; set; }
+
+    [JsonPropertyName("light_status")]
+    public string? LightStatus { get; set; }
+
+    [JsonPropertyName("switch_mode")]
+    public string? SwitchMode { get; set; }
 }

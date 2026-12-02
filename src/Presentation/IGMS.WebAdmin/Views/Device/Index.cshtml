@@ -1,0 +1,147 @@
+@model IGMS.WebAdmin.Models.DevicePageViewModel
+@inject IGMS.WebAdmin.Services.AdminDeviceService Monitor
+@{ ViewData["Title"] = "Quản lý thiết bị"; }
+<div class="admin-page">
+<div class="admin-heading"><div><span class="admin-eyebrow">TÀI NGUYÊN HỆ THỐNG</span><h1>Thiết bị & kết nối</h1><p>Quản lý phần cứng và theo dõi dữ liệu thực nhận.</p></div><a asp-action="Create" data-igms-editor-link class="btn igms-btn-primary"><i class="bi bi-plus-lg me-2"></i>Đăng ký thiết bị</a></div>
+<div class="admin-note mb-4"><i class="bi bi-info-circle me-2"></i>Đang kết nối khi nhận dữ liệu phần cứng trong @Monitor.OfflineAfterSeconds giây gần nhất. Mô phỏng không được tính là kết nối phần cứng. <a asp-action="Index" class="text-success fw-semibold">Làm mới</a></div>
+<div class="admin-panel">
+<form method="get" class="admin-toolbar"><div class="flex-grow-1"><label for="deviceSearch" class="visually-hidden">Tìm thiết bị</label><input id="deviceSearch" name="q" value="@Model.Query" class="form-control" placeholder="Tìm mã thiết bị, loại hoặc vườn…" /></div><div><label for="deviceStatus" class="visually-hidden">Trạng thái</label><select id="deviceStatus" name="status" class="form-select igms-choices" data-search-placeholder="Tìm trạng thái..."><option value="">Tất cả trạng thái</option>@foreach (var status in new[] { ("Pending", "Chờ kết nối"), ("Online", "Đang kết nối"), ("Offline", "Mất kết nối"), ("Disabled", "Ngừng sử dụng") }) { <option value="@status.Item1" selected="@(Model.Status == status.Item1)">@status.Item2</option> }</select></div><button class="btn btn-success">Lọc</button><a asp-action="Index" class="btn btn-outline-secondary">Xóa lọc</a></form>
+<div class="table-responsive"><table class="table align-middle admin-table mb-0"><thead><tr><th>Thiết bị</th><th>Vườn triển khai</th><th>Kết nối phần cứng</th><th>Dữ liệu nhận gần nhất</th><th class="text-end">Thao tác</th></tr></thead><tbody>
+@if (Model.Devices.Count == 0) { <tr><td colspan="5"><div class="admin-empty"><i class="bi bi-cpu"></i><h5>Chưa có thiết bị phù hợp</h5><p>Đăng ký thiết bị mới hoặc thay đổi bộ lọc để xem danh sách.</p></div></td></tr> }
+@foreach (var d in Model.Devices) { 
+<tr class="igms-interactive-item" data-device-row
+    data-id="@d.Id"
+    data-code="@d.DeviceCode"
+    data-type="@WebAdminDisplay.DeviceTypeLabel(d.DeviceType)"
+    data-firmware="@(!string.IsNullOrWhiteSpace(d.FirmwareVersion) ? d.FirmwareVersion : "Chưa cập nhật")"
+    data-garden="@d.AssignedGardenName"
+    data-garden-id="@d.GardenId"
+    data-parcel="@(d.ParcelId.HasValue ? $"Lô #{d.ParcelId}" : "Chưa gắn lô")"
+    data-status="@d.StatusLabel"
+    data-status-color="@d.StatusColor"
+    data-last-seen="@(d.LastReceivedAt.HasValue ? d.LastReceivedAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") : "Chưa có dữ liệu phần cứng")"
+    data-edit-url="@Url.Action("Edit", new { id = d.Id })"
+    tabindex="0" role="button" aria-label="Xem chi tiết thiết bị @d.DeviceCode">
+    <td><strong class="font-monospace">@d.DeviceCode</strong><small class="d-block text-muted">@WebAdminDisplay.DeviceTypeLabel(d.DeviceType) @(!string.IsNullOrWhiteSpace(d.FirmwareVersion) ? $"· FW {d.FirmwareVersion}" : "")</small></td>
+    <td>@d.AssignedGardenName<small class="d-block text-muted">Mã vườn: @d.GardenId @(d.ParcelId.HasValue ? $"· Lô #{d.ParcelId}" : "· Chưa gắn lô")</small></td>
+    <td><span class="badge rounded-pill bg-@(d.StatusColor)-subtle text-@d.StatusColor px-3 py-2">@d.StatusLabel</span></td>
+    <td><span>@(d.LastReceivedAt.HasValue ? d.LastReceivedAt.Value.AddHours(7).ToString("dd/MM/yyyy HH:mm:ss") : "Chưa có dữ liệu phần cứng")</span></td>
+    <td class="text-end text-nowrap">
+        <span class="igms-inspect-indicator">
+            <span class="inspect-label d-none d-md-inline">Chi tiết & Cấu hình</span>
+            <span class="inspect-icon"><i class="bi bi-gear"></i></span>
+        </span>
+    </td>
+</tr> 
+}
+</tbody></table></div><div class="p-3 text-muted small border-top">@Model.Devices.Count thiết bị · Thời gian UTC+7</div>
+</div>
+<div class="admin-panel p-4 mt-4"><h5 class="fw-bold"><i class="bi bi-diagram-3 me-2 text-success"></i>Hướng dẫn kết nối</h5><p class="text-muted small">Đăng ký thiết bị trước khi gửi dữ liệu. WebAPI tiếp nhận MQTT và lưu dữ liệu; trang quản trị đọc dữ liệu đã nhận.</p><div class="row g-3"><div class="col-md-6"><small class="text-muted">Topic gửi dữ liệu</small><code class="admin-code">igms/telemetry/{garden_id}/{device_id}</code></div><div class="col-md-6"><small class="text-muted">Trường nhận diện trong bản tin</small><code class="admin-code">device_id · garden_id · timestamp (UTC)</code></div></div><p class="small text-muted mt-3 mb-0">Bản tin cần đủ các chỉ số cảm biến theo tài liệu tích hợp. Không dùng dữ liệu mô phỏng để xác nhận phần cứng đã hoạt động.</p></div>
+</div>
+
+<dialog id="deviceActionDialog" class="igms-dialog alert-detail-dialog" aria-labelledby="device-dialog-code">
+    <div class="igms-dialog-heading px-3 py-3 border-bottom d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div class="rounded-3 p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+                <i class="bi bi-cpu fs-5"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 id="device-dialog-code" class="h5 fw-bold mb-0 text-truncate font-monospace">ESP32_DEVICE</h2>
+                    <span id="device-dialog-status-badge" class="badge rounded-pill px-2.5 py-1 small fw-semibold">Đang kết nối</span>
+                </div>
+                <div class="small text-muted" id="device-dialog-type">Thiết bị</div>
+            </div>
+        </div>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content p-3 p-md-4">
+        <!-- 2-column Bento Grid Info -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Vùng trồng triển khai</div>
+                    <div id="device-dialog-garden" class="fw-bold text-dark"></div>
+                    <div id="device-dialog-parcel" class="small text-muted mt-0.5"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Phiên bản Firmware</div>
+                    <div id="device-dialog-firmware" class="font-monospace fw-semibold text-dark"></div>
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="p-3 rounded-3 bg-body-tertiary border">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Lần nhận tín hiệu phần cứng gần nhất</div>
+                    <div id="device-dialog-last-seen" class="fw-semibold text-dark"></div>
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="p-3 rounded-3 bg-light border">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Kênh MQTT nhận dữ liệu</div>
+                    <code id="device-dialog-topic" class="admin-code d-block text-break"></code>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dialog Footer Actions -->
+        <div class="igms-dialog-actions mt-4 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <button type="button" class="btn igms-btn-secondary" data-close-dialog>Đóng</button>
+            <a id="device-dialog-edit-btn" href="#" data-igms-editor-link class="btn igms-btn-primary fw-semibold px-4 py-2 d-inline-flex align-items-center gap-2">
+                <i class="bi bi-gear fs-6"></i>
+                <span>Cấu hình thiết bị</span>
+            </a>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+<script>
+(() => {
+    const dialog = document.getElementById('deviceActionDialog');
+    if (!dialog) return;
+
+    dialog.querySelectorAll('[data-close-dialog]').forEach(btn => {
+        btn.addEventListener('click', () => dialog.close());
+    });
+    dialog.addEventListener('click', e => {
+        if (e.target === dialog) dialog.close();
+    });
+
+    document.querySelectorAll('[data-device-row]').forEach(row => {
+        const trigger = () => {
+            const d = row.dataset;
+            document.getElementById('device-dialog-code').textContent = d.code;
+            document.getElementById('device-dialog-type').textContent = d.type;
+            document.getElementById('device-dialog-garden').textContent = d.garden;
+            document.getElementById('device-dialog-parcel').textContent = d.parcel;
+            document.getElementById('device-dialog-firmware').textContent = d.firmware;
+            document.getElementById('device-dialog-last-seen').textContent = d.lastSeen;
+            document.getElementById('device-dialog-topic').textContent = `igms/telemetry/${d.gardenId}/${d.code}`;
+
+            const badge = document.getElementById('device-dialog-status-badge');
+            badge.className = `badge rounded-pill px-2.5 py-1 small fw-semibold bg-${d.statusColor}-subtle text-${d.statusColor} border border-${d.statusColor}-subtle`;
+            badge.textContent = d.status;
+
+            const editBtn = document.getElementById('device-dialog-edit-btn');
+            editBtn.href = d.editUrl;
+
+            dialog.showModal();
+        };
+
+        row.addEventListener('click', e => {
+            if (e.target.closest('a, button, input')) return;
+            trigger();
+        });
+        row.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                trigger();
+            }
+        });
+    });
+})();
+</script>
+}
+

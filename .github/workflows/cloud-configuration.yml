@@ -1,0 +1,16 @@
+name: Cloud configuration checks
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build src/Presentation/IGMS.WebApi/IGMS.WebApi.csproj -m:1
+      - run: dotnet build src/Presentation/IGMS.WebAdmin/IGMS.WebAdmin.csproj -m:1
+      - run: dotnet run --project tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfigurationChecks.csproj
+      - run: dotnet run --project tests/IGMS.IrrigationChecks/IGMS.IrrigationChecks.csproj

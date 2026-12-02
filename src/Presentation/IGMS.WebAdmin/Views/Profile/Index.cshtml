@@ -1,0 +1,113 @@
+@model IGMS.WebAdmin.Models.ProfileViewModel
+@{
+    Layout = User.IsInRole("SystemAdmin") ? "_Layout" : User.IsInRole("FarmManager") ? "_LayoutManager" : User.IsInRole("Farmer") ? "_LayoutFarmer" : "_Layout";
+    ViewData["Title"] = "Hồ sơ cá nhân";
+}
+
+<div class="container-fluid px-4">
+    <h1 class="mt-4">Hồ Sơ Cá Nhân (Profile)</h1>
+    <div class="row">
+        <!-- Cột thông tin cơ bản -->
+        <div class="col-lg-6 mb-4">
+            <div class="bento-card h-100">
+                <div class="bento-header fw-semibold">
+                    <i class="bi bi-person-lines-fill text-emerald me-1"></i>
+                    Thông tin Cơ bản
+                </div>
+                <div class="bento-body">
+                    <form asp-action="UpdateProfile" method="post">
+                        <div class="mb-3">
+                            <label class="form-label text-muted small fw-medium text-uppercase">Email Đăng nhập</label>
+                            <input type="text" class="form-control bg-light" value="@Model.Email" readonly />
+                            <div class="form-text">Email không thể thay đổi.</div>
+                        </div>
+                        <div class="mb-3">
+                            <label asp-for="FullName" class="form-label fw-medium">Họ và Tên</label>
+                            <input asp-for="FullName" class="form-control" required />
+                        </div>
+                        <div class="mb-4">
+                            <label asp-for="PhoneNumber" class="form-label fw-medium">Số điện thoại</label>
+                            <input asp-for="PhoneNumber" class="form-control" />
+                        </div>
+                        <button type="submit" class="btn igms-btn-primary">Cập nhật Thông tin</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cột Bảo mật & Mật khẩu -->
+        <div class="col-lg-6 mb-4">
+            <div class="bento-card h-100">
+                <div class="bento-header fw-semibold">
+                    <i class="bi bi-shield-lock-fill text-warning me-1"></i>
+                    Bảo mật Tài khoản
+                </div>
+                <div class="bento-body">
+                    <h6 class="fw-bold mb-2">Mật khẩu</h6>
+                    <p class="text-muted small">Đổi mật khẩu đăng nhập của bạn.</p>
+                    <button type="button" class="btn igms-btn-secondary" data-open-dialog="profile-password-dialog">
+                        <i class="bi bi-key" aria-hidden="true"></i> Đổi mật khẩu
+                    </button>
+
+                    <hr />
+
+                    <h6 class="fw-bold mb-3 mt-4">Xác thực 2 bước (2FA)</h6>
+                    @if (Model.Is2faEnabled)
+                    {
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <i class="bi bi-check-circle-fill text-success fs-5"></i>
+                            <span class="text-success fw-medium">2FA đang ĐƯỢC BẬT</span>
+                        </div>
+                        <p class="text-muted small">Tài khoản của bạn đang được bảo vệ an toàn bằng mã xác thực 2 bước từ ứng dụng Google Authenticator.</p>
+                        
+                        <form asp-action="Disable2fa" method="post" data-igms-confirm="Lần đăng nhập sau sẽ không yêu cầu mã xác thực hai bước." data-confirm-title="Tắt xác thực hai bước?" data-confirm-action="Tắt 2FA" data-confirm-danger="true">
+                            <button type="submit" class="btn igms-btn-danger">
+                                <i class="bi bi-x-circle me-1"></i> Tắt 2FA
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="d-flex align-items-center gap-2 mb-3">
+                            <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+                            <span class="text-warning fw-medium">2FA đang BỊ TẮT</span>
+                        </div>
+                        <p class="text-muted small">Tăng cường bảo mật cho tài khoản của bạn bằng cách yêu cầu mã xác thực từ điện thoại mỗi khi đăng nhập.</p>
+                        
+                        <a asp-action="EnableAuthenticator" class="btn igms-btn-primary">
+                            <i class="bi bi-shield-plus me-1"></i> Cài đặt ngay
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<dialog id="profile-password-dialog" class="igms-dialog" aria-labelledby="profile-password-title">
+    <div class="igms-dialog-heading">
+        <h2 id="profile-password-title">Đổi mật khẩu</h2>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content">
+        <form asp-action="ChangePassword" method="post">
+            <div class="mb-3">
+                <label class="form-label fw-medium" for="profile-CurrentPassword">Mật khẩu hiện tại</label>
+                <input type="password" id="profile-CurrentPassword" autocomplete="current-password" name="CurrentPassword" class="form-control" required />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-medium" for="profile-NewPassword">Mật khẩu mới</label>
+                <input type="password" id="profile-NewPassword" autocomplete="new-password" name="NewPassword" class="form-control" required />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-medium" for="profile-ConfirmPassword">Xác nhận mật khẩu mới</label>
+                <input type="password" id="profile-ConfirmPassword" autocomplete="new-password" name="ConfirmPassword" class="form-control" required />
+            </div>
+            <div class="igms-dialog-actions">
+                <button type="button" class="btn igms-btn-secondary" data-close-dialog>Hủy</button>
+                <button type="submit" class="btn igms-btn-primary">Lưu mật khẩu</button>
+            </div>
+        </form>
+    </div>
+</dialog>

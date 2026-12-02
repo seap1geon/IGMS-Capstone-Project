@@ -1,68 +1,48 @@
-using IGMS.Application.DTOs;
+using System.Security.Claims;
 using IGMS.Application.Interfaces;
-using IGMS.Domain.Entities;
-using IGMS.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace IGMS.WebApi.Controllers;
 
-/// <summary>
-/// Controller for triggering manual irrigation commands via MQTT.
-/// </summary>
 [ApiController]
 [Route("api/[controller]")]
-public class IrrigationController : ControllerBase
+[Authorize(Roles = "SystemAdmin,FarmManager,Farmer")]
+public class IrrigationController(IIrrigationCommandService commands) : ControllerBase
 {
-    private readonly IMqttService _mqttService;
-    private readonly IGMSDbContext _dbContext;
-    private readonly ILogger<IrrigationController> _logger;
-
-    public IrrigationController(IMqttService mqttService, IGMSDbContext dbContext, ILogger<IrrigationController> logger)
+    [HttpPost("trigger")]
+    [Authorize(Roles = "SystemAdmin,FarmManager")]
+    public async Task<IActionResult> TriggerIrrigation(TriggerIrrigationRequest request, CancellationToken ct)
     {
-        _mqttService = mqttService;
-        _dbContext = dbContext;
-        _logger = logger;
+        var result = await commands.SubmitAsync(User, new(request.GardenId, request.DeviceId, request.RelayId,
+            request.Action, request.DurationSec), Request.Headers["Idempotency-Key"].FirstOrDefault(), ct);
+        return Reply(result);
     }
 
-    /// <summary>
-    /// Triggers a manual irrigation command to a specific device.
-    /// Publishes MQTT message to igms/actuator/{gardenId}/{deviceId}/command
-    /// </summary>
-    [HttpPost("trigger")]
-    public async Task<IActionResult> TriggerIrrigation([FromBody] TriggerIrrigationRequest request)
+    [HttpGet("targets")]
+    public Task<IrrigationTargets> Targets(CancellationToken ct) => commands.GetTargetsAsync(User, ct);
+
+    [HttpGet("commands/{commandId}")]
+    public async Task<IActionResult> Status(string commandId, CancellationToken ct) =>
+        Reply(await commands.GetAsync(User, commandId, ct));
+
+    [HttpPost("light-threshold")]
+    [Authorize(Roles = "SystemAdmin,FarmManager,Farmer")]
+    public async Task<IActionResult> UpdateLightThreshold([FromBody] LightThresholdRequest request, CancellationToken ct)
     {
-        var commandId = $"CMD-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
+        var result = await commands.UpdateLightThresholdAsync(User, request, ct);
+        return StatusCode(result.StatusCode, new { message = result.Message, low = result.Low, high = result.High });
+    }
 
-        var command = new IrrigationCommandDto
+    private IActionResult Reply(IrrigationResult result)
+    {
+        if (result.Command is { } command)
+            Response.Headers.Location = Url.Action(nameof(Status), new { commandId = command.CommandId });
+        return StatusCode(result.StatusCode, new
         {
-            CommandId = commandId,
-            RelayId = request.RelayId,
-            Action = request.Action,
-            DurationSec = request.DurationSec
-        };
-
-        // Log the command to database
-        var commandLog = new IrrigationCommandLog
-        {
-            CommandId = commandId,
-            DeviceId = request.DeviceId,
-            GardenId = request.GardenId,
-            RelayId = request.RelayId,
-            Action = request.Action,
-            DurationSec = request.DurationSec,
-            Status = "Pending",
-            CommandSentAt = DateTime.UtcNow
-        };
-
-        _dbContext.IrrigationCommandLogs.Add(commandLog);
-        await _dbContext.SaveChangesAsync();
-
-        // Publish to MQTT
-        await _mqttService.PublishIrrigationCommandAsync(request.GardenId, request.DeviceId, command);
-
-        _logger.LogInformation("Manual irrigation command {CommandId} dispatched to {DeviceId}", commandId, request.DeviceId);
-
-        return Ok(new { commandId, status = "Pending", message = "Irrigation command dispatched" });
+            commandId = result.Command?.CommandId, status = result.Command?.Status,
+            message = result.Message, command = result.Command
+        });
     }
 }
 
@@ -72,5 +52,5 @@ public class TriggerIrrigationRequest
     public string DeviceId { get; set; } = string.Empty;
     public int RelayId { get; set; } = 1;
     public string Action { get; set; } = "ON";
-    public int DurationSec { get; set; } = 900;
+    public int DurationSec { get; set; } = 10;
 }

@@ -1,0 +1,26 @@
+@model IGMS.WebAdmin.Models.CreateUserViewModel
+@{
+    ViewData["Title"] = "Tạo tài khoản";
+}
+<div class="container-fluid px-4">
+    <h1 class="mt-4">Tạo tài khoản</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Tổng quan</a></li>
+        <li class="breadcrumb-item"><a asp-action="Index">Người dùng</a></li>
+        <li class="breadcrumb-item active">Tạo mới</li>
+    </ol>
+
+    <div class="bento-card mb-4 igms-form-card mx-auto">
+        <div class="bento-header fw-semibold">
+            <i class="bi bi-person-plus me-1 text-success"></i>
+            Thông tin tài khoản mới
+        </div>
+        <div class="bento-body">
+            <partial name="_CreateForm" model="Model" />
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

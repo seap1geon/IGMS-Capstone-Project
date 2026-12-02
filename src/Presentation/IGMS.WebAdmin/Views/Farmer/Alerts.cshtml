@@ -1,0 +1,203 @@
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Cảnh báo";
+}
+
+
+<section class="admin-panel"
+         data-alerts-url="@Url.Action("AlertsData")" data-acknowledge-url="@Url.Action("AcknowledgeAlert")" id="farmer-alerts">
+
+    <!-- Unified Contextual Filter Bar (1 Single Row, No Header Duplication) -->
+    <div class="card contextual-bar mb-3">
+        <div class="contextual-bar-inner">
+            <!-- Bên trái: Segmented Pill Tabs kèm Badge số lượng & Switch Gom nhóm -->
+            <div class="contextual-bar-left">
+                <div class="btn-group igms-pill-tabs" role="group" aria-label="Bộ lọc trạng thái">
+                    <input type="radio" class="btn-check" name="alerts-filter-tab" id="filter-all" value="" checked autocomplete="off">
+                    <label class="btn d-inline-flex align-items-center gap-1.5 py-1 px-3" for="filter-all">
+                        <span>Tất cả</span>
+                        <span class="badge bg-secondary-subtle text-secondary rounded-pill" id="badge-count-all" style="font-size: 0.72rem;">0</span>
+                    </label>
+
+                    <input type="radio" class="btn-check" name="alerts-filter-tab" id="filter-unresolved" value="false" autocomplete="off">
+                    <label class="btn d-inline-flex align-items-center gap-1.5 py-1 px-3" for="filter-unresolved">
+                        <i class="bi bi-clock"></i>
+                        <span>Chưa xử lý</span>
+                        <span class="badge bg-danger text-white rounded-pill" id="badge-count-unresolved" style="font-size: 0.72rem;">0</span>
+                    </label>
+
+                    <input type="radio" class="btn-check" name="alerts-filter-tab" id="filter-resolved" value="true" autocomplete="off">
+                    <label class="btn d-inline-flex align-items-center gap-1.5 py-1 px-3" for="filter-resolved">
+                        <i class="bi bi-check-circle"></i>
+                        <span>Đã xử lý</span>
+                        <span class="badge bg-success-subtle text-success rounded-pill" id="badge-count-resolved" style="font-size: 0.72rem;">0</span>
+                    </label>
+                </div>
+                <input type="hidden" id="alerts-filter" value="">
+
+                <!-- Công tắc Gom nhóm cảnh báo trùng lặp -->
+                <div class="form-check form-switch mb-0 d-flex align-items-center gap-1.5 ms-lg-2">
+                    <input type="checkbox" class="form-check-input igms-switch-primary" id="toggle-group-alerts" role="switch" checked style="cursor: pointer; width: 2.2rem; height: 1.15rem;">
+                    <label class="form-check-label small fw-semibold text-dark user-select-none mb-0 text-nowrap" for="toggle-group-alerts" style="cursor: pointer; font-size: 0.8rem;">
+                        Gom nhóm trùng
+                    </label>
+                </div>
+            </div>
+
+            <!-- Bên phải: Tổng số bản ghi (Huy hiệu độc lập), ô tìm kiếm nhanh, nút Xử lý tất cả, nút Làm mới -->
+            <div class="contextual-bar-right">
+                <span id="alerts-status" class="contextual-counter-badge d-none d-sm-inline-flex mb-0" role="status">
+                    <i class="bi bi-bell-fill text-warning me-1"></i>
+                    <span id="alerts-status-text">Đang tải cảnh báo…</span>
+                </span>
+
+                <div class="contextual-search-box d-none d-md-block">
+                    <i class="bi bi-search contextual-search-icon" aria-hidden="true"></i>
+                    <input type="search" id="alerts-quick-search" class="form-control form-control-sm contextual-search-input" placeholder="Lọc nhanh sự cố...">
+                </div>
+
+                <button type="button" id="btn-resolve-all-alerts" class="btn btn-outline-success btn-sm px-2.5 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1" style="font-size: 0.8rem;" title="Xử lý tất cả cảnh báo đang mở">
+                    <i class="bi bi-check-all fs-6"></i>
+                    <span>Xử lý tất cả</span>
+                </button>
+
+                <button type="button" id="btn-cleanup-resolved-alerts" class="btn btn-outline-secondary btn-sm px-2.5 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1" style="font-size: 0.8rem;" title="Dọn dẹp các cảnh báo đã xử lý khỏi màn hình chính (Dữ liệu lịch sử vẫn được lưu an toàn cho Báo cáo)">
+                    <i class="bi bi-stars text-warning"></i>
+                    <span>Dọn dẹp đã xử lý</span>
+                </button>
+
+                <button type="button" id="reload-alerts" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                    <span>Làm mới</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Stream Buffer Pill (Floating alert when new alerts arrive while reading/scrolling) -->
+    <div id="alerts-stream-buffer" class="stream-buffer-container" style="display: none;">
+        <button type="button" id="alerts-stream-buffer-pill" class="stream-buffer-pill btn rounded-pill shadow-sm py-1.5 px-3 fw-semibold">
+            <i class="bi bi-arrow-up-circle-fill me-1.5"></i>
+            <span id="stream-buffer-text">Có cảnh báo mới phát sinh — Nhấn để xem</span>
+        </button>
+    </div>
+
+    <!-- Alert Cards List Container -->
+    <div id="alerts-container" class="d-grid gap-3"></div>
+
+    <!-- Client-side Fast Pagination Controls -->
+    <div id="alerts-client-pagination" class="d-flex align-items-center justify-content-between gap-3 mt-4 flex-wrap" style="display: none;">
+        <div class="text-muted small fw-medium" id="pagination-summary">
+            Hiển thị 1 - 8 trên 25 sự cố
+        </div>
+        <nav aria-label="Phân trang cảnh báo">
+            <ul class="pagination pagination-sm mb-0 rounded-pill contextual-pagination" id="pagination-pages"></ul>
+        </nav>
+    </div>
+</section>
+
+<dialog id="alertDetailDialog" class="igms-dialog alert-detail-dialog" aria-labelledby="alert-dialog-title">
+    <div class="igms-dialog-heading px-3 py-3 border-bottom d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-3 min-w-0">
+            <div id="alert-dialog-icon-box" class="topbar-page-badge d-flex align-items-center justify-content-center rounded-3 flex-shrink-0">
+                <i id="alert-dialog-icon" class="bi bi-exclamation-triangle-fill fs-5"></i>
+            </div>
+            <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 id="alert-dialog-title" class="h5 fw-bold mb-0 text-truncate">Chi tiết cảnh báo</h2>
+                    <span id="alert-dialog-device" class="badge bg-secondary-subtle text-secondary font-monospace" style="font-size: 0.72rem;">ESP32</span>
+                </div>
+                <div class="small text-muted" id="alert-dialog-sub">Trạm quan trắc vi khí hậu</div>
+            </div>
+        </div>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content p-3 p-md-4">
+        <!-- 2-column Bento Grid Info -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Mức độ nghiêm trọng</div>
+                    <div id="alert-dialog-severity"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Trạng thái hiện tại</div>
+                    <div id="alert-dialog-status"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Thời điểm phát sinh</div>
+                    <div id="alert-dialog-time" class="fw-semibold small"></div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="p-3 rounded-3 bg-body-tertiary border h-100">
+                    <div class="text-muted small mb-1 fw-semibold text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.05em;">Lần đo đạc cuối cùng</div>
+                    <div id="alert-dialog-last-reading" class="fw-semibold small text-muted">Không có dữ liệu</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detailed Description -->
+        <div class="mb-4">
+            <h6 class="fw-bold mb-2 d-flex align-items-center gap-2">
+                <i class="bi bi-card-text text-success"></i> Mô tả sự cố chi tiết
+            </h6>
+            <div class="p-3 rounded-3 bg-body-tertiary border">
+                <p id="alert-dialog-message" class="mb-0 text-body lh-base"></p>
+            </div>
+        </div>
+
+        <!-- Timeline for Repeated Incidents in this Chain -->
+        <div class="mb-4" id="alert-dialog-timeline-box" style="display: none;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <h6 class="fw-bold mb-0 d-flex align-items-center gap-1.5 text-dark" style="font-size: 0.88rem;">
+                    <i class="bi bi-clock-history text-primary"></i>
+                    <span id="alert-timeline-heading">Chuỗi sự cố lặp lại</span>
+                </h6>
+                <span class="badge bg-secondary-subtle text-secondary rounded-pill font-monospace" id="alert-timeline-count">0 lần</span>
+            </div>
+            <div class="incident-timeline p-2.5 rounded-3 bg-body-tertiary border" id="alert-timeline-list" style="max-height: 150px; overflow-y: auto;">
+            </div>
+        </div>
+
+        <!-- Troubleshooting Field Guide Box -->
+        <div class="p-3 rounded-3 border border-success-subtle bg-success-subtle bg-opacity-10 mb-2">
+            <div class="d-flex align-items-start gap-2">
+                <i class="bi bi-lightbulb-fill text-success fs-5 flex-shrink-0 mt-1"></i>
+                <div>
+                    <h6 class="fw-bold text-success mb-1">Gợi ý khắc phục ngoài thực địa</h6>
+                    <p id="alert-dialog-hint" class="small text-muted mb-0 lh-base"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dialog Footer Actions -->
+        <div class="igms-dialog-actions mt-4 pt-3 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn igms-btn-secondary" data-close-dialog>Đóng</button>
+                <button type="button" class="btn btn-outline-primary" id="alert-dialog-assistant" hidden>Hỏi trợ lý</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill fw-semibold d-inline-flex align-items-center gap-1 px-3 py-2" id="alert-dialog-snooze-btn" title="Tạm ẩn cảnh báo lặp từ thiết bị này trong 15 phút">
+                    <i class="bi bi-bell-slash"></i>
+                    <span id="alert-dialog-snooze-text">Tạm ẩn 15 phút</span>
+                </button>
+            </div>
+            <div id="alert-dialog-action-area" class="d-flex align-items-center gap-2">
+                <span id="alert-dialog-resolved-notice" class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill small fw-semibold" style="display: none;">
+                    <i class="bi bi-check-circle-fill me-1"></i> Sự cố này đã được xử lý
+                </span>
+                <button type="button" class="btn btn-success fw-semibold px-3 py-2 d-inline-flex align-items-center gap-2" id="alert-dialog-confirm-btn">
+                    <i class="bi bi-check2-circle fs-6"></i>
+                    <span id="alert-dialog-confirm-text">Xác nhận đã xử lý</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/farmer-alerts.js" asp-append-version="true"></script>
+}

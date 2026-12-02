@@ -3,7 +3,7 @@
 
 "use strict";
 
-const SIGNALR_HUB_URL = "http://localhost:5000/hubs/telemetry";
+const SIGNALR_HUB_URL = "http://localhost:5033/hubs/telemetry";
 const GARDEN_ID = "1"; // Default garden to monitor
 
 // Build the SignalR connection
@@ -65,18 +65,18 @@ function updateGauge(elementId, value, decimals) {
 }
 
 // Connection lifecycle events
-connection.onreconnecting(() => updateConnectionStatus("Reconnecting...", "bg-warning"));
+connection.onreconnecting(() => updateConnectionStatus("Đang kết nối lại...", "bg-warning"));
 connection.onreconnected(() => {
-    updateConnectionStatus("Connected", "bg-success");
+    updateConnectionStatus("Đã kết nối", "bg-success");
     connection.invoke("JoinGardenGroup", GARDEN_ID).catch(err => console.error(err));
 });
-connection.onclose(() => updateConnectionStatus("Disconnected", "bg-danger"));
+connection.onclose(() => updateConnectionStatus("Mất kết nối", "bg-danger"));
 
 // Start connection
 async function startConnection() {
     try {
         await connection.start();
-        updateConnectionStatus("Connected", "bg-success");
+        updateConnectionStatus("Đã kết nối", "bg-success");
         console.log("SignalR connected.");
 
         // Join the default garden group
@@ -84,7 +84,7 @@ async function startConnection() {
         console.log(`Joined garden group: ${GARDEN_ID}`);
     } catch (err) {
         console.error("SignalR connection error:", err);
-        updateConnectionStatus("Error", "bg-danger");
+        updateConnectionStatus("Lỗi kết nối", "bg-danger");
         setTimeout(startConnection, 5000);
     }
 }

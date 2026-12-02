@@ -4,6 +4,7 @@ using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
 using IGMS.Infrastructure.Hubs;
+using IGMS.Persistence;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -25,18 +26,20 @@ public class MqttTelemetryConsumerService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHubContext<TelemetryHub> _hubContext;
     private readonly IConfiguration _configuration;
+    private readonly TelemetrySubscriptions _subscriptions;
     private IMqttClient? _mqttClient;
 
     public MqttTelemetryConsumerService(
         ILogger<MqttTelemetryConsumerService> logger,
         IServiceScopeFactory scopeFactory,
         IHubContext<TelemetryHub> hubContext,
-        IConfiguration configuration)
+        IConfiguration configuration, TelemetrySubscriptions subscriptions)
     {
         _logger = logger;
         _scopeFactory = scopeFactory;
         _hubContext = hubContext;
         _configuration = configuration;
+        _subscriptions = subscriptions;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -45,13 +48,7 @@ public class MqttTelemetryConsumerService : BackgroundService
         _mqttClient = mqttFactory.CreateMqttClient();
 
         var brokerHost = _configuration.GetValue<string>("Mqtt:Host") ?? "localhost";
-        var brokerPort = _configuration.GetValue<int>("Mqtt:Port", 1883);
-
-        var options = new MqttClientOptionsBuilder()
-            .WithTcpServer(brokerHost, brokerPort)
-            .WithClientId($"IGMS-Backend-{Guid.NewGuid():N}")
-            .WithCleanSession()
-            .Build();
+        var options = MqttConnectionOptionsFactory.Create(_configuration, $"IGMS-Backend-{Guid.NewGuid():N}");
 
         _mqttClient.ApplicationMessageReceivedAsync += HandleMessageAsync;
 
@@ -63,7 +60,7 @@ public class MqttTelemetryConsumerService : BackgroundService
                 if (!_mqttClient.IsConnected)
                 {
                     await _mqttClient.ConnectAsync(options, stoppingToken);
-                    _logger.LogInformation("Connected to MQTT broker at {Host}:{Port}", brokerHost, brokerPort);
+                    _logger.LogInformation("Connected to MQTT broker at {Host}", brokerHost);
 
                     // Subscribe to telemetry and ACK topics
                     await _mqttClient.SubscribeAsync(new MqttTopicFilterBuilder()
@@ -97,11 +94,11 @@ public class MqttTelemetryConsumerService : BackgroundService
         {
             if (topic.StartsWith("igms/telemetry/"))
             {
-                await HandleTelemetryAsync(payload);
+                if (!e.ApplicationMessage.Retain) await HandleTelemetryAsync(payload, topic);
             }
             else if (topic.EndsWith("/ack"))
             {
-                await HandleCommandAckAsync(payload);
+                if (!e.ApplicationMessage.Retain) await HandleCommandAckAsync(payload, topic);
             }
         }
         catch (Exception ex)
@@ -110,60 +107,161 @@ public class MqttTelemetryConsumerService : BackgroundService
         }
     }
 
-    private async Task HandleTelemetryAsync(string payload)
+    private async Task HandleTelemetryAsync(string payload, string topic)
     {
+        using var document = JsonDocument.Parse(payload);
+        var requiredFields = new[] { "device_id", "garden_id", "timestamp", "soil_moisture", "air_temp", "air_humidity", "light_lux", "battery_pct", "rssi_dbm" };
+        if (requiredFields.Any(field => !document.RootElement.TryGetProperty(field, out _)))
+        {
+            _logger.LogWarning("Rejected incomplete telemetry on topic {Topic}", topic);
+            return;
+        }
         var telemetryDto = JsonSerializer.Deserialize<TelemetryDto>(payload);
         if (telemetryDto == null) return;
+
+        var isSimulatorTelemetry = string.Equals(telemetryDto.DataSource, DemoDevice.DataSource, StringComparison.OrdinalIgnoreCase);
+        var isDeviceTelemetry = string.Equals(telemetryDto.DataSource, "Device", StringComparison.OrdinalIgnoreCase);
+        if (DemoDevice.IsDemo(telemetryDto.DeviceId) ||
+            (!isDeviceTelemetry && !isSimulatorTelemetry) ||
+            topic != $"igms/telemetry/{telemetryDto.GardenId}/{telemetryDto.DeviceId}" ||
+            telemetryDto.Timestamp.Kind != DateTimeKind.Utc ||
+            !double.IsFinite(telemetryDto.SoilMoisture) || !double.IsFinite(telemetryDto.AirTemp) ||
+            !double.IsFinite(telemetryDto.AirHumidity) || !double.IsFinite(telemetryDto.LightLux) ||
+            string.IsNullOrWhiteSpace(telemetryDto.DeviceId) ||
+            telemetryDto.Timestamp < new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc) ||
+            telemetryDto.Timestamp > DateTime.UtcNow.AddMinutes(5) ||
+            telemetryDto.SoilMoisture is < 0 or > 100 ||
+            telemetryDto.AirHumidity is < 0 or > 100 ||
+            telemetryDto.AirTemp is < -80 or > 80 ||
+            telemetryDto.LightLux < 0 ||
+            telemetryDto.BatteryPct is < 0 or > 100 ||
+            telemetryDto.RssiDbm is < -150 or > 0)
+        {
+            _logger.LogWarning("Rejected invalid telemetry payload for device {DeviceId}", telemetryDto.DeviceId);
+            return;
+        }
 
         // Persist to database via scoped service
         using var scope = _scopeFactory.CreateScope();
         var repository = scope.ServiceProvider.GetRequiredService<ITelemetryRepository>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<IGMS.Persistence.IGMSDbContext>();
+
+        var registeredDevice = await dbContext.Devices.FirstOrDefaultAsync(
+            d => d.DeviceCode == telemetryDto.DeviceId && d.GardenId == telemetryDto.GardenId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status != "Disabled");
+        if (registeredDevice == null)
+        {
+            _logger.LogWarning("Rejected telemetry from unregistered device {DeviceId} for garden {GardenId}",
+                telemetryDto.DeviceId, telemetryDto.GardenId);
+            return;
+        }
+
+        // Fallback to real UTC time if device clock has not synchronized via NTP (fallback date: 2026-11-04)
+        var utcNow = DateTime.UtcNow;
+        var switchMode = MonitoringRules.NormalizeSwitchMode(telemetryDto.SwitchMode);
+        var lightStatus = MonitoringRules.NormalizeRelayStatus(telemetryDto.LightStatus);
+        var pumpStatus = MonitoringRules.NormalizeRelayStatus(telemetryDto.PumpStatus);
+        if (switchMode != null) telemetryDto.SwitchMode = switchMode;
+        if (lightStatus != null) telemetryDto.LightStatus = lightStatus;
+        if (pumpStatus != null) telemetryDto.PumpStatus = pumpStatus;
+
+        var deviceChanged = false;
+        if (registeredDevice.Status == "Pending")
+        {
+            registeredDevice.Status = "Active";
+            registeredDevice.UpdatedAt = utcNow;
+            deviceChanged = true;
+        }
+        if (switchMode != null && !string.Equals(registeredDevice.HardwareSwitchMode, switchMode, StringComparison.Ordinal))
+        {
+            registeredDevice.HardwareSwitchMode = switchMode;
+            deviceChanged = true;
+        }
+        if (lightStatus != null && !string.Equals(registeredDevice.HardwareLightStatus, lightStatus, StringComparison.Ordinal))
+        {
+            registeredDevice.HardwareLightStatus = lightStatus;
+            deviceChanged = true;
+        }
+        if (pumpStatus != null && !string.Equals(registeredDevice.HardwarePumpStatus, pumpStatus, StringComparison.Ordinal))
+        {
+            registeredDevice.HardwarePumpStatus = pumpStatus;
+            deviceChanged = true;
+        }
+        var shouldRefreshHardwareStamp = (switchMode != null || lightStatus != null || pumpStatus != null) &&
+            (!registeredDevice.HardwareStateUpdatedAt.HasValue || (utcNow - registeredDevice.HardwareStateUpdatedAt.Value) >= TimeSpan.FromSeconds(15));
+        if (deviceChanged || shouldRefreshHardwareStamp)
+        {
+            registeredDevice.HardwareStateUpdatedAt = utcNow;
+            await dbContext.SaveChangesAsync();
+        }
+        var useReceiptTime = telemetryDto.Timestamp.Date == new DateTime(2026, 11, 4) ||
+            Math.Abs((telemetryDto.Timestamp - utcNow).TotalMinutes) > 30;
+        if (useReceiptTime)
+        {
+            telemetryDto.Timestamp = utcNow;
+            telemetryDto.AirTemperatureMeasured = false;
+            telemetryDto.AirHumidityMeasured = false;
+        }
+
+        if (!useReceiptTime && _configuration.GetValue<bool>("AlertRules:UseParcelClimateProfiles") && registeredDevice.ParcelId is int parcelId)
+        {
+            var allowTrial = _configuration.GetValue<bool>("AlertRules:AllowTrialClimateProfiles");
+            telemetryDto.ClimateProfileId = await dbContext.ParcelClimateProfiles.AsNoTracking()
+                .Where(p => p.ParcelId == parcelId && p.Parcel.GardenId == telemetryDto.GardenId && !p.Parcel.IsDeleted &&
+                    (p.Approved || allowTrial) && p.EffectiveAt <= telemetryDto.Timestamp)
+                .OrderByDescending(p => p.EffectiveAt).ThenByDescending(p => p.Id)
+                .Select(p => (int?)p.Id).FirstOrDefaultAsync();
+        }
 
         var telemetryLog = new TelemetryLog
         {
             DeviceId = telemetryDto.DeviceId,
             GardenId = telemetryDto.GardenId,
+            ParcelId = registeredDevice.ParcelId,
             Timestamp = telemetryDto.Timestamp,
-            SoilMoisture = telemetryDto.SoilMoisture,
-            AirTemp = telemetryDto.AirTemp,
-            AirHumidity = telemetryDto.AirHumidity,
-            LightLux = telemetryDto.LightLux,
+            ClimateProfileId = telemetryDto.ClimateProfileId,
+            AirTemperatureMeasured = telemetryDto.AirTemperatureMeasured,
+            AirHumidityMeasured = telemetryDto.AirHumidityMeasured,
+            SoilMoisture = (float)telemetryDto.SoilMoisture,
+            AirTemp = (float)telemetryDto.AirTemp,
+            AirHumidity = (float)telemetryDto.AirHumidity,
+            LightLux = (float)telemetryDto.LightLux,
             BatteryPct = telemetryDto.BatteryPct,
-            RssiDbm = telemetryDto.RssiDbm
+            RssiDbm = telemetryDto.RssiDbm,
+            DataSource = isSimulatorTelemetry ? DemoDevice.DataSource : "Device"
         };
+
+        telemetryDto.DataSource = telemetryLog.DataSource;
+        telemetryDto.ParcelId = registeredDevice.ParcelId;
 
         await repository.AddAsync(telemetryLog);
 
-        // Broadcast to SignalR clients in the garden group
-        await _hubContext.Clients
-            .Group($"garden_{telemetryDto.GardenId}")
-            .SendAsync("ReceiveTelemetry", telemetryDto);
+        var alertService = scope.ServiceProvider.GetRequiredService<IAlertService>();
+        try
+        {
+            await alertService.EvaluateAndAlertAsync(telemetryDto);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Alert evaluation failed for {DeviceId} in garden {GardenId}",
+                telemetryDto.DeviceId, telemetryDto.GardenId);
+        }
+
+        var connections = await _subscriptions.GetRecipientsAsync(dbContext, telemetryDto.GardenId, telemetryDto.ParcelId);
+        if (connections.Count > 0)
+            await _hubContext.Clients.Clients(connections).SendAsync("ReceiveTelemetry", telemetryDto);
 
         _logger.LogInformation("Telemetry persisted and broadcast for device {DeviceId} in garden {GardenId}",
             telemetryDto.DeviceId, telemetryDto.GardenId);
     }
 
-    private async Task HandleCommandAckAsync(string payload)
+    private async Task HandleCommandAckAsync(string payload, string topic)
     {
         var ackDto = JsonSerializer.Deserialize<CommandAckDto>(payload);
-        if (ackDto == null) return;
-
-        // Update command status in database
+        if (ackDto == null || string.IsNullOrWhiteSpace(ackDto.CommandId)) return;
         using var scope = _scopeFactory.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<IGMS.Persistence.IGMSDbContext>();
-
-        var command = await dbContext.IrrigationCommandLogs
-            .FirstOrDefaultAsync(c => c.CommandId == ackDto.CommandId);
-
-        if (command != null)
-        {
-            command.Status = ackDto.Status;
-            command.ExecutedAt = ackDto.ExecutedAt;
-            await dbContext.SaveChangesAsync();
-        }
-
-        _logger.LogInformation("Command ACK received: {CommandId} - Status: {Status}",
-            ackDto.CommandId, ackDto.Status);
+        var accepted = await scope.ServiceProvider.GetRequiredService<IIrrigationCommandService>().HandleAckAsync(topic, ackDto);
+        if (!accepted)
+            _logger.LogWarning("Ignored unmatched, invalid, duplicate or late command ACK");
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

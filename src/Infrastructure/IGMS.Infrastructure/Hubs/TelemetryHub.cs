@@ -1,48 +1,47 @@
+using System.Security.Claims;
+using IGMS.Persistence;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 
 namespace IGMS.Infrastructure.Hubs;
 
-/// <summary>
-/// SignalR hub for real-time telemetry streaming to Web and Mobile clients.
-/// Clients join garden-specific groups to receive targeted updates.
-/// </summary>
-public class TelemetryHub : Hub
+[Authorize(Roles = "SystemAdmin,FarmManager,Farmer")]
+public class TelemetryHub(IGMSDbContext db, TelemetrySubscriptions subscriptions) : Hub
 {
-    private readonly ILogger<TelemetryHub> _logger;
-
-    public TelemetryHub(ILogger<TelemetryHub> logger)
-    {
-        _logger = logger;
-    }
-
-    /// <summary>
-    /// Allows a client to join a garden-specific group for receiving telemetry.
-    /// </summary>
     public async Task JoinGardenGroup(string gardenId)
     {
-        await Groups.AddToGroupAsync(Context.ConnectionId, $"garden_{gardenId}");
-        _logger.LogInformation("Client {ConnectionId} joined garden group {GardenId}", Context.ConnectionId, gardenId);
+        if (!int.TryParse(gardenId, out var id) || Context.User is not { } user ||
+            !await TelemetrySubscriptions.CanJoinAsync(db, user, id, Context.ConnectionAborted))
+            throw new HubException("Bạn chưa được phân công vào vườn này.");
+
+        subscriptions.Join(Context.ConnectionId, id);
     }
 
-    /// <summary>
-    /// Allows a client to leave a garden-specific group.
-    /// </summary>
-    public async Task LeaveGardenGroup(string gardenId)
+    public Task LeaveGardenGroup(string gardenId)
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"garden_{gardenId}");
-        _logger.LogInformation("Client {ConnectionId} left garden group {GardenId}", Context.ConnectionId, gardenId);
+        if (int.TryParse(gardenId, out var id))
+            subscriptions.Leave(Context.ConnectionId, id);
+        return Task.CompletedTask;
     }
 
     public override async Task OnConnectedAsync()
     {
-        _logger.LogInformation("Client connected: {ConnectionId}", Context.ConnectionId);
+        if (Context.User is { } user)
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            var gardenId = await db.Users.Where(u => u.Id == userId).Select(u => u.AssignedGardenId)
+                .SingleOrDefaultAsync(Context.ConnectionAborted);
+            subscriptions.Connect(Context.ConnectionId, user);
+            if (gardenId.HasValue && await TelemetrySubscriptions.CanJoinAsync(db, user, gardenId.Value, Context.ConnectionAborted))
+                subscriptions.Join(Context.ConnectionId, gardenId.Value);
+        }
         await base.OnConnectedAsync();
     }
 
-    public override async Task OnDisconnectedAsync(Exception? exception)
+    public override Task OnDisconnectedAsync(Exception? exception)
     {
-        _logger.LogInformation("Client disconnected: {ConnectionId}", Context.ConnectionId);
-        await base.OnDisconnectedAsync(exception);
+        subscriptions.Disconnect(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
     }
 }

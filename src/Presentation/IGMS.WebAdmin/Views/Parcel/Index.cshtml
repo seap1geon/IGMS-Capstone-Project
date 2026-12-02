@@ -1,0 +1,240 @@
+@model IGMS.WebAdmin.Models.ParcelPageViewModel
+@{
+    ViewData["Title"] = "Quản lý Lô Canh Tác";
+    var parcels = Model.Parcels;
+}
+
+<div class="container-fluid px-0">
+
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div class="d-flex align-items-center gap-3">
+            <div class="rounded-3 p-2 bg-success-subtle text-success"><i class="bi bi-grid-3x3-gap-fill fs-4"></i></div>
+            <div>
+                <h4 class="mb-0 fw-bold">Quản lý Lô Canh Tác</h4>
+                @if (Model.SelectedGardenId.HasValue)
+                {
+                    <p class="text-muted small mb-0">Các lô trực thuộc <strong>@Model.SelectedGardenName</strong></p>
+                }
+                else
+                {
+                    <p class="text-muted small mb-0">Mỗi lô được hiển thị cùng vùng trồng cha để dễ phân biệt.</p>
+                }
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            @if (Model.SelectedGardenId.HasValue)
+            {
+                <a class="btn btn-outline-secondary rounded-pill px-3" asp-controller="Garden" asp-action="Index"><i class="bi bi-arrow-left me-1"></i>Danh sách vườn</a>
+            }
+            <button class="btn btn-success rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#createParcelModal" disabled="@(Model.Gardens.Count == 0)"><i class="bi bi-plus-lg me-1"></i>Thêm Lô Mới</button>
+        </div>
+    </div>
+
+    @if (Model.SelectedGardenId.HasValue)
+    {
+        <div class="alert alert-primary d-flex align-items-center justify-content-between rounded-4">
+            <span><i class="bi bi-tree-fill me-2"></i>Đang xem các lô của <strong>@Model.SelectedGardenName</strong>.</span>
+            <a asp-controller="Garden" asp-action="Index" class="alert-link">Mở trang vùng trồng</a>
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3"><div class="card border-0 shadow-sm rounded-4 p-4"><small class="text-muted text-uppercase">Số lô đang hiển thị</small><strong class="fs-2">@parcels.Count</strong></div></div>
+        <div class="col-sm-6 col-xl-3"><div class="card border-0 shadow-sm rounded-4 p-4"><small class="text-muted text-uppercase">Tổng diện tích</small><strong class="fs-2">@parcels.Sum(p => p.AreaSquareMeters ?? 0).ToString("N0") <small class="fs-6">m²</small></strong></div></div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+        <div class="card-header bg-white py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div><strong>Danh sách phân lô</strong><span class="badge bg-success-subtle text-success ms-2">@parcels.Count lô</span></div>
+            <input id="parcelSearch" class="form-control form-control-sm" style="max-width:300px" placeholder="Tìm tên lô hoặc vùng trồng..." />
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light"><tr><th class="px-4">Tên lô</th><th>Vùng trồng trực thuộc</th><th>Diện tích / Thổ nhưỡng</th><th class="text-center">Ngưỡng tưới</th><th>Trạng thái</th><th class="text-end px-4">Thao tác</th></tr></thead>
+                <tbody id="parcelRows">
+                    @if (!parcels.Any())
+                    {
+                        <tr><td colspan="6" class="text-center py-5"><i class="bi bi-grid fs-1 text-muted"></i><p class="fw-semibold mt-2 mb-1">Chưa có lô canh tác</p><p class="text-muted small mb-3">@(Model.SelectedGardenName != null ? "Bạn có thể thêm lô trực tiếp vào vùng trồng đang xem." : "Tạo vườn trước, sau đó chọn vùng trồng cho lô mới.")</p>@if (Model.Gardens.Count == 0) { <a class="btn btn-outline-success" asp-controller="Garden" asp-action="Index">Tạo vùng trồng</a> }</td></tr>
+                    }
+                    @foreach (var parcel in parcels)
+                    {
+                        <tr class="igms-interactive-item"
+                            data-parcel-row="@parcel.Id"
+                            data-search="@($"{parcel.Name} {parcel.GardenName}".ToLowerInvariant())"
+                            tabindex="0" role="button" aria-label="Xem chi tiết và chỉnh sửa lô @parcel.Name">
+                            <td class="px-4"><strong>@parcel.Name</strong><small class="d-block text-muted">Mã lô #@parcel.Id</small>@if (parcel.Devices.Count > 0) { <small class="d-block text-primary mt-1"><i class="bi bi-cpu me-1"></i>@string.Join(", ", parcel.Devices.Select(d => d.DeviceCode))</small> }</td>
+                            <td><a asp-controller="Parcel" asp-action="Index" asp-route-gardenId="@parcel.GardenId" class="fw-semibold text-decoration-none"><i class="bi bi-tree-fill text-success me-1"></i>@parcel.GardenName</a><small class="d-block text-muted">@(parcel.GardenLocation ?? "Chưa cập nhật vị trí")</small></td>
+                            <td>@(parcel.AreaSquareMeters?.ToString("N0") ?? "Chưa rõ") m²<small class="d-block text-muted">@(parcel.SoilType ?? "Chưa cập nhật thổ nhưỡng")</small></td>
+                            <td class="text-center"><span class="badge bg-primary-subtle text-primary rounded-pill">&lt; @parcel.IrrigationThreshold.ToString("0.#")%</span></td>
+                            <td><span class="badge bg-success-subtle text-success rounded-pill">@StatusLabel(parcel.CultivationStatus)</span></td>
+                            <td class="text-end px-4 text-nowrap">
+                                <span class="igms-inspect-indicator">
+                                    <span class="inspect-label d-none d-md-inline">Chi tiết & Sửa</span>
+                                    <span class="inspect-icon"><i class="bi bi-pencil-square"></i></span>
+                                </span>
+                            </td>
+                        </tr>
+                    }
+                    <tr id="noSearchResults" class="d-none"><td colspan="6" class="text-center py-4 text-muted">Không tìm thấy lô phù hợp.</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="createParcelModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content border-0 rounded-4 shadow">
+    <div class="modal-header"><h5 class="modal-title fw-bold">Thêm lô canh tác</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <form asp-action="Create" method="post">
+        <div class="modal-body p-4"><div class="row g-3">
+            <div class="col-12"><label class="form-label">Tên lô *</label><input name="Name" class="form-control" maxlength="200" placeholder="Ví dụ: Lô A1 - Sâm 2 năm tuổi" required /></div>
+            @if (Model.SelectedGardenId.HasValue)
+            {
+                <input type="hidden" name="GardenId" value="@Model.SelectedGardenId.Value" /><div class="col-12"><label class="form-label">Vùng trồng trực thuộc</label><input class="form-control" value="@Model.SelectedGardenName" readonly /></div>
+            }
+            else
+            {
+                <div class="col-12"><label class="form-label">Vùng trồng trực thuộc *</label><select name="GardenId" class="form-select igms-choices" required data-search-placeholder="Tìm kiếm vùng trồng..."><option value="">-- Chọn vùng trồng --</option>@foreach (var garden in Model.Gardens) { <option value="@garden.Id">@garden.Name (@garden.Location)</option> }</select></div>
+            }
+            <div class="col-md-6"><label class="form-label">Diện tích (m²)</label><input name="AreaSquareMeters" class="form-control" type="number" min="0.01" step="1" /></div>
+            <div class="col-md-6"><label class="form-label">Loại đất</label><input name="SoilType" class="form-control" maxlength="100" /></div>
+            <div class="col-md-6"><label class="form-label">Ngưỡng tưới khi độ ẩm thấp hơn (%)</label><input name="IrrigationThreshold" class="form-control" type="number" min="0" max="100" step="0.1" value="65" required /></div>
+            <div class="col-md-6"><label class="form-label">Trạng thái sinh trưởng</label><select name="CultivationStatus" class="form-select igms-choices"><option value="Growing">Đang sinh trưởng</option><option value="Dormant">Nghỉ sinh trưởng</option><option value="Harvested">Đã thu hoạch</option><option value="Inactive">Ngưng canh tác</option></select></div>
+            <div class="col-12"><label class="form-label">Thiết bị gắn với lô</label><div class="border rounded-3 p-3" id="createParcelDevices">@foreach (var device in Model.Devices.Where(d => d.ParcelId == null)) { <div class="form-check device-option" data-garden-id="@device.GardenId"><input class="form-check-input" type="checkbox" name="DeviceIds" value="@device.Id" id="createDevice-@device.Id"><label class="form-check-label" for="createDevice-@device.Id"><strong>@device.DeviceCode</strong> · @WebAdminDisplay.DeviceTypeLabel(device.DeviceType) · @WebAdminDisplay.DeviceStatusLabel(device.Status)</label></div> }@if (!Model.Devices.Any(d => d.ParcelId == null)) { <span class="text-muted small">Chưa có thiết bị nào đang để trống để gắn vào lô.</span> }</div><div id="createDeviceHelp" class="form-text">Chọn các thiết bị thuộc cùng vùng trồng với lô này.</div></div>
+            <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="AddNewDevice" value="true" id="createAddNewDevice" data-new-device-toggle><label class="form-check-label fw-semibold" for="createAddNewDevice">Đăng ký thiết bị mới cho lô này</label></div><div class="new-device-fields border rounded-3 p-3 mt-2 d-none"><div class="row g-3"><div class="col-md-6"><label class="form-label">Mã thiết bị *</label><input name="NewDevice.DeviceCode" class="form-control" maxlength="100" placeholder="Ví dụ: ESP32-PARCEL-A1" disabled /></div><div class="col-md-6"><label class="form-label">Loại thiết bị *</label><input name="NewDevice.DeviceType" class="form-control" maxlength="100" placeholder="Cảm biến độ ẩm, bộ điều khiển..." disabled /></div><div class="col-md-6"><label class="form-label">Ngày lắp đặt</label><input name="NewDevice.InstallDate" type="date" class="form-control" disabled /></div><div class="col-12"><label class="form-label">Ghi chú</label><textarea name="NewDevice.Description" class="form-control" rows="2" maxlength="1000" disabled></textarea></div><div class="col-12"><small class="text-muted">Thiết bị mới sẽ được lưu ở trạng thái Chờ kết nối. Mã này cần trùng với mã thiết bị thật khi thiết bị gửi dữ liệu lên hệ thống.</small></div></div></div></div>
+            <div class="col-12"><label class="form-label">Mô tả</label><textarea name="Description" class="form-control" rows="2" maxlength="1000"></textarea></div>
+        </div></div>
+        <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button><button class="btn btn-success" type="submit">Tạo lô</button></div>
+    </form>
+</div></div></div>
+
+@foreach (var parcel in parcels)
+{
+    var parcelDeviceOptions = Model.Devices.Where(d => d.ParcelId == null || d.ParcelId == parcel.Id).ToList();
+    <div class="modal fade" id="editParcel-@parcel.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content border-0 rounded-4 shadow">
+        <div class="modal-header"><h5 class="modal-title fw-bold">Chỉnh sửa lô · @parcel.Name</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <form asp-action="Edit" asp-route-id="@parcel.Id" method="post">
+            <div class="modal-body p-4"><div class="row g-3">
+                <div class="col-12"><label class="form-label">Tên lô *</label><input name="Name" class="form-control" value="@parcel.Name" maxlength="200" required /></div>
+                <div class="col-12"><label class="form-label">Vùng trồng trực thuộc *</label><select name="GardenId" class="form-select igms-choices" required data-search-placeholder="Tìm kiếm vùng trồng...">@foreach (var garden in Model.Gardens) { <option value="@garden.Id" selected="@(garden.Id == parcel.GardenId)">@garden.Name (@garden.Location)</option> }</select></div>
+                <div class="col-md-6"><label class="form-label">Diện tích (m²)</label><input name="AreaSquareMeters" class="form-control" type="number" min="0.01" step="1" value="@parcel.AreaSquareMeters" /></div>
+                <div class="col-md-6"><label class="form-label">Loại đất</label><input name="SoilType" class="form-control" value="@parcel.SoilType" maxlength="100" /></div>
+                <div class="col-md-6"><label class="form-label">Ngưỡng tưới (%)</label><input name="IrrigationThreshold" class="form-control" type="number" min="0" max="100" step="0.1" value="@parcel.IrrigationThreshold" required /></div>
+                <div class="col-md-6"><label class="form-label">Trạng thái sinh trưởng</label><select name="CultivationStatus" class="form-select igms-choices"><option value="Growing" selected="@(parcel.CultivationStatus == "Growing")">Đang sinh trưởng</option><option value="Dormant" selected="@(parcel.CultivationStatus == "Dormant")">Nghỉ sinh trưởng</option><option value="Harvested" selected="@(parcel.CultivationStatus == "Harvested")">Đã thu hoạch</option><option value="Inactive" selected="@(parcel.CultivationStatus == "Inactive")">Ngưng canh tác</option></select></div>
+                <div class="col-12"><label class="form-label">Thiết bị gắn với lô</label><div class="border rounded-3 p-3 edit-device-list">@for (var i = 0; i < parcelDeviceOptions.Count; i++) { var device = parcelDeviceOptions[i]; <div class="device-option border-bottom pb-2 mb-2" data-garden-id="@device.GardenId"><div class="form-check"><input class="form-check-input parcel-device-toggle" type="checkbox" name="DeviceIds" value="@device.Id" id="editDevice-@parcel.Id-@device.Id" data-device-id="@device.Id" checked="@(device.ParcelId == parcel.Id)"><label class="form-check-label" for="editDevice-@parcel.Id-@device.Id"><strong>@device.DeviceCode</strong> · @WebAdminDisplay.DeviceTypeLabel(device.DeviceType) · @WebAdminDisplay.DeviceStatusLabel(device.Status)</label></div><div class="device-config-editor ms-4 mt-2 @(device.ParcelId == parcel.Id ? "" : "d-none")" data-device-config="@device.Id"><input type="hidden" name="DeviceConfigurations.Index" value="@i" /><input type="hidden" name="DeviceConfigurations[@i].Id" value="@device.Id" /><div class="row g-2"><div class="col-md-6"><label class="form-label small">Loại thiết bị</label><input name="DeviceConfigurations[@i].DeviceType" class="form-control form-control-sm" value="@device.DeviceType" maxlength="100" /></div><div class="col-md-6"><label class="form-label small">Ngày lắp đặt</label><input name="DeviceConfigurations[@i].InstallDate" type="date" class="form-control form-control-sm" value="@(device.InstallDate?.ToString("yyyy-MM-dd"))" /></div><div class="col-12"><label class="form-label small">Ghi chú</label><input name="DeviceConfigurations[@i].Description" class="form-control form-control-sm" value="@device.Description" maxlength="1000" /></div>@if (!string.IsNullOrWhiteSpace(device.FirmwareVersion)) { <div class="col-12"><small class="text-muted">Firmware hiện tại: @device.FirmwareVersion</small></div> }</div></div></div> }@if (parcelDeviceOptions.Count == 0) { <span class="text-muted small">Không có thiết bị trống trong vùng này. Bạn có thể đăng ký thiết bị mới bên dưới.</span> }</div><div class="form-text">Chọn một thiết bị để gắn và chỉnh thông tin ngay; bỏ chọn để tháo. Thiết bị đã gắn vào lô khác không xuất hiện.</div></div>
+                <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="AddNewDevice" value="true" id="editAddNewDevice-@parcel.Id" data-new-device-toggle><label class="form-check-label fw-semibold" for="editAddNewDevice-@parcel.Id">Đăng ký thiết bị mới cho lô này</label></div><div class="new-device-fields border rounded-3 p-3 mt-2 d-none"><div class="row g-3"><div class="col-md-6"><label class="form-label">Mã thiết bị *</label><input name="NewDevice.DeviceCode" class="form-control" maxlength="100" placeholder="Ví dụ: ESP32-PARCEL-A1" disabled /></div><div class="col-md-6"><label class="form-label">Loại thiết bị *</label><input name="NewDevice.DeviceType" class="form-control" maxlength="100" placeholder="Cảm biến độ ẩm, bộ điều khiển..." disabled /></div><div class="col-md-6"><label class="form-label">Ngày lắp đặt</label><input name="NewDevice.InstallDate" type="date" class="form-control" disabled /></div><div class="col-12"><label class="form-label">Ghi chú</label><textarea name="NewDevice.Description" class="form-control" rows="2" maxlength="1000" disabled></textarea></div><div class="col-12"><small class="text-muted">Thiết bị mới sẽ được lưu ở trạng thái Chờ kết nối. Mã này cần trùng với mã thiết bị thật khi thiết bị gửi dữ liệu lên hệ thống.</small></div></div></div></div>
+                <div class="col-12"><label class="form-label">Mô tả</label><textarea name="Description" class="form-control" rows="2" maxlength="1000">@parcel.Description</textarea></div>
+            </div></div>
+            <div class="modal-footer d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-medium" data-bs-dismiss="modal" data-bs-toggle="modal" data-bs-target="#deleteParcel-@parcel.Id">
+                    <i class="bi bi-trash me-1"></i>Xóa lô này
+                </button>
+                <div class="d-flex align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn btn-light rounded-pill px-3" data-bs-dismiss="modal">Hủy</button>
+                    <button class="btn btn-primary rounded-pill px-4 fw-semibold" type="submit">Lưu thay đổi</button>
+                </div>
+            </div>
+        </form>
+    </div></div></div>
+    <div class="modal fade" id="deleteParcel-@parcel.Id" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 rounded-4">
+        <div class="modal-header"><h5 class="modal-title text-danger">Xóa lô?</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">Xóa <strong>@parcel.Name</strong> khỏi vùng trồng <strong>@parcel.GardenName</strong>?</div>
+        <div class="modal-footer"><button class="btn btn-light" data-bs-dismiss="modal">Hủy</button><form asp-action="Delete" asp-route-id="@parcel.Id" asp-route-gardenId="@parcel.GardenId" method="post"><button class="btn btn-danger">Xóa lô</button></form></div>
+    </div></div></div>
+}
+
+@section Scripts {
+<script>
+    const createGardenSelect = document.querySelector('#createParcelModal select[name="GardenId"]');
+    const createDevices = document.getElementById('createParcelDevices');
+    function filterCreateDevices() {
+        if (!createDevices) return;
+        const gardenId = createGardenSelect?.value || '@Model.SelectedGardenId';
+        [...createDevices.querySelectorAll('.device-option')].forEach(option => {
+            const visible = option.dataset.gardenId === gardenId;
+            option.classList.toggle('d-none', !visible);
+            if (!visible) option.querySelector('input').checked = false;
+        });
+    }
+    createGardenSelect?.addEventListener('change', filterCreateDevices);
+    filterCreateDevices();
+
+    document.querySelectorAll('[data-new-device-toggle]').forEach(toggle => {
+        const section = toggle.closest('.col-12').querySelector('.new-device-fields');
+        const update = () => {
+            section.classList.toggle('d-none', !toggle.checked);
+            section.querySelectorAll('input, textarea').forEach(input => {
+                input.disabled = !toggle.checked;
+                input.required = toggle.checked && (input.name.endsWith('DeviceCode') || input.name.endsWith('DeviceType'));
+            });
+        };
+        toggle.addEventListener('change', update);
+        update();
+    });
+
+    document.querySelectorAll('.modal[id^="editParcel-"]').forEach(modal => {
+        const gardenSelect = modal.querySelector('select[name="GardenId"]');
+        const deviceOptions = [...modal.querySelectorAll('.device-option')];
+        const updateDeviceEditor = toggle => {
+            const editor = modal.querySelector(`[data-device-config="${toggle.dataset.deviceId}"]`);
+            const eligible = toggle.closest('.device-option').dataset.gardenId === gardenSelect?.value;
+            const enabled = toggle.checked && eligible;
+            editor?.classList.toggle('d-none', !enabled);
+            editor?.querySelectorAll('input').forEach(input => input.disabled = !enabled);
+        };
+        const filterDevices = () => {
+            deviceOptions.forEach(option => {
+                const visible = option.dataset.gardenId === gardenSelect?.value;
+                option.classList.toggle('d-none', !visible);
+                const toggle = option.querySelector('.parcel-device-toggle');
+                if (!visible) toggle.checked = false;
+                updateDeviceEditor(toggle);
+            });
+        };
+        gardenSelect?.addEventListener('change', filterDevices);
+        filterDevices();
+
+        modal.querySelectorAll('.parcel-device-toggle').forEach(toggle => {
+            toggle.addEventListener('change', () => updateDeviceEditor(toggle));
+        });
+    });
+
+    document.getElementById('parcelSearch')?.addEventListener('input', event => {
+        const query = event.target.value.trim().toLowerCase();
+        const rows = [...document.querySelectorAll('#parcelRows tr[data-search]')];
+        let visible = 0;
+        rows.forEach(row => { const show = row.dataset.search.includes(query); row.classList.toggle('d-none', !show); if (show) visible++; });
+        document.getElementById('noSearchResults')?.classList.toggle('d-none', visible > 0 || rows.length === 0);
+    });
+
+    // Kích hoạt Edit Modal khi click vào dòng bảng
+    document.querySelectorAll('[data-parcel-row]').forEach(row => {
+        const id = row.dataset.parcelRow;
+        const modalEl = document.getElementById(`editParcel-${id}`);
+        if (!modalEl) return;
+        const modalInstance = new bootstrap.Modal(modalEl);
+
+        const openModal = () => modalInstance.show();
+        row.addEventListener('click', e => {
+            if (e.target.closest('a, button, input')) return;
+            openModal();
+        });
+        row.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openModal();
+            }
+        });
+    });
+</script>
+}
+
+@functions {
+    private static string StatusLabel(string status) => status switch
+    {
+        "Growing" => "Đang sinh trưởng",
+        "Dormant" => "Nghỉ sinh trưởng",
+        "Harvested" => "Đã thu hoạch",
+        "Inactive" => "Ngưng canh tác",
+        _ => status
+    };
+}

@@ -1,0 +1,248 @@
+@model IGMS.WebAdmin.Models.FarmManagerReportViewModel
+@using System.Text.Json
+@{
+    Layout = "_LayoutManager";
+    ViewData["Title"] = "Báo cáo tổng hợp";
+    var gardenNames = Model.Gardens.ToDictionary(g => g.Id, g => g.Name);
+    var scopeName = Model.SelectedGardenId is int gardenId ? gardenNames[gardenId] : "Tất cả vườn được quản lý";
+    var unackedCount = Math.Max(0, Model.AlertCount - Model.AcknowledgedAlertCount);
+    string Measurement(double? value, string unit) => value.HasValue ? $"{value.Value:N1}{unit}" : "—";
+    var series = JsonSerializer.Serialize(Model.DailyReadings.Select(day => new
+    {
+        label = day.Date.ToString("dd/MM"),
+        soil = day.SoilMoisture,
+        temperature = day.AirTemp,
+        humidity = day.AirHumidity
+    }));
+    var kpis = new[]
+    {
+        (Title: "Bản tin thiết bị", Value: Model.TotalTelemetryPoints.ToString("N0"), Icon: "bi-broadcast", Id: "report-count", IconTone: "emerald", Badge: FarmManagerReportLocalization.TelemetryCountBadge(Model.TotalTelemetryPoints)),
+        (Title: "Độ ẩm đất trung bình", Value: Measurement(Model.AvgSoilMoisture, "%"), Icon: "bi-droplet-fill", Id: "report-soil", IconTone: "teal", Badge: FarmManagerReportLocalization.SoilMoistureBadge(Model.AvgSoilMoisture)),
+        (Title: "Nhiệt độ trung bình", Value: Measurement(Model.AvgAirTemp, " °C"), Icon: "bi-thermometer-half", Id: "report-temperature", IconTone: "amber", Badge: FarmManagerReportLocalization.AirTemperatureBadge(Model.AvgAirTemp)),
+        (Title: "Độ ẩm không khí trung bình", Value: Measurement(Model.AvgAirHumidity, "%"), Icon: "bi-cloud-drizzle-fill", Id: "report-humidity", IconTone: "sky", Badge: FarmManagerReportLocalization.AirHumidityBadge(Model.AvgAirHumidity))
+    };
+}
+
+<div class="manager-report">
+    <div class="card contextual-bar mb-3 d-print-none">
+        <div class="contextual-bar-inner">
+            <div class="contextual-bar-left">
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill small d-inline-flex align-items-center gap-1.5 fw-semibold" style="font-size: 0.78rem;">
+                    <i class="bi bi-tree-fill"></i>
+                    <span>@scopeName</span>
+                </span>
+                <span class="text-muted small d-none d-md-inline" style="font-size: 0.82rem;">
+                    Chu kỳ: @Model.LocalStart.ToString("dd/MM/yyyy") – @Model.LocalEnd.ToString("dd/MM/yyyy") (UTC+7)
+                </span>
+            </div>
+            <div class="contextual-bar-right">
+                <button type="button" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5 d-print-none" onclick="window.print()">
+                    <i class="bi bi-printer"></i>
+                    <span>In báo cáo</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <form asp-action="Reports" method="get" class="card p-3 p-md-4 mb-4 d-print-none rp-filter-card">
+        <div class="d-flex flex-wrap align-items-end gap-3 rp-filter-row">
+            <div class="rp-garden-filter">
+                <label class="form-label fw-semibold small mb-1" for="report-garden">Vườn báo cáo</label>
+                <select class="form-select form-select-sm igms-choices rounded-3" name="gardenId" id="report-garden" data-search="true" data-search-placeholder="Tìm kiếm vườn...">
+                    <option value="">Tất cả vườn được quản lý</option>
+                    @foreach (var garden in Model.Gardens)
+                    {
+                        <option value="@garden.Id" selected="@(Model.SelectedGardenId == garden.Id)">@garden.Name</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="form-label fw-semibold small mb-1 d-block">Khoảng thời gian</label>
+                <div class="btn-group igms-pill-tabs" role="group" aria-label="Khoảng thời gian">
+                    @foreach (var days in new[] { 7, 30, 90 })
+                    {
+                        <input type="radio" class="btn-check" name="days" id="period-@days" value="@days" @(Model.Days == days ? "checked" : "") autocomplete="off" onchange="this.form.submit()">
+                        <label class="btn" for="period-@days">@days ngày</label>
+                    }
+                </div>
+            </div>
+            <div class="ms-sm-auto">
+                <button class="btn igms-btn-primary rp-apply-btn" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Áp dụng</button>
+            </div>
+        </div>
+    </form>
+
+    <section class="metric-strip rp-kpis mb-4" aria-label="Chỉ số môi trường">
+        @foreach (var metric in kpis)
+        {
+            <article class="metric-strip-item rp-kpi-item">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                    <h2 class="h6 text-muted mb-0 rp-kpi-label">@metric.Title</h2>
+                    <span class="manager-report-icon rp-kpi-icon rp-kpi-icon--@metric.IconTone"><i class="bi @metric.Icon" aria-hidden="true"></i></span>
+                </div>
+                <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mt-1">
+                    <strong id="@metric.Id" class="fs-4 mb-0 rp-kpi-value">@metric.Value</strong>
+                    <span class="rp-kpi-badge rp-kpi-badge--@metric.Badge.Tone">@metric.Badge.Label</span>
+                </div>
+            </article>
+        }
+    </section>
+
+    <section class="card p-3 p-md-4 mb-4">
+        <h2 class="h5 fw-bold mb-1">Xu hướng môi trường theo ngày</h2>
+        <p class="text-muted small mb-3">Tổng hợp bản tin có nguồn Device. Ngày thiếu số đo được để trống.</p>
+        @if (Model.TotalTelemetryPoints == 0)
+        {
+            <p class="manager-empty mb-0" id="report-empty-telemetry">Chưa có bản tin thiết bị trong phạm vi đã chọn.</p>
+        }
+        else
+        {
+            <div class="manager-report-chart" id="report-chart-container" hidden>
+                <canvas id="farm-report-chart" data-series="@series" role="img" aria-label="Biểu đồ độ ẩm đất, độ ẩm không khí và nhiệt độ trung bình theo ngày"></canvas>
+            </div>
+            <details id="report-daily-table" class="mt-3" open>
+                <summary class="fw-semibold mb-2">Số liệu theo ngày</summary>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead><tr><th scope="col">Ngày</th><th scope="col">Bản tin</th><th scope="col">Độ ẩm đất</th><th scope="col">Nhiệt độ</th><th scope="col">Độ ẩm không khí</th></tr></thead>
+                        <tbody>
+                        @foreach (var day in Model.DailyReadings)
+                        {
+                            <tr data-report-day="@day.Date.ToString("yyyy-MM-dd")">
+                                <th scope="row">@day.Date.ToString("dd/MM/yyyy")</th>
+                                <td>@day.Count.ToString("N0")</td>
+                                <td>@Measurement(day.SoilMoisture, "%")</td>
+                                <td>@Measurement(day.AirTemp, " °C")</td>
+                                <td>@Measurement(day.AirHumidity, "%")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        }
+    </section>
+
+    <section class="card rp-logs-card overflow-hidden">
+        <div class="rp-tabs d-print-none" role="tablist" aria-label="Nhật ký cảnh báo và lệnh tưới" data-rp-tablist>
+            <button type="button" role="tab" class="rp-tab" id="rp-tab-alerts" aria-selected="true" data-rp-target="rp-panel-alerts">
+                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                <span>Nhật ký cảnh báo</span>
+                <span class="rp-tab-count">@Model.AlertCount.ToString("N0")</span>
+                @if (unackedCount > 0)
+                {
+                    <span class="rp-tab-count rp-tab-count--danger">@unackedCount chưa xác nhận</span>
+                }
+            </button>
+            <button type="button" role="tab" class="rp-tab" id="rp-tab-commands" aria-selected="false" tabindex="-1" data-rp-target="rp-panel-commands">
+                <i class="bi bi-droplet-half" aria-hidden="true"></i>
+                <span>Nhật ký lệnh tưới</span>
+                <span class="rp-tab-count">@Model.CommandCount.ToString("N0")</span>
+            </button>
+        </div>
+
+        <div id="rp-panel-alerts" role="tabpanel" aria-labelledby="rp-tab-alerts" tabindex="0">
+            <div class="rp-panel-body p-3 p-md-4">
+                <h2 class="h5 fw-bold mb-1 d-none d-print-block">Nhật ký cảnh báo</h2>
+                <p class="text-muted small mb-3">@Model.AlertCount.ToString("N0") cảnh báo · @Model.AcknowledgedAlertCount.ToString("N0") đã xác nhận · Hiển thị tối đa 10 mục mới nhất</p>
+                @if (Model.Alerts.Count == 0)
+                {
+                    <p class="manager-empty mb-0">Chưa có cảnh báo trong phạm vi đã chọn.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0 rp-log-table">
+                            <thead><tr><th scope="col">Thời gian (UTC+7)</th><th scope="col">Vườn / thiết bị</th><th scope="col">Nội dung</th><th scope="col">Mức độ</th><th scope="col">Xác nhận</th></tr></thead>
+                            <tbody>
+                            @foreach (var alert in Model.Alerts)
+                            {
+                                var sev = FarmManagerReportLocalization.SeverityDisplay(alert.Severity);
+                                <tr class="@(alert.IsAcknowledged ? "" : "rp-row-unack")">
+                                    <td class="text-nowrap fw-medium">@alert.TriggeredAt.AddHours(7).ToString("dd/MM HH:mm")</td>
+                                    <td>@gardenNames.GetValueOrDefault(alert.GardenId, $"Vườn #{alert.GardenId}")<span class="small text-muted d-block text-break font-monospace">@alert.DeviceId</span></td>
+                                    <td>
+                                        <strong>@FarmManagerReportLocalization.AlertTypeLabel(alert.AlertType)</strong>
+                                        <span class="small text-muted d-block">@FarmManagerReportLocalization.FormatAlertMessage(alert.Message)</span>
+                                    </td>
+                                    <td class="text-nowrap"><span class="rp-badge rp-badge--@sev.Tone"><span class="rp-dot" aria-hidden="true"></span>@sev.Label</span></td>
+                                    <td class="text-nowrap">
+                                        @if (alert.IsAcknowledged)
+                                        {
+                                            <span class="rp-badge rp-badge--ack-ok"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Đã xác nhận</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="rp-badge rp-badge--unack"><i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>Chưa xác nhận</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div id="rp-panel-commands" role="tabpanel" aria-labelledby="rp-tab-commands" hidden>
+            <div class="rp-panel-body p-3 p-md-4 rp-print-sep">
+                <h2 class="h5 fw-bold mb-1 d-none d-print-block">Nhật ký lệnh tưới</h2>
+                <p class="text-muted small mb-3">@Model.CommandCount.ToString("N0") lệnh · Hiển thị tối đa 10 mục mới nhất</p>
+                @if (Model.RecentCommands.Count == 0)
+                {
+                    <p class="manager-empty mb-0">Chưa có lệnh tưới trong phạm vi đã chọn.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0 rp-log-table">
+                            <thead><tr><th scope="col">Thời gian (UTC+7)</th><th scope="col">Vườn / thiết bị</th><th scope="col">Lệnh</th><th scope="col">Nguồn</th><th scope="col">Trạng thái ghi nhận</th></tr></thead>
+                            <tbody>
+                            @foreach (var command in Model.RecentCommands)
+                            {
+                                var status = FarmManagerReportLocalization.CommandStatusDisplay(command.Status);
+                                var isOn = string.Equals(command.Action, "ON", StringComparison.OrdinalIgnoreCase);
+                                var isAuto = string.Equals(command.CommandSource, "Automatic", StringComparison.OrdinalIgnoreCase);
+                                <tr>
+                                    <td class="text-nowrap fw-medium">@command.CommandSentAt.AddHours(7).ToString("dd/MM HH:mm")</td>
+                                    <td>@gardenNames.GetValueOrDefault(command.GardenId, $"Vườn #{command.GardenId}")<span class="small text-muted d-block text-break font-monospace">@command.DeviceId</span></td>
+                                    <td class="text-nowrap">
+                                        @if (isOn)
+                                        {
+                                            <span class="rp-badge rp-badge--cmd-on"><i class="bi bi-droplet-fill" aria-hidden="true"></i>Bật · @command.DurationSec giây</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="rp-badge rp-badge--cmd-off"><i class="bi bi-power" aria-hidden="true"></i>@(string.Equals(command.Action, "OFF", StringComparison.OrdinalIgnoreCase) ? "Tắt" : command.Action)</span>
+                                        }
+                                    </td>
+                                    <td class="text-nowrap">
+                                        @if (isAuto)
+                                        {
+                                            <span class="rp-badge rp-badge--src-auto"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i>Tự động</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="rp-badge rp-badge--src-manual"><i class="bi bi-person-fill" aria-hidden="true"></i>@(string.Equals(command.CommandSource, "Manual", StringComparison.OrdinalIgnoreCase) ? "Thủ công" : command.CommandSource)</span>
+                                        }
+                                    </td>
+                                    <td class="text-nowrap"><span class="rp-badge rp-badge--status-@status.Tone"><i class="bi @status.Icon" aria-hidden="true"></i>@status.Label</span></td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    @if (Model.TotalTelemetryPoints > 0)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    }
+    <script src="~/js/farm-report.js" asp-append-version="true"></script>
+}

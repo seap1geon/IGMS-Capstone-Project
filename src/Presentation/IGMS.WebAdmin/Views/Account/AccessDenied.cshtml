@@ -1,0 +1,18 @@
+@{
+    ViewData["Title"] = "Truy cập bị từ chối";
+    Layout = "_AuthLayout";
+}
+
+<div class="login-container">
+    <div class="login-card" style="text-align: center;">
+        <div style="font-size: 64px; margin-bottom: 16px;">🚫</div>
+        <h2 style="color: #ffffff; font-size: 22px; margin-bottom: 8px;">Không có quyền truy cập</h2>
+        <p style="color: rgba(255,255,255,0.5); font-size: 14px; margin-bottom: 28px;">
+            Bạn không có quyền truy cập tài nguyên này.<br />
+            Vui lòng liên hệ quản trị viên.
+        </p>
+        <a href="@Url.Action("Login", "Account")" class="btn-login" style="display: inline-block; text-decoration: none; text-align: center;">
+            Quay lại đăng nhập
+        </a>
+    </div>
+</div>

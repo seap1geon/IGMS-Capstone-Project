@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="MQTTnet" Version="4.3.7.1207" />
+    <PackageReference Include="FirebaseAdmin" Version="3.7.1" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -1,98 +1,336 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
-    ViewData["Title"] = "Real-Time Dashboard";
+    ViewData["Title"] = "Giám sát thời gian thực";
 }
 
-<div class="container-fluid mt-4">
-    <h2 class="mb-4">🌿 IGMS Real-Time Monitoring Dashboard</h2>
-
-    <div class="row" id="telemetry-gauges">
-        <div class="col-md-2">
-            <div class="card text-center">
-                <div class="card-body">
-                    <h6 class="card-title">💧 Soil Moisture</h6>
-                    <h3 id="soil-moisture" class="text-primary">--</h3>
-                    <small>%</small>
+<!-- Grid of 6 Bento Box Metric Cards -->
+<div class="row g-3 mb-4" id="telemetry-gauges">
+    <!-- 1. Soil Moisture Card (Soft Blue Tint) -->
+    <div class="col-12 col-sm-6 col-xl-2">
+        <div class="card border-0 rounded-4 shadow-sm h-100 p-3" style="background-color: #f0f9ff; border: 1px solid #e0f2fe !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">Độ Ẩm Đất</span>
+                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background-color: #e0f2fe; color: #0284c7;">
+                    <i class="bi bi-droplet-half fs-5"></i>
                 </div>
             </div>
-        </div>
-        <div class="col-md-2">
-            <div class="card text-center">
-                <div class="card-body">
-                    <h6 class="card-title">🌡️ Air Temp</h6>
-                    <h3 id="air-temp" class="text-danger">--</h3>
-                    <small>°C</small>
-                </div>
+            <div class="d-flex align-items-baseline">
+                <span id="soil-moisture" class="fs-1 fw-bolder text-dark">--</span>
+                <span class="fs-5 text-muted fw-normal ms-1">%</span>
             </div>
-        </div>
-        <div class="col-md-2">
-            <div class="card text-center">
-                <div class="card-body">
-                    <h6 class="card-title">💨 Humidity</h6>
-                    <h3 id="air-humidity" class="text-info">--</h3>
-                    <small>%</small>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-2">
-            <div class="card text-center">
-                <div class="card-body">
-                    <h6 class="card-title">☀️ Light</h6>
-                    <h3 id="light-lux" class="text-warning">--</h3>
-                    <small>Lux</small>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-2">
-            <div class="card text-center">
-                <div class="card-body">
-                    <h6 class="card-title">🔋 Battery</h6>
-                    <h3 id="battery-pct" class="text-success">--</h3>
-                    <small>%</small>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-2">
-            <div class="card text-center">
-                <div class="card-body">
-                    <h6 class="card-title">📶 RSSI</h6>
-                    <h3 id="rssi-dbm" class="text-secondary">--</h3>
-                    <small>dBm</small>
-                </div>
+            <div class="d-flex align-items-center gap-1 text-success small mt-2">
+                <i class="bi bi-arrow-up-short fs-6"></i>
+                <span class="fw-semibold">+1.2%</span>
+                <span class="text-muted" style="font-size: 0.75rem;">so với 1h trước</span>
             </div>
         </div>
     </div>
 
-    <div class="row mt-4">
-        <div class="col-12">
-            <div class="card">
-                <div class="card-header">
-                    <strong>Telemetry Feed</strong>
-                    <span id="connection-status" class="badge bg-secondary ms-2">Disconnected</span>
+    <!-- 2. Air Temperature Card (Soft Orange Tint) -->
+    <div class="col-12 col-sm-6 col-xl-2">
+        <div class="card border-0 rounded-4 shadow-sm h-100 p-3" style="background-color: #fff7ed; border: 1px solid #ffedd5 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">Nhiệt Độ Khí</span>
+                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background-color: #ffedd5; color: #ea580c;">
+                    <i class="bi bi-thermometer-half fs-5"></i>
                 </div>
-                <div class="card-body">
-                    <table class="table table-striped table-sm" id="telemetry-table">
-                        <thead>
-                            <tr>
-                                <th>Timestamp</th>
-                                <th>Device</th>
-                                <th>Soil %</th>
-                                <th>Temp °C</th>
-                                <th>Humidity %</th>
-                                <th>Light Lux</th>
-                                <th>Battery %</th>
-                                <th>RSSI dBm</th>
-                            </tr>
-                        </thead>
-                        <tbody id="telemetry-body">
-                        </tbody>
-                    </table>
+            </div>
+            <div class="d-flex align-items-baseline">
+                <span id="air-temp" class="fs-1 fw-bolder text-dark">--</span>
+                <span class="fs-5 text-muted fw-normal ms-1">°C</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-success small mt-2">
+                <i class="bi bi-check-circle-fill" style="font-size: 0.75rem;"></i>
+                <span class="fw-semibold">Tối ưu</span>
+                <span class="text-muted" style="font-size: 0.75rem;">(15 - 22°C)</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Air Humidity Card (Soft Cyan/Teal Tint) -->
+    <div class="col-12 col-sm-6 col-xl-2">
+        <div class="card border-0 rounded-4 shadow-sm h-100 p-3" style="background-color: #f0fdfa; border: 1px solid #ccfbf1 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">Độ Ẩm Không Khí</span>
+                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background-color: #ccfbf1; color: #0d9488;">
+                    <i class="bi bi-cloud-haze2 fs-5"></i>
                 </div>
+            </div>
+            <div class="d-flex align-items-baseline">
+                <span id="humidity" class="fs-1 fw-bolder text-dark">--</span>
+                <span class="fs-5 text-muted fw-normal ms-1">%</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-success small mt-2">
+                <i class="bi bi-arrow-up-short fs-6"></i>
+                <span class="fw-semibold">+0.5%</span>
+                <span class="text-muted" style="font-size: 0.75rem;">sương mù mát</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Light Intensity Card (Soft Amber Tint) -->
+    <div class="col-12 col-sm-6 col-xl-2">
+        <div class="card border-0 rounded-4 shadow-sm h-100 p-3" style="background-color: #fefce8; border: 1px solid #fef08a !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">Ánh Sáng Tán Rừng</span>
+                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background-color: #fef08a; color: #ca8a04;">
+                    <i class="bi bi-brightness-high fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline">
+                <span id="light" class="fs-1 fw-bolder text-dark">--</span>
+                <span class="fs-6 text-muted fw-normal ms-1">Lux</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-muted small mt-2">
+                <i class="bi bi-tree text-success" style="font-size: 0.75rem;"></i>
+                <span class="fw-semibold text-dark">Tán râm 70%</span>
+                <span class="text-muted" style="font-size: 0.75rem;">chuẩn sâm</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Node Battery Card (Soft Emerald Tint) -->
+    <div class="col-12 col-sm-6 col-xl-2">
+        <div class="card border-0 rounded-4 shadow-sm h-100 p-3" style="background-color: #f0fdf4; border: 1px solid #dcfce7 !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">Mức Pin Node</span>
+                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background-color: #dcfce7; color: #16a34a;">
+                    <i class="bi bi-battery-charging fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline">
+                <span id="battery" class="fs-1 fw-bolder text-dark">--</span>
+                <span class="fs-5 text-muted fw-normal ms-1">%</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-success small mt-2">
+                <i class="bi bi-lightning-charge-fill" style="font-size: 0.75rem;"></i>
+                <span class="fw-semibold">Pin mặt trời</span>
+                <span class="text-muted" style="font-size: 0.75rem;">đang nạp tốt</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. RSSI Signal Card (Soft Purple Tint) -->
+    <div class="col-12 col-sm-6 col-xl-2">
+        <div class="card border-0 rounded-4 shadow-sm h-100 p-3" style="background-color: #faf5ff; border: 1px solid #f3e8ff !important;">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="text-muted fw-semibold small text-uppercase" style="letter-spacing: 0.04em; font-size: 0.72rem;">Cường Độ Sóng</span>
+                <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 38px; height: 38px; background-color: #f3e8ff; color: #9333ea;">
+                    <i class="bi bi-broadcast-pin fs-5"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline">
+                <span id="rssi" class="fs-1 fw-bolder text-dark">--</span>
+                <span class="fs-6 text-muted fw-normal ms-1">dBm</span>
+            </div>
+            <div class="d-flex align-items-center gap-1 text-success small mt-2">
+                <i class="bi bi-reception-4" style="font-size: 0.75rem;"></i>
+                <span class="fw-semibold">Rất ổn định</span>
+                <span class="text-muted" style="font-size: 0.75rem;">4G/Lora</span>
             </div>
         </div>
     </div>
 </div>
 
+<!-- Telemetry Table Area (Clean Bento Box Style) -->
+<div class="card border-0 rounded-4 shadow-sm overflow-hidden mb-4 bg-white">
+    <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <div class="rounded-3 p-2 d-flex align-items-center justify-content-center" style="background-color: #ecfdf5; color: #059669; width: 36px; height: 36px;">
+                <i class="bi bi-activity fs-5"></i>
+            </div>
+            <div>
+                <h6 class="mb-0 fw-bold text-dark">Dòng Dữ Liệu Cảm Biến Thời Gian Thực</h6>
+                <small class="text-muted" style="font-size: 0.75rem;">Dữ liệu tự động cập nhật trực tiếp từ Broker EMQX qua SignalR Hub</small>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="small text-muted d-none d-sm-inline">Trạng thái Hub:</span>
+            <span id="connection-status" class="badge rounded-pill bg-secondary-subtle text-secondary border border-secondary-subtle px-3 py-2 fw-medium">
+                Mất kết nối
+            </span>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="telemetry-table" style="border-collapse: separate; border-spacing: 0;">
+            <thead class="bg-light">
+                <tr class="text-muted text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em; border-bottom: 1px solid #e2e8f0;">
+                    <th scope="col" class="py-3 px-4 border-0">Thời Gian</th>
+                    <th scope="col" class="py-3 px-4 border-0">Mã Thiết Bị</th>
+                    <th scope="col" class="py-3 px-4 border-0">Độ Ẩm Đất (%)</th>
+                    <th scope="col" class="py-3 px-4 border-0">Nhiệt Độ (°C)</th>
+                    <th scope="col" class="py-3 px-4 border-0">Độ Ẩm Khí (%)</th>
+                    <th scope="col" class="py-3 px-4 border-0">Ánh Sáng (Lux)</th>
+                    <th scope="col" class="py-3 px-4 border-0">Pin cảm biến (%)</th>
+                    <th scope="col" class="py-3 px-4 border-0">Sóng RSSI (dBm)</th>
+                </tr>
+            </thead>
+            <tbody id="telemetry-body" class="border-0">
+                <!-- Dynamically populated via SignalR ReceiveTelemetry event -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
 @section Scripts {
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js"></script>
-    <script src="~/js/signalr-telemetry.js"></script>
+    <!-- 1. Import SignalR JS client via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <!-- 2. Vanilla JS Real-Time Telemetry Script -->
+    <script>
+        (function () {
+            "use strict";
+
+            // Use the public API endpoint configured for this deployment.
+            const HUB_ENDPOINT = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                (Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033").TrimEnd('/') + "/hubs/telemetry"));
+            const TOKEN_ENDPOINT = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("Token", "Telemetry")));
+            async function getAccessToken() {
+                const response = await fetch(TOKEN_ENDPOINT, { credentials: "same-origin", cache: "no-store" });
+                if (!response.ok) throw new Error("Không lấy được token cho kết nối trực tiếp");
+                return (await response.json()).accessToken;
+            }
+
+            // Helper to update text content of element by ID
+            function updateElement(id, value) {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.textContent = value;
+                }
+            }
+
+            // Helper to update connection status badge
+            function setConnectionStatus(statusText, badgeClass) {
+                const statusBadge = document.getElementById("connection-status");
+                if (statusBadge) {
+                    statusBadge.textContent = statusText;
+                    statusBadge.className = `badge rounded-pill ${badgeClass} border px-3 py-2 fw-medium`;
+                }
+            }
+
+            // Build SignalR Hub Connection
+            const connection = new signalR.HubConnectionBuilder()
+                .withUrl(HUB_ENDPOINT, { accessTokenFactory: getAccessToken })
+                .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+                .configureLogging(signalR.LogLevel.Information)
+                .build();
+
+            // Handle incoming Real-Time Telemetry event
+            connection.on("ReceiveTelemetry", function (data) {
+                console.log("[SignalR] Telemetry packet received:", data);
+                if (!data) return;
+
+                // Extract fields supporting both camelCase and snake_case naming conventions
+                const soilMoisture = data.soil_moisture ?? data.soilMoisture;
+                const airTemp = data.air_temp ?? data.airTemp;
+                const humidity = data.air_humidity ?? data.airHumidity ?? data.humidity;
+                const light = data.light_lux ?? data.lightLux ?? data.light;
+                const battery = data.battery_pct ?? data.batteryPct ?? data.battery;
+                const rssi = data.rssi_dbm ?? data.rssiDbm ?? data.rssi;
+                const deviceId = data.device_id ?? data.deviceId ?? "ESP32_NODE";
+                const timestamp = data.timestamp ? new Date(data.timestamp) : new Date();
+
+                // 1. Dynamically update the text content of the corresponding DOM IDs
+                if (soilMoisture !== undefined && soilMoisture !== null) {
+                    updateElement("soil-moisture", Number(soilMoisture).toFixed(1));
+                }
+                if (airTemp !== undefined && airTemp !== null) {
+                    updateElement("air-temp", Number(airTemp).toFixed(1));
+                }
+                if (humidity !== undefined && humidity !== null) {
+                    updateElement("humidity", Number(humidity).toFixed(1));
+                }
+                if (light !== undefined && light !== null) {
+                    updateElement("light", Math.round(Number(light)).toLocaleString());
+                }
+                if (battery !== undefined && battery !== null) {
+                    updateElement("battery", Math.round(Number(battery)));
+                }
+                if (rssi !== undefined && rssi !== null) {
+                    updateElement("rssi", Math.round(Number(rssi)));
+                }
+
+                // 2. Prepend new row into the Telemetry Data Table
+                const tbody = document.getElementById("telemetry-body");
+                if (tbody) {
+                    const row = document.createElement("tr");
+
+                    // Check for environmental anomalies (Ginseng soil moisture optimal is 65-85%, <50% triggers anomaly alert)
+                    const isAnomaly = soilMoisture < 50 || soilMoisture > 85;
+                    if (isAnomaly) {
+                        row.style.backgroundColor = "#fffbeb";
+                    }
+
+                    const moistureBadge = isAnomaly
+                        ? `<span class="badge rounded-pill bg-warning-subtle text-warning border border-warning-subtle fw-bold px-3 py-1 d-inline-flex align-items-center gap-1">
+                                <i class="bi bi-exclamation-triangle-fill"></i> ${Number(soilMoisture).toFixed(1)}%
+                           </span>`
+                        : `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle fw-semibold px-3 py-1">
+                                ${Number(soilMoisture).toFixed(1)}%
+                           </span>`;
+
+                    row.innerHTML = `
+                        <td class="py-3 px-4 border-bottom text-secondary small">
+                            <i class="bi bi-clock me-1 text-muted"></i> ${timestamp.toLocaleTimeString()}
+                        </td>
+                        <td class="py-3 px-4 border-bottom fw-semibold text-dark">
+                            <span class="badge bg-light text-dark border me-1">Thiết bị</span> ${deviceId}
+                        </td>
+                        <td class="py-3 px-4 border-bottom">${moistureBadge}</td>
+                        <td class="py-3 px-4 border-bottom text-dark fw-medium">${Number(airTemp).toFixed(1)}</td>
+                        <td class="py-3 px-4 border-bottom text-dark fw-medium">${Number(humidity).toFixed(1)}</td>
+                        <td class="py-3 px-4 border-bottom text-dark fw-medium">${Math.round(Number(light)).toLocaleString()}</td>
+                        <td class="py-3 px-4 border-bottom">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1">
+                                ${Math.round(Number(battery))}%
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 border-bottom text-secondary">${Math.round(Number(rssi))}</td>
+                    `;
+
+                    tbody.insertBefore(row, tbody.firstChild);
+
+                    // Maintain only latest 30 rows
+                    while (tbody.children.length > 30) {
+                        tbody.removeChild(tbody.lastChild);
+                    }
+                }
+            });
+
+            // SignalR Connection Lifecycle Events
+            connection.onreconnecting(function () {
+                setConnectionStatus("Đang kết nối lại...", "bg-warning-subtle text-warning border-warning-subtle");
+            });
+
+            connection.onreconnected(function () {
+                setConnectionStatus("Đã kết nối", "bg-success-subtle text-success border-success-subtle");
+                connection.invoke("JoinGardenGroup", "1").catch(function (err) {
+                    console.error("Failed to re-join garden group:", err);
+                });
+            });
+
+            connection.onclose(function () {
+                setConnectionStatus("Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle");
+            });
+
+            // Start Connection and Join Garden 1 Group
+            async function startSignalR() {
+                try {
+                    await connection.start();
+                    console.log("SignalR Telemetry connected successfully.");
+                    setConnectionStatus("Đã kết nối", "bg-success-subtle text-success border-success-subtle");
+
+                    // Join Garden 1 group to receive broadcasts from ESP32 hardware node
+                    await connection.invoke("JoinGardenGroup", "1");
+                    console.log("Joined garden_1 group.");
+                } catch (err) {
+                    console.warn("SignalR connection error, will retry in 5s:", err);
+                    setConnectionStatus("Mất kết nối", "bg-danger-subtle text-danger border-danger-subtle");
+                    setTimeout(startSignalR, 5000);
+                }
+            }
+
+            startSignalR();
+        })();
+    </script>
 }

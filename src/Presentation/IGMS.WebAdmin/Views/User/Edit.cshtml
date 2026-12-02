@@ -1,0 +1,29 @@
+@model IGMS.WebAdmin.Models.EditUserViewModel
+@{
+    ViewData["Title"] = "Chỉnh sửa tài khoản";
+}
+<link rel="stylesheet" href="~/css/user-garden-picker.css" asp-append-version="true" />
+
+<div class="container-fluid px-4">
+    <h1 class="mt-4">Chỉnh sửa tài khoản</h1>
+    <ol class="breadcrumb mb-4">
+        <li class="breadcrumb-item"><a asp-controller="Dashboard" asp-action="Index">Tổng quan</a></li>
+        <li class="breadcrumb-item"><a asp-action="Index">Người dùng</a></li>
+        <li class="breadcrumb-item active">Chỉnh sửa</li>
+    </ol>
+
+    <div class="bento-card mb-4 igms-form-card mx-auto">
+        <div class="bento-header fw-semibold">
+            <i class="bi bi-person-gear me-1 text-success"></i>
+            Cập nhật thông tin tài khoản
+        </div>
+        <div class="bento-body">
+            <partial name="_EditForm" model="Model" />
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/user-garden-picker.js" asp-append-version="true"></script>
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,29 @@
+# .NET MAUI build output and intermediate files
+[Bb]in/
+[Oo]bj/
+
+# IDE and per-developer settings
+*.user
+*.suo
+*.rsuser
+*.userprefs
+*.csproj.user
+*.sln.iml
+.vs/
+.idea/
+
+# Android build and signing artifacts
+*.apk
+*.aab
+*.apks
+*.keystore
+*.jks
+
+# Apple signing artifacts
+*.p12
+*.mobileprovision
+
+# Local configuration
+.env
+.env.*
+appsettings.Local.json

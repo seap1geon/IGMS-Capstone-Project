@@ -14,6 +14,7 @@ public class Garden : BaseEntity
     public double? Longitude { get; set; }
     public double? ElevationMeters { get; set; }
     public string? Description { get; set; }
+    public string? MediaPath { get; set; }
 
     // Navigation properties
     public ICollection<Parcel> Parcels { get; set; } = new List<Parcel>();
@@ -22,4 +23,5 @@ public class Garden : BaseEntity
     public ICollection<AlertLog> AlertLogs { get; set; } = new List<AlertLog>();
     public ICollection<IrrigationCommandLog> IrrigationCommandLogs { get; set; } = new List<IrrigationCommandLog>();
     public ICollection<FarmingJournal> FarmingJournals { get; set; } = new List<FarmingJournal>();
+    public ICollection<GardenManagerAssignment> ManagerAssignments { get; set; } = new List<GardenManagerAssignment>();
 }

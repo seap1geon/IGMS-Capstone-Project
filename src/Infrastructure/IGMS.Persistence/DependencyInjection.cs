@@ -39,6 +39,7 @@ public static class DependencyInjection
             options.User.RequireUniqueEmail = true;
         })
         .AddEntityFrameworkStores<IGMSDbContext>()
+        .AddErrorDescriber<VietnameseIdentityErrorDescriber>()
         .AddDefaultTokenProviders();
 
         // Register repositories

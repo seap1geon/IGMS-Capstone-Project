@@ -36,19 +36,24 @@ dotnet ef database update --project src/Infrastructure/IGMS.Persistence --startu
 > **Kết quả mong muốn**: Báo `Done.` màu xanh. Lúc này toàn bộ 7 bảng dữ liệu đã được tự động tạo trong SQL Server của bạn.
 ---
 ## ▶️ 4. Chạy Thử Hệ Thống (Run & Test)
-Bạn cần mở 2 cửa sổ Terminal (PowerShell) để chạy song song Backend API và Hardware Simulator (Giả lập phần cứng).
+Bạn có thể mở các cửa sổ Terminal (PowerShell) để chạy song song các project khác nhau.
 **Cửa sổ 1 - Khởi chạy Backend WebAPI:**
 ```bash
 cd src/Presentation/IGMS.WebApi
 dotnet run
 ```
-👉 Truy cập Swagger UI để test API tại: http://localhost:5000/swagger
-**Cửa sổ 2 - Khởi chạy Simulator (Phát dữ liệu ảo):**
+👉 Truy cập Swagger UI để test API tại: http://localhost:5033/swagger
+
+**Cửa sổ 2 - Khởi chạy WebAdmin (Giao diện quản lý):**
 ```bash
-cd tools/IGMS.HardwareSimulator
+cd src/Presentation/IGMS.WebAdmin
 dotnet run
 ```
-👉 Console sẽ hiển thị tiến trình: Simulator tự động gửi dữ liệu cảm biến (Nhiệt độ, Độ ẩm đất, Lux...) 5 giây/lần lên MQTT Broker. Backend sẽ bắt lấy dữ liệu này và tự động lưu vào SQL Server!
+👉 Truy cập UI Admin tại: http://localhost:5197 (Hệ thống sẽ tự động chuyển hướng đến trang Login).
+
+**Dữ liệu mô phỏng cho nhiều lô**
+
+WebAPI có thể tạo cảm biến giả lập cho các lô đã có trong môi trường demo. Xem [cách bật và chọn ID lô](README.md#77-bật-cảm-biến-giả-lập-cho-buổi-demo).
 ---
 ## ⚠️ Khắc Phục Lỗi Thường Gặp (Troubleshooting)
 1. **Lỗi `Login failed for user 'sa'` khi chạy database update:**

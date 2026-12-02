@@ -1,0 +1,33 @@
+# Sử dụng image ASP.NET Core Runtime để chạy ứng dụng
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+WORKDIR /app
+EXPOSE 8080
+
+# Sử dụng image .NET SDK để build ứng dụng
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+
+# Copy toàn bộ file .csproj để restore dependencies (tối ưu cache của Docker)
+COPY ["src/Presentation/IGMS.WebApi/IGMS.WebApi.csproj", "src/Presentation/IGMS.WebApi/"]
+COPY ["src/Core/IGMS.Application/IGMS.Application.csproj", "src/Core/IGMS.Application/"]
+COPY ["src/Core/IGMS.Domain/IGMS.Domain.csproj", "src/Core/IGMS.Domain/"]
+COPY ["src/Infrastructure/IGMS.Infrastructure/IGMS.Infrastructure.csproj", "src/Infrastructure/IGMS.Infrastructure/"]
+COPY ["src/Infrastructure/IGMS.Persistence/IGMS.Persistence.csproj", "src/Infrastructure/IGMS.Persistence/"]
+RUN dotnet restore "./src/Presentation/IGMS.WebApi/IGMS.WebApi.csproj"
+
+# Copy toàn bộ source code vào và build
+COPY . .
+WORKDIR "/src/src/Presentation/IGMS.WebApi"
+RUN dotnet build "./IGMS.WebApi.csproj" -c $BUILD_CONFIGURATION -o /app/build
+
+# Publish ứng dụng ra thư mục /app/publish
+FROM build AS publish
+ARG BUILD_CONFIGURATION=Release
+RUN dotnet publish "./IGMS.WebApi.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+
+# Chạy ứng dụng từ image base
+FROM base AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+ENTRYPOINT ["dotnet", "IGMS.WebApi.dll"]

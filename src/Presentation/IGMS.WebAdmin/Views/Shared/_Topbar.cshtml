@@ -1,0 +1,152 @@
+@{
+    var displayName = ViewBag.CurrentUserName as string ?? User.Identity?.Name ?? "Người dùng";
+    var displayRole = ViewBag.CurrentUserRole as string ?? (User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : User.IsInRole("FarmManager") ? "Quản lý vùng trồng" : "Nông hộ");
+    var initials = string.Concat(displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(name => char.ToUpperInvariant(name[0])));
+
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var pageTitle = ViewData["Title"]?.ToString() ?? "Hệ thống IGMS";
+
+    string subsystem = "NHÀ NÔNG IGMS";
+    string pageIcon = "bi-grid-1x2-fill";
+
+    if (User.IsInRole("SystemAdmin"))
+    {
+        subsystem = "QUẢN TRỊ HỆ THỐNG";
+        pageIcon = controller switch
+        {
+            "Device" => "bi-cpu-fill",
+            "User" => "bi-people-fill",
+            "AuditLogs" => "bi-journal-text",
+            "Profile" => "bi-person-badge-fill",
+            _ => "bi-shield-check"
+        };
+    }
+    else if (User.IsInRole("FarmManager"))
+    {
+        subsystem = "QUẢN LÝ VÙNG TRỒNG";
+        pageIcon = action switch
+        {
+            "Gardens" => "bi-tree-fill",
+            "Parcels" => "bi-bounding-box-circles",
+            "Nodes" => "bi-diagram-3-fill",
+            "AutoIrrigation" => "bi-sliders2-vertical",
+            "Reports" => "bi-bar-chart-fill",
+            _ => controller == "Garden" ? "bi-tree-fill" :
+                 controller == "Parcel" ? "bi-bounding-box-circles" :
+                 controller == "Profile" ? "bi-person-badge-fill" : "bi-grid-1x2-fill"
+        };
+    }
+    else
+    {
+        subsystem = "NÔNG HỘ IGMS";
+        pageIcon = action switch
+        {
+            "Devices" => "bi-sliders",
+            "Alerts" => "bi-bell-fill",
+            "Reports" => "bi-bar-chart-fill",
+            _ => controller == "Profile" ? "bi-person-badge-fill" : "bi-grid-1x2-fill"
+        };
+    }
+
+    if (ViewData["PageIcon"] is string customIcon && !string.IsNullOrWhiteSpace(customIcon))
+    {
+        pageIcon = customIcon;
+    }
+}
+<!-- Shared application header -->
+<header class="top-navbar">
+    <div class="topbar-context d-flex align-items-center gap-2 gap-sm-3 min-w-0">
+        <button class="btn topbar-icon d-lg-none flex-shrink-0" type="button" data-bs-toggle="offcanvas"
+                data-bs-target="#sidebarMobileOffcanvas" aria-controls="sidebarMobileOffcanvas" aria-label="Mở menu điều hướng">
+            <i class="bi bi-list fs-5" aria-hidden="true"></i>
+        </button>
+
+        <!-- Contextual Icon Badge (40x40) -->
+        <div class="topbar-page-badge d-none d-sm-flex align-items-center justify-content-center rounded-3 flex-shrink-0" aria-hidden="true">
+            <i class="bi @pageIcon"></i>
+        </div>
+
+        <!-- 2-Tier Contextual Title Group -->
+        <div class="topbar-heading-group min-w-0 d-flex flex-column justify-content-center">
+            <div class="topbar-eyebrow d-flex align-items-center gap-1 gap-sm-2">
+                <span class="topbar-status-dot pulse-online" aria-hidden="true"></span>
+                <span class="topbar-subsystem">@subsystem <span class="topbar-online-suffix">• TRỰC TUYẾN</span></span>
+            </div>
+            <h1 class="topbar-title h5 mb-0 fw-bold" title="@pageTitle">@pageTitle</h1>
+        </div>
+    </div>
+
+    <!-- Smart Command & In-page Search Palette -->
+    <div class="header-search" id="header-search" role="search" aria-label="Tìm kiếm thông minh & điều hướng">
+        <div class="header-search-field">
+            <i class="bi bi-search text-muted" aria-hidden="true"></i>
+            <input id="globalPageSearch" type="search" autocomplete="off" spellcheck="false"
+                   placeholder="Tìm lệnh, nội dung trong trang… (/)" aria-label="Tìm trong trang hoặc điều hướng" aria-controls="page-search-panel" />
+            <button type="button" id="page-search-clear" class="header-search-clear" aria-label="Xóa tìm kiếm" hidden>&times;</button>
+            <div class="search-kbd-shortcuts d-none d-md-flex align-items-center gap-1" aria-hidden="true">
+                <kbd class="topbar-search-kbd">Ctrl</kbd>
+                <kbd class="topbar-search-kbd">K</kbd>
+            </div>
+        </div>
+        <div id="page-search-panel" class="header-search-panel igms-command-palette shadow-lg" hidden>
+            <div class="palette-header px-3 py-2 border-bottom d-flex align-items-center justify-content-between">
+                <span id="page-search-status" class="palette-status small text-muted">Gõ từ khóa để tìm kiếm...</span>
+                <span class="badge bg-secondary-subtle text-secondary small py-1 px-2 rounded-pill font-monospace" style="font-size: 0.65rem;">
+                    ESC: đóng · ↑↓: chọn · ↵: vào
+                </span>
+            </div>
+            <div id="palette-content" class="palette-scrollable py-2">
+                <ul id="page-search-results" class="palette-results-list list-unstyled mb-0" aria-label="Kết quả tìm kiếm"></ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="topbar-actions">
+        <button class="btn topbar-icon topbar-search-toggle" type="button" id="page-search-toggle"
+                aria-label="Mở tìm kiếm trong trang" aria-expanded="false" aria-controls="header-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+        </button>
+        @if (User.IsInRole("SystemAdmin"))
+        {
+            <span id="global-mqtt-badge" class="topbar-mqtt" data-state="unknown" title="MQTT: Chưa kiểm tra" aria-label="MQTT: Chưa kiểm tra">
+                <span class="topbar-mqtt-dot" aria-hidden="true"></span>
+                <span class="topbar-mqtt-text">MQTT: Chưa kiểm tra</span>
+            </span>
+        }
+        <button id="darkModeToggle" class="btn topbar-icon" type="button" aria-label="Chuyển chế độ sáng tối">
+            <i class="bi bi-moon-stars theme-moon" aria-hidden="true"></i>
+            <i class="bi bi-sun-fill theme-sun" aria-hidden="true"></i>
+        </button>
+
+        @if (User.IsInRole("SystemAdmin") || User.IsInRole("FarmManager") || User.IsInRole("Farmer"))
+        {
+            <partial name="_Notifications" />
+        }
+
+        <!-- User Profile Dropdown -->
+        <div class="dropdown">
+            <button class="btn topbar-account dropdown-toggle" type="button" id="userMenuButton" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tài khoản @displayName">
+                <div class="avatar-circle" aria-hidden="true">@initials</div>
+                <div class="topbar-account-details text-start lh-sm">
+                    <div class="topbar-name fw-semibold small" title="@displayName">@displayName</div>
+                    <div class="text-muted" style="font-size: 0.7rem;">@displayRole</div>
+                </div>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-4 mt-2 py-2" aria-labelledby="userMenuButton" style="min-width: 220px;">
+                <li><h6 class="dropdown-header text-uppercase fw-bold text-muted" style="font-size: 0.68rem; letter-spacing: 0.05em;">Tài khoản & Thiết lập</h6></li>
+                <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" asp-controller="Profile" asp-action="Index"><i class="bi bi-person text-secondary"></i><span>Hồ sơ cá nhân</span></a></li>
+                @if (User.IsInRole("SystemAdmin")) { <li><a class="dropdown-item py-2" asp-controller="Device" asp-action="Index"><i class="bi bi-cpu me-2"></i>Quản lý thiết bị</a></li> } else if (User.IsInRole("FarmManager")) { <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" asp-controller="FarmManager" asp-action="AutoIrrigation"><i class="bi bi-sliders text-secondary"></i><span>Quy tắc tưới tự động</span></a></li> }
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="m-0" data-farm-assistant-logout>
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger bg-transparent border-0 w-100 text-start">
+                            <i class="bi bi-box-arrow-right"></i><span>Đăng xuất</span>
+                        </button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</header>

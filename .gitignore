@@ -106,3 +106,50 @@ appsettings.Local.json
 ## Documentation
 Progress.md
 Setup.md
+*Plan.md
+Private.md
+
+## Local Work Folders (reports, reviews, screenshots, and test output)
+/.report*/
+/Report*/
+/artifacts/
+
+## Local Documentation and Tools
+/docs/
+/tests/
+
+# Shared agent workflow configuration; keep other local docs ignored.
+!/docs/
+/docs/*
+!/docs/agents/
+/docs/agents/*
+!/docs/agents/issue-tracker.md
+!/docs/agents/triage-labels.md
+!/docs/agents/domain.md
+
+
+# ========================================
+# Hardware & IoT Secrets (Local only)
+# ========================================
+**/secrets.h
+firmware/esp32/secrets.h
+!firmware/esp32/secrets.example.h
+# Maintained B1 configuration checks only; keep other local tests/output ignored.
+!/tests/
+/tests/*
+!/tests/IGMS.CloudConfigurationChecks/
+/tests/IGMS.CloudConfigurationChecks/*
+!/tests/IGMS.CloudConfigurationChecks/IGMS.CloudConfigurationChecks.csproj
+!/tests/IGMS.CloudConfigurationChecks/Program.cs
+
+# Maintained irrigation behavior checks; outputs stay ignored.
+!/tests/IGMS.IrrigationChecks/
+/tests/IGMS.IrrigationChecks/*
+!/tests/IGMS.IrrigationChecks/IGMS.IrrigationChecks.csproj
+!/tests/IGMS.IrrigationChecks/Program.cs
+!/tests/IGMS.IrrigationChecks/HttpChecks.cs
+!/tests/IGMS.IrrigationChecks/SqlServerChecks.cs
+
+# Firebase mobile app configuration (per-environment client files)
+/src/Presentation/IGMS.MobileApp/Platforms/Android/google-services.json
+/src/Presentation/IGMS.MobileApp/Platforms/iOS/Resources/GoogleService-Info.plist

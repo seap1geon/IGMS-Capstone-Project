@@ -1,0 +1,145 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Điều khiển thiết bị";
+}
+
+<section id="farmer-devices" data-devices-url="@Url.Action("DashboardData")" data-command-url="@Url.Action("CreateIrrigationCommand")" data-threshold-url="@Url.Action("UpdateLightThreshold")">
+    <!-- 1. Contextual Action Bar (Thanh điều khiển tổng) -->
+    <div class="card contextual-bar mb-3">
+        <div class="contextual-bar-inner">
+            <div class="contextual-bar-left">
+                <div class="form-check form-switch mb-0 d-flex align-items-center gap-2">
+                    <input type="checkbox" class="form-check-input igms-switch-primary" id="manual-irrigation" role="switch" checked style="cursor: pointer; width: 2.4rem; height: 1.25rem;">
+                    <label class="form-check-label fw-semibold text-dark user-select-none mb-0" for="manual-irrigation" style="cursor: pointer;">
+                        Cho phép bật tưới thủ công
+                    </label>
+                </div>
+                <span id="devices-online-badge" class="devices-status-pill badge rounded-pill small d-inline-flex align-items-center">
+                    <span class="device-online-dot" id="devices-online-dot" aria-hidden="true"></span>
+                    <span id="devices-count-text">Đang tải thiết bị...</span>
+                </span>
+            </div>
+            <div class="contextual-bar-right">
+                <button type="button" class="btn btn-outline-danger btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5" id="emergency-irrigation" disabled>
+                    <i class="bi bi-slash-circle-fill"></i>
+                    <span>Gửi lệnh tắt khẩn cấp</span>
+                </button>
+                <button type="button" id="reload-devices" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    <span>Làm mới</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Thanh Lọc & Tìm Kiếm Nhanh (Filter Toolbar) -->
+    <div class="card border-0 shadow-sm rounded-4 p-3 mb-4 bg-white">
+        <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-3">
+            <!-- Nhóm Bộ Lọc (Lô & Trạng Thái) -->
+            <div class="d-flex flex-wrap align-items-center gap-2.5">
+                <!-- Dropdown Chọn Lô (Choices.js Searchable Select Chuyên Nghiệp) -->
+                <div class="farmer-filter-select-wrap" id="zone-filter-container">
+                    <select id="zone-filter-select" class="form-select igms-choices" data-search-placeholder="Tìm nhanh tên lô...">
+                        <option value="all">Tất cả lô</option>
+                    </select>
+                </div>
+
+                <!-- Dropdown Chọn Trạng Thái (Đồng bộ 100% chiều cao 40px, bo góc, font chữ) -->
+                <div class="dropdown farmer-filter-status-wrap" id="status-filter-dropdown-wrapper">
+                    <button class="btn btn-outline-secondary dropdown-toggle rounded-3 px-3 fw-semibold d-flex align-items-center justify-content-between gap-2 bg-white text-dark shadow-xs igms-filter-btn w-100" type="button" id="status-filter-btn" data-bs-toggle="dropdown" aria-expanded="false" style="height: 40px;">
+                        <span id="status-filter-label" class="d-flex align-items-center">
+                            <i class="bi bi-funnel text-success me-2"></i>
+                            <span>Tất cả trạng thái</span>
+                        </span>
+                    </button>
+                    <ul class="dropdown-menu shadow-lg rounded-3 border-0 p-1.5" aria-labelledby="status-filter-btn" id="status-filter-menu" style="min-width: 205px;">
+                        <li>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold active d-flex align-items-center justify-content-between btn-status-item" data-status="all">
+                                <span class="d-flex align-items-center"><i class="bi bi-asterisk text-muted me-2"></i>Tất cả trạng thái</span>
+                                <i class="bi bi-check2 text-success status-check-icon"></i>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="online">
+                                <span class="d-flex align-items-center"><span class="pulse-badge-dot bg-success me-2"></span>Trực tuyến</span>
+                                <i class="bi bi-check2 text-success status-check-icon d-none"></i>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="irrigating">
+                                <span class="d-flex align-items-center"><span class="pulse-badge-dot bg-info me-2"></span>Đang tưới</span>
+                                <i class="bi bi-check2 text-success status-check-icon d-none"></i>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item rounded-2 py-1.5 px-3 small fw-semibold d-flex align-items-center justify-content-between btn-status-item" data-status="offline">
+                                <span class="d-flex align-items-center"><i class="bi bi-circle-fill text-muted me-2" style="font-size: 6px;"></i>Mất kết nối</span>
+                                <i class="bi bi-check2 text-success status-check-icon d-none"></i>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Nhóm Tìm Kiếm Liền Khối & Đặt Lại -->
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-grow-1 flex-md-grow-0 justify-content-md-end">
+                <!-- Ô tìm kiếm liền mạch duy nhất (Không vạch dọc ngăn cách) -->
+                <div class="input-group igms-unified-search farmer-devices-search-box border rounded-3 bg-white px-3 shadow-xs align-items-center flex-grow-1" style="height: 40px;">
+                    <span class="input-group-text border-0 bg-transparent p-0 text-muted me-2">
+                        <i class="bi bi-search"></i>
+                    </span>
+                    <input type="search" class="form-control border-0 bg-transparent shadow-none p-0 small text-dark" id="device-search-input" placeholder="Tìm mã thiết bị, tên lô..." style="font-size: 0.875rem;">
+                    <button class="btn btn-link text-muted p-0 border-0 d-none" type="button" id="device-search-clear-btn" title="Xóa tìm kiếm">
+                        <i class="bi bi-x-circle-fill text-secondary opacity-75"></i>
+                    </button>
+                </div>
+
+                <!-- Nút Đặt Lại Toàn Bộ Bộ Lọc -->
+                <button type="button" class="btn btn-outline-secondary rounded-3 px-3 fw-semibold small d-flex align-items-center gap-1.5 shadow-xs bg-white text-secondary igms-reset-btn flex-shrink-0" id="reset-filter-btn" style="height: 40px;" title="Đặt lại toàn bộ bộ lọc về mặc định">
+                    <i class="bi bi-arrow-counterclockwise"></i>
+                    <span>Đặt lại</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Lưới Thẻ Thiết Bị (Responsive Bento Card Grid) -->
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4" id="deviceGrid"></div>
+</section>
+
+<!-- 4. Popup (Modal) Điều Khiển Tưới Thủ Công: partial dùng chung với FarmManager -->
+<partial name="_ManualIrrigationModal" />
+
+<!-- 5. Dialog Xác nhận Tắt Khẩn Cấp -->
+<dialog id="emergency-irrigation-dialog" class="igms-dialog" aria-labelledby="emergency-irrigation-title">
+    <div class="igms-dialog-heading">
+        <h2 id="emergency-irrigation-title">Gửi lệnh tắt khẩn cấp?</h2>
+        <button type="button" class="btn igms-dialog-close" data-close-dialog aria-label="Đóng">&times;</button>
+    </div>
+    <div class="igms-dialog-content">
+        <p>Hệ thống sẽ gửi lệnh tắt khẩn cấp tới tất cả các thiết bị đang có phiên tưới trong vườn của bạn.</p>
+        <div class="igms-dialog-actions">
+            <button type="button" class="btn igms-btn-secondary" data-close-dialog>Hủy</button>
+            <button type="button" class="btn btn-danger" id="confirm-emergency-irrigation">Gửi lệnh tắt</button>
+        </div>
+    </div>
+</dialog>
+
+@section Scripts {
+    <!-- SignalR client library via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.0/signalr.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <!-- Pass Configuration to External Script -->
+    <script>
+        window.IGMS_DEVICES_CONFIG = {
+            hubEndpoint: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(
+                (Configuration["WebApi:HubBaseUrl"] ?? Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033").TrimEnd('/') + "/hubs/telemetry")),
+            tokenEndpoint: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Url.Action("Token", "Telemetry"))),
+            gardenId: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.FindFirst("garden_id")?.Value))
+        };
+    </script>
+
+    <!-- Dedicated Vanilla JS SignalR Controller for Farmer Devices -->
+    <script src="~/js/farmer-devices.js?v=@DateTime.UtcNow.Ticks"></script>
+}

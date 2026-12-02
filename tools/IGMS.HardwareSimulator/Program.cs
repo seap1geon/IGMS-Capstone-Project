@@ -16,11 +16,11 @@ class Program
     private static IMqttClient? _mqttClient;
 
     // Simulated device config
-    private const string DeviceId = "ESP32_ZONE_A_01";
-    private const int GardenId = 1;
-    private const string BrokerHost = "localhost";
-    private const int BrokerPort = 1883;
-    private const int TelemetryIntervalMs = 5000;
+    private static readonly string DeviceId = Environment.GetEnvironmentVariable("IGMS_DEVICE_ID") ?? "ESP32_ZONE_A_02";
+    private static readonly int GardenId = ReadIntSetting("IGMS_GARDEN_ID", 1);
+    private static readonly string BrokerHost = Environment.GetEnvironmentVariable("IGMS_MQTT_HOST") ?? "localhost";
+    private static readonly int BrokerPort = ReadIntSetting("IGMS_MQTT_PORT", 1883);
+    private static readonly int TelemetryIntervalMs = ReadIntSetting("IGMS_TELEMETRY_INTERVAL_MS", 5000);
 
     static async Task Main(string[] args)
     {
@@ -57,10 +57,10 @@ class Program
 
                     // Subscribe to actuator commands for this garden
                     await _mqttClient.SubscribeAsync(new MqttTopicFilterBuilder()
-                        .WithTopic("igms/actuator/+/+/command")
+                        .WithTopic($"igms/actuator/{GardenId}/{DeviceId}/command")
                         .Build());
 
-                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 📡 Subscribed to: igms/actuator/+/+/command\n");
+                    Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] 📡 Subscribed to: igms/actuator/{GardenId}/{DeviceId}/command\n");
                 }
 
                 // Generate and publish telemetry
@@ -82,6 +82,7 @@ class Program
     {
         var telemetry = new
         {
+            data_source = "Simulator",
             device_id = DeviceId,
             garden_id = GardenId,
             timestamp = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
@@ -119,6 +120,8 @@ class Program
     private static async Task HandleCommandAsync(MqttApplicationMessageReceivedEventArgs e)
     {
         var topic = e.ApplicationMessage.Topic;
+        var expectedTopic = $"igms/actuator/{GardenId}/{DeviceId}/command";
+        if (!string.Equals(topic, expectedTopic, StringComparison.Ordinal)) return;
         var payload = Encoding.UTF8.GetString(e.ApplicationMessage.PayloadSegment);
 
         Console.WriteLine($"\n[{DateTime.Now:HH:mm:ss}] 📥 COMMAND received on topic: {topic}");
@@ -135,10 +138,9 @@ class Program
             // Simulate actuator execution delay
             await Task.Delay(1000);
 
-            // Extract garden_id and device_id from topic: igms/actuator/{garden_id}/{device_id}/command
-            var topicParts = topic.Split('/');
-            var gardenId = topicParts[2];
-            var deviceId = topicParts[3];
+            // Reply only for the configured simulated device.
+            var gardenId = GardenId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var deviceId = DeviceId;
 
             // Build and publish ACK
             var ack = new
@@ -172,6 +174,11 @@ class Program
     {
         return min + (_random.NextDouble() * (max - min));
     }
+
+    private static int ReadIntSetting(string name, int defaultValue) =>
+        int.TryParse(Environment.GetEnvironmentVariable(name), out var value) && value > 0
+            ? value
+            : defaultValue;
 }
 
 /// <summary>
