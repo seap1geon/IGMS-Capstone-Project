@@ -37,6 +37,14 @@ public class DeviceNodeViewModel
     public DateTime? LastSeen { get; set; }
     public string DataSource { get; set; } = "Unknown";
     public bool IsOnline { get; set; } = true;
+    public string SwitchMode { get; set; } = "AUTO";
+    public string LightStatus { get; set; } = "OFF";
+    public string PumpStatus { get; set; } = "OFF";
+    public string? HardwarePumpStatus { get; set; }
+    public DateTime? HardwareStateUpdatedAt { get; set; }
+    public double LightThresholdLow { get; set; } = 200.0;
+    public double LightThresholdHigh { get; set; } = 500.0;
+    public bool IsAutoLightEnabled { get; set; } = true;
     public List<DeviceTelemetryPointViewModel> RecentReadings { get; set; } = new();
 }
 

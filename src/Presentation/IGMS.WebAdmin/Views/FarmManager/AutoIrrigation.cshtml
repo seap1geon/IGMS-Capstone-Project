@@ -496,7 +496,15 @@
                                                     <form asp-action="ToggleRule" method="post" class="m-0 d-inline-block">
                                                         @Html.AntiForgeryToken()<input type="hidden" name="id" value="@rule.Id" />
                                                         <div class="form-check form-switch m-0">
-                                                            <input class="form-check-input" type="checkbox" role="switch" @(rule.IsEnabled ? "checked" : "") disabled="@(!rule.IsEnabled && deviceCount == 0)" onchange="this.form.submit();" aria-label="Bật hoặc tắt quy tắc @rule.RuleName">
+                                                            <input class="form-check-input" type="checkbox" role="switch"
+                                                                   @(rule.IsEnabled ? "checked" : "")
+                                                                   aria-disabled="@((!rule.IsEnabled && deviceCount == 0) ? "true" : null)"
+                                                                   data-rule-toggle-switch
+                                                                   data-device-count="@deviceCount"
+                                                                   data-rule-name="@rule.RuleName"
+                                                                   data-rule-edit-modal="#editRuleModal-@rule.Id"
+                                                                   title="@((!rule.IsEnabled && deviceCount == 0) ? "Quy tắc chưa gán thiết bị — bấm để chọn thiết bị và bật" : (rule.IsEnabled ? "Tạm ngừng quy tắc" : "Kích hoạt quy tắc"))"
+                                                                   aria-label="Bật hoặc tắt quy tắc @rule.RuleName">
                                                         </div>
                                                     </form>
                                                 </td>
@@ -625,6 +633,7 @@
                 <form asp-action="SaveRule" method="post" data-rule-save>
                     @Html.AntiForgeryToken()<input type="hidden" name="Id" value="@rule.Id" />
                     <input type="hidden" name="confirmReassignment" value="false" />
+                    <input type="hidden" name="enableAfterAssign" value="false" />
                     <div class="modal-header">
                         <div><h5 class="modal-title fw-bold">Chỉnh sửa quy tắc</h5><small class="text-muted">Chọn thiết bị; vườn và lô sẽ lấy từ thiết bị.</small></div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
@@ -650,8 +659,8 @@
                         </div>
                         <input type="hidden" name="ActuatorTypeId" value="@rule.ActuatorTypeId" />
                         <div class="row g-2">
-                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" data-igms-less-than="WetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="@rule.DryThreshold" required /></div>
-                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="@rule.WetThreshold" required /></div>
+                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng bật tưới (%)</label><input type="number" step="0.5" min="20" max="80" class="form-control" name="DryThreshold" data-igms-less-than="WetThreshold" data-igms-less-than-msg="Ngưỡng bật tưới phải nhỏ hơn ngưỡng dừng." value="@rule.DryThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
+                            <div class="col-6"><label class="form-label small fw-semibold">Ngưỡng dừng (%)</label><input type="number" step="0.5" min="50" max="95" class="form-control" name="WetThreshold" value="@rule.WetThreshold.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Tưới mỗi lần (giây)</label><input type="number" min="5" max="300" class="form-control" name="PumpDurationSeconds" value="@rule.PumpDurationSeconds" required /></div>
                             <div class="col-6"><label class="form-label small fw-semibold">Nghỉ ngấm (giây)</label><input type="number" min="10" max="600" class="form-control" name="CooldownSeconds" value="@rule.CooldownSeconds" required /></div>
                         </div>
@@ -1165,6 +1174,41 @@ document.addEventListener('DOMContentLoaded', () => {
             if (modalEl && window.bootstrap?.Modal) {
                 window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
             }
+        });
+    });
+
+    // Xử lý bật/tắt quy tắc: giữ nguyên Tab 3 + trang hiện tại; nếu quy tắc chưa gán thiết bị thì mở popup chọn thiết bị.
+    document.querySelectorAll('input[data-rule-toggle-switch]').forEach(toggle => {
+        toggle.addEventListener('change', () => {
+            const deviceCount = Number(toggle.dataset.deviceCount || 0);
+            if (toggle.checked && deviceCount === 0) {
+                toggle.checked = false;
+                const ruleName = toggle.dataset.ruleName || 'này';
+                window.igmsToast?.(`Quy tắc "${ruleName}" chưa gán thiết bị — vui lòng chọn thiết bị áp dụng rồi bấm Lưu để bật.`, 'warning', 4500);
+                const modalSel = toggle.dataset.ruleEditModal;
+                const modalEl = modalSel ? document.querySelector(modalSel) : null;
+                if (modalEl && window.bootstrap?.Modal) {
+                    const flagInput = modalEl.querySelector('input[name="enableAfterAssign"]');
+                    if (flagInput) flagInput.value = 'true';
+                    modalEl.addEventListener('shown.bs.modal', () => {
+                        modalEl.querySelector('.rule-device-picker input[type="checkbox"]')?.focus();
+                    }, { once: true });
+                    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+                }
+                return;
+            }
+            const form = toggle.closest('form');
+            if (!form) return;
+            toggle.disabled = true;
+            if (form.requestSubmit) form.requestSubmit();
+            else form.submit();
+        });
+    });
+
+    document.querySelectorAll('[id^="editRuleModal-"]').forEach(modalEl => {
+        modalEl.addEventListener('hidden.bs.modal', () => {
+            const flagInput = modalEl.querySelector('input[name="enableAfterAssign"]');
+            if (flagInput) flagInput.value = 'false';
         });
     });
 

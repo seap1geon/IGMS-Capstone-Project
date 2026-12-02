@@ -106,6 +106,8 @@ Check(!await service.HandleAckAsync(topic, Ack(id)), "Duplicate ACK is a no-op")
 Check((await service.GetAsync(farmer, id)).Command!.CompletionConfirmed == false, "Status never invents completion");
 Check((await service.GetAsync(Actor("Farmer", "stale"), id)).StatusCode == 401, "Status protects stale session");
 Check((await service.SubmitAsync(manager, on, null)).StatusCode == 409, "ON overlap blocked after ACK within expected run window");
+var overlapMsg = (await service.SubmitAsync(manager, on, null)).Message;
+Check(overlapMsg.Contains("còn") && (overlapMsg.Contains("giây") || overlapMsg.Contains("phút")), "Overlap 409 message tells user exact remaining duration");
 Check((await service.SubmitAsync(manager, off, null)).StatusCode == 202, "OFF bypasses pending/active ON gate");
 clock.Advance(41);
 Check(await service.ExpireAsync() >= 1, "Unacknowledged commands expire");
@@ -115,6 +117,33 @@ var timed = await service.SubmitAsync(manager, on, null);
 Check(timed.StatusCode == 202, "New ON allowed after conservative previous-run window");
 clock.Advance(31);
 Check((await service.GetAsync(manager, timed.Command!.CommandId)).Command!.Status == "TIMEOUT", "Status read expires lost ACK even without worker");
+var timeoutOverlapMsg = (await service.SubmitAsync(manager, on, null)).Message;
+Check(timeoutOverlapMsg.Contains("còn"), "Timeout overlap 409 message tells user remaining wait time");
+await db.Devices.Where(d => d.DeviceCode == "QA_NODE").ExecuteUpdateAsync(s => s
+    .SetProperty(d => d.HardwareSwitchMode, "OFF")
+    .SetProperty(d => d.HardwareStateUpdatedAt, clock.GetUtcNow().UtcDateTime));
+var beforeSwitchOffCount = await db.IrrigationCommandLogs.CountAsync();
+var switchOffBlocked = await service.SubmitAsync(manager, on, null);
+Check(switchOffBlocked.StatusCode == 409 && switchOffBlocked.Message.Contains("TẮT") && await db.IrrigationCommandLogs.CountAsync() == beforeSwitchOffCount,
+    "Switch OFF blocks remote ON immediately without creating Pending row");
+await db.Devices.Where(d => d.DeviceCode == "QA_NODE").ExecuteUpdateAsync(s => s
+    .SetProperty(d => d.HardwareSwitchMode, "MANUAL")
+    .SetProperty(d => d.HardwareStateUpdatedAt, clock.GetUtcNow().UtcDateTime));
+var switchManualBlocked = await service.SubmitAsync(manager, on, null);
+Check(switchManualBlocked.StatusCode == 409 && switchManualBlocked.Message.Contains("THỦ CÔNG") && await db.IrrigationCommandLogs.CountAsync() == beforeSwitchOffCount,
+    "Switch MANUAL blocks remote ON immediately without creating Pending row");
+await db.Devices.Where(d => d.DeviceCode == "QA_NODE").ExecuteUpdateAsync(s => s
+    .SetProperty(d => d.HardwareSwitchMode, "AUTO")
+    .SetProperty(d => d.HardwarePumpStatus, "OFF")
+    .SetProperty(d => d.HardwareStateUpdatedAt, clock.GetUtcNow().UtcDateTime));
+var resolvedAfterTimeout = await service.SubmitAsync(manager, on, null);
+Check(resolvedAfterTimeout.StatusCode == 202, "TIMEOUT lock clears once fresher online telemetry confirms pump OFF in AUTO mode");
+await db.Devices.Where(d => d.DeviceCode == "QA_NODE").ExecuteUpdateAsync(s => s
+    .SetProperty(d => d.HardwareSwitchMode, (string?)null)
+    .SetProperty(d => d.HardwarePumpStatus, (string?)null)
+    .SetProperty(d => d.HardwareStateUpdatedAt, (DateTime?)null));
+clock.Advance(41);
+await service.ExpireAsync();
 Check(!await service.HandleAckAsync(topic, Ack(timed.Command.CommandId)), "Late ACK cannot replace timeout");
 broker.Fail = true;
 var uncertain = await service.SubmitAsync(manager, off, key = Guid.NewGuid().ToString());
@@ -169,6 +198,13 @@ Check(OperationalReporting.PumpStatus(example, reportNow.AddSeconds(10)) == "ON"
 Check(OperationalReporting.PumpStatus(example, reportNow.AddSeconds(61)) == "UNKNOWN", "Elapsed duration does not prove OFF");
 example.Status = "COMPLETED";
 Check(OperationalReporting.PumpStatus(example, reportNow) == "OFF", "Explicit completion indicates OFF");
+Check(MonitoringRules.NormalizeSwitchMode(" tắt ") == "OFF" && MonitoringRules.NormalizeSwitchMode("THỦ CÔNG") == "MANUAL" && MonitoringRules.NormalizeSwitchMode("auto") == "AUTO", "Switch mode normalization matches hardware labels");
+Check(MonitoringRules.NormalizeRelayStatus("bật") == "ON" && MonitoringRules.NormalizeRelayStatus("tắt") == "OFF", "Relay status normalization matches hardware labels");
+var resolvedManualPump = OperationalReporting.ResolvePumpState(true, null, "ON", reportNow, reportNow);
+Check(resolvedManualPump.IsIrrigating && resolvedManualPump.PumpStatus == "ON", "Hardware pump ON shows irrigating without web command");
+var ackedCmd = new IrrigationCommandLog { RelayId = 1, Action = "ON", Status = "Acknowledged", CommandSentAt = reportNow.AddSeconds(-20), DurationSec = 600 };
+var resolvedHwStopped = OperationalReporting.ResolvePumpState(true, ackedCmd, "OFF", reportNow, reportNow);
+Check(!resolvedHwStopped.IsIrrigating && resolvedHwStopped.PumpStatus == "OFF", "Newer hardware OFF overrides stale active irrigation window");
 Check(new[] { example, new IrrigationCommandLog { Action = "OFF", Status = "SUCCESS" }, new IrrigationCommandLog { Action = "ON", Status = "Pending" } }.AsQueryable().ConfirmedStarts().Count() == 1, "Report excludes OFF and pending commands but retains completed ON");
 Check(await db.ClimateComplianceAsync(db.TelemetryLogs.Where(t => false), CancellationToken.None) == null, "Climate report returns unknown without eligible samples");
 var profile = new ParcelClimateProfile { ParcelId = lot.Id, Approved = true, EffectiveAt = reportNow.AddDays(-1), HighTemperatureC = 20, LowHumidityRh = 80 };

@@ -782,8 +782,19 @@ main {
    Bỏ qua form quản lý dài (.manager-form-dialog): thân form phải cuộn được ở mọi tỉ lệ màn hình. */
 .modal-dialog:not(.modal-dialog-scrollable):not(.manager-form-dialog) .modal-content:has(.choices.is-open),
 .modal-dialog:not(.modal-dialog-scrollable):not(.manager-form-dialog) .modal-content:has(.choices.is-open) .modal-body,
+.modal-dialog:not(.modal-dialog-scrollable):not(.manager-form-dialog) .modal-content:has(.choices.is-open) .tab-content,
+.modal-dialog:not(.modal-dialog-scrollable):not(.manager-form-dialog) .modal-content:has(.choices.is-open) .tab-pane,
 .igms-dialog-content {
   overflow: visible !important;
+}
+
+.igms-dialog .choices.is-open,
+.igms-dialog .choices__list--dropdown,
+.igms-dialog .choices__list[aria-expanded],
+#manualControlModal .choices.is-open,
+#manualControlModal .choices__list--dropdown,
+#manualControlModal .choices__list[aria-expanded] {
+  z-index: 1100 !important;
 }
 
 /* Header/footer nằm trong <form>: cho <form> nhận bo góc của khung để inherit bên dưới không ra 0 (góc nhọn). */

@@ -155,15 +155,44 @@ public class MqttTelemetryConsumerService : BackgroundService
             return;
         }
 
+        // Fallback to real UTC time if device clock has not synchronized via NTP (fallback date: 2026-11-04)
+        var utcNow = DateTime.UtcNow;
+        var switchMode = MonitoringRules.NormalizeSwitchMode(telemetryDto.SwitchMode);
+        var lightStatus = MonitoringRules.NormalizeRelayStatus(telemetryDto.LightStatus);
+        var pumpStatus = MonitoringRules.NormalizeRelayStatus(telemetryDto.PumpStatus);
+        if (switchMode != null) telemetryDto.SwitchMode = switchMode;
+        if (lightStatus != null) telemetryDto.LightStatus = lightStatus;
+        if (pumpStatus != null) telemetryDto.PumpStatus = pumpStatus;
+
+        var deviceChanged = false;
         if (registeredDevice.Status == "Pending")
         {
             registeredDevice.Status = "Active";
-            registeredDevice.UpdatedAt = DateTime.UtcNow;
+            registeredDevice.UpdatedAt = utcNow;
+            deviceChanged = true;
+        }
+        if (switchMode != null && !string.Equals(registeredDevice.HardwareSwitchMode, switchMode, StringComparison.Ordinal))
+        {
+            registeredDevice.HardwareSwitchMode = switchMode;
+            deviceChanged = true;
+        }
+        if (lightStatus != null && !string.Equals(registeredDevice.HardwareLightStatus, lightStatus, StringComparison.Ordinal))
+        {
+            registeredDevice.HardwareLightStatus = lightStatus;
+            deviceChanged = true;
+        }
+        if (pumpStatus != null && !string.Equals(registeredDevice.HardwarePumpStatus, pumpStatus, StringComparison.Ordinal))
+        {
+            registeredDevice.HardwarePumpStatus = pumpStatus;
+            deviceChanged = true;
+        }
+        var shouldRefreshHardwareStamp = (switchMode != null || lightStatus != null || pumpStatus != null) &&
+            (!registeredDevice.HardwareStateUpdatedAt.HasValue || (utcNow - registeredDevice.HardwareStateUpdatedAt.Value) >= TimeSpan.FromSeconds(15));
+        if (deviceChanged || shouldRefreshHardwareStamp)
+        {
+            registeredDevice.HardwareStateUpdatedAt = utcNow;
             await dbContext.SaveChangesAsync();
         }
-
-        // Fallback to real UTC time if device clock has not synchronized via NTP (fallback date: 2026-11-04)
-        var utcNow = DateTime.UtcNow;
         var useReceiptTime = telemetryDto.Timestamp.Date == new DateTime(2026, 11, 4) ||
             Math.Abs((telemetryDto.Timestamp - utcNow).TotalMinutes) > 30;
         if (useReceiptTime)

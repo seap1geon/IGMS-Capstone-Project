@@ -48,6 +48,7 @@
 
 <div id="manager-nodes" class="d-flex flex-column gap-3"
      data-irrigation-send-url="@Url.Action("Send", "Irrigation")"
+     data-light-threshold-url="@Url.Action("UpdateLightThreshold", "Irrigation")"
      data-irrigation-max-seconds="2700">
     @Html.AntiForgeryToken()
 
@@ -219,6 +220,12 @@
                              data-online="@(node.IsOnline ? "1" : "0")"
                              data-assigned="@(node.ParcelId.HasValue ? "1" : "0")"
                              data-irrigating-sec="@irrigatingSeconds.GetValueOrDefault(node.Id)"
+                             data-switch-mode="@node.SwitchMode"
+                             data-light-status="@node.LightStatus"
+                             data-pump-status="@node.PumpStatus"
+                             data-light-low="@node.LightThresholdLow.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                             data-light-high="@node.LightThresholdHigh.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                             data-auto-light="@(node.IsAutoLightEnabled ? "1" : "0")"
                              data-last-seen="@(node.LastSeen.HasValue ? DateTime.SpecifyKind(node.LastSeen.Value, DateTimeKind.Utc).ToString("O") : "")"
                              tabindex="0" role="button" aria-label="Xem chi tiết thiết bị @node.DeviceCode">
                         <div class="nd-card-head">
@@ -269,7 +276,7 @@
                             </div>
                             <div class="nd-metric">
                                 <span class="nd-label"><i class="bi bi-brightness-high" style="color:#d97706"></i>Ánh sáng</span>
-                                <span class="nd-value"><span id="live-light-@node.Id">@(node.LastLightLux?.ToString("N0") ?? "--")</span><small>lux</small></span>
+                                <span class="nd-value"><span id="live-light-@node.Id" data-raw="@(node.LastLightLux?.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) ?? "")">@(node.LastLightLux?.ToString("N0") ?? "--")</span><small>lux</small></span>
                             </div>
                         </div>
 
@@ -290,7 +297,7 @@
                                                 data-garden-id="@node.GardenId"
                                                 data-parcel-name="@parcelLabel"
                                                 data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")">
-                                            <i class="bi bi-droplet-half"></i><span>Điều khiển tưới</span>
+                                            <i class="bi bi-sliders"></i><span>Điều khiển thiết bị</span>
                                         </button>
                                     </span>
                                 }
@@ -639,7 +646,7 @@
                                             data-garden-id="@node.GardenId"
                                             data-parcel-name="@rowParcel"
                                             data-hold-reason="@(deviceHolds.GetValueOrDefault(node.Id) ?? "")"
-                                            aria-label="Điều khiển tưới @node.DeviceCode"><i class="bi bi-droplet-half"></i></button>
+                                            aria-label="Điều khiển thiết bị @node.DeviceCode"><i class="bi bi-sliders"></i></button>
                                 </span>
                             </td>
                         </tr>
@@ -695,9 +702,12 @@
                 const element = document.getElementById(id);
                 if (element && raw !== null) {
                     const number = Number(raw);
-                    element.textContent = Number.isFinite(number)
-                        ? (decimals === 0 ? Math.round(number).toLocaleString("vi-VN") : number.toFixed(decimals))
-                        : raw;
+                    if (Number.isFinite(number)) {
+                        element.dataset.raw = String(decimals === 0 ? Math.round(number) : number);
+                        element.textContent = decimals === 0 ? Math.round(number).toLocaleString("vi-VN") : number.toFixed(decimals);
+                    } else {
+                        element.textContent = raw;
+                    }
                 }
             }
 
@@ -730,6 +740,12 @@
                         const gardenId = String(value(data, "gardenId", "garden_id"));
                         if (!deviceCode) return;
 
+                        const switchMode = value(data, "switchMode", "switch_mode");
+                        const lightStatus = value(data, "lightStatus", "light_status");
+                        const pumpStatus = value(data, "pumpStatus", "pump_status");
+                        const durationSec = value(data, "durationSec", "duration_sec");
+                        const timestamp = value(data, "timestamp", "Timestamp") || new Date().toISOString();
+
                         document.querySelectorAll(".node-card[data-device-code]").forEach(card => {
                             if (card.dataset.deviceCode !== String(deviceCode) || card.dataset.gardenId !== gardenId) return;
                             const nodeId = card.dataset.nodeCard;
@@ -739,13 +755,20 @@
                             updateText(`live-temp-${nodeId}`, value(data, "airTemp", "air_temp"));
                             updateText(`live-humidity-${nodeId}`, value(data, "airHumidity", "air_humidity", "humidity"));
                             updateText(`live-light-${nodeId}`, value(data, "lightLux", "light_lux", "light"), 0);
-                            card.dataset.lastSeen = value(data, "timestamp", "Timestamp") || new Date().toISOString();
+                            card.dataset.lastSeen = timestamp;
+                            if (switchMode != null) card.dataset.switchMode = String(switchMode).toUpperCase();
+                            if (lightStatus != null) card.dataset.lightStatus = String(lightStatus).toUpperCase();
+                            if (pumpStatus != null) card.dataset.pumpStatus = String(pumpStatus).toUpperCase();
 
                             const badge = document.getElementById(`live-status-badge-${nodeId}`);
                             if (badge) {
                                 badge.className = "ig-chip ig-chip-green";
                                 badge.innerHTML = '<span class="nd-dot"></span>Trực tuyến';
                             }
+
+                            document.getElementById("manager-nodes")?.dispatchEvent(new CustomEvent("igms:telemetry", {
+                                detail: { nodeId, deviceCode: String(deviceCode), gardenId, switchMode, lightStatus, pumpStatus, durationSec, timestamp }
+                            }));
                         });
                     });
 

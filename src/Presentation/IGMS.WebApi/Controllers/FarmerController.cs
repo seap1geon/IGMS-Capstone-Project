@@ -44,7 +44,8 @@ public class FarmerController : ControllerBase
             .Select(g => g.OrderByDescending(t => t.Timestamp).First()).ToListAsync(cancellationToken);
         var readings = latest.ToDictionary(t => t.DeviceId);
         var command = await VisibleCommands(gardenId).OrderByDescending(c => c.CommandSentAt).FirstOrDefaultAsync(cancellationToken);
-        var devCommands = await VisibleCommands(gardenId).GroupBy(c => c.DeviceId).Select(g => g.OrderByDescending(c => c.CommandSentAt).First()).ToListAsync(cancellationToken);
+        var devCommands = await VisibleCommands(gardenId).Where(c => c.RelayId == 1)
+            .GroupBy(c => c.DeviceId).Select(g => g.OrderByDescending(c => c.CommandSentAt).First()).ToListAsync(cancellationToken);
         var latestDevCommands = devCommands.ToDictionary(c => c.DeviceId);
         var nowUtc = DateTime.UtcNow;
 
@@ -61,10 +62,12 @@ public class FarmerController : ControllerBase
                 && (nowUtc - lastTelemetryUtc.Value) <= MonitoringRules.OnlineWindow;
             var hasCmd = latestDevCommands.TryGetValue(d.DeviceCode, out var dCmd) &&
                 (!EnforceParcelAccess || dCmd.ParcelId == d.ParcelId);
-            var pumpStatus = OperationalReporting.PumpStatus(hasCmd ? dCmd : null, nowUtc);
+            var pumpState = OperationalReporting.ResolvePumpState(isOnline, hasCmd ? dCmd : null, d.HardwarePumpStatus, d.HardwareStateUpdatedAt, nowUtc);
+            var pumpStatus = pumpState.PumpStatus;
             bool isIrrigating = pumpStatus == "ON";
-            int remainingSec = isIrrigating ? Math.Max(0, (int)((dCmd!.ExecutedAt ?? dCmd.CommandSentAt).AddSeconds(dCmd.DurationSec) - nowUtc).TotalSeconds) : 0;
+            int remainingSec = isIrrigating ? pumpState.RemainingSec : 0;
             string? parcelName = d.ParcelId.HasValue && parcelMap.TryGetValue(d.ParcelId.Value, out var p) ? p.Name : null;
+            var (lightLow, lightHigh) = DeviceConfigPayloads.NormalizeLightThresholds(d.LightThresholdLow, d.LightThresholdHigh);
             return new FarmerDeviceDto(
                 d.Id, d.DeviceCode, d.DeviceType, d.Status,
                 lastTelemetryUtc,
@@ -72,7 +75,10 @@ public class FarmerController : ControllerBase
                 isIrrigating, remainingSec, pumpStatus,
                 reading?.LightLux, reading?.BatteryPct, reading?.RssiDbm,
                 d.ParcelId, parcelName,
-                isOnline, lastTelemetryUtc
+                isOnline, lastTelemetryUtc,
+                MonitoringRules.NormalizeSwitchMode(d.HardwareSwitchMode) ?? "AUTO",
+                MonitoringRules.NormalizeRelayStatus(d.HardwareLightStatus) ?? "OFF",
+                lightLow, lightHigh, d.IsAutoLightEnabled
             );
         }).ToList();
 
@@ -178,24 +184,9 @@ public class FarmerController : ControllerBase
     [HttpPost("config/light-threshold")]
     public async Task<IActionResult> UpdateLightThreshold([FromBody] UpdateLightThresholdDto input, CancellationToken cancellationToken)
     {
-        if (input.LowThreshold < 10 || input.HighThreshold > 100000 || input.LowThreshold >= input.HighThreshold)
-            return BadRequest(new { message = "Ngưỡng không hợp lệ (Ngưỡng bật phải nhỏ hơn ngưỡng tắt, từ 10 - 100.000 Lux)." });
-
-        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
-
-        var device = await _db.Devices.AsNoTracking().FirstOrDefaultAsync(d => d.DeviceCode == input.DeviceId && d.GardenId == gardenId && !d.IsDeleted, cancellationToken);
-        if (device is null) return NotFound(new { message = "Không tìm thấy thiết bị trong vườn." });
-
-        var payload = new
-        {
-            light_threshold_low = input.LowThreshold,
-            light_threshold_high = input.HighThreshold,
-            is_auto_light = input.IsAutoLightEnabled ?? true,
-            updated_at = DateTime.UtcNow.ToString("o")
-        };
-
-        await _mqtt.PublishDeviceConfigAsync(gardenId, input.DeviceId, payload, cancellationToken);
-        return Ok(new { message = "Đã gửi cấu hình ngưỡng ánh sáng qua MQTT xuống thiết bị thành công.", low = input.LowThreshold, high = input.HighThreshold });
+        var result = await HttpContext.RequestServices.GetRequiredService<IIrrigationCommandService>()
+            .UpdateLightThresholdAsync(User, new LightThresholdRequest(input.DeviceId, input.LowThreshold, input.HighThreshold, input.IsAutoLightEnabled), cancellationToken);
+        return StatusCode(result.StatusCode, new { message = result.Message, low = result.Low, high = result.High });
     }
 
     [HttpGet("irrigation/{commandId}")]
@@ -657,7 +648,7 @@ public class FarmerController : ControllerBase
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true);
 public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null, int? ParcelId = null, DateTime? RecoveredAt = null, int? ClimateProfileId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);

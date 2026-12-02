@@ -358,14 +358,44 @@ namespace IGMS.Persistence.Migrations
                     b.Property<int>("GardenId")
                         .HasColumnType("int");
 
+                    b.Property<string>("HardwareLightStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("HardwarePumpStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("HardwareStateUpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("HardwareSwitchMode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<DateTime?>("InstallDate")
                         .HasColumnType("datetime2");
 
                     b.Property<int?>("IrrigationRuleId")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsAutoLightEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<double>("LightThresholdHigh")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("float")
+                        .HasDefaultValue(500.0);
+
+                    b.Property<double>("LightThresholdLow")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("float")
+                        .HasDefaultValue(200.0);
 
                     b.Property<int?>("ParcelId")
                         .HasColumnType("int");
@@ -1089,52 +1119,6 @@ namespace IGMS.Persistence.Migrations
                     b.ToTable("ParcelDiseaseRecords", (string)null);
                 });
 
-            modelBuilder.Entity("IGMS.Domain.Entities.StaffNotification", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<int>("GardenId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<DateTime?>("ReadAt")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("Severity")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("nvarchar(32)");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("nvarchar(64)");
-
-                    b.Property<string>("UserId")
-                        .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GardenId");
-
-                    b.HasIndex("UserId", "ReadAt", "CreatedAt");
-
-                    b.ToTable("StaffNotifications");
-                });
-
             modelBuilder.Entity("IGMS.Domain.Entities.PushDevice", b =>
                 {
                     b.Property<long>("Id")
@@ -1182,6 +1166,52 @@ namespace IGMS.Persistence.Migrations
                     b.HasIndex("UserId", "IsActive");
 
                     b.ToTable("PushDevices", (string)null);
+                });
+
+            modelBuilder.Entity("IGMS.Domain.Entities.StaffNotification", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("GardenId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GardenId");
+
+                    b.HasIndex("UserId", "ReadAt", "CreatedAt");
+
+                    b.ToTable("StaffNotifications");
                 });
 
             modelBuilder.Entity("IGMS.Domain.Entities.TelemetryLog", b =>
@@ -1612,6 +1642,17 @@ namespace IGMS.Persistence.Migrations
                     b.Navigation("Parcel");
                 });
 
+            modelBuilder.Entity("IGMS.Domain.Entities.PushDevice", b =>
+                {
+                    b.HasOne("IGMS.Domain.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("IGMS.Domain.Entities.StaffNotification", b =>
                 {
                     b.HasOne("IGMS.Domain.Entities.Garden", "Garden")
@@ -1627,17 +1668,6 @@ namespace IGMS.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Garden");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("IGMS.Domain.Entities.PushDevice", b =>
-                {
-                    b.HasOne("IGMS.Domain.Entities.ApplicationUser", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
 
                     b.Navigation("User");
                 });

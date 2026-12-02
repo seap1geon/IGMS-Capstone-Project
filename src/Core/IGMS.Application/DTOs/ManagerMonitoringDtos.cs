@@ -63,6 +63,29 @@ public static class MonitoringRules
     public static int IrrigationRemainingSeconds(DateTime commandSentAtUtc, int durationSec, DateTime nowUtc) =>
         Math.Max(0, (int)(commandSentAtUtc.AddSeconds(durationSec) - nowUtc).TotalSeconds);
 
+    public static string? NormalizeSwitchMode(string? raw)
+    {
+        var token = raw?.Trim().ToUpperInvariant();
+        return token switch
+        {
+            "AUTO" or "TỰ ĐỘNG" => "AUTO",
+            "MANUAL" or "THỦ CÔNG" => "MANUAL",
+            "OFF" or "TẮT" => "OFF",
+            _ => null
+        };
+    }
+
+    public static string? NormalizeRelayStatus(string? raw)
+    {
+        var token = raw?.Trim().ToUpperInvariant();
+        return token switch
+        {
+            "ON" or "BẬT" or "ĐANG TƯỚI" or "1" or "TRUE" => "ON",
+            "OFF" or "TẮT" or "0" or "FALSE" => "OFF",
+            _ => null
+        };
+    }
+
     /// <summary>Ẩm đất: mặc định 60–75 % tối ưu; 50–60 % hoặc 75–85 % cần chú ý; ngoài khoảng đó là nguy cấp.</summary>
     public static string SoilLevel(double? value) => SoilLevel(value, MonitoringClimateLimits.Default);
 

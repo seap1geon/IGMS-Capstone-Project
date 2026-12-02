@@ -26,6 +26,14 @@ public class IrrigationController(IIrrigationCommandService commands) : Controll
     public async Task<IActionResult> Status(string commandId, CancellationToken ct) =>
         Reply(await commands.GetAsync(User, commandId, ct));
 
+    [HttpPost("light-threshold")]
+    [Authorize(Roles = "SystemAdmin,FarmManager,Farmer")]
+    public async Task<IActionResult> UpdateLightThreshold([FromBody] LightThresholdRequest request, CancellationToken ct)
+    {
+        var result = await commands.UpdateLightThresholdAsync(User, request, ct);
+        return StatusCode(result.StatusCode, new { message = result.Message, low = result.Low, high = result.High });
+    }
+
     private IActionResult Reply(IrrigationResult result)
     {
         if (result.Command is { } command)

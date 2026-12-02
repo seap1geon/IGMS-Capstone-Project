@@ -125,7 +125,8 @@ static class HttpChecks
         Check((await browser.PostAsJsonAsync("/Irrigation/Send", off)).StatusCode == HttpStatusCode.BadRequest, "Portal POST without antiforgery denied");
         var token = Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         Check(!string.IsNullOrEmpty(token), "Razor emits antiforgery token");
-        browser.DefaultRequestHeaders.Add("Cookie", string.Join("; ", page.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0])));
+        var farmerCookie = string.Join("; ", page.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+        browser.DefaultRequestHeaders.Add("Cookie", farmerCookie);
         browser.DefaultRequestHeaders.Add("RequestVerificationToken", token);
         browser.DefaultRequestHeaders.Add("Idempotency-Key", requestKey = Guid.NewGuid().ToString());
         var portalSent = await browser.PostAsJsonAsync("/Irrigation/Send", off with { GardenId = 4 });
@@ -133,6 +134,82 @@ static class HttpChecks
         published = broker.Commands.Count;
         Check((await browser.PostAsJsonAsync("/Irrigation/Send", off with { GardenId = 4 })).StatusCode == HttpStatusCode.OK && broker.Commands.Count == published,
             "Portal preserves idempotency header");
+        browser.DefaultRequestHeaders.Remove("X-QA-Role");
+        browser.DefaultRequestHeaders.Add("X-QA-Role", "FarmManager");
+        browser.DefaultRequestHeaders.Remove("Cookie");
+        browser.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        var mgrPage = await browser.GetAsync("/Irrigation");
+        var mgrToken = Regex.Match(await mgrPage.Content.ReadAsStringAsync(), "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        var mgrCookie = string.Join("; ", mgrPage.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+        browser.DefaultRequestHeaders.Add("Cookie", mgrCookie);
+        browser.DefaultRequestHeaders.Add("RequestVerificationToken", mgrToken);
+        Check((await browser.PostAsJsonAsync("/Irrigation/UpdateLightThreshold", new LightThresholdRequest("QA_NODE", 200, 500, true, 4))).StatusCode == HttpStatusCode.OK,
+            "FarmManager can update light threshold via shared portal route");
+        Check((await browser.PostAsJsonAsync("/Irrigation/UpdateLightThreshold", new LightThresholdRequest("QA_NODE", 180, 420, true, 4))).StatusCode == HttpStatusCode.OK,
+            "FarmManager custom light threshold sync succeeds");
+        await using (var thresholdDb = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options))
+        {
+            var dev = await thresholdDb.Devices.SingleAsync(d => d.DeviceCode == "QA_NODE");
+            Check(dev.LightThresholdLow == 180 && dev.LightThresholdHigh == 420 && dev.IsAutoLightEnabled,
+                "Updated light thresholds persist in Device table");
+        }
+        var savedRoleApi = client.DefaultRequestHeaders.GetValues("X-QA-Role").FirstOrDefault();
+        client.DefaultRequestHeaders.Remove("X-QA-Role");
+        client.DefaultRequestHeaders.Add("X-QA-Role", "Farmer");
+        var persistedFarmer = await client.GetFromJsonAsync<IGMS.WebApi.Controllers.FarmerDashboardDto>("/api/farmer/dashboard");
+        var qaDevice = persistedFarmer?.Devices.FirstOrDefault(d => d.DeviceCode == "QA_NODE");
+        Check(qaDevice is { LightThresholdLow: 180, LightThresholdHigh: 420, IsAutoLightEnabled: true },
+            "Farmer dashboard restores saved light thresholds across reloads");
+        await using (var ledDb = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options))
+        {
+            var dev = await ledDb.Devices.SingleAsync(d => d.DeviceCode == "QA_NODE");
+            dev.HardwareSwitchMode = "AUTO";
+            dev.HardwareLightStatus = "ON";
+            dev.HardwareStateUpdatedAt = DateTime.UtcNow;
+            ledDb.TelemetryLogs.Add(new TelemetryLog
+            {
+                GardenId = 4, ParcelId = dev.ParcelId, DeviceId = "QA_NODE",
+                Timestamp = DateTime.UtcNow, SoilMoisture = 70, AirTemp = 26, AirHumidity = 80, LightLux = 27, DataSource = "Device"
+            });
+            await ledDb.SaveChangesAsync();
+        }
+        var prevAllowStart = config.AllowStartCommands;
+        config.AllowStartCommands = true;
+        try
+        {
+            var cmdCountBeforeLedGuard = broker.Commands.Count;
+            var blockedLedRes = await client.PostAsJsonAsync("/api/farmer/irrigation", new IGMS.WebApi.Controllers.FarmerIrrigationRequest("QA_NODE", 3, "ON", 30));
+            var blockedLedBody = await blockedLedRes.Content.ReadAsStringAsync();
+            Check(blockedLedRes.StatusCode == HttpStatusCode.Conflict && blockedLedBody.Contains("180") && broker.Commands.Count == cmdCountBeforeLedGuard,
+                $"Manual LED ON rejected with 409 when auto-light already active below threshold (got {(int)blockedLedRes.StatusCode}: {blockedLedBody})");
+            var blockedMgrLedRes = await browser.PostAsJsonAsync("/Irrigation/Send", new IrrigationRequest(4, "QA_NODE", 3, "ON", 30));
+            Check(blockedMgrLedRes.StatusCode == HttpStatusCode.Conflict && broker.Commands.Count == cmdCountBeforeLedGuard,
+                $"FarmManager manual LED ON also rejected with 409 while LED is already ON (got {(int)blockedMgrLedRes.StatusCode})");
+        }
+        finally
+        {
+            config.AllowStartCommands = prevAllowStart;
+        }
+        var ledOffRes = await client.PostAsJsonAsync("/api/farmer/irrigation", new IGMS.WebApi.Controllers.FarmerIrrigationRequest("QA_NODE", 3, "OFF", 1));
+        Check(ledOffRes.StatusCode == HttpStatusCode.Accepted, "Manual LED OFF remains allowed while LED is ON");
+        await using (var ledResetDb = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options))
+        {
+            var dev = await ledResetDb.Devices.SingleAsync(d => d.DeviceCode == "QA_NODE");
+            dev.HardwareLightStatus = "OFF";
+            await ledResetDb.SaveChangesAsync();
+        }
+        client.DefaultRequestHeaders.Remove("X-QA-Role");
+        if (savedRoleApi is not null) client.DefaultRequestHeaders.Add("X-QA-Role", savedRoleApi);
+        Check((await browser.PostAsJsonAsync("/Irrigation/UpdateLightThreshold", new LightThresholdRequest("QA_NODE", 600, 500, true, 4))).StatusCode == HttpStatusCode.BadRequest,
+            "Light threshold rejects invalid low >= high range");
+        Check((await browser.PostAsJsonAsync("/Irrigation/UpdateLightThreshold", new LightThresholdRequest("OTHER_NODE", 200, 500, true, 7))).StatusCode == HttpStatusCode.Forbidden,
+            "FarmManager light threshold enforces garden scope");
+        browser.DefaultRequestHeaders.Remove("X-QA-Role");
+        browser.DefaultRequestHeaders.Add("X-QA-Role", "Farmer");
+        browser.DefaultRequestHeaders.Remove("Cookie");
+        browser.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        browser.DefaultRequestHeaders.Add("Cookie", farmerCookie);
+        browser.DefaultRequestHeaders.Add("RequestVerificationToken", token);
         if (captureUi)
         {
             Directory.CreateDirectory("artifacts/b2-browser");
