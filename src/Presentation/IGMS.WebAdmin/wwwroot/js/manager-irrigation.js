@@ -51,9 +51,6 @@
         switchCardManual: $("switch-mode-manual-card"),
         switchCardOff: $("switch-mode-off-card"),
         switchCardAuto: $("switch-mode-auto-card"),
-        switchModeAlert: $("modal-switch-mode-alert"),
-        switchModeAlertIcon: $("modal-switch-mode-alert-icon"),
-        switchModeAlertText: $("modal-switch-mode-alert-text"),
         progress: $("modal-irrigating-progress"),
         countdown: $("modal-countdown-val"),
         progressBar: $("modal-progress-bar"),
@@ -218,33 +215,18 @@
         return activeCard?.dataset.lightStatus === "ON";
     }
 
+    function isNodeOnline(node, card) {
+        if (!node) return false;
+        const badge = document.getElementById(`live-status-badge-${node.nodeId}`);
+        if (badge) return badge.classList.contains("ig-chip-green");
+        const activeCard = card || getCard(node.nodeId);
+        return activeCard?.dataset.online === "1";
+    }
+
     // ---------- Switch Mode, Light & Valve UI ----------
     function updateSwitchMode(mode) {
-        const normalized = (mode || "AUTO").toUpperCase();
-        const map = {
-            MANUAL: DOM.switchCardManual,
-            OFF: DOM.switchCardOff,
-            AUTO: DOM.switchCardAuto
-        };
-        [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto].forEach(pill => {
-            if (pill) pill.className = "badge switch-seg-pill";
-        });
-        const target = map[normalized] || DOM.switchCardAuto;
-        if (target) target.className = "badge switch-seg-pill active";
-
-        if (DOM.switchModeAlert) {
-            if (normalized === "OFF") {
-                DOM.switchModeAlert.className = "alert alert-danger border-danger-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small";
-                if (DOM.switchModeAlertIcon) DOM.switchModeAlertIcon.className = "bi bi-shield-lock-fill fs-5 text-danger flex-shrink-0";
-                if (DOM.switchModeAlertText) DOM.switchModeAlertText.innerHTML = "<strong>Công tắc tủ điện đang ở nấc TẮT</strong> — hãy chuyển sang <strong>TỰ ĐỘNG</strong> để điều khiển từ xa.";
-            } else if (normalized === "MANUAL") {
-                DOM.switchModeAlert.className = "alert alert-warning border-warning-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small";
-                if (DOM.switchModeAlertIcon) DOM.switchModeAlertIcon.className = "bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0";
-                if (DOM.switchModeAlertText) DOM.switchModeAlertText.innerHTML = "<strong>Công tắc tủ điện đang ở nấc THỦ CÔNG</strong> — hãy chuyển sang <strong>TỰ ĐỘNG</strong> để điều khiển từ xa.";
-            } else {
-                DOM.switchModeAlert.className = "alert alert-danger border-danger-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small d-none";
-            }
-        }
+        window.igmsRenderModalSwitchMode?.(mode);
+        renderFooterButtons();
     }
 
     function updateLightUi(isLedOn, lux = null, card = null) {
@@ -393,15 +375,25 @@
     function renderFooterButtons() {
         const node = state.active;
         const card = node ? getCard(node.nodeId) : null;
+        const online = isNodeOnline(node, card);
+        const switchMode = getActiveSwitchMode(node, card);
         const switchBlocked = switchBlocksRemoteStart(node, card);
         const ledBlocked = state.relay === 3 && isNodeLedOn(node, card);
+        const holdBlocked = holdBlocksStart();
+        const isDisabled = state.busy || !online || holdBlocked || switchBlocked || ledBlocked;
+
+        let title = "";
+        if (!online) {
+            title = "Thiết bị đang mất kết nối, không thể điều khiển từ xa.";
+        } else if (switchBlocked) {
+            const label = switchMode === "MANUAL" ? "THỦ CÔNG" : "TẮT";
+            title = `Đang ở nấc ${label} — chuyển sang TỰ ĐỘNG để điều khiển từ xa.`;
+        } else if (ledBlocked) {
+            title = "Đèn LED hiện đang BẬT trên thiết bị, không thể bật thủ công thêm.";
+        }
+
         if (DOM.btnStart) {
-            DOM.btnStart.disabled = state.busy || holdBlocksStart() || switchBlocked || ledBlocked;
-            if (ledBlocked) {
-                DOM.btnStart.setAttribute("title", "Đèn LED hiện đang BẬT trên thiết bị, không thể bật thủ công thêm.");
-            } else {
-                DOM.btnStart.removeAttribute("title");
-            }
+            window.igmsSyncModalStartButton?.(DOM.btnStart, { disabled: isDisabled, title });
             if (state.relay === 3) {
                 DOM.btnStart.innerHTML = `<i class="bi bi-lightbulb-fill me-1"></i>Bật Đèn LED (${formatShortDuration(state.lightDuration)})`;
             } else {

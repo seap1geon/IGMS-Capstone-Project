@@ -59,9 +59,6 @@
         modalTitle: document.getElementById("manualControlModalLabel"),
         modalSubtitle: document.getElementById("modal-device-subtitle"),
         modalSafetyAlert: document.getElementById("modal-safety-alert"),
-        modalSwitchModeAlert: document.getElementById("modal-switch-mode-alert"),
-        modalSwitchModeAlertIcon: document.getElementById("modal-switch-mode-alert-icon"),
-        modalSwitchModeAlertText: document.getElementById("modal-switch-mode-alert-text"),
         tabIrrigation: document.getElementById("tab-irrigation"),
         tabLight: document.getElementById("tab-light"),
         modalRefLight: document.getElementById("modal-ref-light"),
@@ -919,12 +916,29 @@
     function syncModalStartButton() {
         if (!DOM.modalBtnStart) return;
         const dev = state.devices.find(d => d.deviceCode === state.activeModalDeviceCode);
+        const card = dev ? document.getElementById(`card-device-${dev.deviceCode}`) : null;
+        const lastSeen = card?.getAttribute("data-last-seen-utc") || getDeviceLastSeenIso(dev);
+        const isOnline = dev ? computeDeviceOnline(dev, Date.now(), lastSeen) : false;
+        const switchBlocked = switchBlocksRemoteControl();
         const ledBlocked = state.modalSelectedRelay === 3 && isDeviceLedOn(dev);
-        DOM.modalBtnStart.disabled = !state.manualEnabled || switchBlocksRemoteControl() || state.isBusy || ledBlocked;
-        if (ledBlocked) {
-            DOM.modalBtnStart.setAttribute("title", "Đèn LED hiện đang BẬT trên thiết bị, không thể bật thủ công thêm.");
+        const isDisabled = !state.manualEnabled || !isOnline || switchBlocked || state.isBusy || ledBlocked;
+
+        let title = "";
+        if (!isOnline) {
+            title = OFFLINE_CONTROL_TITLE;
+        } else if (switchBlocked) {
+            const label = state.activeSwitchMode === "MANUAL" ? "THỦ CÔNG" : "TẮT";
+            title = `Đang ở nấc ${label} — chuyển sang TỰ ĐỘNG để điều khiển từ xa.`;
+        } else if (!state.manualEnabled) {
+            title = "Hãy bật 'Cho phép bật tưới thủ công' ở thanh điều khiển tổng.";
+        } else if (ledBlocked) {
+            title = "Đèn LED hiện đang BẬT trên thiết bị, không thể bật thủ công thêm.";
+        }
+
+        if (typeof window.igmsSyncModalStartButton === "function") {
+            window.igmsSyncModalStartButton(DOM.modalBtnStart, { disabled: isDisabled, title });
         } else {
-            DOM.modalBtnStart.removeAttribute("title");
+            DOM.modalBtnStart.disabled = isDisabled;
         }
     }
 
@@ -934,51 +948,21 @@
     function updateModalSwitchMode(mode) {
         mode = (mode || "AUTO").toUpperCase();
         state.activeSwitchMode = mode;
-        const pills = [DOM.switchCardManual, DOM.switchCardOff, DOM.switchCardAuto];
-        pills.forEach(p => {
-            if (!p) return;
-            p.className = "badge switch-seg-pill";
-        });
 
-        if (mode === "MANUAL") {
-            if (DOM.modalSwitchBadge) {
+        if (DOM.modalSwitchBadge) {
+            if (mode === "MANUAL") {
                 DOM.modalSwitchBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small";
                 DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-hand-index-thumb me-1"></i>Nấc Thủ công (Tưới tại chỗ)`;
-            }
-            if (DOM.switchCardManual) {
-                DOM.switchCardManual.className = "badge switch-seg-pill active";
-            }
-            if (DOM.modalSwitchModeAlert) {
-                DOM.modalSwitchModeAlert.className = "alert alert-warning border-warning-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small";
-                if (DOM.modalSwitchModeAlertIcon) DOM.modalSwitchModeAlertIcon.className = "bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0";
-                if (DOM.modalSwitchModeAlertText) DOM.modalSwitchModeAlertText.innerHTML = "<strong>Công tắc tủ điện đang ở nấc THỦ CÔNG</strong> — hãy chuyển sang <strong>TỰ ĐỘNG</strong> để điều khiển từ xa.";
-            }
-        } else if (mode === "OFF") {
-            if (DOM.modalSwitchBadge) {
+            } else if (mode === "OFF") {
                 DOM.modalSwitchBadge.className = "badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2.5 py-1 small";
                 DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-slash-circle-fill me-1"></i>Nấc Tắt (Khóa an toàn)`;
-            }
-            if (DOM.switchCardOff) {
-                DOM.switchCardOff.className = "badge switch-seg-pill active";
-            }
-            if (DOM.modalSwitchModeAlert) {
-                DOM.modalSwitchModeAlert.className = "alert alert-danger border-danger-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small";
-                if (DOM.modalSwitchModeAlertIcon) DOM.modalSwitchModeAlertIcon.className = "bi bi-shield-lock-fill fs-5 text-danger flex-shrink-0";
-                if (DOM.modalSwitchModeAlertText) DOM.modalSwitchModeAlertText.innerHTML = "<strong>Công tắc tủ điện đang ở nấc TẮT</strong> — hãy chuyển sang <strong>TỰ ĐỘNG</strong> để điều khiển từ xa.";
-            }
-        } else {
-            // Default AUTO
-            if (DOM.modalSwitchBadge) {
+            } else {
                 DOM.modalSwitchBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
                 DOM.modalSwitchBadge.innerHTML = `<i class="bi bi-broadcast me-1"></i>Nấc Tự động (Cho phép từ xa)`;
             }
-            if (DOM.switchCardAuto) {
-                DOM.switchCardAuto.className = "badge switch-seg-pill active";
-            }
-            if (DOM.modalSwitchModeAlert) {
-                DOM.modalSwitchModeAlert.className = "alert alert-danger border-danger-subtle align-items-center gap-2 rounded-3 mb-3 p-2 small d-none";
-            }
         }
+
+        window.igmsRenderModalSwitchMode?.(mode);
         syncModalStartButton();
     }
 
@@ -1894,6 +1878,9 @@
             if (anyFlipped) {
                 updateHeaderDeviceSummary(nowMs);
                 applyFilters();
+                if (state.activeModalDeviceCode && DOM.modalEl?.classList.contains("show")) {
+                    syncModalStartButton();
+                }
             }
         }, WATCHDOG_INTERVAL_MS);
     }

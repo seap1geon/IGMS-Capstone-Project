@@ -467,6 +467,63 @@
         return { sync };
     };
 
+    /**
+     * Hiển thị cảnh báo công tắc tủ điện ngay trong khung công tắc (không đổi chiều cao modal)
+     * và đồng bộ trạng thái nút chính ở footer cho cả Farmer & FarmManager.
+     */
+    window.igmsRenderModalSwitchMode = mode => {
+        const normalized = String(mode || 'AUTO').toUpperCase();
+        const pillManual = document.getElementById('switch-mode-manual-card');
+        const pillOff = document.getElementById('switch-mode-off-card');
+        const pillAuto = document.getElementById('switch-mode-auto-card');
+        [pillManual, pillOff, pillAuto].forEach(pill => {
+            if (pill) pill.className = 'badge switch-seg-pill';
+        });
+
+        const activePill = normalized === 'MANUAL'
+            ? pillManual
+            : (normalized === 'OFF' ? pillOff : pillAuto);
+        if (activePill) activePill.className = 'badge switch-seg-pill active';
+
+        const container = document.getElementById('modal-switch-container');
+        const subtext = document.getElementById('modal-switch-subtext');
+        const titleIcon = document.getElementById('modal-switch-title-icon');
+        const isBlocked = normalized === 'OFF' || normalized === 'MANUAL';
+
+        if (container) {
+            container.classList.toggle('border-danger-subtle', isBlocked);
+            container.classList.toggle('bg-danger-subtle', isBlocked);
+            container.classList.toggle('bg-opacity-10', isBlocked);
+            container.classList.toggle('bg-light', !isBlocked);
+        }
+        if (titleIcon) {
+            titleIcon.className = `bi bi-toggle2-on fs-6 ${isBlocked ? 'text-danger' : 'text-success'}`;
+        }
+        if (subtext) {
+            if (isBlocked) {
+                const label = normalized === 'MANUAL' ? 'THỦ CÔNG' : 'TẮT';
+                subtext.className = 'text-danger fw-bold igms-switch-subtext';
+                subtext.textContent = `Đang ở nấc ${label} — chuyển sang TỰ ĐỘNG để điều khiển từ xa`;
+            } else {
+                subtext.className = 'text-muted igms-switch-subtext';
+                subtext.textContent = 'Nấc Tự động cho phép điều khiển từ xa';
+            }
+        }
+    };
+
+    window.igmsSyncModalStartButton = (btnEl, opts = {}) => {
+        if (!btnEl) return;
+        const disabled = Boolean(opts.disabled);
+        btnEl.disabled = disabled;
+        btnEl.classList.toggle('btn-success', !disabled);
+        btnEl.classList.toggle('btn-secondary', disabled);
+        if (opts.title) {
+            btnEl.setAttribute('title', opts.title);
+        } else {
+            btnEl.removeAttribute('title');
+        }
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
         igmsInitSelects(document);
         startObserver();
