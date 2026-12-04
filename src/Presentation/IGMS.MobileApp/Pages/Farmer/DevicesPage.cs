@@ -27,6 +27,7 @@ public sealed class DevicesPage : WorkspaceTabView
     private string _selectedZone = "all";
     private string _searchQuery = string.Empty;
     private bool _manualEnabled = true;
+    private bool _hasAssignedParcels;
     private bool _isVisible;
 
     public DevicesPage(FarmerService farmerService, TelemetryHubService telemetryHub)
@@ -471,6 +472,7 @@ public sealed class DevicesPage : WorkspaceTabView
         try
         {
             var dashboard = await _farmerService.GetDashboardAsync();
+            _hasAssignedParcels = dashboard.Parcels is { Count: > 0 };
             var previousZone = _selectedZone;
             var existing = _allDevices.ToDictionary(device => device.DeviceCode, StringComparer.OrdinalIgnoreCase);
             _allDevices.Clear();
@@ -573,7 +575,9 @@ public sealed class DevicesPage : WorkspaceTabView
 
         ReconcileVisibleDevices(filtered);
         EmptyLabel.Text = _allDevices.Count == 0
-            ? "Vườn này chưa có thiết bị IoT nào. Các trạm đo sau khi liên kết sẽ tự động xuất hiện tại đây."
+            ? (_hasAssignedParcels
+                ? "Vườn này chưa có thiết bị IoT nào. Các trạm đo sau khi liên kết sẽ tự động xuất hiện tại đây."
+                : "Bạn chưa được phân công quản lý lô nào nên chưa có thiết bị hiển thị. Vui lòng liên hệ Quản lý vườn để được giao lô.")
             : "Không tìm thấy thiết bị phù hợp. Hãy đổi bộ lọc hoặc từ khóa tìm kiếm.";
     }
 

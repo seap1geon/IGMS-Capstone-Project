@@ -203,6 +203,11 @@ public partial class FarmManagerController : Controller
             var firstGarden = await GetScopedGardens().FirstOrDefaultAsync(cancellationToken);
             targetGardenId = firstGarden?.Id;
         }
+        else if (!await GetScopedGardens().AnyAsync(g => g.Id == targetGardenId.Value, cancellationToken))
+        {
+            // Vườn ngoài phạm vi quản lý: không trả dữ liệu của vườn khác (trước đây gardenId không được kiểm tra).
+            return NotFound();
+        }
 
         if (!targetGardenId.HasValue) return Json(new { logs = Array.Empty<object>(), defaultPumpStatus = "UNKNOWN" });
 
@@ -763,11 +768,12 @@ public partial class FarmManagerController : Controller
             .ToListAsync();
 
         var csv = new StringBuilder();
-        csv.AppendLine("Thoi gian,Am dat (%),Nhiet do (C),Am khong khi (%),Anh sang (lux),Pin (%),RSSI (dBm)");
+        // Thời gian ghi theo UTC (ISO 8601, hậu tố Z), không phụ thuộc múi giờ của máy chủ.
+        csv.AppendLine("Thoi gian (UTC),Am dat (%),Nhiet do (C),Am khong khi (%),Anh sang (lux),Pin (%),RSSI (dBm)");
         foreach (var row in rows)
         {
-            var local = DateTime.SpecifyKind(row.Timestamp, DateTimeKind.Utc).ToLocalTime();
-            csv.Append(local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append(',')
+            var utc = DateTime.SpecifyKind(row.Timestamp, DateTimeKind.Utc);
+            csv.Append(utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)).Append(',')
                 .Append(row.SoilMoisture.ToString("F1", CultureInfo.InvariantCulture)).Append(',')
                 .Append(row.AirTemp.ToString("F1", CultureInfo.InvariantCulture)).Append(',')
                 .Append(row.AirHumidity.ToString("F1", CultureInfo.InvariantCulture)).Append(',')
@@ -2091,6 +2097,7 @@ public partial class FarmManagerController : Controller
     }
 
     [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult TelemetryToken()
     {
         var token = User.FindFirst("access_token")?.Value;

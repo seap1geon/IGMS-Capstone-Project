@@ -306,7 +306,7 @@ public sealed class DashboardPage : WorkspaceTabView
 
         if (parcels.Count == 0)
         {
-            ParcelsList.Children.Add(FarmerUi.Label("Chưa có phân khu canh tác nào trong vườn.", 13, FarmerUi.Muted));
+            ParcelsList.Children.Add(FarmerUi.Label("Bạn chưa được phân công quản lý lô nào trong vườn. Vui lòng liên hệ Quản lý vườn để được giao lô.", 13, FarmerUi.Muted));
             return;
         }
 

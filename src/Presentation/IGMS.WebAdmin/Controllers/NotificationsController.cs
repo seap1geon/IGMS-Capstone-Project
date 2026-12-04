@@ -42,6 +42,10 @@ public sealed class NotificationsController(IHttpClientFactory clients, IGMSDbCo
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Acknowledge(long id, CancellationToken ct)
     {
+        // Chỉ xác nhận cảnh báo mà người dùng được phép thấy trong hộp thông báo của mình.
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId) || !await db.NotificationsVisibleTo(userId).AnyAsync(n => n.AlertLogId == id, ct))
+            return NotFound();
         var alert = await db.AlertLogs.FirstOrDefaultAsync(a => a.Id == id && !a.IsDeleted, ct);
         if (alert is null) return NotFound();
         if (!alert.IsAcknowledged)

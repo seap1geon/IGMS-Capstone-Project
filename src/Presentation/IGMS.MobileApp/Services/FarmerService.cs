@@ -102,9 +102,12 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
 
     private async Task<bool> RetryWithRefreshAsync(HttpResponseMessage response)
     {
-        response.Dispose();
         var token = await authService.RefreshAccessTokenAsync();
-        return !string.IsNullOrWhiteSpace(token);
+        // Làm mới thất bại thì phiên đã bị xóa: báo rõ cần đăng nhập lại, không đọc tiếp phản hồi 401.
+        if (string.IsNullOrWhiteSpace(token))
+            throw new InvalidOperationException("Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.");
+        response.Dispose();
+        return true;
     }
 
     private async Task<HttpRequestMessage> CreateRequestAsync(HttpMethod method, string path)
@@ -198,7 +201,10 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
             if (root.TryGetProperty("title", out var titleProp) && titleProp.ValueKind == JsonValueKind.String)
             {
                 var title = titleProp.GetString();
-                if (!string.IsNullOrWhiteSpace(title) && !title.Contains("validation errors occurred", StringComparison.OrdinalIgnoreCase))
+                // Bỏ qua tiêu đề mặc định tiếng Anh của ProblemDetails ("Not Found", "Bad Request"...) để dùng thông báo tiếng Việt bên dưới.
+                using var standard = new HttpResponseMessage(status);
+                if (!string.IsNullOrWhiteSpace(title) && !title.Contains("validation errors occurred", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(title, standard.ReasonPhrase, StringComparison.OrdinalIgnoreCase))
                     return title;
             }
         }

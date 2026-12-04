@@ -25,8 +25,12 @@
             <header class="farm-assistant-header">
                 <span class="farm-assistant-header-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
                 <h2 id="farm-assistant-title">Trợ lý IGMS</h2>
-                <button type="button" aria-label="Phóng rộng" aria-pressed="false" data-expand>⤢</button>
-                <button type="button" aria-label="Thu gọn" data-collapse>−</button>
+                <button type="button" aria-label="Phóng rộng" title="Phóng rộng" aria-pressed="false" data-expand>
+                    <i class="bi bi-arrows-angle-expand" aria-hidden="true" data-expand-icon></i>
+                </button>
+                <button type="button" aria-label="Thu nhỏ trợ lý" title="Thu nhỏ trợ lý" data-collapse>
+                    <i class="bi bi-dash-lg" aria-hidden="true"></i>
+                </button>
             </header>
             <form class="farm-assistant-form">
                 @Html.AntiForgeryToken()
