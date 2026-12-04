@@ -361,6 +361,18 @@ public class UserController : Controller
                 foreach (var garden in addedManagerGardens)
                     await _staffNotifications.NotifyManagerAssignedAsync(garden.GardenId, garden.GardenName, user.Id, actorId, actorDisplay);
 
+                var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+                if (scopeNotifier != null)
+                {
+                    await scopeNotifier.NotifyUsersAsync(
+                        [user.Id],
+                        user.IsActive ? "account_updated" : "account_locked",
+                        user.IsActive
+                            ? "Thông tin hoặc phân quyền tài khoản của bạn vừa được cập nhật."
+                            : "Tài khoản của bạn vừa bị quản trị viên khóa.",
+                        forceLogout: !user.IsActive);
+                }
+
                 TempData["SuccessMessage"] = "Đã lưu thay đổi tài khoản.";
                 return IsEditorRequest ? NoContent() : RedirectToAction(nameof(Index));
             }
@@ -399,6 +411,17 @@ public class UserController : Controller
         await _userManager.UpdateSecurityStampAsync(user);
 
         await HttpContext.RecordAuditAsync("UPDATE", User.Identity?.Name ?? "admin@igms.vn", $"Đổi trạng thái tài khoản {user.Email} thành {(user.IsActive ? "Active" : "Inactive")}", HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1");
+        var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+        if (scopeNotifier != null)
+        {
+            await scopeNotifier.NotifyUsersAsync(
+                [user.Id],
+                user.IsActive ? "account_unlocked" : "account_locked",
+                user.IsActive
+                    ? "Tài khoản của bạn vừa được quản trị viên mở khóa."
+                    : "Tài khoản của bạn vừa bị quản trị viên khóa.",
+                forceLogout: !user.IsActive);
+        }
         TempData["SuccessMessage"] = user.IsActive ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản.";
         return RedirectToAction(nameof(Index));
     }

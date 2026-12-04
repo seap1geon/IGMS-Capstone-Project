@@ -78,7 +78,8 @@ public class FarmerController : ControllerBase
                 isOnline, lastTelemetryUtc,
                 MonitoringRules.NormalizeSwitchMode(d.HardwareSwitchMode) ?? "AUTO",
                 MonitoringRules.NormalizeRelayStatus(d.HardwareLightStatus) ?? "OFF",
-                lightLow, lightHigh, d.IsAutoLightEnabled
+                lightLow, lightHigh, d.IsAutoLightEnabled,
+                reading?.DataSource
             );
         }).ToList();
 
@@ -649,7 +650,7 @@ public class FarmerController : ControllerBase
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true, string? DataSource = null);
 public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null, int? ParcelId = null, DateTime? RecoveredAt = null, int? ClimateProfileId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);

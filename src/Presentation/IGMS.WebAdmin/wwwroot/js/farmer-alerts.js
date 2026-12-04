@@ -970,7 +970,15 @@
             const unackAlerts = rawAlerts.filter(a => !a.isAcknowledged);
             if (!unackAlerts.length) return;
 
-            const confirmed = window.confirm(`Bạn có chắc chắn muốn xác nhận đã xử lý toàn bộ ${unackAlerts.length} cảnh báo chưa xử lý không?`);
+            const confirmed = typeof window.igmsConfirm === 'function'
+                ? await window.igmsConfirm({
+                    title: 'Xác nhận xử lý toàn bộ cảnh báo',
+                    message: `Bạn có chắc chắn muốn đánh dấu đã xử lý toàn bộ ${unackAlerts.length} cảnh báo chưa xử lý không?`,
+                    confirmText: `Xử lý tất cả (${unackAlerts.length})`,
+                    cancelText: 'Hủy',
+                    tone: 'info'
+                })
+                : false;
             if (!confirmed) return;
 
             resolveAllBtn.disabled = true;
@@ -1258,6 +1266,12 @@
             if (saving) event.preventDefault();
         });
     }
+
+    window.__igmsHandlesScopeChanged = true;
+    window.addEventListener('igms:scope-changed', event => {
+        if (event.detail?.forceLogout) return;
+        void loadAlerts();
+    });
 
     window.addEventListener('igms:alerts-updated', () => {
         handleLiveStreamUpdate();

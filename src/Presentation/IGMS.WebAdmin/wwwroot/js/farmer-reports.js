@@ -925,7 +925,11 @@
     // Export CSV with UTF-8 BOM
     function exportCsv() {
         if (!state.rawPoints || state.rawPoints.length === 0) {
-            alert('Không có dữ liệu vi khí hậu để xuất CSV.');
+            if (typeof window.igmsToast === 'function') {
+                window.igmsToast('Không có dữ liệu vi khí hậu để xuất CSV.', 'warning');
+            } else if (typeof window.igmsAlert === 'function') {
+                window.igmsAlert({ title: 'Không có dữ liệu', message: 'Không có dữ liệu vi khí hậu để xuất CSV.', tone: 'warning' });
+            }
             return;
         }
 

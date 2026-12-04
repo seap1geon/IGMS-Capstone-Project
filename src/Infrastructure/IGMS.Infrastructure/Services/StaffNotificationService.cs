@@ -192,7 +192,12 @@ public sealed class StaffNotificationService(
         var updates = services.GetService<NotificationUpdates>();
         if (updates != null)
         {
-            await updates.PublishAsync(items.Select(i => i.UserId).Distinct().ToList());
+            var userIds = items.Select(i => i.UserId).Distinct().ToList();
+            await updates.PublishAsync(userIds);
+            foreach (var item in items)
+            {
+                await updates.PublishScopeChangedAsync([item.UserId], item.Type, item.InApp);
+            }
         }
 
         var mails = items

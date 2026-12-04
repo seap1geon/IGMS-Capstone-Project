@@ -54,7 +54,14 @@
     box-shadow: 0 24px 70px #041a1740;
     overflow: auto;
 }
-.igms-dialog::backdrop { background: #071b25a6; }
+.igms-dialog:modal {
+    overscroll-behavior: contain;
+}
+.igms-dialog::backdrop {
+    background: #071b25a6;
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
 .igms-dialog-compact { width: min(28rem, calc(100% - 1.5rem)); }
 .igms-dialog h2 { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .igms-dialog-heading {
@@ -85,7 +92,9 @@
     font-size: 1.25rem;
 }
 .igms-dialog-warning { background: #ffedd5; color: #9a3412; }
-.igms-dialog-error { background: #fee4e2; color: #9e2418; }
+.igms-dialog-error,
+.igms-dialog-danger { background: #fee4e2; color: #9e2418; }
+.igms-dialog-info { background: #e0f2fe; color: #0369a1; }
 .igms-dialog-actions[hidden] { display: none; }
 .igms-dialog-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .65rem; margin-top: 1.2rem; }
 .btn.igms-dialog-close { width: 44px; height: 44px; flex-shrink: 0; border-radius: .7rem; color: var(--igms-interaction-text); font-size: 1.35rem; }

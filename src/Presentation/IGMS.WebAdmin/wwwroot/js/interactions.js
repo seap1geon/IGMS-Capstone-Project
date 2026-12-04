@@ -147,10 +147,12 @@
             traps.forEach(trap => trap.deactivate());
             confirmation.returnValue = '';
             confirmation.addEventListener('close', () => {
+                const accepted = confirmation.returnValue === 'confirm';
+                confirmation.returnValue = '';
                 traps.forEach(trap => trap.activate());
                 button.hidden = false;
                 if (confirmCancel) { confirmCancel.textContent = 'Hủy'; confirmCancel.className = 'btn igms-btn-secondary'; }
-                resolve(confirmation.returnValue === 'confirm');
+                resolve(accepted);
             }, { once: true });
             confirmation.showModal();
         });

@@ -1810,11 +1810,26 @@
 
         try {
             const resp = await fetch(root.dataset.devicesUrl, { credentials: "same-origin", cache: "no-store" });
+            if (resp.status === 401 || resp.status === 403 || resp.redirected) {
+                window.location.href = "/Account/Login";
+                return;
+            }
             if (!resp.ok) throw new Error("Không thể tải danh sách thiết bị.");
             const data = await resp.json();
 
             state.devices = Array.isArray(data.devices) ? data.devices : [];
             state.parcels = Array.isArray(data.parcels) ? data.parcels : [];
+
+            if (state.selectedZone !== "all" && !state.parcels.some(p => String(p.id) === String(state.selectedZone))) {
+                state.selectedZone = "all";
+            }
+
+            // Đóng modal điều khiển ngay nếu thiết bị/lô vừa bị thu hồi khỏi quyền của Farmer
+            if (state.activeModalDeviceCode && DOM.modalEl?.classList.contains("show") &&
+                !state.devices.some(d => d.deviceCode === state.activeModalDeviceCode)) {
+                bootstrap.Modal.getInstance(DOM.modalEl)?.hide();
+                state.activeModalDeviceCode = null;
+            }
 
             // Initialize deadlines for devices currently irrigating
             state.devices.forEach(d => {
@@ -1893,6 +1908,12 @@
     }
 
     // Initialize on DOMContentLoaded
+    window.__igmsHandlesScopeChanged = true;
+    window.addEventListener("igms:scope-changed", event => {
+        if (event.detail?.forceLogout) return;
+        void loadDashboardData(false);
+    });
+
     document.addEventListener("DOMContentLoaded", () => {
         setupEvents();
         loadDashboardData(true);
