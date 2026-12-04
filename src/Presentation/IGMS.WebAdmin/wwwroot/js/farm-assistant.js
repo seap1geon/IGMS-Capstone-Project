@@ -17,6 +17,7 @@
     const chartView = find('[data-chart]');
     const canvas = find('[data-chart-canvas]');
     const expand = find('[data-expand]');
+    const expandIcon = find('[data-expand-icon]');
     const prompts = [...root.querySelectorAll('[data-question]')];
     const storageKey = 'igms.farm-assistant.v2';
     const idleMs = 30 * 60 * 1000;
@@ -29,7 +30,7 @@
     const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
     const emptyState = () => ({
         session: root.dataset.session, touched: Date.now(), opened: false, expanded: false,
-        parcelId: '', alertId: '', context: null, draft: '', turns: []
+        parcelId: '', alertId: '', irrigationDeviceId: null, context: null, draft: '', turns: []
     });
 
     let state = readState();
@@ -59,6 +60,7 @@
     }
 
     function clearContent() {
+        state.irrigationDeviceId = null;
         state.context = null;
         state.turns = [];
         state.draft = '';
@@ -87,6 +89,9 @@
         launcher.setAttribute('aria-label', open ? 'Thu gọn trợ lý IGMS' : 'Mở trợ lý IGMS');
         expand.setAttribute('aria-pressed', String(state.expanded));
         expand.setAttribute('aria-label', state.expanded ? 'Thu nhỏ cửa sổ' : 'Phóng rộng');
+        expand.title = state.expanded ? 'Thu nhỏ cửa sổ' : 'Phóng rộng';
+        expandIcon.classList.toggle('bi-arrows-angle-contract', state.expanded);
+        expandIcon.classList.toggle('bi-arrows-angle-expand', !state.expanded);
         if (!open && focus) launcher.focus();
     }
 
@@ -226,6 +231,42 @@
         return child;
     }
 
+    function addMarkdownText(parent, value) {
+        const lines = String(value ?? '').replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1').split(/\r?\n/);
+        let list;
+        const appendInline = (element, text) => {
+            const bold = /\*\*([^*]+)\*\*/g;
+            let offset = 0;
+            for (const match of text.matchAll(bold)) {
+                const index = match.index ?? 0;
+                element.append(document.createTextNode(text.slice(offset, index)));
+                const strong = document.createElement('strong');
+                strong.textContent = match[1];
+                element.append(strong);
+                offset = index + match[0].length;
+            }
+            element.append(document.createTextNode(text.slice(offset)));
+        };
+        for (const line of lines) {
+            const bullet = /^\s*[*-]\s+(.+)$/.exec(line);
+            if (bullet) {
+                if (!list) {
+                    list = document.createElement('ul');
+                    parent.append(list);
+                }
+                const item = document.createElement('li');
+                appendInline(item, bullet[1]);
+                list.append(item);
+            } else {
+                list = null;
+                if (!line.trim()) continue;
+                const paragraph = document.createElement('p');
+                appendInline(paragraph, line);
+                parent.append(paragraph);
+            }
+        }
+    }
+
     function parcelLabel(name) {
         const label = name?.trim().replace(/^(?:lô\s+)+/iu, '');
         return label ? 'Lô ' + label : 'Lô';
@@ -280,15 +321,16 @@
                     addText(bubble, 'small', parcelLabel(reply.parcelName) + (windowLabel ? ' · ' + windowLabel : ''))
                         .className = 'farm-assistant-message-context';
                 }
-                addText(bubble, 'p', reply.message);
+                addMarkdownText(bubble, reply.message);
                 if (reply.evidence.length) {
                     const list = document.createElement('ul');
                     for (const evidence of reply.evidence) addText(list, 'li', evidence);
                     bubble.append(list);
                 }
-                if (reply.nextCheck) addText(bubble, 'p', 'Nên kiểm tra trước · ' + reply.nextCheck);
+                if (reply.nextCheck) addMarkdownText(bubble, 'Nên kiểm tra trước · ' + reply.nextCheck);
                 if (reply.source) addText(bubble, 'small', 'Nguồn · ' + reply.source);
-                if (reply.mode === 'gemini') addText(bubble, 'small', 'Gemini').className = 'farm-assistant-model';
+                if (reply.mode === 'ai' || reply.mode === 'gemini')
+                    addText(bubble, 'small', reply.mode === 'gemini' ? 'Gemini' : 'AI').className = 'farm-assistant-model';
                 if (reply.mode === 'fallback') addText(bubble, 'small', 'Phản hồi dự phòng từ dữ liệu IGMS.');
                 if (reply.chart) {
                     const button = addText(bubble, 'button', reply.chart.metric === 'humidity' ? 'Mở biểu đồ độ ẩm' : 'Mở biểu đồ nhiệt độ');
@@ -308,7 +350,8 @@
             role: turn.reply ? 'assistant' : 'user',
             text: (turn.reply?.message || turn.text).slice(0, 300)
         }));
-        const body = { parcelId: Number(parcel.value), alertId: alert.value || null, question: text, context: state.context, history };
+        const body = { parcelId: Number(parcel.value), alertId: alert.value || null, irrigationDeviceId: state.irrigationDeviceId || null,
+            question: text, context: state.context, history };
         question.value = state.draft = '';
         state.turns.push({ text });
         state.turns = state.turns.slice(-20);
@@ -495,6 +538,7 @@
     find('[data-chart-back]').addEventListener('click', () => hideChart(true));
     parcel.addEventListener('change', () => {
         clearContent();
+        state.irrigationDeviceId = null;
         state.parcelId = parcel.value;
         state.alertId = '';
         save(true);
@@ -502,6 +546,7 @@
     });
     alert.addEventListener('change', () => {
         clearContent();
+        state.irrigationDeviceId = null;
         state.alertId = alert.value;
         status.textContent = '';
         update();
@@ -528,6 +573,30 @@
         restore(event.detail).then(() => {
             if (verified && !panel.hidden) question.focus({ preventScroll: true });
         });
+    });
+    document.addEventListener('farm-assistant:open-irrigation-advice', event => {
+        const parcelId = String(event.detail?.parcelId || '');
+        const deviceId = Number(event.detail?.deviceId);
+        if (!parcelId || !Number.isInteger(deviceId) || deviceId <= 0) return;
+        clearContent();
+        state.parcelId = parcelId;
+        state.alertId = '';
+        setPanel(true);
+        save(true);
+        restore({ parcelId, alertId: '' }).then(() => {
+            if (!verified || panel.hidden) return;
+            state.irrigationDeviceId = deviceId;
+            state.alertId = '';
+            save(true);
+            ask('Giải thích gợi ý tưới cho thiết bị này và nêu dữ liệu đang được đối chiếu.');
+        });
+    });
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('[data-ask-irrigation]');
+        if (!button) return;
+        document.dispatchEvent(new CustomEvent('farm-assistant:open-irrigation-advice', {
+            detail: { parcelId: button.dataset.parcelId, deviceId: button.dataset.deviceId }
+        }));
     });
     document.addEventListener('submit', event => {
         if (event.target.matches('[data-farm-assistant-logout]')) expire();
