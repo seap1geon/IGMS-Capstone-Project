@@ -1259,6 +1259,12 @@
         });
     }
 
+    window.__igmsHandlesScopeChanged = true;
+    window.addEventListener('igms:scope-changed', event => {
+        if (event.detail?.forceLogout) return;
+        void loadAlerts();
+    });
+
     window.addEventListener('igms:alerts-updated', () => {
         handleLiveStreamUpdate();
     });

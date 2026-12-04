@@ -498,7 +498,12 @@ public partial class FarmManagerController : Controller
             using var client = CreateApiClient();
             using var response = await client.PostAsJsonAsync($"api/parcels/{parcelId}/climate/profiles", request, ct);
             if (response.IsSuccessStatusCode)
+            {
                 TempData["SuccessMessage"] = "Đã lưu phiên bản hồ sơ khí hậu.";
+                var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+                if (scopeNotifier != null)
+                    await scopeNotifier.NotifyParcelsAsync([parcelId], "climate_updated", "Ngưỡng vi khí hậu của lô bạn phụ trách vừa được cập nhật.", ct);
+            }
             else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
                 return NotFound();
             else
@@ -868,9 +873,11 @@ public partial class FarmManagerController : Controller
             return RedirectToAction(nameof(Nodes));
         }
 
-        var previousRuleId = isEdit
-            ? await GetScopedDevices().Where(device => device.Id == id!.Value).Select(device => device.IrrigationRuleId).FirstOrDefaultAsync()
+        var previousDeviceState = isEdit
+            ? await GetScopedDevices().Where(device => device.Id == id!.Value).Select(device => new { device.IrrigationRuleId, device.ParcelId }).FirstOrDefaultAsync()
             : null;
+        var previousRuleId = previousDeviceState?.IrrigationRuleId;
+        var previousParcelId = previousDeviceState?.ParcelId;
         if (previousRuleId.HasValue && previousRuleId != finalRuleId)
         {
             var previousRule = await GetOwnedIrrigationRules().FirstOrDefaultAsync(rule => rule.Id == previousRuleId.Value);
@@ -986,6 +993,15 @@ public partial class FarmManagerController : Controller
             }
         }
 
+        var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+        if (scopeNotifier != null)
+        {
+            await scopeNotifier.NotifyParcelsAsync(
+                [previousParcelId, finalParcelId],
+                "device_updated",
+                $"Thiết bị {trimmedCode} trong lô bạn phụ trách vừa được cập nhật.");
+        }
+
         return RedirectToAction(nameof(Nodes));
     }
 
@@ -1005,11 +1021,21 @@ public partial class FarmManagerController : Controller
                     if (previousRule?.IsEnabled == true)
                         await PublishRuleDisableToDeviceAsync(ToRuleViewModel(previousRule), device);
                 }
+                var deletedParcelId = device.ParcelId;
                 device.IsDeleted = true;
                 device.IrrigationRuleId = null;
                 device.UpdatedAt = DateTime.UtcNow;
                 device.UpdatedBy = CurrentUserId;
                 await _context.SaveChangesAsync();
+
+                var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+                if (scopeNotifier != null && deletedParcelId.HasValue)
+                {
+                    await scopeNotifier.NotifyParcelsAsync(
+                        [deletedParcelId],
+                        "device_deleted",
+                        $"Thiết bị {device.DeviceCode} vừa bị gỡ khỏi lô bạn phụ trách.");
+                }
 
                 if (previousRuleId.HasValue)
                 {

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Domain.Entities;
+using IGMS.Infrastructure.Services;
 using IGMS.Persistence;
 using IGMS.WebApi.Models;
 using Microsoft.AspNetCore.Authorization;
@@ -14,7 +15,7 @@ namespace IGMS.WebApi.Controllers;
 [Authorize(Roles = "SystemAdmin,FarmManager,Farmer")]
 [Route("api/notifications")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class NotificationsController(IGMSDbContext db) : ControllerBase
+public sealed class NotificationsController(IGMSDbContext db, NotificationUpdates? notificationUpdates = null) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<NotificationPage>> List(int page = 1, int pageSize = 10, CancellationToken ct = default,
@@ -150,6 +151,73 @@ public sealed class NotificationsController(IGMSDbContext db) : ControllerBase
             .ExecuteUpdateAsync(setters => setters.SetProperty(n => n.ReadAt, (DateTime?)now), ct);
         await db.StaffNotifications.Where(n => n.UserId == userId && n.ReadAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(n => n.ReadAt, (DateTime?)now), ct);
+        return NoContent();
+    }
+
+    public sealed record ScopeChangedBroadcastRequest(
+        IReadOnlyList<string>? UserIds,
+        IReadOnlyList<int>? ParcelIds,
+        string Reason,
+        string Message,
+        bool ForceLogout = false);
+
+    [HttpPost("scope-changed")]
+    [Authorize(Roles = "SystemAdmin,FarmManager")]
+    public async Task<IActionResult> BroadcastScopeChanged([FromBody] ScopeChangedBroadcastRequest request, CancellationToken ct)
+    {
+        if (notificationUpdates is null) return NoContent();
+        var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actorId)) return Unauthorized();
+
+        var isAdmin = User.IsInRole("SystemAdmin");
+        var recipients = new HashSet<string>(StringComparer.Ordinal);
+
+        if (request.UserIds is { Count: > 0 })
+        {
+            var requestedIds = request.UserIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
+            if (isAdmin)
+            {
+                foreach (var id in requestedIds) recipients.Add(id);
+            }
+            else
+            {
+                // FarmManager chỉ được gửi tín hiệu cập nhật đến tài khoản Farmer (không gửi tới Admin hoặc FarmManager khác).
+                var allowedFarmerIds = await db.UserRoles.AsNoTracking()
+                    .Join(db.Roles.AsNoTracking().Where(r => r.Name == "Farmer"), ur => ur.RoleId, r => r.Id, (ur, _) => ur.UserId)
+                    .Where(id => requestedIds.Contains(id))
+                    .ToListAsync(ct);
+                foreach (var id in allowedFarmerIds) recipients.Add(id);
+            }
+        }
+
+        if (request.ParcelIds is { Count: > 0 })
+        {
+            var parcelIds = request.ParcelIds.Distinct().ToList();
+            var parcelQuery = db.Parcels.AsNoTracking().Where(p => !p.IsDeleted && parcelIds.Contains(p.Id));
+            if (!isAdmin)
+            {
+                var managedGardenIds = db.ManagedGardens(actorId).Select(g => g.Id);
+                parcelQuery = parcelQuery.Where(p => managedGardenIds.Contains(p.GardenId));
+            }
+            var allowedParcelIds = parcelQuery.Select(p => p.Id);
+            var assignedFarmers = await db.ParcelAssignments.AsNoTracking()
+                .Where(a => a.EndedAt == null && allowedParcelIds.Contains(a.ParcelId))
+                .Select(a => a.FarmerId)
+                .Distinct()
+                .ToListAsync(ct);
+            foreach (var id in assignedFarmers) recipients.Add(id);
+        }
+
+        recipients.Remove(actorId);
+        if (recipients.Count > 0)
+        {
+            await notificationUpdates.PublishScopeChangedAsync(
+                recipients.ToList(),
+                request.Reason,
+                request.Message,
+                isAdmin && request.ForceLogout);
+        }
+
         return NoContent();
     }
 

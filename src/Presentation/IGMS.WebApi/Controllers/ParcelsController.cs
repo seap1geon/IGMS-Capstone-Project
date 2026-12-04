@@ -3,6 +3,7 @@ using Microsoft.Data.SqlClient;
 using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Domain.Entities;
+using IGMS.Infrastructure.Services;
 using IGMS.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,8 +17,13 @@ namespace IGMS.WebApi.Controllers;
 public class ParcelsController : ControllerBase
 {
     private readonly IGMSDbContext _db;
+    private readonly NotificationUpdates? _notificationUpdates;
 
-    public ParcelsController(IGMSDbContext db) => _db = db;
+    public ParcelsController(IGMSDbContext db, NotificationUpdates? notificationUpdates = null)
+    {
+        _db = db;
+        _notificationUpdates = notificationUpdates;
+    }
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ParcelResponseDto>>> GetAll(CancellationToken cancellationToken)
@@ -162,6 +168,13 @@ public class ParcelsController : ControllerBase
         await _db.SaveChangesAsync(cancellationToken);
         var result = ToResponse(parcel);
         await PopulateAssignmentsAsync([result], cancellationToken);
+        if (_notificationUpdates != null && result.FarmerAssignment?.FarmerId is { Length: > 0 } assignedFarmerId)
+        {
+            await _notificationUpdates.PublishScopeChangedAsync(
+                [assignedFarmerId],
+                "parcel_updated",
+                $"Thông tin lô {parcel.Name} hoặc thiết bị gắn vào lô vừa được cập nhật.");
+        }
         return Ok(result);
     }
 
@@ -191,6 +204,13 @@ public class ParcelsController : ControllerBase
         parcel.UpdatedAt = DateTime.UtcNow;
         parcel.UpdatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
         await _db.SaveChangesAsync(cancellationToken);
+        if (_notificationUpdates != null && assignment?.FarmerId is { Length: > 0 } deletedParcelFarmerId)
+        {
+            await _notificationUpdates.PublishScopeChangedAsync(
+                [deletedParcelFarmerId],
+                "parcel_deleted",
+                $"Lô {parcel.Name} đã được gỡ khỏi danh sách canh tác.");
+        }
         return NoContent();
     }
 
@@ -247,6 +267,23 @@ public class ParcelsController : ControllerBase
                 $"Lô #{id}: đổi Farmer từ {current?.FarmerId ?? "chưa giao"} sang {farmerId ?? "chưa giao"}.");
             await _db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
+            if (_notificationUpdates != null)
+            {
+                if (current?.FarmerId is { Length: > 0 } previousFarmerId)
+                {
+                    await _notificationUpdates.PublishScopeChangedAsync(
+                        [previousFarmerId],
+                        "parcel_revoked",
+                        $"Phân công lô {parcel.Name} của bạn vừa được thu hồi.");
+                }
+                if (farmerId is { Length: > 0 })
+                {
+                    await _notificationUpdates.PublishScopeChangedAsync(
+                        [farmerId],
+                        "parcel_assigned",
+                        $"Bạn vừa được phân công phụ trách lô {parcel.Name}.");
+                }
+            }
             return NoContent();
         }
         catch (DbUpdateConcurrencyException)

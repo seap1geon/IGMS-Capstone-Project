@@ -38,6 +38,33 @@ public sealed class NotificationUpdates(
         await SendPushesAsync(recipients, alertId);
     }
 
+    public async Task PublishScopeChangedAsync(
+        IReadOnlyList<string> recipients,
+        string reason,
+        string message,
+        bool forceLogout = false)
+    {
+        var distinct = recipients
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (distinct.Count == 0) return;
+
+        try
+        {
+            var payload = new ScopeChangedNotification(
+                string.IsNullOrWhiteSpace(reason) ? "scope_changed" : reason.Trim(),
+                message?.Trim() ?? string.Empty,
+                forceLogout);
+            await hub.Clients.Users(distinct).ScopeChanged(payload);
+            await hub.Clients.Users(distinct).NotificationsChanged();
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning(error, "Unable to send scope-changed SignalR update ({Reason}) to {Count} users", reason, distinct.Count);
+        }
+    }
+
     private async Task SendPushesAsync(IReadOnlyList<string> recipients, long? alertId)
     {
         var app = GetFirebaseApp();

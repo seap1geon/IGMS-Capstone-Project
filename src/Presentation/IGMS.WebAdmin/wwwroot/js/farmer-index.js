@@ -762,14 +762,26 @@
     async function loadDashboardData() {
         try {
             const response = await fetch("/Farmer/DashboardData", { credentials: "same-origin", cache: "no-store" });
+            if (response.status === 401 || response.status === 403 || response.redirected) {
+                window.location.href = "/Account/Login";
+                return;
+            }
             if (!response.ok) throw new Error("Không thể tải dữ liệu bảng điều khiển.");
             const data = await response.json();
 
+            const prevGardenId = state.gardenId;
             state.gardenId = data.gardenId;
             state.gardenName = data.gardenName || "";
+            if (prevGardenId && state.gardenId && prevGardenId !== state.gardenId) {
+                window.location.reload();
+                return;
+            }
 
             // Parcels list
             state.parcels = Array.isArray(data.parcels) && data.parcels.length > 0 ? data.parcels : [];
+            if (state.selectedZoneFilter !== "all" && !state.parcels.some(p => String(p.id) === String(state.selectedZoneFilter))) {
+                state.selectedZoneFilter = "all";
+            }
 
             // Devices list
             state.devices = Array.isArray(data.devices) ? data.devices.map(d => ({
@@ -895,6 +907,12 @@
     }
 
     // Initialize on DOMContentLoaded
+    window.__igmsHandlesScopeChanged = true;
+    window.addEventListener("igms:scope-changed", function (event) {
+        if (event.detail?.forceLogout) return;
+        void loadDashboardData();
+    });
+
     document.addEventListener("DOMContentLoaded", function () {
         setupInteractions();
         loadDashboardData();

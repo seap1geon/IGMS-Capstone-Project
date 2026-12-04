@@ -18,7 +18,7 @@
 
 /* ---------- Ô chọn vườn có tìm kiếm ---------- */
 #manager-nodes .mn-combo {
-    position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: 240px; max-width: 100%;
+    position: relative; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; width: 215px; max-width: 100%;
     height: 34px; padding: 0 4px 0 10px; border: 1px solid #e2e8f0; border-radius: 9px; background: #ffffff; color: #64748b;
 }
 #manager-nodes .mn-combo.is-open { border-color: var(--igms-primary, #059669); box-shadow: 0 0 0 3px rgba(5, 150, 105, .12); }
@@ -27,6 +27,10 @@
 #manager-nodes .mn-combo input:focus, #manager-nodes .mn-combo input:focus-visible { outline: none !important; box-shadow: none !important; }
 #manager-nodes .mn-combo input::placeholder { color: #0f172a; }
 #manager-nodes .mn-combo.has-value { border-color: #a7f3d0; background: #f0fdf4; }
+#manager-nodes .mn-combo.is-disabled { background: #f8fafc; border-color: #e2e8f0; color: #94a3b8; cursor: not-allowed; }
+#manager-nodes .mn-combo.is-disabled input,
+#manager-nodes .mn-combo.is-disabled input::placeholder,
+#manager-nodes .mn-combo.is-disabled .mn-combo-btn { color: #94a3b8; cursor: not-allowed; }
 #manager-nodes .mn-combo-btn { width: 26px; height: 26px; flex: 0 0 auto; border: 0; border-radius: 6px; background: transparent; color: #64748b; }
 #manager-nodes .mn-combo-btn:hover { background: #f1f5f9; }
 #manager-nodes .mn-combo-btn .bi { font-size: 12px; }
@@ -131,6 +135,8 @@
 [data-theme="dark"] #manager-nodes .mn-combo input::placeholder,
 [data-theme="dark"] #manager-nodes .mn-combo-item { color: #e2e8f0; }
 [data-theme="dark"] #manager-nodes .mn-combo.has-value { background: rgba(5, 150, 105, .12); border-color: rgba(52, 211, 153, .35); }
+[data-theme="dark"] #manager-nodes .mn-combo.is-disabled { background: rgba(148, 163, 184, .06); border-color: var(--igms-night-line, #2a3a41); color: #64748b; }
+[data-theme="dark"] #manager-nodes .mn-combo.is-disabled input::placeholder { color: #64748b; }
 [data-theme="dark"] #manager-nodes .mn-combo-item.is-hl { background: rgba(5, 150, 105, .16); }
 [data-theme="dark"] #manager-nodes .mn-combo-item b { color: #34d399; }
 [data-theme="dark"] #manager-nodes .mn-combo-n { background: rgba(148, 163, 184, .14); color: #cbd5e1; }

@@ -697,6 +697,24 @@
                 refresh(true);
                 window.dispatchEvent(new CustomEvent('igms:alerts-updated'));
             });
+            connection.on('ScopeChanged', payload => {
+                refresh(true);
+                const detail = payload || {};
+                window.dispatchEvent(new CustomEvent('igms:scope-changed', { detail }));
+                if (detail.forceLogout) {
+                    window.igmsToast?.(detail.message || 'Tài khoản của bạn đã bị khóa.', 'danger', 4000);
+                    window.setTimeout(() => { window.location.href = '/Account/Login'; }, 1200);
+                    return;
+                }
+                if (detail.message) {
+                    const reason = String(detail.reason || '').toLowerCase();
+                    const tone = (reason.includes('revok') || reason.includes('delet') || reason.includes('remov')) ? 'warning' : 'info';
+                    window.igmsToast?.(detail.message, tone, 4500);
+                }
+                if (!window.__igmsHandlesScopeChanged) {
+                    window.setTimeout(() => { window.location.reload(); }, 700);
+                }
+            });
             connection.onreconnected(() => {
                 refresh(true);
                 window.dispatchEvent(new CustomEvent('igms:alerts-updated'));
@@ -1000,7 +1018,10 @@
     if (next) next.addEventListener('click', () => void refreshList(page + 1));
 
     document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && open && !writing) void refreshList();
+        if (!document.hidden) {
+            void connectRealtime();
+            if (open && !writing) void refreshList();
+        }
         refresh();
     });
 
