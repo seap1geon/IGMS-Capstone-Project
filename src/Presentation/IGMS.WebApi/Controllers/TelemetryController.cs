@@ -93,8 +93,10 @@ public class TelemetryController : ControllerBase
         var gardenIds = await GetAccessibleGardenIdsAsync(cancellationToken);
         if (gardenIds.Count == 0) return Ok(Array.Empty<TelemetryDto>());
 
+        // Chỉ thiết bị còn đăng ký: thiết bị đã xóa không còn xuất hiện trong danh sách số đo mới nhất.
         var latest = await _dbContext.TelemetryLogs.AsNoTracking()
-            .Where(t => gardenIds.Contains(t.GardenId))
+            .Where(t => gardenIds.Contains(t.GardenId) && !t.IsDeleted
+                && _dbContext.Devices.Any(d => d.DeviceCode == t.DeviceId && d.GardenId == t.GardenId && !d.IsDeleted))
             .GroupBy(t => t.DeviceId)
             .Select(g => g.OrderByDescending(t => t.Timestamp).First())
             .ToListAsync(cancellationToken);

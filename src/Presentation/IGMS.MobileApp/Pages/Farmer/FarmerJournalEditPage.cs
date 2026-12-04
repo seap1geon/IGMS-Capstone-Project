@@ -13,6 +13,9 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
     private readonly Editor _notes;
     private readonly Label _feedback;
     private readonly Button _save;
+    private readonly Picker _parcelPicker = new() { Title = "Chọn lô", FontSize = 14, BackgroundColor = Colors.White };
+    private readonly Border _parcelField;
+    private List<FarmerParcelDetail> _parcels = [];
     private bool _isSaving;
 
     public FarmerJournalEditPage(FarmerService farmerService, FarmerJournal? existing, Func<Task> onSaved)
@@ -37,6 +40,10 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
         };
         _save.Clicked += OnSaveClicked;
 
+        // Nông hộ được giao nhiều lô phải chọn lô cho ghi chép (API trả 400 nếu thiếu); một lô thì tự chọn và ẩn ô này.
+        _parcelField = FormField("LÔ CANH TÁC", _parcelPicker);
+        _parcelField.IsVisible = false;
+        PageBody.Children.Add(_parcelField);
         PageBody.Children.Add(FormField("HOẠT ĐỘNG", _activity));
         PageBody.Children.Add(FormField("NGÀY THỰC HIỆN", _date));
         PageBody.Children.Add(FormField("GHI CHÚ", _notes));
@@ -44,6 +51,25 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
             PageBody.Children.Add(FarmerUi.Card(FarmerUi.Label("Ảnh đính kèm hiện có sẽ được giữ nguyên.", 12, FarmerUi.Muted), padding: 12));
         PageBody.Children.Add(_feedback);
         PageBody.Children.Add(_save);
+        _ = LoadParcelsAsync();
+    }
+
+    private async Task LoadParcelsAsync()
+    {
+        try
+        {
+            var dashboard = await _farmerService.GetDashboardAsync();
+            _parcels = dashboard.Parcels.OrderBy(parcel => parcel.Name).ToList();
+            _parcelPicker.ItemsSource = _parcels.Select(parcel => parcel.Name).ToList();
+            var current = _parcels.FindIndex(parcel => parcel.Id == _existing?.ParcelId);
+            _parcelPicker.SelectedIndex = current >= 0 ? current : _parcels.Count == 1 ? 0 : -1;
+            _parcelField.IsVisible = _parcels.Count > 1;
+        }
+        catch
+        {
+            // Không tải được danh sách lô: vẫn cho lưu, máy chủ tự chọn khi nông hộ chỉ có một lô.
+            _parcelField.IsVisible = false;
+        }
     }
 
     private static Border FormField(string title, View input) => FarmerUi.Card(new VerticalStackLayout
@@ -68,7 +94,16 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
         _feedback.Text = "Đang lưu ghi chép...";
         try
         {
-            var request = new JournalRequest(_date.Date, activity, _notes.Text?.Trim(), _existing?.PhotoUrl);
+            int? parcelId = _parcelPicker.SelectedIndex >= 0 && _parcelPicker.SelectedIndex < _parcels.Count
+                ? _parcels[_parcelPicker.SelectedIndex].Id
+                : _existing?.ParcelId;
+            if (_parcels.Count > 1 && parcelId is null)
+            {
+                _feedback.TextColor = Color.FromArgb("#B3261E");
+                _feedback.Text = "Hãy chọn lô cho ghi chép.";
+                return;
+            }
+            var request = new JournalRequest(_date.Date, activity, _notes.Text?.Trim(), _existing?.PhotoUrl, parcelId);
             if (_existing is null) await _farmerService.CreateJournalAsync(request);
             else await _farmerService.UpdateJournalAsync(_existing.Id, request);
             await _onSaved();

@@ -209,7 +209,8 @@ public sealed class FarmerJournal
     public string ActivityType { get; set; } = string.Empty;
     public string? Notes { get; set; }
     public string? PhotoUrl { get; set; }
+    public int? ParcelId { get; set; }
 }
 
 public sealed record IrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);
-public sealed record JournalRequest(DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
+public sealed record JournalRequest(DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, int? ParcelId = null);

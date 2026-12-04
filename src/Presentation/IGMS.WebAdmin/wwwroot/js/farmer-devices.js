@@ -593,12 +593,19 @@
         DOM.grid.innerHTML = "";
 
         if (state.devices.length === 0) {
+            const hasNoParcels = state.parcels.length === 0;
+            const title = hasNoParcels
+                ? "Bạn chưa được phân công quản lý lô nào"
+                : "Vườn này chưa có thiết bị IoT nào";
+            const subtitle = hasNoParcels
+                ? "Khi Quản lý vườn giao lô cho bạn, các thiết bị IoT thuộc lô đó sẽ tự động hiển thị tại đây."
+                : "Các trạm đo ESP32 sau khi liên kết sẽ tự động xuất hiện tại đây.";
             DOM.grid.innerHTML = `
                 <div class="col-12">
                     <div class="text-center py-5 bg-white rounded-4 border shadow-sm">
                         <i class="bi bi-cpu fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                        <h5 class="fw-bold text-dark mb-1">Vườn này chưa có thiết bị IoT nào</h5>
-                        <p class="text-muted small mb-0">Các trạm đo ESP32 sau khi liên kết sẽ tự động xuất hiện tại đây.</p>
+                        <h5 class="fw-bold text-dark mb-1">${title}</h5>
+                        <p class="text-muted small mb-0">${subtitle}</p>
                     </div>
                 </div>
             `;

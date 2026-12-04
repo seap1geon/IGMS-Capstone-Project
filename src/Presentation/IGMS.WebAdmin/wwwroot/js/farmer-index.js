@@ -173,7 +173,8 @@
             DOM.zonesListContainer.innerHTML = `
                 <div class="text-center py-5 text-muted">
                     <i class="bi bi-layers fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                    <p class="mb-0 fw-medium">Chưa có phân khu canh tác nào trong vườn.</p>
+                    <p class="mb-1 fw-medium">Bạn chưa được phân công quản lý lô nào trong vườn.</p>
+                    <p class="small mb-0">Vui lòng liên hệ Quản lý vườn để được giao lô.</p>
                 </div>
             `;
             return;

@@ -154,8 +154,9 @@ public class FarmerController : ControllerBase
             alert.AcknowledgedAt = null;
             alert.AcknowledgedByUserId = null;
         }
-        else
+        else if (!alert.IsAcknowledged)
         {
+            // Xác nhận lặp lại không ghi đè thời điểm và người xác nhận ban đầu (idempotent).
             alert.IsAcknowledged = true;
             alert.AcknowledgedAt = DateTime.UtcNow;
             alert.AcknowledgedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
