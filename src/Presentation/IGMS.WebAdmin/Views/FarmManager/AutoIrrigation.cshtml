@@ -20,6 +20,46 @@
         var words = $"{rule.RuleName} {rule.SensorMetric}".ToLowerInvariant();
         return new[] { "mưa", "ret", "rét", "lạnh", "che mưa", "frost", "rain" }.Any(words.Contains) ? "protection" : "irrigation";
     }
+    string AdviceTitle(IGMS.Domain.Ginseng.IrrigationAdviceStatus status) => status switch
+    {
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.Held => "Đang khóa tưới",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.NoRule => "Chưa có quy tắc",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.UnsupportedMetric => "Quy tắc không đo độ ẩm đất",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.RuleDisabled => "Quy tắc đang tắt",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.NoData => "Chưa có số đo",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.InvalidReading => "Số đo không hợp lệ",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.FutureReading => "Thời điểm đo không hợp lệ",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.StaleReading => "Số đo đã cũ",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.InvalidThresholds => "Ngưỡng chưa hợp lệ",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.ConsiderIrrigation => "Cân nhắc tưới",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.Monitor => "Tiếp tục theo dõi",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.SoilMoist => "Đất đang đủ ẩm",
+        _ => "Chưa thể đánh giá"
+    };
+    string AdviceTone(IGMS.Domain.Ginseng.IrrigationAdviceStatus status) => status switch
+    {
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.ConsiderIrrigation => "ig-chip-amber",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.SoilMoist => "ig-chip-green",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.Held => "ig-chip-amber",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.Monitor => "ig-chip-blue",
+        _ => "ig-chip-gray"
+    };
+    string AdviceReason(IGMS.WebAdmin.Models.IrrigationAdviceRow advice) => advice.Status switch
+    {
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.Held => $"Đang khóa tưới: {advice.HoldReason}",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.NoRule => "Gắn quy tắc tưới cho thiết bị để nhận khuyến nghị theo ngưỡng.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.UnsupportedMetric => "Cố vấn hiện chỉ hỗ trợ quy tắc dùng cảm biến độ ẩm đất.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.RuleDisabled => "Bật quy tắc nếu muốn dùng ngưỡng này để tham khảo.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.NoData => advice.ReadFailed ? "Không đọc được số đo; trang tưới vẫn hoạt động bình thường." : "Chưa có số đo hợp lệ trong 7 ngày gần đây.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.InvalidReading => "Giá trị độ ẩm đất nằm ngoài khoảng hợp lệ 0–100%.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.FutureReading => "Thời gian của số đo đang nằm sau thời gian hiện tại.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.StaleReading => "Số đo mới nhất đã quá 2 phút; kiểm tra kết nối cảm biến trước khi quyết định.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.InvalidThresholds => "Kiểm tra lại ngưỡng khô và ngưỡng ẩm của quy tắc.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.ConsiderIrrigation => $"Độ ẩm {advice.SoilMoisture:0.#}% thấp hơn ngưỡng tưới {advice.DryThreshold:0.#}%; hãy kiểm tra tình trạng thực tế tại lô.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.Monitor => $"Độ ẩm {advice.SoilMoisture:0.#}% đang trong khoảng theo dõi {advice.DryThreshold:0.#}–{advice.WetThreshold:0.#}%.",
+        IGMS.Domain.Ginseng.IrrigationAdviceStatus.SoilMoist => $"Độ ẩm {advice.SoilMoisture:0.#}% đã đạt ngưỡng dừng {advice.WetThreshold:0.#}%; không khuyến nghị tưới thêm.",
+        _ => "Chưa đủ thông tin để đưa ra khuyến nghị."
+    };
 }
 
 <link rel="stylesheet" href="~/css/manager-analytics.css" asp-append-version="true" />
@@ -42,6 +82,51 @@
                 <i class="bi bi-plus-lg"></i>Tạo quy tắc
             </button>
         </div>
+    </section>
+
+    <section class="ig-card overflow-hidden" aria-labelledby="irrigation-advisor-title">
+        <div class="gi-section-head">
+            <div>
+                <div class="ig-card-title" id="irrigation-advisor-title"><i class="bi bi-lightbulb me-2 text-warning"></i>Cố vấn tưới theo dữ liệu</div>
+                <div class="ig-card-sub">Đối chiếu độ ẩm đất mới nhất với quy tắc và trạng thái khóa tưới của từng thiết bị.</div>
+            </div>
+            <span class="ig-chip ig-chip-blue">Chỉ tham khảo · không tự tưới</span>
+        </div>
+        @if (ginseng.IrrigationAdvice.Count == 0)
+        {
+            <div class="small text-muted px-3 pb-3">Chưa có thiết bị cảm biến đang hoạt động trong các vườn bạn quản lý.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr><th scope="col">Lô · thiết bị</th><th scope="col">Gợi ý</th><th scope="col">Độ ẩm đất</th><th scope="col">Quy tắc</th><th scope="col">Lần đo gần nhất</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var advice in ginseng.IrrigationAdvice)
+                        {
+                            <tr>
+                                <td><strong>@advice.ParcelName</strong><small class="d-block text-muted">@advice.GardenName · <span class="ig-code">@advice.DeviceCode</span></small>
+                                    @if (advice.ParcelId.HasValue)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-link px-0 py-1" data-ask-irrigation
+                                                data-parcel-id="@advice.ParcelId" data-device-id="@advice.DeviceId">
+                                            <i class="bi bi-chat-dots me-1" aria-hidden="true"></i>Hỏi trợ lý về gợi ý này
+                                        </button>
+                                    }
+                                </td>
+                                <td><span class="ig-chip @AdviceTone(advice.Status)">@AdviceTitle(advice.Status)</span><small class="gi-advice-reason d-block text-muted mt-1">@AdviceReason(advice)</small></td>
+                                <td>@(advice.SoilMoisture.HasValue ? $"{advice.SoilMoisture.Value:0.#}%" : "—")</td>
+                                <td>@(advice.RuleName ?? "—")</td>
+                                <td>@(advice.SampleAtLocal?.ToString("HH:mm:ss dd/MM") ?? "—")<small class="d-block text-muted">@(advice.ReadFailed ? "Không đọc được" : advice.DataSourceLabel ?? "Chưa có dữ liệu")</small></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        <div class="small text-muted px-3 py-2 border-top">Khuyến nghị dùng ngưỡng đang cấu hình và số đo hợp lệ trong 2 phút gần nhất. Quản lý cần tự xác nhận tại vườn trước khi thao tác.</div>
     </section>
 
     @if (!ginseng.HasTemplates)

@@ -5,6 +5,7 @@ namespace IGMS.Application.DTOs;
 public sealed record FarmAssistantQuestion(int ParcelId, long? AlertId, [StringLength(400)] string? Question)
 {
     public FarmAssistantContext? Context { get; init; }
+    public int? IrrigationDeviceId { get; init; }
     [MaxLength(6)] public FarmAssistantTurn?[]? History { get; init; }
 }
 public sealed record FarmAssistantTurn([StringLength(9)] string Role, [StringLength(300)] string Text);

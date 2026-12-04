@@ -18,6 +18,8 @@ public sealed class GinsengIrrigationPageViewModel
     public IReadOnlyList<GinsengHoldRow> Holds { get; init; } = Array.Empty<GinsengHoldRow>();
     /// <summary>Quy tắc tùy chỉnh của quản lý để chọn khi thiết bị ở chế độ thủ công.</summary>
     public IReadOnlyList<IrrigationRule> CustomRules { get; init; } = Array.Empty<IrrigationRule>();
+    /// <summary>Khuyến nghị chỉ đọc cho từng thiết bị, lấy từ telemetry và quy tắc hiện hành.</summary>
+    public IReadOnlyList<IrrigationAdviceRow> IrrigationAdvice { get; init; } = Array.Empty<IrrigationAdviceRow>();
 
     public int AutoCount => Devices.Count(device => device.IsAuto);
     public int ManualCount => Devices.Count(device => device.RuleId.HasValue && !device.IsAuto);
@@ -48,6 +50,24 @@ public sealed class GinsengDeviceRow
     public string Stage { get; init; } = "";
     public IReadOnlyList<string> Diseases { get; init; } = Array.Empty<string>();
     public IReadOnlyList<GinsengHoldRow> Holds { get; init; } = Array.Empty<GinsengHoldRow>();
+}
+
+public sealed class IrrigationAdviceRow
+{
+    public int DeviceId { get; init; }
+    public int? ParcelId { get; init; }
+    public string DeviceCode { get; init; } = "";
+    public string GardenName { get; init; } = "";
+    public string ParcelName { get; init; } = "";
+    public IrrigationAdviceStatus Status { get; init; }
+    public double? SoilMoisture { get; init; }
+    public DateTime? SampleAtLocal { get; init; }
+    public string? DataSourceLabel { get; init; }
+    public string? RuleName { get; init; }
+    public double? DryThreshold { get; init; }
+    public double? WetThreshold { get; init; }
+    public string? HoldReason { get; init; }
+    public bool ReadFailed { get; init; }
 }
 
 public sealed class GinsengHoldRow

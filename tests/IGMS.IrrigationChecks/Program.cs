@@ -2,6 +2,7 @@ using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
+using IGMS.Domain.Ginseng;
 using IGMS.Infrastructure.Services;
 using IGMS.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -24,6 +25,48 @@ void Check(bool condition, string label)
     checks++;
     Console.WriteLine("PASS: " + label);
 }
+var advisorNow = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
+var dryAdvice = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: null,
+    soilMoisture: 48, observedAtUtc: advisorNow.AddSeconds(-30), dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(dryAdvice == IrrigationAdviceStatus.ConsiderIrrigation,
+    "Irrigation advisor flags fresh soil below the configured dry threshold for manager review");
+var heldAdvice = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: "Nguy cơ úng",
+    soilMoisture: 40, observedAtUtc: advisorNow, dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(heldAdvice == IrrigationAdviceStatus.Held, "Irrigation advisor preserves an active safety hold");
+var staleAdvice = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: null,
+    soilMoisture: 48, observedAtUtc: advisorNow.AddMinutes(-5), dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(staleAdvice == IrrigationAdviceStatus.StaleReading, "Irrigation advisor does not recommend from stale telemetry");
+var monitorAdvice = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: null,
+    soilMoisture: 60, observedAtUtc: advisorNow, dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(monitorAdvice == IrrigationAdviceStatus.Monitor, "Irrigation advisor recommends monitoring soil within the configured band");
+var wetAdvice = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: null,
+    soilMoisture: 70, observedAtUtc: advisorNow, dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(wetAdvice == IrrigationAdviceStatus.SoilMoist, "Irrigation advisor does not recommend watering at the wet stop threshold");
+var heldWithoutRule = IrrigationAdvicePolicy.Evaluate(hasRule: false, ruleEnabled: false, holdReason: "Khóa an toàn",
+    soilMoisture: null, observedAtUtc: null, dryThreshold: null, wetThreshold: null,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(heldWithoutRule == IrrigationAdviceStatus.Held, "Irrigation advisor gives safety holds precedence over missing setup or telemetry");
+var disabledRule = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: false, holdReason: null,
+    soilMoisture: 48, observedAtUtc: advisorNow, dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(disabledRule == IrrigationAdviceStatus.RuleDisabled, "Irrigation advisor does not recommend from a disabled rule");
+var unsupportedMetric = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: null,
+    soilMoisture: 48, observedAtUtc: advisorNow, dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2), sensorMetric: "AirHumidity");
+Check(unsupportedMetric == IrrigationAdviceStatus.UnsupportedMetric, "Irrigation advisor only evaluates soil-moisture rules");
+var invalidThresholds = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: null,
+    soilMoisture: 48, observedAtUtc: advisorNow, dryThreshold: 75, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(invalidThresholds == IrrigationAdviceStatus.InvalidThresholds, "Irrigation advisor rejects inconsistent rule thresholds");
+var futureAdvice = IrrigationAdvicePolicy.Evaluate(hasRule: true, ruleEnabled: true, holdReason: null,
+    soilMoisture: 48, observedAtUtc: advisorNow.AddMinutes(1), dryThreshold: 55, wetThreshold: 70,
+    nowUtc: advisorNow, maxSampleAge: TimeSpan.FromMinutes(2));
+Check(futureAdvice == IrrigationAdviceStatus.FutureReading, "Irrigation advisor does not use telemetry timestamped in the future");
 await using var connection = new SqliteConnection("Data Source=:memory:");
 await connection.OpenAsync();
 await using var db = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options);
@@ -187,7 +230,7 @@ await db.UserRoles.Where(r => r.UserId == "FarmManager").ExecuteDeleteAsync();
 Check((await service.SubmitAsync(manager, off, null)).StatusCode == 403, "Removed DB role overrides stale role claim");
 Check((await service.SubmitAsync(admin, on with { GardenId = 7, DeviceId = "OTHER_NODE" }, null)).StatusCode == 202, "Admin can access another active garden");
 Check(await db.AdminAuditLogs.CountAsync(a => a.Action == "IRRIGATION") >= 5, "Direct API service operations are audited");
-Console.WriteLine($"PASS: {checks} relational command checks; SQLite in-memory and recording MQTT only. No production DB or devices contacted.");
+Console.WriteLine($"PASS: {checks} checks, including irrigation-advisor policy; SQLite in-memory and recording MQTT only. No production DB or devices contacted.");
 await HttpChecks.RunAsync(connection, stamp, args.Contains("--capture-ui"));
 
 var reportNow = DateTime.UtcNow;
