@@ -460,6 +460,14 @@ public partial class FarmManagerController : Controller
                 && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.GrowthStage != null, ct)
             ? IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto
             : IGMS.Domain.Ginseng.ParcelIrrigationModes.Manual;
+        var hasActiveAutoIrrigation = await _context.Devices.AsNoTracking()
+            .AnyAsync(device => device.ParcelId == parcelId && !device.IsDeleted && device.Status == "Active"
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix)
+                && (device.DeviceType == null || device.DeviceType != "Actuator")
+                && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.IsEnabled, ct);
+        var hasDiseaseLock = await _context.IrrigationHolds.AsNoTracking()
+            .AnyAsync(hold => hold.ParcelId == parcelId && hold.EndedAt == null
+                && hold.GuardType == IGMS.Domain.Ginseng.IrrigationGuardTypes.DiseaseLock, ct);
 
         // Threshold profiles come from WebApi. A failure there must not hide the analytics and alert tabs.
         IReadOnlyList<ParcelClimateProfile> profiles = [];
@@ -487,7 +495,7 @@ public partial class FarmManagerController : Controller
         }
 
         return View(new ParcelClimateViewModel(parcelId, day, profiles, daily, header, activeTab, profileError,
-            diseaseRecords, parcelIrrigationMode));
+            diseaseRecords, parcelIrrigationMode, hasActiveAutoIrrigation, hasDiseaseLock));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
