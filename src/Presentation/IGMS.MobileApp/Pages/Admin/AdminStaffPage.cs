@@ -9,7 +9,7 @@ public sealed class AdminStaffPage : WorkspaceTabView
 {
     private readonly ManagementService _management;
     private readonly RefreshView _refresh;
-    private readonly Picker _gardenPicker = new() { Title = "Chọn vườn", BackgroundColor = Colors.White };
+    private readonly OptionSelector _gardenPicker = new() { Title = "Chọn vườn", BackgroundColor = Colors.White };
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private readonly Label _status = new() { FontSize = 12, TextColor = Color.FromArgb("#66756B") };
     private List<GardenStaffSummary> _gardens = [];
@@ -20,6 +20,7 @@ public sealed class AdminStaffPage : WorkspaceTabView
     {
         _management = management;
         BackgroundColor = Color.FromArgb("#F6F9F6");
+        _gardenPicker.Borderless = true;
         _gardenPicker.SelectedIndexChanged += async (_, _) =>
         {
             if (!_settingGardenPicker) await LoadSelectedGardenAsync();
@@ -151,7 +152,7 @@ public sealed class AdminStaffPage : WorkspaceTabView
         });
 
         var managerActions = new Button { Text = "+ Giao quản lý", FontSize = 12, BackgroundColor = Color.FromArgb("#2E7D32"), TextColor = Colors.White, CornerRadius = 9 };
-        managerActions.Clicked += async (_, _) => await AddManagerAsync();
+        managerActions.Clicked += async (_, _) => await OpenManagerAssignmentPageAsync(garden);
         _body.Children.Add(SectionHeader("QUẢN LÝ VƯỜN", garden.Managers.Count));
         if (garden.CanManageManagers) _body.Children.Add(managerActions);
         if (garden.Managers.Count == 0)
@@ -165,9 +166,9 @@ public sealed class AdminStaffPage : WorkspaceTabView
             ColumnSpacing = 8
         };
         var addFarmer = new Button { Text = "+ Thêm có sẵn", FontSize = 11, BackgroundColor = Color.FromArgb("#2E7D32"), TextColor = Colors.White, CornerRadius = 9 };
-        addFarmer.Clicked += async (_, _) => await AddFarmerAsync();
+        addFarmer.Clicked += async (_, _) => await OpenFarmerAddPageAsync(garden);
         var inviteFarmer = new Button { Text = "Mời nông hộ", FontSize = 11, BackgroundColor = Colors.White, TextColor = Color.FromArgb("#2E7D32"), BorderColor = Color.FromArgb("#2E7D32"), BorderWidth = 1, CornerRadius = 9 };
-        inviteFarmer.Clicked += async (_, _) => await InviteFarmerAsync();
+        inviteFarmer.Clicked += async (_, _) => await OpenFarmerInvitePageAsync(garden);
         farmerActions.Children.Add(addFarmer);
         farmerActions.Children.Add(inviteFarmer);
         farmerActions.SetColumn(inviteFarmer, 1);
@@ -197,86 +198,26 @@ public sealed class AdminStaffPage : WorkspaceTabView
         return PersonCard(farmer.FullName, farmer.Email, parcelNames + activation, remove);
     }
 
-    private async Task AddFarmerAsync()
-    {
-        if (_selected == null) return;
-        var search = await WorkspaceDialogs.DisplayPromptAsync("Tìm nông hộ", "Tìm theo tên hoặc email. Để trống để xem các tài khoản hiện có.", accept: "Tìm", cancel: "Hủy");
-        if (search == null) return;
-        try
-        {
-            var candidates = (await _management.GetFarmerCandidatesAsync(_selected.GardenId, search)).Where(c => c.Available).ToList();
-            var selected = await ChooseCandidateAsync("Thêm nông hộ", candidates, "Không tìm thấy tài khoản nông hộ chưa được phân công.");
-            if (selected == null) return;
-            var result = await _management.AddFarmerToGardenAsync(_selected.GardenId, selected.UserId);
-            await LoadAsync();
-            await WorkspaceDialogs.DisplayAlertAsync("Đã cập nhật nhân sự", result.Message, "Đóng");
-        }
-        catch (Exception ex)
-        {
-            await WorkspaceDialogs.DisplayAlertAsync("Không thể thêm nông hộ", ex.Message, "Đóng");
-        }
-    }
+    private Task OpenManagerAssignmentPageAsync(GardenStaffDetail garden) =>
+        WorkspaceDialogs.PushPageAsync(new AdminAssignManagerPage(_management, garden.GardenId, garden.GardenName, LoadAsync));
 
-    private async Task InviteFarmerAsync()
-    {
-        if (_selected == null) return;
-        var name = await WorkspaceDialogs.DisplayPromptAsync("Mời nông hộ", "Nhập họ và tên nông hộ.", accept: "Tiếp tục", cancel: "Hủy", maxLength: 200);
-        if (string.IsNullOrWhiteSpace(name)) return;
-        var email = await WorkspaceDialogs.DisplayPromptAsync("Mời nông hộ", "Nhập email nhận lời mời.", accept: "Gửi lời mời", cancel: "Hủy", maxLength: 256);
-        if (string.IsNullOrWhiteSpace(email)) return;
+    private Task OpenFarmerAddPageAsync(GardenStaffDetail garden) =>
+        WorkspaceDialogs.PushPageAsync(new AdminAddFarmerPage(_management, garden.GardenId, garden.GardenName, LoadAsync));
 
-        try
-        {
-            var result = await _management.InviteFarmerToGardenAsync(_selected.GardenId, new InviteFarmerRequest { FullName = name.Trim(), Email = email.Trim() });
-            await LoadAsync();
-            await WorkspaceDialogs.DisplayAlertAsync("Kết quả lời mời", result.Message, "Đóng");
-        }
-        catch (Exception ex)
-        {
-            await WorkspaceDialogs.DisplayAlertAsync("Không thể mời nông hộ", ex.Message, "Đóng");
-        }
-    }
-
-    private async Task AddManagerAsync()
-    {
-        if (_selected == null) return;
-        var search = await WorkspaceDialogs.DisplayPromptAsync("Tìm FarmManager", "Tìm theo tên hoặc email.", accept: "Tìm", cancel: "Hủy");
-        if (search == null) return;
-        try
-        {
-            var candidates = await _management.GetManagerCandidatesAsync(_selected.GardenId, search);
-            var selected = await ChooseCandidateAsync("Giao FarmManager", candidates, "Không có tài khoản FarmManager phù hợp để phân công.");
-            if (selected == null) return;
-            var result = await _management.AddManagerToGardenAsync(_selected.GardenId, selected.UserId);
-            await LoadAsync();
-            await WorkspaceDialogs.DisplayAlertAsync("Kết quả phân công", result.Message, "Đóng");
-        }
-        catch (Exception ex)
-        {
-            await WorkspaceDialogs.DisplayAlertAsync("Không thể giao quản lý", ex.Message, "Đóng");
-        }
-    }
-
-    private static async Task<StaffCandidate?> ChooseCandidateAsync(string title, IReadOnlyList<StaffCandidate> candidates, string emptyMessage)
-    {
-        if (candidates.Count == 0)
-        {
-            await WorkspaceDialogs.DisplayAlertAsync(title, emptyMessage, "Đóng");
-            return null;
-        }
-        var labels = candidates.Select(c => $"{c.FullName} · {c.Email}" + (string.IsNullOrWhiteSpace(c.CurrentGardenName) ? string.Empty : $" · {c.CurrentGardenName}")).ToArray();
-        var choice = await WorkspaceDialogs.DisplayActionSheetAsync(title, "Hủy", null, labels);
-        var index = Array.IndexOf(labels, choice);
-        return index >= 0 ? candidates[index] : null;
-    }
+    private Task OpenFarmerInvitePageAsync(GardenStaffDetail garden) =>
+        WorkspaceDialogs.PushPageAsync(new AdminInviteFarmerPage(_management, garden.GardenId, garden.GardenName, LoadAsync));
 
     private async Task RemoveManagerAsync(GardenManagerInfo manager, GardenStaffDetail garden)
     {
         if (!await WorkspaceDialogs.DisplayAlertAsync("Thu hồi quyền quản lý?", $"{manager.FullName} sẽ không còn quản lý vườn {garden.GardenName}.", "Thu hồi", "Hủy")) return;
         try
         {
-            var result = await _management.RemoveManagerFromGardenAsync(garden.GardenId, manager.UserId);
-            await LoadAsync();
+            var result = await WorkspaceDialogs.RunWithLoadingAsync("Đang cập nhật nhân sự…", async () =>
+            {
+                var update = await _management.RemoveManagerFromGardenAsync(garden.GardenId, manager.UserId);
+                await LoadAsync();
+                return update;
+            });
             await WorkspaceDialogs.DisplayAlertAsync("Đã cập nhật nhân sự", result.Message, "Đóng");
         }
         catch (Exception ex)
@@ -291,8 +232,12 @@ public sealed class AdminStaffPage : WorkspaceTabView
         if (!await WorkspaceDialogs.DisplayAlertAsync("Bỏ nông hộ khỏi vườn?", $"{farmer.FullName} sẽ không còn thuộc vườn {garden.GardenName}.{detail}", "Bỏ khỏi vườn", "Hủy")) return;
         try
         {
-            var result = await _management.RemoveFarmerFromGardenAsync(garden.GardenId, farmer.UserId);
-            await LoadAsync();
+            var result = await WorkspaceDialogs.RunWithLoadingAsync("Đang cập nhật nhân sự…", async () =>
+            {
+                var update = await _management.RemoveFarmerFromGardenAsync(garden.GardenId, farmer.UserId);
+                await LoadAsync();
+                return update;
+            });
             await WorkspaceDialogs.DisplayAlertAsync("Đã cập nhật nhân sự", result.Message, "Đóng");
         }
         catch (Exception ex)

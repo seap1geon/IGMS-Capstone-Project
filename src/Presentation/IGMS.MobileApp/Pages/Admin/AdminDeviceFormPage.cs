@@ -12,7 +12,7 @@ public sealed class AdminDeviceFormPage : ContentPage
     private readonly Func<Task> _onSaved;
     private readonly Entry _code = new() { Placeholder = "Mã thiết bị", MaxLength = 100 };
     private readonly Entry _type = new() { Placeholder = "SensorNode", MaxLength = 100 };
-    private readonly Picker _garden = new() { Title = "Chọn vườn" };
+    private readonly OptionSelector _garden = new() { Title = "Chọn vườn" };
     private readonly Editor _description = new() { Placeholder = "Vị trí lắp đặt hoặc ghi chú phần cứng", HeightRequest = 95 };
     private readonly Switch _disabled = new();
     private readonly Button _save = new() { Text = "Lưu thiết bị", BackgroundColor = Color.FromArgb("#1B5E20"), TextColor = Colors.White, CornerRadius = 10, FontAttributes = FontAttributes.Bold };
@@ -34,6 +34,7 @@ public sealed class AdminDeviceFormPage : ContentPage
         _description.Text = existing?.Description;
         _disabled.IsToggled = string.Equals(existing?.Status, "Disabled", StringComparison.OrdinalIgnoreCase);
         _garden.IsEnabled = existing?.ParcelId == null;
+        _garden.Borderless = true;
         _garden.ItemsSource = _gardens.ToList();
         _garden.ItemDisplayBinding = new Binding(nameof(GardenSummary.Name));
         var selectedIndex = existing == null ? 0 : _gardens.ToList().FindIndex(g => g.Id == existing.GardenId);
@@ -183,12 +184,14 @@ public sealed class AdminDeviceFormPage : ContentPage
                         : null
             };
 
-            if (_existing == null)
-                await _management.CreateAdminDeviceAsync(request);
-            else
-                await _management.UpdateAdminDeviceAsync(_existing.Id, request);
-
-            await _onSaved();
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang lưu thiết bị…", async () =>
+            {
+                if (_existing == null)
+                    await _management.CreateAdminDeviceAsync(request);
+                else
+                    await _management.UpdateAdminDeviceAsync(_existing.Id, request);
+                await _onSaved();
+            });
             await Navigation.PopAsync();
             await WorkspaceDialogs.DisplayAlertAsync("Đã lưu thiết bị", "Cấu hình thiết bị đã được lưu.", "Đóng");
         }

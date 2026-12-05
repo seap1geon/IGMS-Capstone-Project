@@ -12,6 +12,7 @@ public sealed class FarmDevicesPage : ContentView
     private readonly Label _totalDevicesLabel;
     private readonly Label _activeDevicesLabel;
     private readonly Label _offlineDevicesLabel;
+    private readonly Dictionary<int, (Border Badge, Label Label)> _connectivityBadges = [];
     private List<ManagedDevice> _devices = [];
     private List<GardenSummary> _gardens = [];
     private List<ParcelSummary> _parcels = [];
@@ -72,8 +73,8 @@ public sealed class FarmDevicesPage : ContentView
             Children =
             {
                 CreateKpiCard("📡 Tổng thiết bị", _totalDevicesLabel, 0),
-                CreateKpiCard("🟢 Hoạt động", _activeDevicesLabel, 1),
-                CreateKpiCard("🔴 Ngoại tuyến", _offlineDevicesLabel, 2)
+                CreateKpiCard("🟢 Trực tuyến", _activeDevicesLabel, 1),
+                CreateKpiCard("🔴 Mất kết nối", _offlineDevicesLabel, 2)
             }
         };
 
@@ -101,6 +102,30 @@ public sealed class FarmDevicesPage : ContentView
         await LoadDataAsync();
     }
 
+    public async Task RefreshConnectivityAsync()
+    {
+        if (_devices.Count == 0) return;
+        try
+        {
+            await _management.RefreshDeviceConnectivityAsync(_devices);
+            foreach (var device in _devices)
+            {
+                if (!_connectivityBadges.TryGetValue(device.Id, out var badge)) continue;
+                var isOnline = device.IsOnline;
+                badge.Label.Text = isOnline ? "● Đang kết nối" : "○ Mất kết nối";
+                badge.Label.TextColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
+                badge.Badge.BackgroundColor = isOnline ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
+            }
+
+            _activeDevicesLabel.Text = _devices.Count(device => device.IsOnline).ToString();
+            _offlineDevicesLabel.Text = _devices.Count(device => !device.IsOnline).ToString();
+        }
+        catch (Exception)
+        {
+            // Keep the last known status if the periodic connectivity refresh fails.
+        }
+    }
+
     private async Task LoadDataAsync()
     {
         _refreshView.IsRefreshing = true;
@@ -109,11 +134,13 @@ public sealed class FarmDevicesPage : ContentView
             _gardens = await _management.GetGardensAsync();
             _parcels = await _management.GetParcelsAsync();
             _devices = await _management.GetDevicesAsync();
+            await _management.RefreshDeviceConnectivityAsync(_devices);
             _listContainer.Children.Clear();
+            _connectivityBadges.Clear();
 
             _totalDevicesLabel.Text = _devices.Count.ToString();
-            _activeDevicesLabel.Text = _devices.Count(d => string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase)).ToString();
-            _offlineDevicesLabel.Text = _devices.Count(d => !string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase)).ToString();
+            _activeDevicesLabel.Text = _devices.Count(d => d.IsOnline).ToString();
+            _offlineDevicesLabel.Text = _devices.Count(d => !d.IsOnline).ToString();
 
             if (_devices.Count == 0)
             {
@@ -179,10 +206,27 @@ public sealed class FarmDevicesPage : ContentView
 
     private Border CreateDeviceCard(ManagedDevice device)
     {
-        var isActive = string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase);
-        var statusColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
-        var statusBg = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
-        var statusText = isActive ? "● Đang kết nối" : "○ Mất kết nối";
+        var isOnline = device.IsOnline;
+        var statusColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
+        var statusBg = isOnline ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
+        var statusText = isOnline ? "● Đang kết nối" : "○ Mất kết nối";
+        var statusLabel = new Label
+        {
+            Text = statusText,
+            FontSize = 11,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = statusColor
+        };
+        var statusBadge = new Border
+        {
+            Stroke = Colors.Transparent,
+            BackgroundColor = statusBg,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(8, 4),
+            VerticalOptions = LayoutOptions.Center,
+            Content = statusLabel
+        };
+        _connectivityBadges[device.Id] = (statusBadge, statusLabel);
 
         var isRelay = (device.DeviceType ?? "").Contains("Relay", StringComparison.OrdinalIgnoreCase) ||
                       (device.DeviceType ?? "").Contains("Actuator", StringComparison.OrdinalIgnoreCase);
@@ -209,21 +253,7 @@ public sealed class FarmDevicesPage : ContentView
             VerticalOptions = LayoutOptions.Start,
             Children =
             {
-                new Border
-                {
-                    Stroke = Colors.Transparent,
-                    BackgroundColor = statusBg,
-                    StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                    Padding = new Thickness(8, 4),
-                    VerticalOptions = LayoutOptions.Center,
-                    Content = new Label
-                    {
-                        Text = statusText,
-                        FontSize = 11,
-                        FontAttributes = FontAttributes.Bold,
-                        TextColor = statusColor
-                    }
-                },
+                statusBadge,
                 ManagerUi.MoreButton(device.DeviceCode, () =>
                 [
                     new ManagerUi.MenuAction("Xem thông số vi khí hậu", () => OpenDeviceDetailAsync(device)),
@@ -374,9 +404,12 @@ public sealed class FarmDevicesPage : ContentView
 
         try
         {
-            await _management.DeleteDeviceAsync(device.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa thiết bị…", async () =>
+            {
+                await _management.DeleteDeviceAsync(device.Id);
+                await LoadDataAsync();
+            });
             await page.DisplayAlert("Thành công", "Đã xóa thiết bị IoT thành công.", "OK");
-            await LoadDataAsync();
         }
         catch (Exception ex)
         {

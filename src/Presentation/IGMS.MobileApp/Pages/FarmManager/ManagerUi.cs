@@ -78,6 +78,9 @@ public static class ManagerUi
         LineBreakMode = LineBreakMode.WordWrap
     };
 
+    public static Border SelectionField(string label, Label value, Func<Task> onTap) =>
+        WorkspaceDialogs.CreateSelectionField(label, value, onTap);
+
     public static Label SectionLabel(string text) => new()
     {
         Text = text.ToUpper(Vi),
@@ -147,7 +150,7 @@ public static class ManagerUi
             button.IsEnabled = false;
             try
             {
-                await action();
+                await WorkspaceDialogs.RunWithLoadingAsync("Đang xử lý…", action);
             }
             catch (Exception exception)
             {
@@ -353,10 +356,10 @@ public static class ManagerUi
     /// <summary>Hiện menu thao tác (action sheet) và chạy mục được chọn; mục xóa hiện màu đỏ.</summary>
     public static async Task ShowMenuAsync(string title, IReadOnlyList<MenuAction> actions)
     {
-        if (Host is not { } host || actions.Count == 0) return;
+        if (Host is null || actions.Count == 0) return;
         var destructive = actions.FirstOrDefault(action => action.Destructive);
         var normal = actions.Where(action => !action.Destructive).Select(action => action.Label).ToArray();
-        var choice = await host.DisplayActionSheet(title, "Hủy", destructive?.Label, normal);
+        var choice = await WorkspaceDialogs.DisplayActionSheetAsync(title, "Hủy", destructive?.Label, normal);
         var picked = actions.FirstOrDefault(action => action.Label == choice);
         if (picked == null) return;
         try
@@ -508,8 +511,8 @@ public static class ManagerUi
 
     public static async Task<string?> ChooseAsync(string title, IReadOnlyList<string> options, string? destructive = null)
     {
-        if (Host is not { } host) return null;
-        var choice = await host.DisplayActionSheet(title, "Hủy", destructive, options.ToArray());
+        if (Host is null) return null;
+        var choice = await WorkspaceDialogs.DisplayActionSheetAsync(title, "Hủy", destructive, options.ToArray());
         return choice == "Hủy" ? null : choice;
     }
 
@@ -652,7 +655,7 @@ public abstract class ManagerSubPage : ContentPage
         };
         _refresh.Refreshing += async (_, _) =>
         {
-            await SafeLoadAsync();
+            await SafeLoadAsync(showLoadingPrompt: false);
             _refresh.IsRefreshing = false;
         };
 
@@ -691,11 +694,14 @@ public abstract class ManagerSubPage : ContentPage
 
     protected abstract Task LoadAsync();
 
-    protected async Task SafeLoadAsync()
+    protected async Task SafeLoadAsync(bool showLoadingPrompt = true)
     {
         try
         {
-            await LoadAsync();
+            if (showLoadingPrompt)
+                await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", LoadAsync);
+            else
+                await LoadAsync();
         }
         catch (Exception exception)
         {

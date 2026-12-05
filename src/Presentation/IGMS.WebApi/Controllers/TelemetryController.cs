@@ -42,10 +42,11 @@ public class TelemetryController : ControllerBase
     /// Gets telemetry data for a specific device within a date range.
     /// </summary>
     [HttpGet("device/{deviceId}")]
-    public async Task<IActionResult> GetByDevice(string deviceId, [FromQuery] DateTime? from, [FromQuery] DateTime? to)
+    public async Task<IActionResult> GetByDevice(string deviceId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] int? take)
     {
         if (!await CanAccessDeviceAsync(deviceId)) return Forbid();
-        var data = await _telemetryRepository.GetByDeviceIdAsync(deviceId, from, to);
+        int? boundedTake = take.HasValue ? Math.Clamp(take.Value, 1, 100) : null;
+        var data = await _telemetryRepository.GetByDeviceIdAsync(deviceId, from, to, take: boundedTake);
         return Ok(data);
     }
 

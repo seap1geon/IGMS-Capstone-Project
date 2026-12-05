@@ -18,7 +18,7 @@ public sealed class FarmerDeviceControlPage : FarmerSubPage
     private bool _isSending;
 
     public FarmerDeviceControlPage(FarmerService farmerService, FarmerDevice device, bool manualEnabled, Func<Task> onUpdated)
-        : base($"Điều khiển · {device.DeviceCode}", "Theo dõi cảm biến và thao tác tưới")
+        : base($"Điều khiển · {device.DeviceCode}", "Theo dõi cảm biến và thao tác tưới", "📡")
     {
         _farmerService = farmerService;
         _device = device;
@@ -44,19 +44,19 @@ public sealed class FarmerDeviceControlPage : FarmerSubPage
             Spacing = 8,
             Children =
             {
-                FarmerUi.Label(device.DeviceCode, 18, FarmerUi.GreenDark, FontAttributes.Bold),
+                FarmerUi.Label($"📡 {device.DeviceCode}", 18, FarmerUi.GreenDark, FontAttributes.Bold),
                 FarmerUi.Label($"{device.ParcelDisplayName} · {device.DeviceStatusText}", 12, FarmerUi.Muted),
                 new BoxView { HeightRequest = 1, BackgroundColor = Color.FromArgb("#E0ECE0" ) },
-                FarmerUi.Label($"Độ ẩm đất: {FormatMetric(device.SoilMoisture, "%")} · {AssessSoil(device.SoilMoisture)}", 13, FarmerUi.Text),
-                FarmerUi.Label($"Nhiệt độ: {FormatMetric(device.AirTemperature, "°C")} · {AssessTemperature(device.AirTemperature)}", 13, FarmerUi.Text),
-                FarmerUi.Label($"Độ ẩm không khí: {FormatMetric(device.AirHumidity, "%")}", 13, FarmerUi.Text),
-                FarmerUi.Label($"Ánh sáng: {(device.LightLux is null ? "--" : $"{device.LightLux:N0} lx")}", 13, FarmerUi.Text),
-                FarmerUi.Label($"Pin: {(device.BatteryPct is null ? "--" : $"{device.BatteryPct}%")} · Tín hiệu: {(device.RssiDbm is null ? "--" : $"{device.RssiDbm} dBm")}", 12, FarmerUi.Muted),
-                FarmerUi.Label($"Cập nhật: {device.LastReadingAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss") ?? "Chưa có số đo"}", 11, FarmerUi.Muted)
+                FarmerUi.Label($"💧 Độ ẩm đất: {FormatMetric(device.SoilMoisture, "%")} · {AssessSoil(device.SoilMoisture)}", 13, FarmerUi.Text),
+                FarmerUi.Label($"🌡️ Nhiệt độ: {FormatMetric(device.AirTemperature, "°C")} · {AssessTemperature(device.AirTemperature)}", 13, FarmerUi.Text),
+                FarmerUi.Label($"💧 Độ ẩm không khí: {FormatMetric(device.AirHumidity, "%")}", 13, FarmerUi.Text),
+                FarmerUi.Label($"☀️ Ánh sáng: {(device.LightLux is null ? "--" : $"{device.LightLux:N0} lx")}", 13, FarmerUi.Text),
+                FarmerUi.Label($"🔋 Pin: {(device.BatteryPct is null ? "--" : $"{device.BatteryPct}%")} · 📶 Tín hiệu: {(device.RssiDbm is null ? "--" : $"{device.RssiDbm} dBm")}", 12, FarmerUi.Muted),
+                FarmerUi.Label($"⟳ Cập nhật: {device.LastReadingAt?.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss") ?? "Chưa có số đo"}", 11, FarmerUi.Muted)
             }
         }, padding: 14));
 
-        PageBody.Children.Add(FarmerUi.Label("CHỌN THỜI LƯỢNG TƯỚI", 12, FarmerUi.Muted, FontAttributes.Bold));
+        PageBody.Children.Add(FarmerUi.Label("💦 CHỌN THỜI LƯỢNG TƯỚI", 12, FarmerUi.Muted, FontAttributes.Bold));
         var durations = new Grid { ColumnSpacing = 8, RowSpacing = 8 };
         for (var column = 0; column < 3; column++) durations.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         for (var row = 0; row < 2; row++) durations.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -167,14 +167,19 @@ public sealed class FarmerDeviceControlPage : FarmerSubPage
         _sendButton.IsEnabled = false;
         try
         {
-            await _farmerService.SendIrrigationCommandAsync(new IrrigationRequest(_device.DeviceCode, 1, action, seconds));
-            _device.IsIrrigating = action == "ON";
-            _device.RemainingDurationSec = action == "ON" ? seconds : 0;
+            await WorkspaceDialogs.RunWithLoadingAsync(
+                action == "ON" ? "Đang gửi lệnh tưới…" : "Đang gửi lệnh dừng…",
+                async () =>
+                {
+                    await _farmerService.SendIrrigationCommandAsync(new IrrigationRequest(_device.DeviceCode, 1, action, seconds));
+                    _device.IsIrrigating = action == "ON";
+                    _device.RemainingDurationSec = action == "ON" ? seconds : 0;
+                    await _onUpdated();
+                });
             _feedbackLabel.Text = action == "ON"
                 ? $"Đã gửi yêu cầu tưới {seconds / 60} phút. Theo dõi trạng thái thiết bị để xác nhận thực thi."
                 : "Đã gửi yêu cầu dừng tưới. Theo dõi trạng thái thiết bị để xác nhận thực thi.";
             _stopConfirmation.IsVisible = false;
-            await _onUpdated();
         }
         catch (Exception ex)
         {

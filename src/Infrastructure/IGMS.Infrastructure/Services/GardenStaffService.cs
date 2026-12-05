@@ -89,7 +89,6 @@ public sealed class GardenStaffService(
                 GardenName = db.Gardens.Where(g => g.Id == u.AssignedGardenId && !g.IsDeleted).Select(g => g.Name).FirstOrDefault()
             })
             .OrderBy(u => u.GardenName != null).ThenBy(u => u.FullName)
-            .Take(50)
             .ToListAsync(ct);
         return rows.Select(u => new StaffCandidateDto(u.Id, u.FullName, u.Email ?? string.Empty,
             u.GardenName == null ? null : u.AssignedGardenId, u.GardenName, u.GardenName == null)).ToList();
@@ -111,7 +110,6 @@ public sealed class GardenStaffService(
                 GardenCount = db.GardenManagerAssignments.Count(a => a.ManagerUserId == u.Id && a.EndedAt == null && !a.Garden.IsDeleted)
             })
             .OrderBy(u => u.FullName)
-            .Take(50)
             .ToListAsync(ct);
         // A FarmManager can manage several gardens, so every candidate is available; the note shows the current load.
         return rows.Select(u => new StaffCandidateDto(u.Id, u.FullName, u.Email ?? string.Empty, null,

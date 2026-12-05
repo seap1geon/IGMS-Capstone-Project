@@ -13,13 +13,13 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
     private readonly Editor _notes;
     private readonly Label _feedback;
     private readonly Button _save;
-    private readonly Picker _parcelPicker = new() { Title = "Chọn lô", FontSize = 14, BackgroundColor = Colors.White };
+    private readonly OptionSelector _parcelPicker = new() { Title = "Chọn lô", FontSize = 14, BackgroundColor = Colors.White };
     private readonly Border _parcelField;
     private List<FarmerParcelDetail> _parcels = [];
     private bool _isSaving;
 
     public FarmerJournalEditPage(FarmerService farmerService, FarmerJournal? existing, Func<Task> onSaved)
-        : base(existing is null ? "Ghi chép mới" : "Chỉnh sửa nhật ký", existing is null ? "Thêm một hoạt động canh tác" : "Cập nhật nội dung ghi chép")
+        : base(existing is null ? "Ghi chép mới" : "Chỉnh sửa nhật ký", existing is null ? "Thêm một hoạt động canh tác" : "Cập nhật nội dung ghi chép", "📝")
     {
         _farmerService = farmerService;
         _existing = existing;
@@ -27,6 +27,7 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
         _activity = new Entry { Placeholder = "Ví dụ: Bón phân, kiểm tra sâu bệnh", Text = existing?.ActivityType, FontSize = 14, BackgroundColor = Colors.White };
         _date = new DatePicker { Date = existing?.EntryDate ?? DateTime.Today, MaximumDate = DateTime.Today.AddDays(1), FontSize = 14, BackgroundColor = Colors.White };
         _notes = new Editor { Placeholder = "Mô tả công việc hoặc quan sát tại vườn...", Text = existing?.Notes, FontSize = 14, AutoSize = EditorAutoSizeOption.TextChanges, MinimumHeightRequest = 110, BackgroundColor = Colors.White };
+        _parcelPicker.Borderless = true;
         _feedback = FarmerUi.Label("", 12, Color.FromArgb("#B3261E"));
         _save = new Button
         {
@@ -104,8 +105,11 @@ public sealed class FarmerJournalEditPage : FarmerSubPage
                 return;
             }
             var request = new JournalRequest(_date.Date, activity, _notes.Text?.Trim(), _existing?.PhotoUrl, parcelId);
-            if (_existing is null) await _farmerService.CreateJournalAsync(request);
-            else await _farmerService.UpdateJournalAsync(_existing.Id, request);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang lưu ghi chép…", async () =>
+            {
+                if (_existing is null) await _farmerService.CreateJournalAsync(request);
+                else await _farmerService.UpdateJournalAsync(_existing.Id, request);
+            });
             await _onSaved();
             await GoBackAsync();
         }

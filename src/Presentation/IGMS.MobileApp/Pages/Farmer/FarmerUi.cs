@@ -35,11 +35,11 @@ internal static class FarmerUi
 
     public static Border Card(View content, Color? stroke = null, Thickness? padding = null) => new()
     {
-        Stroke = stroke ?? Color.FromArgb("#E0ECE0"),
+        Stroke = stroke ?? Color.FromArgb("#E2E8E0"),
         StrokeThickness = 1,
-        StrokeShape = new RoundRectangle { CornerRadius = 14 },
+        StrokeShape = new RoundRectangle { CornerRadius = 12 },
         BackgroundColor = Colors.White,
-        Padding = padding ?? new Thickness(16),
+        Padding = padding ?? new Thickness(12),
         Content = content
     };
 
