@@ -1017,6 +1017,13 @@
     if (previous) previous.addEventListener('click', () => void refreshList(page - 1));
     if (next) next.addEventListener('click', () => void refreshList(page + 1));
 
+    const viewAllLink = inbox.querySelector('[data-notification-view-all]');
+    if (viewAllLink && toggle) {
+        viewAllLink.addEventListener('click', () => {
+            window.bootstrap?.Dropdown?.getInstance(toggle)?.hide();
+        });
+    }
+
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             void connectRealtime();
