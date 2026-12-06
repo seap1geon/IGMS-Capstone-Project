@@ -10,7 +10,7 @@ public sealed class AdminGardensPage : WorkspaceTabView
     private readonly ManagementService _management;
     private readonly RefreshView _refresh;
     private readonly VerticalStackLayout _items = new() { Spacing = 12 };
-    private readonly SearchBar _search = new() { Placeholder = "Tìm tên vườn hoặc vị trí", BackgroundColor = Colors.White };
+    private readonly StyledSearchField _search = new() { Placeholder = "Tìm tên vườn hoặc vị trí" };
     private readonly Label _count = new() { FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") };
     private readonly Label _area = new() { FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20") };
     private readonly Label _status = new() { FontSize = 12, TextColor = Color.FromArgb("#66756B") };
@@ -169,9 +169,9 @@ public sealed class AdminGardensPage : WorkspaceTabView
 
         try
         {
-            await _management.DeleteGardenAsync(garden.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa vườn…", () => _management.DeleteGardenAsync(garden.Id));
             await WorkspaceDialogs.DisplayAlertAsync("Đã xóa vườn", "Vườn, lô và thiết bị trực thuộc đã được ẩn khỏi danh sách.", "Đóng");
-            await LoadAsync();
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải danh sách vườn…", LoadAsync);
         }
         catch (Exception ex)
         {

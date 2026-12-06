@@ -252,6 +252,72 @@ public sealed class DiseaseRequest
 
 #region Báo cáo và cảnh báo: api/manager
 
+public sealed class ParcelClimateProfileModel
+{
+    public int Id { get; set; }
+    public int ParcelId { get; set; }
+    public string GrowthStage { get; set; } = string.Empty;
+    public string SourceUrl { get; set; } = string.Empty;
+    public string RecordedByUserId { get; set; } = string.Empty;
+    public bool Approved { get; set; }
+    public DateTime EffectiveAt { get; set; }
+    public double HighTemperatureC { get; set; }
+    public double CriticalTemperatureC { get; set; }
+    public double LowHumidityRh { get; set; }
+    public double CriticalHumidityRh { get; set; }
+    public int SustainMinutes { get; set; }
+    public int RecoveryMinutes { get; set; }
+    public int MaxSampleGapSeconds { get; set; }
+}
+
+public sealed class ParcelClimateDailyModel
+{
+    public DateOnly Date { get; set; }
+    public int UtcOffsetHours { get; set; }
+    public List<ClimateDailySeriesModel> Series { get; set; } = [];
+}
+
+public sealed class ClimateDailySeriesModel
+{
+    public string DeviceId { get; set; } = string.Empty;
+    public int ProfileId { get; set; }
+    public int Samples { get; set; }
+    public ClimateMetricSummaryModel Temperature { get; set; } = new();
+    public ClimateMetricSummaryModel Humidity { get; set; } = new();
+    public List<ClimateHourlyPointModel> Hourly { get; set; } = [];
+}
+
+public sealed class ClimateMetricSummaryModel
+{
+    public int ValidSamples { get; set; }
+    public float? Min { get; set; }
+    public float? Max { get; set; }
+    public double? Average { get; set; }
+    public double CoveredMinutes { get; set; }
+    public double BreachMinutes { get; set; }
+}
+
+public sealed class ClimateHourlyPointModel
+{
+    public int Hour { get; set; }
+    public double? Temperature { get; set; }
+    public double? Humidity { get; set; }
+}
+
+public sealed class ParcelClimateProfileRequestModel
+{
+    public string GrowthStage { get; set; } = string.Empty;
+    public string SourceUrl { get; set; } = string.Empty;
+    public bool Approved { get; set; }
+    public double HighTemperatureC { get; set; }
+    public double CriticalTemperatureC { get; set; }
+    public double LowHumidityRh { get; set; }
+    public double CriticalHumidityRh { get; set; }
+    public int SustainMinutes { get; set; }
+    public int RecoveryMinutes { get; set; }
+    public int MaxSampleGapSeconds { get; set; }
+}
+
 public sealed class ReportScopeModel
 {
     public List<ReportGardenOption> Gardens { get; set; } = [];

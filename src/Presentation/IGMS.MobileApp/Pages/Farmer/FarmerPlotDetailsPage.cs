@@ -5,7 +5,7 @@ namespace IGMS.MobileApp;
 public sealed class FarmerPlotDetailsPage : FarmerSubPage
 {
     public FarmerPlotDetailsPage(FarmerParcelDetail parcel, int onlineCount, int totalCount, double? soilMoisture, double? airTemperature, bool isIrrigating)
-        : base($"Chi tiết lô · {parcel.Name}", "Thông tin canh tác và tình trạng khu vườn")
+        : base($"Chi tiết lô · {parcel.Name}", "Thông tin canh tác và tình trạng khu vườn", "🌱")
     {
         var overview = new Grid
         {
@@ -32,18 +32,18 @@ public sealed class FarmerPlotDetailsPage : FarmerSubPage
         climate.Add(Metric("Nhiệt độ trung bình", FormatMetric(airTemperature, "°C"), "#FFFBEB"), 1, 0);
 
         var deviceCodes = parcel.DeviceCodes.Count == 0 ? "Chưa gán thiết bị" : string.Join(", ", parcel.DeviceCodes);
-        PageBody.Children.Add(FarmerUi.Label("TỔNG QUAN LÔ", 12, FarmerUi.Muted, FontAttributes.Bold));
+        PageBody.Children.Add(FarmerUi.Label("🌱 TỔNG QUAN LÔ", 12, FarmerUi.Muted, FontAttributes.Bold));
         PageBody.Children.Add(overview);
-        PageBody.Children.Add(FarmerUi.Label("ĐIỀU KIỆN VƯỜN", 12, FarmerUi.Muted, FontAttributes.Bold));
+        PageBody.Children.Add(FarmerUi.Label("🌡️ ĐIỀU KIỆN VƯỜN", 12, FarmerUi.Muted, FontAttributes.Bold));
         PageBody.Children.Add(climate);
         PageBody.Children.Add(FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 6,
             Children =
             {
-                FarmerUi.Label("THIẾT BỊ", 10, FarmerUi.Muted, FontAttributes.Bold),
+                FarmerUi.Label("📡 THIẾT BỊ", 10, FarmerUi.Muted, FontAttributes.Bold),
                 FarmerUi.Label(deviceCodes, 13, FarmerUi.Text),
-                FarmerUi.Label("GHI CHÚ", 10, FarmerUi.Muted, FontAttributes.Bold),
+                FarmerUi.Label("📝 GHI CHÚ", 10, FarmerUi.Muted, FontAttributes.Bold),
                 FarmerUi.Label(Display(parcel.Description), 13, FarmerUi.Text)
             }
         }, Color.FromArgb("#E7EEE8"), 12));
@@ -63,7 +63,7 @@ public sealed class FarmerPlotDetailsPage : FarmerSubPage
         var card = FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 4,
-            Children = { FarmerUi.Label(title, 10, FarmerUi.Muted), FarmerUi.Label(value, 16, FarmerUi.Text, FontAttributes.Bold) }
+            Children = { FarmerUi.Label($"{(title.Contains("ẩm", StringComparison.OrdinalIgnoreCase) ? "💧" : "🌡️")} {title}", 10, FarmerUi.Muted), FarmerUi.Label(value, 16, FarmerUi.Text, FontAttributes.Bold) }
         }, Color.FromArgb("#E7EEE8"), 11);
         card.BackgroundColor = Color.FromArgb(background);
         return card;

@@ -93,7 +93,7 @@ public abstract class RoleWorkspacePage : ContentPage
         base.OnAppearing();
         _isVisible = true;
         if (_selectedTab is not null)
-            await _selectedTab.View.OnTabSelectedAsync();
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", _selectedTab.View.OnTabSelectedAsync);
     }
 
     protected override void OnDisappearing()
@@ -154,7 +154,7 @@ public abstract class RoleWorkspacePage : ContentPage
         if (ReferenceEquals(_selectedTab, tab))
         {
             if (_isVisible)
-                await tab.View.OnTabSelectedAsync();
+                await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", tab.View.OnTabSelectedAsync);
             return;
         }
 
@@ -175,7 +175,7 @@ public abstract class RoleWorkspacePage : ContentPage
                 selected ? Color.FromArgb("#A5D6A7") : Color.FromArgb("#AAB8AB"));
         }
         if (_isVisible)
-            await tab.View.OnTabSelectedAsync();
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", tab.View.OnTabSelectedAsync);
     }
 
     private async Task LogoutAsync()

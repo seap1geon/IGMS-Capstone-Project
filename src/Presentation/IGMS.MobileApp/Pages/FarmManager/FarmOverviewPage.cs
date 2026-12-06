@@ -6,6 +6,7 @@ namespace IGMS.MobileApp;
 
 public sealed class FarmOverviewPage : ContentView
 {
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
     private readonly ManagementService _management;
     private readonly RefreshView _refreshView;
     private readonly Label _statusLabel;
@@ -223,12 +224,20 @@ public sealed class FarmOverviewPage : ContentView
         Content = _refreshView;
     }
 
-    public async Task RefreshDataAsync() => await LoadDataAsync();
+    public async Task RefreshDataAsync(bool showRefreshIndicator = true) => await LoadDataAsync(showRefreshIndicator);
 
-    private async Task LoadDataAsync()
+    private async Task LoadDataAsync(bool showRefreshIndicator = true)
     {
-        _refreshView.IsRefreshing = true;
-        _statusLabel.Text = "Đang đồng bộ số liệu nông trại…";
+        if (!await _loadLock.WaitAsync(0))
+        {
+            if (showRefreshIndicator) _refreshView.IsRefreshing = false;
+            return;
+        }
+        if (showRefreshIndicator)
+        {
+            _refreshView.IsRefreshing = true;
+            _statusLabel.Text = "Đang đồng bộ số liệu nông trại…";
+        }
 
         try
         {
@@ -305,7 +314,8 @@ public sealed class FarmOverviewPage : ContentView
         }
         finally
         {
-            _refreshView.IsRefreshing = false;
+            if (showRefreshIndicator) _refreshView.IsRefreshing = false;
+            _loadLock.Release();
         }
     }
 

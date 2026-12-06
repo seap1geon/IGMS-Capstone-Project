@@ -21,7 +21,7 @@ public class FarmManagerTabbedPage : RoleTabbedPage
         UnselectedTabColor = Color.FromArgb("#81C784");
 
         _gardens = new FarmGardensPage(management);
-        _parcels = new FarmParcelsPage(management);
+        _parcels = new FarmParcelsPage(management, FarmManagerApi.Resolve(authService));
         _devices = new FarmDevicesPage(management);
         _telemetry = new FarmTelemetryPage(management, telemetryHub);
         _irrigation = new FarmIrrigationPage(FarmManagerApi.Resolve(authService));

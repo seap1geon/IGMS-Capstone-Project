@@ -17,9 +17,9 @@ public sealed class DevicesPage : WorkspaceTabView
     private readonly CollectionView DevicesList;
     private readonly Label SummaryLabel;
     private readonly Label EmptyLabel;
-    private readonly Picker ZonePicker;
-    private readonly Picker StatusPicker;
-    private readonly SearchBar DeviceSearch;
+    private readonly OptionSelector ZonePicker;
+    private readonly OptionSelector StatusPicker;
+    private readonly StyledSearchField DeviceSearch;
     private readonly Switch ManualIrrigationSwitch;
     private readonly Button EmergencyStopButton;
     private readonly CancellationTokenSource _lifetimeCts = new();
@@ -66,14 +66,14 @@ public sealed class DevicesPage : WorkspaceTabView
         };
         reloadButton.Clicked += async (_, _) => await LoadAsync(showError: true);
 
-        ZonePicker = new Picker { Title = "Tất cả lô", FontSize = 13, BackgroundColor = Colors.White };
+        ZonePicker = new OptionSelector { Title = "Tất cả lô", FontSize = 13, BackgroundColor = Colors.White };
         ZonePicker.SelectedIndexChanged += (_, _) =>
         {
             var index = ZonePicker.SelectedIndex;
             _selectedZone = index <= 0 || index >= _zoneOptions.Count ? "all" : _zoneOptions[index].Id;
             ApplyFilters();
         };
-        StatusPicker = new Picker { Title = "Tất cả trạng thái", FontSize = 13, BackgroundColor = Colors.White };
+        StatusPicker = new OptionSelector { Title = "Tất cả trạng thái", FontSize = 13, BackgroundColor = Colors.White };
         StatusPicker.Items.Add("Tất cả trạng thái");
         StatusPicker.Items.Add("Trực tuyến");
         StatusPicker.Items.Add("Đang tưới");
@@ -81,7 +81,7 @@ public sealed class DevicesPage : WorkspaceTabView
         StatusPicker.SelectedIndex = 0;
         StatusPicker.SelectedIndexChanged += (_, _) => ApplyFilters();
 
-        DeviceSearch = new SearchBar { Placeholder = "Tìm mã thiết bị hoặc tên lô...", FontSize = 14, BackgroundColor = Colors.White };
+        DeviceSearch = new StyledSearchField { Placeholder = "Tìm mã thiết bị hoặc tên lô...", FontSize = 14 };
         DeviceSearch.TextChanged += (_, e) =>
         {
             _searchQuery = e.NewTextValue?.Trim() ?? string.Empty;
@@ -112,6 +112,7 @@ public sealed class DevicesPage : WorkspaceTabView
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
             ColumnSpacing = 10,
+            VerticalOptions = LayoutOptions.Center,
             Children = { ZonePicker, StatusPicker }
         };
         zoneStatusGrid.SetColumn(StatusPicker, 1);
@@ -145,40 +146,119 @@ public sealed class DevicesPage : WorkspaceTabView
             filterButton.Text = filterPanel.IsVisible ? "Bộ lọc  ▴" : "Bộ lọc  ▾";
         };
 
-        var controlHeader = new VerticalStackLayout
+        var liveSummary = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 },
+            BackgroundColor = Color.FromArgb("#E8F5E9"),
+            Padding = new Thickness(12, 9),
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 8,
+                Children =
+                {
+                    new Label { Text = "●", FontSize = 12, TextColor = FarmerUi.Green, VerticalOptions = LayoutOptions.Center },
+                    SummaryLabel
+                }
+            }
+        };
+
+        var irrigationControls = new Grid
+        {
+            ColumnDefinitions =
+            {
+                new ColumnDefinition(GridLength.Auto),
+                new ColumnDefinition(GridLength.Star),
+                new ColumnDefinition(GridLength.Auto)
+            },
+            ColumnSpacing = 10,
+            VerticalOptions = LayoutOptions.Center,
+            Children =
+            {
+                new Border
+                {
+                    StrokeThickness = 0,
+                    StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
+                    BackgroundColor = Color.FromArgb("#E8F5E9"),
+                    Padding = new Thickness(9),
+                    Content = new Label { Text = "💧", FontSize = 17, VerticalOptions = LayoutOptions.Center }
+                },
+                new VerticalStackLayout
+                {
+                    Spacing = 2,
+                    VerticalOptions = LayoutOptions.Center,
+                    Children =
+                    {
+                        FarmerUi.Label("Tưới thủ công", 13, FarmerUi.Text, FontAttributes.Bold),
+                        FarmerUi.Label("Cho phép điều khiển từng thiết bị", 11, FarmerUi.Muted)
+                    }
+                },
+                ManualIrrigationSwitch
+            }
+        };
+        irrigationControls.SetColumn(irrigationControls.Children[1], 1);
+        irrigationControls.SetColumn(ManualIrrigationSwitch, 2);
+
+        var controlCard = FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 12,
-            Padding = new Thickness(20, 18, 20, 16),
+            Children =
+            {
+                irrigationControls,
+                new Grid
+                {
+                    ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+                    ColumnSpacing = 9,
+                    Children = { EmergencyStopButton, reloadButton }
+                }
+            }
+        }, padding: 14);
+        controlCard.StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 };
+        EmergencyStopButton.HorizontalOptions = LayoutOptions.Fill;
+        reloadButton.HorizontalOptions = LayoutOptions.Fill;
+        Grid.SetColumn(reloadButton, 1);
+
+        var controlHeader = new VerticalStackLayout
+        {
+            Spacing = 14,
+            Padding = new Thickness(18, 18, 18, 16),
             Children =
             {
                 new VerticalStackLayout
                 {
-                    Spacing = 3,
+                    Spacing = 8,
                     Children =
                     {
-                        new Label { Text = "THIẾT BỊ & TƯỚI", FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark },
-                        SummaryLabel
+                        new HorizontalStackLayout
+                        {
+                            Spacing = 9,
+                            VerticalOptions = LayoutOptions.Center,
+                            Children =
+                            {
+                                new Border
+                                {
+                                    StrokeThickness = 0,
+                                    StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 },
+                                    BackgroundColor = Color.FromArgb("#E8F5E9"),
+                                    Padding = new Thickness(10),
+                                    Content = new Label { Text = "📡", FontSize = 20, VerticalOptions = LayoutOptions.Center }
+                                },
+                                new VerticalStackLayout
+                                {
+                                    Spacing = 1,
+                                    VerticalOptions = LayoutOptions.Center,
+                                    Children =
+                                    {
+                                        new Label { Text = "Thiết bị & tưới", FontSize = 22, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark },
+                                        FarmerUi.Label("Theo dõi trạng thái và điều khiển", 12, FarmerUi.Muted)
+                                    }
+                                }
+                            }
+                        },
+                        liveSummary
                     }
                 },
-                FarmerUi.Card(new VerticalStackLayout
-                {
-                    Spacing = 10,
-                    Children =
-                    {
-                        new HorizontalStackLayout
-                        {
-                            Spacing = 8,
-                            VerticalOptions = LayoutOptions.Center,
-                            Children = { ManualIrrigationSwitch, FarmerUi.Label("Cho phép bật tưới thủ công", 13, FarmerUi.Text, FontAttributes.Bold) }
-                        },
-                        new HorizontalStackLayout
-                        {
-                            Spacing = 8,
-                            HorizontalOptions = LayoutOptions.End,
-                            Children = { EmergencyStopButton, reloadButton }
-                        }
-                    }
-                }, padding: 12),
+                controlCard,
                 filterButton,
                 filterPanel
             }
@@ -211,7 +291,7 @@ public sealed class DevicesPage : WorkspaceTabView
     private View CreateDeviceCard()
     {
         var code = FarmerUi.Label("", 17, FarmerUi.GreenDark, FontAttributes.Bold);
-        code.SetBinding(Label.TextProperty, nameof(FarmerDevice.DeviceCode));
+        code.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.DeviceCode), stringFormat: "📡 {0}"));
         var deviceType = FarmerUi.Label("", 12, FarmerUi.Muted);
         deviceType.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.DeviceType), stringFormat: "{0}"));
         var parcelName = FarmerUi.Label("", 12, FarmerUi.GreenDark);
@@ -261,10 +341,10 @@ public sealed class DevicesPage : WorkspaceTabView
             ColumnSpacing = 8,
             RowSpacing = 8
         };
-        AddMeasure(primaryMetrics, 0, 0, "ĐỘ ẨM ĐẤT", nameof(FarmerDevice.SoilMoisture), "{0:F1}%", "#ECFDF5");
-        AddMeasure(primaryMetrics, 0, 1, "NHIỆT ĐỘ", nameof(FarmerDevice.AirTemperature), "{0:F1}°C", "#FFFBEB");
-        AddMeasure(primaryMetrics, 1, 0, "ĐỘ ẨM KHÔNG KHÍ", nameof(FarmerDevice.AirHumidity), "{0:F1}%", "#ECFEFF");
-        AddMeasure(primaryMetrics, 1, 1, "ÁNH SÁNG", nameof(FarmerDevice.LightLux), "{0:N0} lx", "#FEFCE8");
+        AddMeasure(primaryMetrics, 0, 0, "💧 ĐỘ ẨM ĐẤT", nameof(FarmerDevice.SoilMoisture), "{0:F1}%", "#ECFDF5");
+        AddMeasure(primaryMetrics, 0, 1, "🌡️ NHIỆT ĐỘ", nameof(FarmerDevice.AirTemperature), "{0:F1}°C", "#FFFBEB");
+        AddMeasure(primaryMetrics, 1, 0, "💧 ĐỘ ẨM KHÔNG KHÍ", nameof(FarmerDevice.AirHumidity), "{0:F1}%", "#ECFEFF");
+        AddMeasure(primaryMetrics, 1, 1, "☀️ ÁNH SÁNG", nameof(FarmerDevice.LightLux), "{0:N0} lx", "#FEFCE8");
 
         var battery = FarmerUi.Label("--", 12, FarmerUi.Text, FontAttributes.Bold);
         battery.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.BatteryPct), stringFormat: "{0}%") { TargetNullValue = "--" });
@@ -274,7 +354,7 @@ public sealed class DevicesPage : WorkspaceTabView
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
             ColumnSpacing = 9,
-            Children = { SecondaryMetric("PIN", battery), SecondaryMetric("TÍN HIỆU", signal) }
+            Children = { SecondaryMetric("🔋 PIN", battery), SecondaryMetric("📶 TÍN HIỆU", signal) }
         };
         secondaryMetrics.SetColumn(secondaryMetrics.Children[1], 1);
 
@@ -336,19 +416,22 @@ public sealed class DevicesPage : WorkspaceTabView
         };
         footer.SetColumn(actions, 1);
 
-        return FarmerUi.Card(new VerticalStackLayout
+        var deviceCard = FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 10,
             Children =
             {
                 header,
-                new BoxView { HeightRequest = 1, BackgroundColor = Color.FromArgb("#E0ECE0") },
+                new BoxView { HeightRequest = 1, BackgroundColor = Color.FromArgb("#E5ECE6") },
                 lastReading,
                 primaryMetrics,
                 secondaryMetrics,
                 footer
             }
-        }, padding: 16);
+        }, padding: 14);
+        deviceCard.StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 };
+        deviceCard.Margin = new Thickness(2, 0, 2, 2);
+        return deviceCard;
     }
 
     private static View SecondaryMetric(string title, Label value) => FarmerUi.Card(new VerticalStackLayout
@@ -365,7 +448,7 @@ public sealed class DevicesPage : WorkspaceTabView
         value.SetBinding(Label.TextProperty, new Binding(property, stringFormat: format) { TargetNullValue = "--" });
         var tile = FarmerUi.Card(new VerticalStackLayout { Spacing = 4, Children = { label, value } }, Color.FromArgb("#E7EEE8"), 9);
         tile.BackgroundColor = Color.FromArgb(background);
-        tile.MinimumHeightRequest = 66;
+        tile.MinimumHeightRequest = 74;
         Grid.SetRow(tile, row);
         Grid.SetColumn(tile, column);
         grid.Children.Add(tile);

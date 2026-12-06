@@ -114,6 +114,15 @@ public sealed class FarmManagerApi(HttpClient httpClient, AuthService authServic
     public Task<ReportSeriesModel> GetReportSeriesAsync(DateTime fromUtc, DateTime toUtc, int? gardenId, int? parcelId) =>
         GetAsync<ReportSeriesModel>("api/manager/reports/series" + ReportQuery(fromUtc, toUtc, gardenId, parcelId));
 
+    public Task<List<ParcelClimateProfileModel>> GetParcelClimateProfilesAsync(int parcelId) =>
+        GetAsync<List<ParcelClimateProfileModel>>($"api/parcels/{parcelId}/climate/profiles");
+
+    public Task<ParcelClimateProfileModel> CreateParcelClimateProfileAsync(int parcelId, ParcelClimateProfileRequestModel request) =>
+        SendAsync<ParcelClimateProfileModel>(HttpMethod.Post, $"api/parcels/{parcelId}/climate/profiles", request);
+
+    public Task<ParcelClimateDailyModel> GetParcelClimateDailyAsync(int parcelId, DateOnly date) =>
+        GetAsync<ParcelClimateDailyModel>($"api/parcels/{parcelId}/climate/daily?date={date:yyyy-MM-dd}");
+
     public Task<ParcelAlertPage> GetParcelAlertsAsync(int parcelId, bool? acknowledged, string? search, int page = 1, int pageSize = 20)
     {
         var query = $"?page={page}&pageSize={pageSize}";

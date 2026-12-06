@@ -11,10 +11,12 @@ namespace IGMS.MobileApp;
 public sealed class FarmDiseasePage : ManagerSubPage
 {
     private readonly FarmManagerApi _api;
-    private readonly Picker _parcelPicker = new() { Title = "Chọn lô", FontSize = 14 };
+    private readonly Border _parcelSelector;
+    private readonly Label _parcelLabel = ManagerUi.Body("", 14);
     private readonly VerticalStackLayout _filters = new() { Spacing = 10 };
     private readonly VerticalStackLayout _list = new() { Spacing = 10 };
     private readonly List<(int Id, string Name)> _parcels = [];
+    private int _selectedParcelIndex = -1;
     private List<CodeOption> _diseases = [];
     private List<CodeOption> _severities = [];
     private bool _ready;
@@ -22,8 +24,8 @@ public sealed class FarmDiseasePage : ManagerSubPage
     public FarmDiseasePage(FarmManagerApi api) : base("Bệnh hại theo lô", "Ghi nhận và theo dõi xử lý bệnh")
     {
         _api = api;
-        _filters.Children.Add(ManagerUi.Card(ManagerUi.Field("Lô", _parcelPicker), 12));
-        _parcelPicker.SelectedIndexChanged += async (_, _) => await ReloadListAsync();
+        _parcelSelector = ManagerUi.SelectionField("Lô", _parcelLabel, SelectParcelAsync);
+        _filters.Children.Add(ManagerUi.Card(_parcelSelector, 12));
         SetFab(OpenAddFormAsync);
     }
 
@@ -42,9 +44,9 @@ public sealed class FarmDiseasePage : ManagerSubPage
         foreach (var garden in scope.Gardens)
             foreach (var parcel in garden.Parcels)
                 _parcels.Add((parcel.Id, $"{garden.Name} · {parcel.Name}"));
-        _parcelPicker.ItemsSource = _parcels.Select(item => item.Name).ToList();
         var index = selectedId.HasValue ? _parcels.FindIndex(item => item.Id == selectedId.Value) : -1;
-        _parcelPicker.SelectedIndex = index >= 0 ? index : (_parcels.Count > 0 ? 0 : -1);
+        _selectedParcelIndex = index >= 0 ? index : (_parcels.Count > 0 ? 0 : -1);
+        _parcelLabel.Text = _selectedParcelIndex >= 0 ? _parcels[_selectedParcelIndex].Name : "Chưa có lô";
 
         _diseases = overview.Diseases;
         _severities = overview.Severities;
@@ -59,9 +61,21 @@ public sealed class FarmDiseasePage : ManagerSubPage
         await ReloadListAsync();
     }
 
-    private int? SelectedParcelId => _parcelPicker.SelectedIndex >= 0 && _parcelPicker.SelectedIndex < _parcels.Count
-        ? _parcels[_parcelPicker.SelectedIndex].Id
+    private int? SelectedParcelId => _selectedParcelIndex >= 0 && _selectedParcelIndex < _parcels.Count
+        ? _parcels[_selectedParcelIndex].Id
         : null;
+
+    private async Task SelectParcelAsync()
+    {
+        if (_parcels.Count == 0) return;
+        var choice = await ManagerUi.ChooseAsync("Chọn lô", _parcels.Select(parcel => parcel.Name).ToList());
+        if (choice is null) return;
+        var index = _parcels.FindIndex(parcel => parcel.Name == choice);
+        if (index < 0 || index == _selectedParcelIndex) return;
+        _selectedParcelIndex = index;
+        _parcelLabel.Text = _parcels[index].Name;
+        await ReloadListAsync();
+    }
 
     private async Task ReloadListAsync()
     {
@@ -136,7 +150,7 @@ public sealed class FarmDiseasePage : ManagerSubPage
             await DisplayAlert("Chưa chọn lô", "Chọn lô cần ghi nhận bệnh.", "Đóng");
             return;
         }
-        await MobileThemeStyler.PushAsync(Navigation, new FarmDiseaseFormPage(_api, parcelId, _parcels[_parcelPicker.SelectedIndex].Name,
+        await MobileThemeStyler.PushAsync(Navigation, new FarmDiseaseFormPage(_api, parcelId, _parcels[_selectedParcelIndex].Name,
             _diseases, _severities, ReloadListAsync));
     }
 }
@@ -149,11 +163,13 @@ public sealed class FarmDiseaseFormPage : ManagerSubPage
     private readonly List<CodeOption> _diseases;
     private readonly List<CodeOption> _severities;
     private readonly Func<Task> _onSaved;
-    private readonly Picker _diseasePicker = new() { Title = "Chọn bệnh", FontSize = 14 };
-    private readonly Picker _severityPicker = new() { Title = "Mức độ", FontSize = 14 };
+    private readonly Label _diseaseLabel = ManagerUi.Body("", 14);
+    private readonly Label _severityLabel = ManagerUi.Body("", 14);
     private readonly DatePicker _detectedOn = new() { Format = "dd/MM/yyyy", FontSize = 14 };
     private readonly Entry _affected = new() { Placeholder = "Không bắt buộc", Keyboard = Keyboard.Numeric, FontSize = 14 };
     private readonly Editor _measures = new() { Placeholder = "Biện pháp đã làm (không bắt buộc)", AutoSize = EditorAutoSizeOption.TextChanges, FontSize = 14, MaxLength = 1000 };
+    private int _selectedDiseaseIndex = -1;
+    private int _selectedSeverityIndex = -1;
     private bool _built;
 
     public FarmDiseaseFormPage(FarmManagerApi api, int parcelId, string parcelName, List<CodeOption> diseases, List<CodeOption> severities, Func<Task> onSaved)
@@ -173,9 +189,11 @@ public sealed class FarmDiseaseFormPage : ManagerSubPage
         if (_built) return Task.CompletedTask;
         _built = true;
 
-        _diseasePicker.ItemsSource = _diseases.Select(item => item.Flag ? $"{item.Name} (rễ, củ)" : item.Name).ToList();
-        _severityPicker.ItemsSource = _severities.Select(item => item.Name).ToList();
-        _severityPicker.SelectedIndex = Math.Max(0, _severities.FindIndex(item => item.Code == "Medium"));
+        _selectedDiseaseIndex = -1;
+        _selectedSeverityIndex = _severities.FindIndex(item => item.Code == "Medium");
+        if (_selectedSeverityIndex < 0 && _severities.Count > 0) _selectedSeverityIndex = 0;
+        UpdateDiseaseLabel();
+        UpdateSeverityLabel();
         _detectedOn.MaximumDate = DateTime.Today;
         _detectedOn.Date = DateTime.Today;
 
@@ -189,8 +207,16 @@ public sealed class FarmDiseaseFormPage : ManagerSubPage
             Spacing = 12,
             Children =
             {
-                ManagerUi.Field("Bệnh", _diseasePicker, "Bệnh rễ, củ làm thiết bị tưới tự động của lô chuyển sang quy tắc \"Lô có bệnh\"."),
-                ManagerUi.Field("Mức độ", _severityPicker),
+                new VerticalStackLayout
+                {
+                    Spacing = 6,
+                    Children =
+                    {
+                        ManagerUi.SelectionField("Bệnh", _diseaseLabel, SelectDiseaseAsync),
+                        ManagerUi.Caption("Bệnh rễ, củ làm thiết bị tưới tự động của lô chuyển sang quy tắc \"Lô có bệnh\".", 11.5)
+                    }
+                },
+                ManagerUi.SelectionField("Mức độ", _severityLabel, SelectSeverityAsync),
                 dates,
                 ManagerUi.Field("Biện pháp", _measures)
             }
@@ -201,7 +227,7 @@ public sealed class FarmDiseaseFormPage : ManagerSubPage
 
     private async Task SaveAsync()
     {
-        if (_diseasePicker.SelectedIndex < 0 || _severityPicker.SelectedIndex < 0)
+        if (_selectedDiseaseIndex < 0 || _selectedSeverityIndex < 0)
         {
             await DisplayAlert("Thiếu thông tin", "Chọn bệnh và mức độ.", "Đóng");
             return;
@@ -219,8 +245,8 @@ public sealed class FarmDiseaseFormPage : ManagerSubPage
 
         var result = await _api.AddDiseaseAsync(_parcelId, new DiseaseRequest
         {
-            DiseaseCode = _diseases[_diseasePicker.SelectedIndex].Code,
-            Severity = _severities[_severityPicker.SelectedIndex].Code,
+            DiseaseCode = _diseases[_selectedDiseaseIndex].Code,
+            Severity = _severities[_selectedSeverityIndex].Code,
             DetectedOn = DateTime.SpecifyKind(_detectedOn.Date.Date, DateTimeKind.Unspecified),
             AffectedPlants = affected,
             Measures = string.IsNullOrWhiteSpace(_measures.Text) ? null : _measures.Text.Trim()
@@ -229,4 +255,36 @@ public sealed class FarmDiseaseFormPage : ManagerSubPage
         await Navigation.PopAsync();
         await _onSaved();
     }
+
+    private async Task SelectDiseaseAsync()
+    {
+        if (_diseases.Count == 0) return;
+        var labels = _diseases.Select(item => item.Flag ? $"{item.Name} (rễ, củ)" : item.Name).ToList();
+        var choice = await ManagerUi.ChooseAsync("Chọn bệnh", labels);
+        if (choice is null) return;
+        var index = labels.IndexOf(choice);
+        if (index < 0) return;
+        _selectedDiseaseIndex = index;
+        UpdateDiseaseLabel();
+    }
+
+    private async Task SelectSeverityAsync()
+    {
+        if (_severities.Count == 0) return;
+        var labels = _severities.Select(item => item.Name).ToList();
+        var choice = await ManagerUi.ChooseAsync("Mức độ", labels);
+        if (choice is null) return;
+        var index = labels.IndexOf(choice);
+        if (index < 0) return;
+        _selectedSeverityIndex = index;
+        UpdateSeverityLabel();
+    }
+
+    private void UpdateDiseaseLabel() => _diseaseLabel.Text = _selectedDiseaseIndex >= 0 && _selectedDiseaseIndex < _diseases.Count
+        ? (_diseases[_selectedDiseaseIndex].Flag ? $"{_diseases[_selectedDiseaseIndex].Name} (rễ, củ)" : _diseases[_selectedDiseaseIndex].Name)
+        : "Chọn bệnh";
+
+    private void UpdateSeverityLabel() => _severityLabel.Text = _selectedSeverityIndex >= 0 && _selectedSeverityIndex < _severities.Count
+        ? _severities[_selectedSeverityIndex].Name
+        : "Chọn mức độ";
 }

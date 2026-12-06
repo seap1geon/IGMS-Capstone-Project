@@ -1,5 +1,6 @@
 using IGMS.MobileApp.Models;
 using IGMS.MobileApp.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
@@ -11,6 +12,10 @@ public sealed class FarmGardenDetailPage : ContentPage
     private readonly VerticalStackLayout _parcelsContainer;
     private readonly RefreshView _refreshView;
     private readonly Label _locationLabel;
+    private readonly Dictionary<int, (Border Badge, Label Label)> _deviceStatusBadges = [];
+    private List<ParcelSummary> _visibleParcels = [];
+    private CancellationTokenSource? _connectivityRefreshCts;
+    private bool _isVisible;
     private bool _isPopping = false;
 
     public FarmGardenDetailPage(ManagementService management, GardenSummary garden)
@@ -169,6 +174,12 @@ public sealed class FarmGardenDetailPage : ContentPage
         // Sửa, xóa vườn trong menu "⋮" trên thanh tiêu đề; thêm lô bằng nút "+" nổi.
         ManagerUi.AddTrailing(topBar, ManagerUi.MoreButton(garden.Name, () =>
         [
+            new ManagerUi.MenuAction("Quản lý nông hộ", async () =>
+            {
+                var auth = IPlatformApplication.Current?.Services.GetRequiredService<AuthService>()
+                    ?? throw new InvalidOperationException("AuthService is not registered in the application services.");
+                await MobileThemeStyler.PushAsync(Navigation, new FarmStaffPage(FarmManagerApi.Resolve(auth), _garden.Id));
+            }),
             new ManagerUi.MenuAction("Sửa thông tin vườn", EditGardenAsync),
             new ManagerUi.MenuAction("Thêm lô vào vườn", AddParcelAsync),
             new ManagerUi.MenuAction("Xóa vườn", DeleteGardenAsync, Destructive: true)
@@ -208,7 +219,65 @@ public sealed class FarmGardenDetailPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _isVisible = true;
         await LoadParcelsAsync();
+        StartConnectivityRefresh();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _isVisible = false;
+        _connectivityRefreshCts?.Cancel();
+        _connectivityRefreshCts?.Dispose();
+        _connectivityRefreshCts = null;
+        base.OnDisappearing();
+    }
+
+    private void StartConnectivityRefresh()
+    {
+        if (!_isVisible || _connectivityRefreshCts is not null) return;
+        _connectivityRefreshCts = new CancellationTokenSource();
+        _ = RefreshConnectivityLoopAsync(_connectivityRefreshCts.Token);
+    }
+
+    private async Task RefreshConnectivityLoopAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+                if (_isVisible) await RefreshDeviceConnectivityAsync();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Stop polling when the garden detail page is no longer visible.
+        }
+    }
+
+    private async Task RefreshDeviceConnectivityAsync()
+    {
+        var devices = _visibleParcels.SelectMany(parcel => parcel.Devices).ToList();
+        if (devices.Count == 0) return;
+        try
+        {
+            await _management.RefreshDeviceConnectivityAsync(devices);
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                foreach (var device in devices)
+                {
+                    if (!_deviceStatusBadges.TryGetValue(device.Id, out var badge)) continue;
+                    badge.Label.Text = DeviceConnectivityText(device);
+                    badge.Label.TextColor = device.IsOnline ? Color.FromArgb("#2E7D32") : Colors.Red;
+                    badge.Badge.BackgroundColor = device.IsOnline ? Color.FromArgb("#F1F8E9") : Color.FromArgb("#FFEBEE");
+                }
+            });
+        }
+        catch (Exception)
+        {
+            // Keep the last known status if the periodic connectivity refresh fails.
+        }
     }
 
     private async Task LoadParcelsAsync()
@@ -217,7 +286,10 @@ public sealed class FarmGardenDetailPage : ContentPage
         try
         {
             var all = await _management.GetParcelsAsync();
+            await _management.RefreshDeviceConnectivityAsync(all.SelectMany(parcel => parcel.Devices));
             var parcels = all.Where(p => p.GardenId == _garden.Id || string.Equals(p.GardenName, _garden.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+            _visibleParcels = parcels;
+            _deviceStatusBadges.Clear();
 
             _parcelsContainer.Children.Clear();
             if (parcels.Count == 0)
@@ -249,6 +321,13 @@ public sealed class FarmGardenDetailPage : ContentPage
         }
     }
 
+    private static string DeviceConnectivityText(ManagedDevice device) => device.Status switch
+    {
+        "Pending" => "Chờ kích hoạt",
+        "Disabled" => "Ngừng sử dụng",
+        _ => device.IsOnline ? "Đang kết nối" : "Mất kết nối"
+    };
+
     private Border CreateParcelItemCard(ParcelSummary p)
     {
         var devicesLayout = new VerticalStackLayout { Spacing = 6 };
@@ -258,7 +337,13 @@ public sealed class FarmGardenDetailPage : ContentPage
             foreach (var d in p.Devices)
             {
                 var deviceName = new Label { Text = $"🔌 {d.DeviceCode} ({(d.DeviceType is "SensorNode" or "Sensor" or null or "" ? "Cảm biến" : d.DeviceType is "Actuator" or "ActuatorNode" ? "Bộ điều khiển" : d.DeviceType)})", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#1B5E20"), LineBreakMode = LineBreakMode.TailTruncation };
-                var deviceStatus = new Label { Text = d.Status switch { "Active" or "Online" => "Đang kết nối", "Pending" => "Chờ kết nối", "Disabled" => "Ngừng sử dụng", "Offline" or "Inactive" => "Mất kết nối", _ => d.Status }, FontSize = 11, TextColor = string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase) ? Color.FromArgb("#2E7D32") : Colors.Red, HorizontalOptions = LayoutOptions.End };
+                var deviceStatus = new Label
+                {
+                    Text = DeviceConnectivityText(d),
+                    FontSize = 11,
+                    TextColor = d.IsOnline ? Color.FromArgb("#2E7D32") : Colors.Red,
+                    HorizontalOptions = LayoutOptions.End
+                };
                 var deviceHeader = new Grid
                 {
                     ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
@@ -274,6 +359,7 @@ public sealed class FarmGardenDetailPage : ContentPage
                     Padding = new Thickness(10, 6),
                     Content = deviceHeader
                 };
+                _deviceStatusBadges[d.Id] = (devBadge, deviceStatus);
                 var tap = new TapGestureRecognizer();
                 tap.Tapped += async (_, _) =>
                 {
@@ -423,7 +509,7 @@ public sealed class FarmGardenDetailPage : ContentPage
 
         try
         {
-            await _management.DeleteGardenAsync(_garden.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa vườn…", () => _management.DeleteGardenAsync(_garden.Id));
             await DisplayAlert("Đã xóa", "Đã xóa vườn sâm thành công.", "OK");
             await SafeGoBackAsync();
         }
@@ -440,7 +526,7 @@ public sealed class FarmGardenDetailPage : ContentPage
 
         try
         {
-            await _management.DeleteParcelAsync(p.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa lô…", () => _management.DeleteParcelAsync(p.Id));
             await DisplayAlert("Đã xóa", "Đã xóa lô sâm thành công.", "OK");
             await LoadParcelsAsync();
         }

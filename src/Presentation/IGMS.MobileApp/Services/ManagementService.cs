@@ -34,11 +34,25 @@ public sealed class ManagementService(FarmerService api)
     public async Task<List<TelemetryReading>> GetLatestTelemetryAsync() =>
         (await api.GetForRoleAsync<List<LatestTelemetryWire>>("api/Telemetry/latest")).Select(item => item.ToReading()).ToList();
 
-    // Hiển thị 100 mốc gần nhất để màn hình chi tiết thiết bị không phải vẽ toàn bộ lịch sử.
+    public async Task RefreshDeviceConnectivityAsync(IEnumerable<ManagedDevice> devices)
+    {
+        var targets = devices.ToList();
+        if (targets.Count == 0) return;
+
+        var latestByDevice = (await GetLatestTelemetryAsync())
+            .GroupBy(reading => reading.DeviceId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.MaxBy(reading => reading.Timestamp)!.Timestamp,
+                StringComparer.OrdinalIgnoreCase);
+
+        foreach (var device in targets)
+            device.LastTelemetryUtc = latestByDevice.GetValueOrDefault(device.DeviceCode);
+    }
+
+    // Hiển thị 20 mốc gần nhất để màn hình chi tiết thiết bị luôn gọn và dễ cập nhật.
     public async Task<List<DeviceHistoryItem>> GetDeviceTelemetryHistoryAsync(string deviceCode)
     {
-        var items = await api.GetForRoleAsync<List<DeviceHistoryItem>>($"api/Telemetry/device/{Uri.EscapeDataString(deviceCode)}");
-        return items.OrderByDescending(item => item.Timestamp).Take(100).ToList();
+        var items = await api.GetForRoleAsync<List<DeviceHistoryItem>>($"api/Telemetry/device/{Uri.EscapeDataString(deviceCode)}?take=20");
+        return items.OrderByDescending(item => item.Timestamp).Take(20).ToList();
     }
 
     // Irrigation

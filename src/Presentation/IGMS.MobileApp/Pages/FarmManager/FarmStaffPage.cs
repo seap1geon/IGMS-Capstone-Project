@@ -7,24 +7,29 @@ namespace IGMS.MobileApp;
 public sealed class FarmStaffPage : ManagerSubPage
 {
     private readonly FarmManagerApi _api;
-    private readonly Picker _gardenPicker = new() { Title = "Chọn vườn", FontSize = 14 };
+    private readonly Label _gardenLabel = ManagerUi.Body("", 14);
+    private readonly Border _gardenSelector;
     private readonly VerticalStackLayout _filters = new() { Spacing = 10 };
     private readonly VerticalStackLayout _content = new() { Spacing = 12 };
     private List<ReportGardenOption> _gardens = [];
+    private int _selectedGardenIndex = -1;
+    private readonly int? _preselectedGardenId;
     private bool _ready;
 
-    public FarmStaffPage(FarmManagerApi api) : base("Nhân sự và phân công lô", "Farmer của vườn và lô được giao")
+    public FarmStaffPage(FarmManagerApi api, int? preselectedGardenId = null) : base("Nhân sự và phân công lô", "Farmer của vườn và lô được giao")
     {
         _api = api;
-        _filters.Children.Add(ManagerUi.Card(ManagerUi.Field("Vườn", _gardenPicker), 12));
-        _gardenPicker.SelectedIndexChanged += async (_, _) => await ReloadAsync();
-        // Nút "+" : thêm Farmer có sẵn hoặc mời tài khoản mới vào vườn đang chọn.
+        _preselectedGardenId = preselectedGardenId;
+        _gardenSelector = ManagerUi.SelectionField("Vườn", _gardenLabel, SelectGardenAsync);
+        _filters.Children.Add(ManagerUi.Card(_gardenSelector, 12));
         SetFab(() => SelectedGarden is not { } garden
             ? Task.CompletedTask
             : ManagerUi.ShowMenuAsync($"Thêm Farmer vào {garden.Name}",
             [
-                new ManagerUi.MenuAction("Thêm Farmer có sẵn", () => AddExistingFarmerAsync(garden.Id)),
-                new ManagerUi.MenuAction("Mời tài khoản mới qua email", () => InviteFarmerAsync(garden.Id))
+                new ManagerUi.MenuAction("Thêm Farmer có sẵn", () =>
+                    ManagerUi.PushAsync(new FarmStaffCandidatesPage(_api, garden.Id, garden.Name, ReloadAsync))),
+                new ManagerUi.MenuAction("Mời tài khoản mới qua email", () =>
+                    ManagerUi.PushAsync(new FarmStaffInvitePage(_api, garden.Id, garden.Name, ReloadAsync)))
             ]));
     }
 
@@ -35,9 +40,10 @@ public sealed class FarmStaffPage : ManagerSubPage
         _ready = false;
         var selectedId = SelectedGarden?.Id;
         _gardens = (await _api.GetReportScopeAsync()).Gardens;
-        _gardenPicker.ItemsSource = _gardens.Select(garden => garden.Name).ToList();
-        var index = selectedId.HasValue ? _gardens.FindIndex(garden => garden.Id == selectedId.Value) : -1;
-        _gardenPicker.SelectedIndex = index >= 0 ? index : (_gardens.Count > 0 ? 0 : -1);
+        var targetGardenId = selectedId ?? _preselectedGardenId;
+        var index = targetGardenId.HasValue ? _gardens.FindIndex(garden => garden.Id == targetGardenId.Value) : -1;
+        _selectedGardenIndex = index >= 0 ? index : (_gardens.Count > 0 ? 0 : -1);
+        _gardenLabel.Text = SelectedGarden?.Name ?? "Chưa có vườn";
 
         if (Body.Children.Count != 2 || Body.Children[0] != _filters)
         {
@@ -49,9 +55,21 @@ public sealed class FarmStaffPage : ManagerSubPage
         await ReloadAsync();
     }
 
-    private ReportGardenOption? SelectedGarden => _gardenPicker.SelectedIndex >= 0 && _gardenPicker.SelectedIndex < _gardens.Count
-        ? _gardens[_gardenPicker.SelectedIndex]
+    private ReportGardenOption? SelectedGarden => _selectedGardenIndex >= 0 && _selectedGardenIndex < _gardens.Count
+        ? _gardens[_selectedGardenIndex]
         : null;
+
+    private async Task SelectGardenAsync()
+    {
+        if (_gardens.Count == 0) return;
+        var choice = await ManagerUi.ChooseAsync("Chọn vườn", _gardens.Select(garden => garden.Name).ToList());
+        if (choice is null) return;
+        var index = _gardens.FindIndex(garden => garden.Name == choice);
+        if (index < 0 || index == _selectedGardenIndex) return;
+        _selectedGardenIndex = index;
+        _gardenLabel.Text = _gardens[index].Name;
+        await WorkspaceDialogs.RunWithLoadingAsync("Đang tải nhân sự…", ReloadAsync);
+    }
 
     private async Task ReloadAsync()
     {
@@ -124,9 +142,11 @@ public sealed class FarmStaffPage : ManagerSubPage
                             new ManagerUi.MenuAction("Gỡ khỏi vườn", async () =>
                             {
                                 if (!await DisplayAlert("Gỡ Farmer", $"Gỡ {farmer.FullName} khỏi vườn? Các lô đang giao sẽ được bỏ giao.", "Gỡ", "Hủy")) return;
-                                var result = await _api.RemoveFarmerAsync(gardenId, farmer.UserId);
+                                var result = await WorkspaceDialogs.RunWithLoadingAsync(
+                                    "Đang gỡ nông hộ…",
+                                    () => _api.RemoveFarmerAsync(gardenId, farmer.UserId));
                                 await ManagerUi.ShowResultAsync(result, "Đã gỡ Farmer.");
-                                await ReloadAsync();
+                                await WorkspaceDialogs.RunWithLoadingAsync("Đang tải nhân sự…", ReloadAsync);
                             }, Destructive: true)
                         ])),
                     ManagerUi.Caption(farmer.Email, 12),
@@ -143,7 +163,7 @@ public sealed class FarmStaffPage : ManagerSubPage
 
     private void RenderAssignments(List<ParcelWithAssignment> parcels, List<EligibleFarmerItem> eligible)
     {
-        _content.Children.Add(ManagerUi.SectionLabel($"Phân công lô ({parcels.Count}) · chạm để giao Farmer"));
+        _content.Children.Add(ManagerUi.SectionLabel($"Phân công lô ({parcels.Count}) · chạm để quản lý phân công"));
         if (parcels.Count == 0)
         {
             _content.Children.Add(ManagerUi.Empty("Vườn chưa có lô", "Tạo lô sâm ở tab Lô trước khi giao cho Farmer."));
@@ -182,57 +202,9 @@ public sealed class FarmStaffPage : ManagerSubPage
 
     private async Task ChangeAssignmentAsync(ParcelWithAssignment parcel, ParcelAssignmentItem? current, List<EligibleFarmerItem> eligible)
     {
-        if (eligible.Count == 0 && current == null)
-        {
-            await DisplayAlert("Chưa có Farmer", "Vườn chưa có Farmer đang hoạt động để giao lô.", "Đóng");
-            return;
-        }
-
-        var names = eligible.Select(farmer => farmer.Name).ToList();
-        var choice = await ManagerUi.ChooseAsync($"Giao lô {parcel.Name} cho", names, current == null ? null : "Bỏ giao lô");
-        if (choice == null) return;
-
-        string? farmerId = null;
-        if (choice != "Bỏ giao lô")
-        {
-            var index = names.IndexOf(choice);
-            if (index < 0) return;
-            farmerId = eligible[index].Id;
-        }
-
-        await _api.SetParcelFarmerAsync(parcel.Id, farmerId, current?.Id);
-        await DisplayAlert("Đã lưu", farmerId == null ? $"Đã bỏ giao lô {parcel.Name}." : $"Đã giao lô {parcel.Name} cho {choice}.", "Đóng");
-        await ReloadAsync();
-    }
-
-    private async Task AddExistingFarmerAsync(int gardenId)
-    {
-        var search = await DisplayPromptAsync("Thêm Farmer", "Tìm theo tên hoặc email (để trống để xem tất cả).", "Tìm", "Hủy", maxLength: 100);
-        if (search == null) return;
-        var candidates = (await _api.GetFarmerCandidatesAsync(gardenId, search)).Where(candidate => candidate.Available).ToList();
-        if (candidates.Count == 0)
-        {
-            await DisplayAlert("Không có tài khoản phù hợp", "Không tìm thấy Farmer chưa thuộc vườn nào. Hãy mời tài khoản mới.", "Đóng");
-            return;
-        }
-
-        var labels = candidates.Select(candidate => $"{candidate.FullName} ({candidate.Email})").ToList();
-        var choice = await ManagerUi.ChooseAsync("Chọn Farmer", labels);
-        if (choice == null) return;
-        var picked = candidates[labels.IndexOf(choice)];
-        var result = await _api.AddFarmerAsync(gardenId, picked.UserId);
-        await ManagerUi.ShowResultAsync(result, $"Đã thêm {picked.FullName} vào vườn.");
-        await ReloadAsync();
-    }
-
-    private async Task InviteFarmerAsync(int gardenId)
-    {
-        var name = await DisplayPromptAsync("Mời Farmer", "Họ và tên", "Tiếp", "Hủy", maxLength: 200);
-        if (string.IsNullOrWhiteSpace(name)) return;
-        var email = await DisplayPromptAsync("Mời Farmer", "Email nhận lời mời", "Gửi lời mời", "Hủy", maxLength: 256, keyboard: Keyboard.Email);
-        if (string.IsNullOrWhiteSpace(email)) return;
-        var result = await _api.InviteFarmerAsync(gardenId, name.Trim(), email.Trim());
-        await ManagerUi.ShowResultAsync(result, $"Đã gửi lời mời tới {email.Trim()}.");
-        await ReloadAsync();
+        var garden = SelectedGarden;
+        if (garden is null) return;
+        await MobileThemeStyler.PushAsync(Navigation,
+            new FarmParcelAssignmentPage(_api, garden.Id, garden.Name, parcel, current, eligible, ReloadAsync));
     }
 }
