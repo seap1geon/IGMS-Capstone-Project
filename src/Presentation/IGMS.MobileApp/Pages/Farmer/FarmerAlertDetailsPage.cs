@@ -21,7 +21,7 @@ public sealed class FarmerAlertDetailsPage : FarmerSubPage
         Func<Task>? resolve = null,
         Func<Task>? snooze = null,
         Func<Task>? reopen = null)
-        : base("Chi tiết cảnh báo", "Thông tin sự cố và thao tác")
+        : base("Chi tiết cảnh báo", "Thông tin sự cố và thao tác", "⚠️")
     {
         _resolve = resolve;
         _snooze = snooze;
@@ -30,7 +30,7 @@ public sealed class FarmerAlertDetailsPage : FarmerSubPage
         PageBody.Children.Add(FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 7,
-            Children = { FarmerUi.Label(title, 17, FarmerUi.Text, FontAttributes.Bold), FarmerUi.Label(message, 13, FarmerUi.Muted) }
+            Children = { FarmerUi.Label($"⚠️ {title}", 17, FarmerUi.Text, FontAttributes.Bold), FarmerUi.Label(message, 13, FarmerUi.Muted) }
         }, padding: 14));
 
         var statusRow = new Grid
@@ -51,8 +51,8 @@ public sealed class FarmerAlertDetailsPage : FarmerSubPage
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
             ColumnSpacing = 9
         };
-        facts.Add(Field("THIẾT BỊ", device), 0, 0);
-        facts.Add(Field("SỐ LẦN GHI NHẬN", history.Count.ToString()), 1, 0);
+        facts.Add(Field("📡 THIẾT BỊ", device), 0, 0);
+        facts.Add(Field("🧾 SỐ LẦN GHI NHẬN", history.Count.ToString()), 1, 0);
         PageBody.Children.Add(facts);
         PageBody.Children.Add(Field("THỜI GIAN", dateText));
 
@@ -61,12 +61,12 @@ public sealed class FarmerAlertDetailsPage : FarmerSubPage
         PageBody.Children.Add(FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 8,
-            Children = { FarmerUi.Label("LỊCH SỬ", 11, FarmerUi.Muted, FontAttributes.Bold), historyList }
+            Children = { FarmerUi.Label("🕒 LỊCH SỬ", 11, FarmerUi.Muted, FontAttributes.Bold), historyList }
         }, padding: 12));
         PageBody.Children.Add(FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 6,
-            Children = { FarmerUi.Label("GỢI Ý KHẮC PHỤC", 11, FarmerUi.GreenDark, FontAttributes.Bold), FarmerUi.Label(recommendation, 13, FarmerUi.Text) }
+            Children = { FarmerUi.Label("🛠️ GỢI Ý KHẮC PHỤC", 11, FarmerUi.GreenDark, FontAttributes.Bold), FarmerUi.Label(recommendation, 13, FarmerUi.Text) }
         }, FarmerUi.GreenSoft, 12));
 
         var actionGrid = new Grid { ColumnSpacing = 8 };

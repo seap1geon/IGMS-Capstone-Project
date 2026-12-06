@@ -7,16 +7,19 @@ namespace IGMS.MobileApp;
 public sealed class FarmParcelsPage : ContentView
 {
     private readonly ManagementService _management;
+    private readonly FarmManagerApi _api;
     private readonly RefreshView _refreshView;
     private readonly VerticalStackLayout _listContainer;
-    private readonly Picker _gardenFilterPicker;
+    private readonly OptionSelector _gardenFilterPicker;
     private List<ParcelSummary> _allParcels = [];
     private List<GardenSummary> _gardens = [];
+    private readonly Dictionary<int, (Border Badge, Label Label)> _deviceStatusBadges = [];
     private bool _isNavigating = false;
 
-    public FarmParcelsPage(ManagementService management)
+    public FarmParcelsPage(ManagementService management, FarmManagerApi api)
     {
         _management = management;
+        _api = api;
         BackgroundColor = Color.FromArgb("#F6F9F6");
 
         var titleStack = new VerticalStackLayout
@@ -54,13 +57,14 @@ public sealed class FarmParcelsPage : ContentView
             Children = { titleStack }
         };
 
-        _gardenFilterPicker = new Picker
+        _gardenFilterPicker = new OptionSelector
         {
             Title = "Lọc hiển thị theo vườn sâm",
             TextColor = Color.FromArgb("#1B5E20"),
             TitleColor = Colors.Gray,
             BackgroundColor = Colors.White
         };
+        _gardenFilterPicker.Borderless = true;
         _gardenFilterPicker.SelectedIndexChanged += (_, _) => RenderGroupedParcels();
 
         var filterBorder = new Border
@@ -98,6 +102,28 @@ public sealed class FarmParcelsPage : ContentView
         await LoadDataAsync();
     }
 
+    public async Task RefreshConnectivityAsync()
+    {
+        var devices = _allParcels.SelectMany(parcel => parcel.Devices).ToList();
+        if (devices.Count == 0) return;
+        try
+        {
+            await _management.RefreshDeviceConnectivityAsync(devices);
+            foreach (var device in devices)
+            {
+                if (!_deviceStatusBadges.TryGetValue(device.Id, out var badge)) continue;
+                var isOnline = device.IsOnline;
+                badge.Label.Text = isOnline ? "● Trực tuyến" : "○ Mất kết nối";
+                badge.Label.TextColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
+                badge.Badge.BackgroundColor = isOnline ? Color.FromArgb("#F1F8E9") : Color.FromArgb("#FFEBEE");
+            }
+        }
+        catch (Exception)
+        {
+            // Keep the last known status if the periodic connectivity refresh fails.
+        }
+    }
+
     private async Task LoadDataAsync()
     {
         _refreshView.IsRefreshing = true;
@@ -105,6 +131,7 @@ public sealed class FarmParcelsPage : ContentView
         {
             _gardens = await _management.GetGardensAsync();
             _allParcels = await _management.GetParcelsAsync();
+            await _management.RefreshDeviceConnectivityAsync(_allParcels.SelectMany(parcel => parcel.Devices));
 
             _gardenFilterPicker.Items.Clear();
             _gardenFilterPicker.Items.Add("Tất cả các vườn sâm");
@@ -134,6 +161,7 @@ public sealed class FarmParcelsPage : ContentView
 
     private void RenderGroupedParcels()
     {
+        _deviceStatusBadges.Clear();
         _listContainer.Children.Clear();
         var selectedIdx = _gardenFilterPicker.SelectedIndex;
         var filtered = (selectedIdx > 0 && selectedIdx - 1 < _gardens.Count)
@@ -275,7 +303,16 @@ public sealed class FarmParcelsPage : ContentView
 
             foreach (var dev in parcel.Devices)
             {
-                var isOnline = string.Equals(dev.Status, "Active", StringComparison.OrdinalIgnoreCase);
+                var isOnline = dev.IsOnline;
+                var deviceStatusLabel = new Label
+                {
+                    Text = isOnline ? "● Trực tuyến" : "○ Mất kết nối",
+                    FontSize = 11,
+                    FontAttributes = FontAttributes.Bold,
+                    TextColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828"),
+                    HorizontalOptions = LayoutOptions.End,
+                    VerticalOptions = LayoutOptions.Center
+                };
                 var devBadge = new Border
                 {
                     Stroke = Color.FromArgb("#C8E6C9"),
@@ -300,18 +337,11 @@ public sealed class FarmParcelsPage : ContentView
                                 TextColor = Color.FromArgb("#1B5E20"),
                                 VerticalOptions = LayoutOptions.Center
                             },
-                            new Label
-                            {
-                                Text = isOnline ? "● Hoạt động" : "○ Ngoại tuyến",
-                                FontSize = 11,
-                                FontAttributes = FontAttributes.Bold,
-                                TextColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828"),
-                                HorizontalOptions = LayoutOptions.End,
-                                VerticalOptions = LayoutOptions.Center
-                            }
+                            deviceStatusLabel
                         }
                     }
                 };
+                _deviceStatusBadges[dev.Id] = (devBadge, deviceStatusLabel);
                 var deviceBadgeGrid = (Grid)devBadge.Content!;
                 deviceBadgeGrid.SetColumn(deviceBadgeGrid.Children[1], 1);
 
@@ -357,6 +387,7 @@ public sealed class FarmParcelsPage : ContentView
                 },
                 ManagerUi.MoreButton(parcel.Name, () =>
                 [
+                    new ManagerUi.MenuAction("Hồ sơ khí hậu & lịch sử", () => ManagerUi.PushAsync(new FarmParcelClimatePage(_api, parcel))),
                     new ManagerUi.MenuAction("Sửa thông tin lô", () => EditParcelAsync(parcel)),
                     new ManagerUi.MenuAction("Xóa lô", () => DeleteParcelAsync(parcel), Destructive: true)
                 ])
@@ -506,9 +537,12 @@ public sealed class FarmParcelsPage : ContentView
 
         try
         {
-            await _management.DeleteParcelAsync(p.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa lô…", async () =>
+            {
+                await _management.DeleteParcelAsync(p.Id);
+                await LoadDataAsync();
+            });
             await page.DisplayAlert("Đã xóa", "Đã xóa lô sâm thành công.", "OK");
-            await LoadDataAsync();
         }
         catch (Exception ex)
         {

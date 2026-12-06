@@ -18,6 +18,7 @@ public sealed class FarmIrrigationPage : ContentView
     private readonly SegmentedControl _sections = new(Sections);
     private readonly VerticalStackLayout _content = new() { Spacing = 12 };
     private readonly Dictionary<string, Label> _commandLabels = new();
+    private readonly Dictionary<string, DeviceTelemetryLabels> _telemetryLabels = new(StringComparer.OrdinalIgnoreCase);
     private readonly Button _fab;
 
     private IrrigationOverviewModel? _overview;
@@ -68,6 +69,33 @@ public sealed class FarmIrrigationPage : ContentView
 
     public Task RefreshDataAsync() => LoadDataAsync();
 
+    public async Task RefreshLiveReadingsAsync()
+    {
+        if (_sections.SelectedIndex != 0) return;
+        try
+        {
+            var readings = await _api.GetLatestTelemetryAsync();
+            _latest = readings
+                .GroupBy(reading => reading.DeviceId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.OrderByDescending(reading => reading.Timestamp).First(), StringComparer.OrdinalIgnoreCase);
+
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                foreach (var (deviceCode, labels) in _telemetryLabels)
+                {
+                    _latest.TryGetValue(deviceCode, out var reading);
+                    labels.Soil.Text = reading is null ? "--" : $"{ManagerUi.Number(reading.SoilMoisture)}%";
+                    labels.Temperature.Text = reading is null ? "--" : $"{ManagerUi.Number(reading.AirTemp)}°C";
+                    labels.Updated.Text = reading is null ? "Chưa có" : ManagerUi.LocalTime(reading.Timestamp, "HH:mm");
+                }
+            });
+        }
+        catch (Exception)
+        {
+            // Keep the last values visible if the periodic request briefly fails.
+        }
+    }
+
     private async Task LoadDataAsync()
     {
         if (_loading) return;
@@ -115,6 +143,7 @@ public sealed class FarmIrrigationPage : ContentView
     {
         _content.Children.Clear();
         _commandLabels.Clear();
+        _telemetryLabels.Clear();
         _fab.IsVisible = _sections.SelectedIndex == 1 && _overview != null;
         if (_overview == null) return;
         switch (_sections.SelectedIndex)
@@ -182,7 +211,8 @@ public sealed class FarmIrrigationPage : ContentView
     {
         var chips = new List<View>
         {
-            ManagerUi.Chip(DeviceStatusText(device.Status), device.Status == "Active" ? ManagerUi.Tone.Ok : ManagerUi.Tone.Gray),
+            ManagerUi.Chip(IsDeviceOnline(device.DeviceCode) ? "Trực tuyến" : "Mất kết nối",
+                IsDeviceOnline(device.DeviceCode) ? ManagerUi.Tone.Ok : ManagerUi.Tone.Danger),
             device.RuleId == null
                 ? ManagerUi.Chip("Chưa có quy tắc", ManagerUi.Tone.Gray)
                 : ManagerUi.Chip(device.IsAuto ? "Tự động theo giai đoạn" : "Quy tắc tùy chỉnh", device.RuleEnabled ? ManagerUi.Tone.Info : ManagerUi.Tone.Gray)
@@ -207,10 +237,20 @@ public sealed class FarmIrrigationPage : ContentView
         };
 
         _latest.TryGetValue(device.DeviceCode, out var reading);
-        stack.Children.Add(ManagerUi.StatRow(
-            ("Độ ẩm đất", reading == null ? "--" : $"{ManagerUi.Number(reading.SoilMoisture)}%"),
-            ("Nhiệt độ", reading == null ? "--" : $"{ManagerUi.Number(reading.AirTemp)}°C"),
-            ("Cập nhật", reading == null ? "Chưa có" : ManagerUi.LocalTime(reading.Timestamp, "HH:mm"))));
+        var telemetryLabels = new DeviceTelemetryLabels(
+            ReadingValue(reading == null ? "--" : $"{ManagerUi.Number(reading.SoilMoisture)}%"),
+            ReadingValue(reading == null ? "--" : $"{ManagerUi.Number(reading.AirTemp)}°C"),
+            ReadingValue(reading == null ? "Chưa có" : ManagerUi.LocalTime(reading.Timestamp, "HH:mm")));
+        _telemetryLabels[device.DeviceCode] = telemetryLabels;
+        var telemetryRow = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+            ColumnSpacing = 8
+        };
+        telemetryRow.Add(ReadingStat("💧 Độ ẩm đất", telemetryLabels.Soil), 0, 0);
+        telemetryRow.Add(ReadingStat("🌡️ Nhiệt độ", telemetryLabels.Temperature), 1, 0);
+        telemetryRow.Add(ReadingStat("⟳ Cập nhật", telemetryLabels.Updated), 2, 0);
+        stack.Children.Add(telemetryRow);
 
         if (device.RuleName != null)
             stack.Children.Add(ManagerUi.Caption($"Quy tắc: {device.RuleName}{(device.RuleEnabled ? "" : " (đang tạm dừng)")}", 12));
@@ -236,6 +276,23 @@ public sealed class FarmIrrigationPage : ContentView
         stack.Children.Add(buttons);
         return ManagerUi.Card(stack);
     }
+
+    private static Label ReadingValue(string text) => new()
+    {
+        Text = text,
+        FontSize = 14,
+        FontAttributes = FontAttributes.Bold,
+        TextColor = ManagerUi.Text,
+        LineBreakMode = LineBreakMode.TailTruncation
+    };
+
+    private static View ReadingStat(string caption, Label value) => new VerticalStackLayout
+    {
+        Spacing = 1,
+        Children = { ManagerUi.Caption(caption, 10.5), value }
+    };
+
+    private sealed record DeviceTelemetryLabels(Label Soil, Label Temperature, Label Updated);
 
     private async Task StartAsync(IrrigationDeviceItem device, IrrigationOverviewModel overview)
     {
@@ -633,15 +690,9 @@ public sealed class FarmIrrigationPage : ContentView
         };
     }
 
-    public static string DeviceStatusText(string status) => status switch
-    {
-        "Active" => "Đang hoạt động",
-        "Pending" => "Chờ kết nối",
-        "Inactive" => "Mất kết nối",
-        "Maintenance" => "Bảo trì",
-        "Disabled" => "Đã tắt",
-        _ => status
-    };
+    private bool IsDeviceOnline(string deviceCode) =>
+        _latest.TryGetValue(deviceCode, out var reading)
+        && reading.Timestamp.ToUniversalTime() >= DateTime.UtcNow.AddMinutes(-15);
 
     private static string CommandStatusText(string status) => status switch
     {

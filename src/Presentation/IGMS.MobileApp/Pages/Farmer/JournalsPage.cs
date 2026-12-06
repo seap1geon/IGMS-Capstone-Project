@@ -17,7 +17,7 @@ public sealed class JournalsPage : WorkspaceTabView
         _farmerService = farmerService;
         BackgroundColor = FarmerUi.Surface;
         SummaryLabel = FarmerUi.Label("Ghi lại công việc thực địa", 13, FarmerUi.Muted);
-        var add = new Button { Text = "+ Thêm", BackgroundColor = FarmerUi.Green, TextColor = Colors.White, CornerRadius = 10 };
+        var add = new Button { Text = "+  Thêm ghi chép", BackgroundColor = FarmerUi.Green, TextColor = Colors.White, CornerRadius = 10, HeightRequest = 40, Padding = new Thickness(12, 0) };
         add.Clicked += OnCreateClicked;
         JournalsList = new CollectionView
         {
@@ -31,7 +31,7 @@ public sealed class JournalsPage : WorkspaceTabView
             Spacing = 14, Padding = new Thickness(20, 18, 20, 16),
             Children =
             {
-                new VerticalStackLayout { Spacing = 3, Children = { new Label { Text = "NHẬT KÝ CANH TÁC", FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark }, SummaryLabel } },
+                new VerticalStackLayout { Spacing = 3, Children = { new Label { Text = "📝 NHẬT KÝ CANH TÁC", FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark }, SummaryLabel } },
                 new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 10,
                     Children = { FarmerUi.Card(FarmerUi.Label("Ghi nhanh hoạt động, quan sát và việc đã thực hiện tại vườn.", 13, Color.FromArgb("#315747")), Color.FromArgb("#B6E2CE"), 13), add } }
             }
@@ -55,9 +55,10 @@ public sealed class JournalsPage : WorkspaceTabView
         var date = FarmerUi.Label("", 12, FarmerUi.Muted); date.SetBinding(Label.TextProperty, new Binding(nameof(FarmerJournal.EntryDate), stringFormat: "Thực hiện lúc {0:dd/MM/yyyy HH:mm}"));
         var edit = new Button { Text = "Chỉnh sửa", BackgroundColor = FarmerUi.GreenSoft, TextColor = FarmerUi.GreenDark, CornerRadius = 10 }; edit.Clicked += OnEditClicked; edit.SetBinding(Button.CommandParameterProperty, nameof(FarmerJournal.Id));
         var delete = new Button { Text = "Xóa", BackgroundColor = Color.FromArgb("#FCE9E7"), TextColor = Color.FromArgb("#B3261E"), CornerRadius = 10 }; delete.Clicked += OnDeleteClicked; delete.SetBinding(Button.CommandParameterProperty, nameof(FarmerJournal.Id));
-        var title = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, Children = { activity, dateShort } }; Grid.SetColumn(dateShort, 1);
+        var activityTitle = new HorizontalStackLayout { Spacing = 6, Children = { FarmerUi.Label("🌱", 15), activity } };
+        var title = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, Children = { activityTitle, dateShort } }; Grid.SetColumn(dateShort, 1);
         var actions = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, ColumnSpacing = 10, Children = { edit, delete } }; Grid.SetColumn(delete, 1);
-        var card = FarmerUi.Card(new VerticalStackLayout { Spacing = 7, Children = { title, notes, date, actions } }, padding: 16);
+        var card = FarmerUi.Card(new VerticalStackLayout { Spacing = 7, Children = { title, notes, date, actions } }, padding: 12);
         card.Margin = new Thickness(20, 0);
         return card;
     }
@@ -82,7 +83,15 @@ public sealed class JournalsPage : WorkspaceTabView
     {
         var id = Convert.ToInt64(((Button)sender!).CommandParameter);
         if (!await WorkspaceDialogs.DisplayAlertAsync("Xóa ghi chép", "Bạn muốn xóa ghi chép này?", "Xóa", "Hủy")) return;
-        try { await _farmerService.DeleteJournalAsync(id); await LoadAsync(); } catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Không thể xóa", ex.Message, "Đóng"); }
+        try
+        {
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa ghi chép…", async () =>
+            {
+                await _farmerService.DeleteJournalAsync(id);
+                await LoadAsync();
+            });
+        }
+        catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Không thể xóa", ex.Message, "Đóng"); }
     }
 }
 

@@ -16,19 +16,22 @@ public sealed class FarmReportsPage : ManagerSubPage
 
     private readonly FarmManagerApi _api;
     private readonly SegmentedControl _period = new(Periods.Select(item => item.Label).ToList(), 1);
-    private readonly Picker _scopePicker = new() { Title = "Phạm vi", FontSize = 14 };
+    private readonly Border _scopeSelector;
+    private readonly Label _scopeLabel = ManagerUi.Body("", 14);
     private readonly VerticalStackLayout _filters = new() { Spacing = 10 };
     private readonly VerticalStackLayout _result = new() { Spacing = 12 };
     private readonly List<(string Name, int? GardenId, int? ParcelId)> _scopes = [];
+    private int _selectedScopeIndex;
     private bool _ready;
 
     public FarmReportsPage(FarmManagerApi api) : base("Báo cáo vi khí hậu", "Độ ẩm, nhiệt độ, tưới và cảnh báo")
     {
         _api = api;
-        _filters.Children.Add(ManagerUi.Card(ManagerUi.Field("Phạm vi báo cáo", _scopePicker), 12));
+        _scopeSelector = WorkspaceDialogs.CreateSelectionField("Phạm vi báo cáo", _scopeLabel, SelectScopeAsync);
+        _filters.Children.Add(ManagerUi.Card(_scopeSelector, 12));
         _filters.Children.Add(_period);
-        _period.SelectionChanged += async (_, _) => await ReloadAsync();
-        _scopePicker.SelectedIndexChanged += async (_, _) => await ReloadAsync();
+        _period.SelectionChanged += async (_, _) =>
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải báo cáo…", ReloadAsync);
     }
 
     protected override bool ReloadOnAppearing => false;
@@ -45,8 +48,8 @@ public sealed class FarmReportsPage : ManagerSubPage
             foreach (var parcel in garden.Parcels)
                 _scopes.Add(($"{garden.Name} · {parcel.Name}", garden.Id, parcel.Id));
         }
-        _scopePicker.ItemsSource = _scopes.Select(item => item.Name).ToList();
-        if (_scopePicker.SelectedIndex < 0 || _scopePicker.SelectedIndex >= _scopes.Count) _scopePicker.SelectedIndex = 0;
+        if (_selectedScopeIndex < 0 || _selectedScopeIndex >= _scopes.Count) _selectedScopeIndex = 0;
+        _scopeLabel.Text = _scopes[_selectedScopeIndex].Name;
 
         if (Body.Children.Count != 2 || Body.Children[0] != _filters)
         {
@@ -60,11 +63,11 @@ public sealed class FarmReportsPage : ManagerSubPage
 
     private async Task ReloadAsync()
     {
-        if (!_ready || _scopePicker.SelectedIndex < 0) return;
+        if (!_ready || _scopes.Count == 0) return;
         _result.Children.Clear();
         _result.Children.Add(new ActivityIndicator { IsRunning = true, Color = ManagerUi.Primary, HeightRequest = 32 });
 
-        var (_, gardenId, parcelId) = _scopes[_scopePicker.SelectedIndex];
+        var (_, gardenId, parcelId) = _scopes[_selectedScopeIndex];
         var to = DateTime.UtcNow;
         var from = to - Periods[_period.SelectedIndex].Span;
         try
@@ -82,6 +85,20 @@ public sealed class FarmReportsPage : ManagerSubPage
             _result.Children.Clear();
             _result.Children.Add(ManagerUi.Empty("Không tải được báo cáo", exception.Message));
         }
+    }
+
+    private async Task SelectScopeAsync()
+    {
+        if (!_ready || _scopes.Count == 0) return;
+        var choice = await ManagerUi.ChooseAsync("Phạm vi", _scopes.Select(scope => scope.Name).ToList());
+        if (choice is null) return;
+
+        var selectedIndex = _scopes.FindIndex(scope => scope.Name == choice);
+        if (selectedIndex < 0 || selectedIndex == _selectedScopeIndex) return;
+
+        _selectedScopeIndex = selectedIndex;
+        _scopeLabel.Text = _scopes[_selectedScopeIndex].Name;
+        await ReloadAsync();
     }
 
     private void RenderSummary(ReportSummaryModel s)

@@ -15,10 +15,10 @@ public sealed class FarmDeviceIrrigationPage : ManagerSubPage
     private readonly Func<Task> _onSaved;
 
     private readonly SegmentedControl _mode;
-    private readonly Picker _parcelType = new() { Title = "Loại lô", FontSize = 14 };
+    private readonly OptionSelector _parcelType = new() { Title = "Loại lô", FontSize = 14 };
     private readonly Switch _hasPlantedOn = new();
     private readonly DatePicker _plantedOn = new() { Format = "dd/MM/yyyy", FontSize = 14 };
-    private readonly Picker _rulePicker = new() { Title = "Chọn quy tắc tùy chỉnh", FontSize = 14 };
+    private readonly OptionSelector _rulePicker = new() { Title = "Chọn quy tắc tùy chỉnh", FontSize = 14 };
     private readonly VerticalStackLayout _manualSection = new() { Spacing = 8 };
     private List<IrrigationRuleItem> _customRules = [];
     private bool _built;
@@ -31,6 +31,8 @@ public sealed class FarmDeviceIrrigationPage : ManagerSubPage
         _device = device;
         _onSaved = onSaved;
         _mode = new SegmentedControl(["Tự động theo giai đoạn", "Quy tắc tùy chỉnh"], device.IsAuto || device.RuleId == null ? 0 : 1);
+        _parcelType.Borderless = true;
+        _rulePicker.Borderless = true;
     }
 
     protected override bool ReloadOnAppearing => false;

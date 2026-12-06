@@ -9,8 +9,8 @@ public sealed class AdminInvitePage : ContentPage
     private readonly ManagementService _management;
     private readonly Entry _name = new() { Placeholder = "Họ và tên", BackgroundColor = Color.FromArgb("#F6F9F6") };
     private readonly Entry _email = new() { Placeholder = "Email", Keyboard = Keyboard.Email, BackgroundColor = Color.FromArgb("#F6F9F6") };
-    private readonly Picker _role = new() { Title = "Chọn vai trò", BackgroundColor = Color.FromArgb("#F6F9F6") };
-    private readonly Picker _garden = new() { Title = "Gán vườn (không bắt buộc)", BackgroundColor = Color.FromArgb("#F6F9F6") };
+    private readonly OptionSelector _role = new() { Title = "Chọn vai trò", BackgroundColor = Color.FromArgb("#F6F9F6") };
+    private readonly OptionSelector _garden = new() { Title = "Gán vườn (không bắt buộc)", BackgroundColor = Color.FromArgb("#F6F9F6") };
     private readonly Label _status = new() { FontSize = 13, TextColor = Color.FromArgb("#66756B"), IsVisible = false };
     private readonly ActivityIndicator _loading = new() { Color = Color.FromArgb("#2E7D32"), IsRunning = false, IsVisible = false };
     private readonly Button _submit = new() { Text = "Gửi lời mời", BackgroundColor = Color.FromArgb("#2E7D32"), TextColor = Colors.White, CornerRadius = 10, FontAttributes = FontAttributes.Bold };
@@ -26,7 +26,9 @@ public sealed class AdminInvitePage : ContentPage
         BackgroundColor = Color.FromArgb("#F6F9F6");
         NavigationPage.SetHasNavigationBar(this, false);
         _role.ItemsSource = new List<string> { "SystemAdmin", "FarmManager", "Farmer" };
+        _role.Borderless = true;
         _garden.ItemsSource = gardens.ToList();
+        _garden.Borderless = true;
         _garden.ItemDisplayBinding = new Binding("Name");
         var gardenField = Field("VƯỜN CỦA NÔNG HỘ · CHỈ DÀNH CHO FARMER", _garden);
         gardenField.IsVisible = false;
@@ -146,9 +148,10 @@ public sealed class AdminInvitePage : ContentPage
         _status.IsVisible = false;
         try
         {
-            var result = await _management.InviteUserAsync(new RegisterUserRequest(
-                _email.Text.Trim(), _name.Text.Trim(), role,
-                role == "Farmer" ? (_garden.SelectedItem as GardenSummary)?.Id : null));
+            var result = await WorkspaceDialogs.RunWithLoadingAsync("Đang gửi lời mời…", () =>
+                _management.InviteUserAsync(new RegisterUserRequest(
+                    _email.Text.Trim(), _name.Text.Trim(), role,
+                    role == "Farmer" ? (_garden.SelectedItem as GardenSummary)?.Id : null)));
             _pendingUserId = result.UserId;
             _succeeded = true;
             _submit.Text = "Hoàn tất";
@@ -175,7 +178,9 @@ public sealed class AdminInvitePage : ContentPage
         _loading.IsVisible = _loading.IsRunning = true;
         try
         {
-            var result = await _management.ResendInvitationAsync(_pendingUserId);
+            var result = await WorkspaceDialogs.RunWithLoadingAsync(
+                "Đang gửi lại lời mời…",
+                () => _management.ResendInvitationAsync(_pendingUserId));
             SetStatus(result.Message, result.EmailSent ? Color.FromArgb("#1B5E20") : Color.FromArgb("#A04B00"));
         }
         catch (Exception ex)

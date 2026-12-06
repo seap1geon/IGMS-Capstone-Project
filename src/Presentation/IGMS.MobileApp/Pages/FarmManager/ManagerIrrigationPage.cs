@@ -7,8 +7,8 @@ public sealed class ManagerIrrigationPage : ContentPage
 {
     private readonly ManagementService _management;
     private readonly FarmerService _api;
-    private readonly Picker _gardenPicker = new() { Title = "Chọn vườn" };
-    private readonly Picker _devicePicker = new() { Title = "Chọn thiết bị" };
+    private readonly OptionSelector _gardenPicker = new() { Title = "Chọn vườn" };
+    private readonly OptionSelector _devicePicker = new() { Title = "Chọn thiết bị" };
     private List<GardenSummary> _gardens = [];
     private List<ManagedDevice> _devices = [];
 

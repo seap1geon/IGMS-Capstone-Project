@@ -1,5 +1,6 @@
 using IGMS.MobileApp.Models;
 using IGMS.MobileApp.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
@@ -219,6 +220,12 @@ public sealed class FarmGardensPage : ContentView
                 ManagerUi.MoreButton(garden.Name, () =>
                 [
                     new ManagerUi.MenuAction("Xem chi tiết và lô sâm", () => OpenGardenDetailAsync(garden)),
+                    new ManagerUi.MenuAction("Quản lý nông hộ", async () =>
+                    {
+                        var auth = IPlatformApplication.Current?.Services.GetRequiredService<AuthService>()
+                            ?? throw new InvalidOperationException("AuthService is not registered in the application services.");
+                        await ManagerUi.PushAsync(new FarmStaffPage(FarmManagerApi.Resolve(auth), garden.Id));
+                    }),
                     new ManagerUi.MenuAction("Sửa thông tin vườn", () => EditGardenAsync(garden)),
                     new ManagerUi.MenuAction("Xóa vườn", () => DeleteGardenAsync(garden), Destructive: true)
                 ])
@@ -369,9 +376,12 @@ public sealed class FarmGardensPage : ContentView
 
         try
         {
-            await _management.DeleteGardenAsync(garden.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa vườn…", async () =>
+            {
+                await _management.DeleteGardenAsync(garden.Id);
+                await LoadDataAsync();
+            });
             await page.DisplayAlert("Đã xóa", "Đã xóa vườn sâm thành công.", "OK");
-            await LoadDataAsync();
         }
         catch (Exception ex)
         {

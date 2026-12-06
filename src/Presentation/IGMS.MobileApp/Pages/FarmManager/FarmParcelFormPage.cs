@@ -11,11 +11,11 @@ public sealed class FarmParcelFormPage : ContentPage
     private readonly ParcelSummary? _existing;
     private readonly Func<Task>? _onSaved;
 
-    private readonly Picker _gardenPicker;
+    private readonly OptionSelector _gardenPicker;
     private readonly Entry _nameEntry;
     private readonly Entry _areaEntry;
     private readonly Entry _soilTypeEntry;
-    private readonly Picker _statusPicker;
+    private readonly OptionSelector _statusPicker;
     private readonly Entry _thresholdEntry;
     private readonly Editor _descriptionEditor;
     private readonly Image _imagePreview;
@@ -84,7 +84,7 @@ public sealed class FarmParcelFormPage : ContentPage
         };
 
         // Garden Picker
-        _gardenPicker = new Picker
+        _gardenPicker = new OptionSelector
         {
             Title = "Chọn Vườn sâm",
             ItemsSource = _gardens.Select(g => g.Name).ToList(),
@@ -120,7 +120,7 @@ public sealed class FarmParcelFormPage : ContentPage
             FontSize = 14
         };
 
-        _statusPicker = new Picker
+        _statusPicker = new OptionSelector
         {
             Title = "Chọn trạng thái sinh trưởng",
             ItemsSource = new List<string> { "Growing (Đang sinh trưởng)", "Dormant (Ngủ đông)", "Harvested (Đã thu hoạch)" },
@@ -132,6 +132,8 @@ public sealed class FarmParcelFormPage : ContentPage
             },
             FontSize = 14
         };
+        _gardenPicker.Borderless = true;
+        _statusPicker.Borderless = true;
 
         _thresholdEntry = new Entry
         {
