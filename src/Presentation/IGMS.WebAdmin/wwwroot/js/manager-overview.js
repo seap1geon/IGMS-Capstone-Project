@@ -58,6 +58,10 @@
     function init(root) {
         const q = name => root.querySelector(`[data-ov="${name}"]`);
         const token = root.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+        const initialParams = new URLSearchParams(window.location.search);
+        const requestedIncidentFilter = initialParams.get('incidents');
+        const validIncidentFilters = new Set(['open', 'disease', 'all']);
+        const initialIncidentFilter = validIncidentFilters.has(requestedIncidentFilter) ? requestedIncidentFilter : 'open';
         const state = {
             data: null,
             view: null,
@@ -65,10 +69,21 @@
             garden: '',
             parcel: '',
             search: '',
-            incidentFilter: 'open',
-            incidentTake: 5,
+            incidentFilter: initialIncidentFilter,
+            incidentTake: requestedIncidentFilter ? 20 : 5,
             loading: false,
             deadlines: new Map()
+        };
+
+        const syncIncidentFilterButtons = () => {
+            root.querySelectorAll('[data-ov-incident-filter]').forEach(b =>
+                b.classList.toggle('is-active', b.dataset.ovIncidentFilter === state.incidentFilter));
+        };
+        syncIncidentFilterButtons();
+
+        const focusIncidentsSection = () => {
+            const section = document.getElementById('ov-incidents');
+            if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
         };
 
         const setText = (name, text) => { const el = q(name); if (el) el.textContent = text; };
@@ -917,7 +932,23 @@
             }
         }
 
-        load().then(connectLive);
+        window.addEventListener('hashchange', () => {
+            if (window.location.hash !== '#ov-incidents') return;
+            const params = new URLSearchParams(window.location.search);
+            const filter = params.get('incidents');
+            if (validIncidentFilters.has(filter)) {
+                state.incidentFilter = filter;
+                state.incidentTake = 20;
+                syncIncidentFilterButtons();
+                loadIncidents();
+            }
+            focusIncidentsSection();
+        });
+
+        load().then(() => {
+            if (window.location.hash === '#ov-incidents') focusIncidentsSection();
+            return connectLive();
+        });
         setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
         setInterval(tick, 1000);
     }
