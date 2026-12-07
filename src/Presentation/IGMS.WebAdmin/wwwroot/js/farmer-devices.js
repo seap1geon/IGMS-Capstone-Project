@@ -1810,8 +1810,31 @@
 
         try {
             const resp = await fetch(root.dataset.devicesUrl, { credentials: "same-origin", cache: "no-store" });
-            if (resp.status === 401 || resp.status === 403 || resp.redirected) {
+            if (resp.status === 401 || (resp.redirected && resp.url.includes("/Account/Login"))) {
                 window.location.href = "/Account/Login";
+                return;
+            }
+            if (resp.status === 403) {
+                state.devices = [];
+                state.parcels = [];
+                state.selectedZone = "all";
+                if (state.activeModalDeviceCode && DOM.modalEl?.classList.contains("show")) {
+                    bootstrap.Modal.getInstance(DOM.modalEl)?.hide();
+                    state.activeModalDeviceCode = null;
+                }
+                populateZoneDropdown();
+                updateEmergencyBtnState();
+                if (DOM.grid) {
+                    DOM.grid.innerHTML = `
+                        <div class="col-12">
+                            <div class="text-center py-5 bg-white rounded-4 border shadow-sm">
+                                <i class="bi bi-house-slash fs-1 d-block mb-2 text-warning"></i>
+                                <h5 class="fw-bold text-dark mb-1">Bạn hiện chưa được phân công vào vườn nào</h5>
+                                <p class="text-muted small mb-0">Khi Quản lý vùng trồng phân công lại, danh sách thiết bị sẽ tự động hiển thị.</p>
+                            </div>
+                        </div>
+                    `;
+                }
                 return;
             }
             if (!resp.ok) throw new Error("Không thể tải danh sách thiết bị.");

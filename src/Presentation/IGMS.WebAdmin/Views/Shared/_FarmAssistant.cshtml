@@ -36,11 +36,13 @@
                 @Html.AntiForgeryToken()
                 <div class="farm-assistant-scope">
                     <label for="farm-assistant-parcel">Khu canh tác</label>
-                    <select id="farm-assistant-parcel" class="form-select form-select-sm" name="parcel" data-native-select="true" disabled></select>
+                    <select id="farm-assistant-parcel" class="form-select form-select-sm igms-choices" name="parcel"
+                            data-native-select="true" data-search-placeholder="Tìm tên lô, mã lô hoặc vườn..." disabled></select>
                     <details class="farm-assistant-alert-picker">
                         <summary>Cảnh báo</summary>
                         <label class="visually-hidden" for="farm-assistant-alert">Cảnh báo khí hậu</label>
-                        <select id="farm-assistant-alert" class="form-select form-select-sm" name="alert" data-native-select="true" disabled></select>
+                        <select id="farm-assistant-alert" class="form-select form-select-sm igms-choices" name="alert"
+                                data-native-select="true" data-search-placeholder="Tìm nhanh cảnh báo..." disabled></select>
                     </details>
                     <p data-context></p>
                 </div>
