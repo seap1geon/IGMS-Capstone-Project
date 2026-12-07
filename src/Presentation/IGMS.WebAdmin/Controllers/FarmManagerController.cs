@@ -1587,6 +1587,232 @@ public partial class FarmManagerController : Controller
         });
     }
 
+    [HttpGet]
+    public async Task<IActionResult> ReportAlerts(
+        int? gardenId,
+        int days = 30,
+        bool? acknowledged = null,
+        string? severity = null,
+        string? q = null,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (days is not (7 or 30 or 90)) days = 30;
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 5, 50);
+
+        var gardens = await GetScopedGardens().AsNoTracking()
+            .Select(g => new { g.Id, g.Name })
+            .ToListAsync(cancellationToken);
+        if (gardenId.HasValue && gardens.All(g => g.Id != gardenId.Value))
+            return NotFound();
+
+        var gardenIds = gardens.Where(g => !gardenId.HasValue || g.Id == gardenId.Value).Select(g => g.Id).ToArray();
+        var gardenNames = gardens.ToDictionary(g => g.Id, g => g.Name);
+
+        const int vietnamOffsetHours = 7;
+        var endUtc = DateTime.UtcNow;
+        var localStart = endUtc.AddHours(vietnamOffsetHours).Date.AddDays(1 - days);
+        var startUtc = localStart.AddHours(-vietnamOffsetHours);
+
+        var baseQuery = _context.AlertLogs.AsNoTracking()
+            .Where(a => !a.IsDeleted && gardenIds.Contains(a.GardenId)
+                && a.TriggeredAt >= startUtc && a.TriggeredAt < endUtc);
+
+        var allCount = await baseQuery.CountAsync(cancellationToken);
+        var ackCount = await baseQuery.CountAsync(a => a.IsAcknowledged, cancellationToken);
+        var openCount = allCount - ackCount;
+
+        var filtered = baseQuery;
+        if (acknowledged.HasValue)
+            filtered = filtered.Where(a => a.IsAcknowledged == acknowledged.Value);
+
+        var sev = (severity ?? string.Empty).Trim().ToLowerInvariant();
+        if (sev == "critical")
+            filtered = filtered.Where(a => a.Severity == "Critical" || a.Severity == "Danger" || a.Severity == "High");
+        else if (sev == "warning")
+            filtered = filtered.Where(a => a.Severity == "Warning" || a.Severity == "Medium");
+        else if (sev == "info")
+            filtered = filtered.Where(a => a.Severity != "Critical" && a.Severity != "Danger" && a.Severity != "High"
+                && a.Severity != "Warning" && a.Severity != "Medium");
+
+        var keyword = (q ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            var matchedTypes = new[]
+            {
+                "DeviceOffline", "HighTemperature", "AirTemperatureHigh", "LowTemperature", "AirTemperatureLow",
+                "LowSoilMoisture", "SoilMoistureLow", "HighSoilMoisture", "SoilMoistureHigh",
+                "LowHumidity", "AirHumidityLow", "HighHumidity", "AirHumidityHigh",
+                "LightLow", "LightHigh", "BatteryLow", "RssiWeak"
+            }
+            .Where(t => FarmManagerReportLocalization.AlertTypeLabel(t).Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+            var matchedGardenIds = gardens
+                .Where(g => g.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                .Select(g => g.Id)
+                .ToArray();
+
+            filtered = filtered.Where(a =>
+                (a.DeviceId != null && a.DeviceId.Contains(keyword))
+                || a.AlertType.Contains(keyword)
+                || a.Message.Contains(keyword)
+                || (matchedTypes.Length > 0 && matchedTypes.Contains(a.AlertType))
+                || (matchedGardenIds.Length > 0 && matchedGardenIds.Contains(a.GardenId)));
+        }
+
+        var totalCount = await filtered.CountAsync(cancellationToken);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+        if (page > totalPages) page = totalPages;
+
+        var rows = await filtered
+            .OrderByDescending(a => a.TriggeredAt).ThenByDescending(a => a.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return Json(new
+        {
+            page,
+            pageSize,
+            totalCount,
+            totalPages,
+            allCount,
+            openCount,
+            acknowledgedCount = ackCount,
+            items = rows.Select(a =>
+            {
+                var badge = FarmManagerReportLocalization.SeverityDisplay(a.Severity);
+                return new
+                {
+                    id = a.Id,
+                    timeLabel = a.TriggeredAt.AddHours(vietnamOffsetHours).ToString("dd/MM HH:mm"),
+                    gardenName = gardenNames.GetValueOrDefault(a.GardenId, $"Vườn #{a.GardenId}"),
+                    deviceId = a.DeviceId ?? string.Empty,
+                    alertTypeLabel = FarmManagerReportLocalization.AlertTypeLabel(a.AlertType),
+                    message = FarmManagerReportLocalization.FormatAlertMessage(a.Message),
+                    severityLabel = badge.Label,
+                    severityTone = badge.Tone,
+                    isAcknowledged = a.IsAcknowledged
+                };
+            })
+        });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ReportCommands(
+        int? gardenId,
+        int days = 30,
+        string? source = null,
+        string? status = null,
+        string? q = null,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        if (days is not (7 or 30 or 90)) days = 30;
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 5, 50);
+
+        var gardens = await GetScopedGardens().AsNoTracking()
+            .Select(g => new { g.Id, g.Name })
+            .ToListAsync(cancellationToken);
+        if (gardenId.HasValue && gardens.All(g => g.Id != gardenId.Value))
+            return NotFound();
+
+        var gardenIds = gardens.Where(g => !gardenId.HasValue || g.Id == gardenId.Value).Select(g => g.Id).ToArray();
+        var gardenNames = gardens.ToDictionary(g => g.Id, g => g.Name);
+
+        const int vietnamOffsetHours = 7;
+        var endUtc = DateTime.UtcNow;
+        var localStart = endUtc.AddHours(vietnamOffsetHours).Date.AddDays(1 - days);
+        var startUtc = localStart.AddHours(-vietnamOffsetHours);
+
+        var baseQuery = _context.IrrigationCommandLogs.AsNoTracking()
+            .Where(c => !c.IsDeleted && gardenIds.Contains(c.GardenId)
+                && c.CommandSentAt >= startUtc && c.CommandSentAt < endUtc);
+
+        var allCount = await baseQuery.CountAsync(cancellationToken);
+        var manualCount = await baseQuery.CountAsync(c => c.CommandSource == "Manual", cancellationToken);
+        var autoCount = await baseQuery.CountAsync(c => c.CommandSource == "Automatic", cancellationToken);
+
+        var filtered = baseQuery;
+        var src = (source ?? string.Empty).Trim();
+        if (string.Equals(src, "Manual", StringComparison.OrdinalIgnoreCase))
+            filtered = filtered.Where(c => c.CommandSource == "Manual");
+        else if (string.Equals(src, "Automatic", StringComparison.OrdinalIgnoreCase))
+            filtered = filtered.Where(c => c.CommandSource == "Automatic");
+
+        var st = (status ?? string.Empty).Trim().ToLowerInvariant();
+        if (st == "ok")
+            filtered = filtered.Where(c => c.Status == "COMPLETED" || c.Status == "Acknowledged" || c.Status == "SUCCESS");
+        else if (st == "pending")
+            filtered = filtered.Where(c => c.Status == "Pending" || c.Status == "SENT" || c.Status == "DeliveryUnknown");
+        else if (st == "failed")
+            filtered = filtered.Where(c => c.Status == "FAILED" || c.Status == "TIMEOUT");
+
+        var keyword = (q ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(keyword))
+        {
+            var wantsOn = keyword.Contains("bật", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(keyword, "on", StringComparison.OrdinalIgnoreCase);
+            var wantsOff = keyword.Contains("tắt", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(keyword, "off", StringComparison.OrdinalIgnoreCase);
+            var matchedGardenIds = gardens
+                .Where(g => g.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                .Select(g => g.Id)
+                .ToArray();
+
+            filtered = filtered.Where(c =>
+                c.DeviceId.Contains(keyword)
+                || c.CommandId.Contains(keyword)
+                || c.Action.Contains(keyword)
+                || (wantsOn && c.Action == "ON")
+                || (wantsOff && c.Action == "OFF")
+                || (matchedGardenIds.Length > 0 && matchedGardenIds.Contains(c.GardenId)));
+        }
+
+        var totalCount = await filtered.CountAsync(cancellationToken);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+        if (page > totalPages) page = totalPages;
+
+        var rows = await filtered
+            .OrderByDescending(c => c.CommandSentAt).ThenByDescending(c => c.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return Json(new
+        {
+            page,
+            pageSize,
+            totalCount,
+            totalPages,
+            allCount,
+            manualCount,
+            autoCount,
+            items = rows.Select(c =>
+            {
+                var badge = FarmManagerReportLocalization.CommandStatusDisplay(c.Status);
+                return new
+                {
+                    id = c.Id,
+                    timeLabel = c.CommandSentAt.AddHours(vietnamOffsetHours).ToString("dd/MM HH:mm"),
+                    gardenName = gardenNames.GetValueOrDefault(c.GardenId, $"Vườn #{c.GardenId}"),
+                    deviceId = c.DeviceId,
+                    action = c.Action,
+                    durationSec = c.DurationSec,
+                    commandSource = c.CommandSource,
+                    statusLabel = badge.Label,
+                    statusTone = badge.Tone,
+                    statusIcon = badge.Icon
+                };
+            })
+        });
+    }
+
     #endregion
 
     #region Manager analytics (overview dashboard and parcel climate page)

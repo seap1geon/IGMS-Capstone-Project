@@ -141,10 +141,38 @@
             </button>
         </div>
 
-        <div id="rp-panel-alerts" role="tabpanel" aria-labelledby="rp-tab-alerts" tabindex="0">
+        <div id="rp-panel-alerts" role="tabpanel" aria-labelledby="rp-tab-alerts" tabindex="0"
+             data-rp-log="alerts"
+             data-url="@Url.Action("ReportAlerts", "FarmManager", new { gardenId = Model.SelectedGardenId, days = Model.Days })"
+             data-total="@Model.AlertCount">
             <div class="rp-panel-body p-3 p-md-4">
                 <h2 class="h5 fw-bold mb-1 d-none d-print-block">Nhật ký cảnh báo</h2>
-                <p class="text-muted small mb-3">@Model.AlertCount.ToString("N0") cảnh báo · @Model.AcknowledgedAlertCount.ToString("N0") đã xác nhận · Hiển thị tối đa 10 mục mới nhất</p>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 d-print-none">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Lọc trạng thái cảnh báo">
+                            <button type="button" class="btn btn-success" data-rp-ack="">Tất cả</button>
+                            <button type="button" class="btn btn-outline-secondary" data-rp-ack="false">Chưa xác nhận</button>
+                            <button type="button" class="btn btn-outline-secondary" data-rp-ack="true">Đã xác nhận</button>
+                        </div>
+                        <select class="form-select form-select-sm" style="width: auto; min-width: 155px;" data-rp-severity data-native-select="true" aria-label="Lọc mức độ cảnh báo">
+                            <option value="">Tất cả mức độ</option>
+                            <option value="critical">Nghiêm trọng</option>
+                            <option value="warning">Cảnh báo</option>
+                            <option value="info">Thông tin</option>
+                        </select>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-grow-1 flex-md-grow-0">
+                        <div class="input-group input-group-sm" style="max-width: 260px;">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                            <input type="search" class="form-control" placeholder="Tìm thiết bị, loại cảnh báo..." data-rp-search aria-label="Tìm cảnh báo" />
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-rp-refresh title="Làm mới">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </button>
+                    </div>
+                </div>
+                <p class="text-muted small mb-3" data-rp-summary>@Model.AlertCount.ToString("N0") cảnh báo · @Model.AcknowledgedAlertCount.ToString("N0") đã xác nhận · Hiển thị 1–@Math.Min(10, Model.AlertCount) trên @Model.AlertCount.ToString("N0")</p>
+                <div data-rp-body>
                 @if (Model.Alerts.Count == 0)
                 {
                     <p class="manager-empty mb-0">Chưa có cảnh báo trong phạm vi đã chọn.</p>
@@ -182,13 +210,48 @@
                         </table>
                     </div>
                 }
+                </div>
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3 mt-3 border-top d-print-none @(Model.AlertCount <= 10 ? "d-none" : "")" data-rp-pager>
+                    <small class="text-muted" data-rp-range>Hiển thị 1–@Math.Min(10, Model.AlertCount) trên @Model.AlertCount.ToString("N0") cảnh báo</small>
+                    <nav aria-label="Phân trang nhật ký cảnh báo">
+                        <ul class="pagination pagination-sm mb-0" data-rp-pages></ul>
+                    </nav>
+                </div>
             </div>
         </div>
 
-        <div id="rp-panel-commands" role="tabpanel" aria-labelledby="rp-tab-commands" hidden>
+        <div id="rp-panel-commands" role="tabpanel" aria-labelledby="rp-tab-commands" hidden
+             data-rp-log="commands"
+             data-url="@Url.Action("ReportCommands", "FarmManager", new { gardenId = Model.SelectedGardenId, days = Model.Days })"
+             data-total="@Model.CommandCount">
             <div class="rp-panel-body p-3 p-md-4 rp-print-sep">
                 <h2 class="h5 fw-bold mb-1 d-none d-print-block">Nhật ký lệnh tưới</h2>
-                <p class="text-muted small mb-3">@Model.CommandCount.ToString("N0") lệnh · Hiển thị tối đa 10 mục mới nhất</p>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 d-print-none">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Lọc nguồn lệnh tưới">
+                            <button type="button" class="btn btn-success" data-rp-source="">Tất cả</button>
+                            <button type="button" class="btn btn-outline-secondary" data-rp-source="Manual">Thủ công</button>
+                            <button type="button" class="btn btn-outline-secondary" data-rp-source="Automatic">Tự động</button>
+                        </div>
+                        <select class="form-select form-select-sm" style="width: auto; min-width: 195px;" data-rp-status data-native-select="true" aria-label="Lọc trạng thái lệnh">
+                            <option value="">Tất cả trạng thái</option>
+                            <option value="ok">Hoàn thành / Đã tiếp nhận</option>
+                            <option value="pending">Đang chờ / Chưa rõ</option>
+                            <option value="failed">Thất bại / Quá thời gian</option>
+                        </select>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-grow-1 flex-md-grow-0">
+                        <div class="input-group input-group-sm" style="max-width: 260px;">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                            <input type="search" class="form-control" placeholder="Tìm thiết bị, bật/tắt..." data-rp-search aria-label="Tìm lệnh tưới" />
+                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-rp-refresh title="Làm mới">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </button>
+                    </div>
+                </div>
+                <p class="text-muted small mb-3" data-rp-summary>@Model.CommandCount.ToString("N0") lệnh · Hiển thị 1–@Math.Min(10, Model.CommandCount) trên @Model.CommandCount.ToString("N0")</p>
+                <div data-rp-body>
                 @if (Model.RecentCommands.Count == 0)
                 {
                     <p class="manager-empty mb-0">Chưa có lệnh tưới trong phạm vi đã chọn.</p>
@@ -234,6 +297,13 @@
                         </table>
                     </div>
                 }
+                </div>
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-3 mt-3 border-top d-print-none @(Model.CommandCount <= 10 ? "d-none" : "")" data-rp-pager>
+                    <small class="text-muted" data-rp-range>Hiển thị 1–@Math.Min(10, Model.CommandCount) trên @Model.CommandCount.ToString("N0") lệnh</small>
+                    <nav aria-label="Phân trang nhật ký lệnh tưới">
+                        <ul class="pagination pagination-sm mb-0" data-rp-pages></ul>
+                    </nav>
+                </div>
             </div>
         </div>
     </section>

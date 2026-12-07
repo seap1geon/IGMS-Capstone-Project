@@ -35,6 +35,7 @@ public sealed class AlertService : IAlertService
             return;
 
         var device = await _db.Devices.AsNoTracking()
+            .Include(d => d.IrrigationRule)
             .FirstOrDefaultAsync(d => d.DeviceCode == telemetry.DeviceId && d.GardenId == telemetry.GardenId && !d.IsDeleted, cancellationToken);
         if (device is null) return;
 
@@ -55,20 +56,56 @@ public sealed class AlertService : IAlertService
 
         var handledByProfile = activeProfile != null;
 
-        var lowSoilWarning = GetValue("AlertRules:SoilMoisture:LowWarning", 65d);
-        if (device.ParcelId.HasValue)
+        // Ưu tiên ngưỡng độ ẩm đất theo quy tắc tưới đang bật (thiết bị -> lô -> ngưỡng mặc định của lô/cấu hình).
+        double lowSoilWarning;
+        double lowSoilCritical;
+        double highSoilWarning;
+        double highSoilCritical;
+
+        (double Dry, double Wet)? activeSoilBand = null;
+        if (device.IrrigationRule is { IsDeleted: false, IsEnabled: true } ownRule && ownRule.WetThreshold > ownRule.DryThreshold)
         {
-            lowSoilWarning = await _db.Parcels.AsNoTracking()
-                .Where(p => p.Id == device.ParcelId.Value && p.GardenId == telemetry.GardenId && !p.IsDeleted)
-                .Select(p => (double?)p.IrrigationThreshold)
-                .FirstOrDefaultAsync(cancellationToken) ?? lowSoilWarning;
+            activeSoilBand = (ownRule.DryThreshold, ownRule.WetThreshold);
         }
-        var lowSoilCritical = Math.Min(GetValue("AlertRules:SoilMoisture:LowCritical", 50d), lowSoilWarning);
+        else if (device.ParcelId.HasValue)
+        {
+            var parcelRule = await _db.Devices.AsNoTracking()
+                .Where(d => !d.IsDeleted && d.ParcelId == device.ParcelId.Value && d.GardenId == telemetry.GardenId
+                    && d.IrrigationRule != null && !d.IrrigationRule.IsDeleted && d.IrrigationRule.IsEnabled
+                    && d.IrrigationRule.WetThreshold > d.IrrigationRule.DryThreshold)
+                .OrderBy(d => d.Id)
+                .Select(d => new { d.IrrigationRule!.DryThreshold, d.IrrigationRule!.WetThreshold })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (parcelRule != null)
+                activeSoilBand = (parcelRule.DryThreshold, parcelRule.WetThreshold);
+        }
+
+        if (activeSoilBand is { } band)
+        {
+            lowSoilWarning = band.Dry;
+            lowSoilCritical = Math.Max(0d, band.Dry - 10d);
+            highSoilWarning = band.Wet;
+            highSoilCritical = Math.Min(100d, band.Wet + 10d);
+        }
+        else
+        {
+            lowSoilWarning = GetValue("AlertRules:SoilMoisture:LowWarning", 65d);
+            if (device.ParcelId.HasValue)
+            {
+                lowSoilWarning = await _db.Parcels.AsNoTracking()
+                    .Where(p => p.Id == device.ParcelId.Value && p.GardenId == telemetry.GardenId && !p.IsDeleted)
+                    .Select(p => (double?)p.IrrigationThreshold)
+                    .FirstOrDefaultAsync(cancellationToken) ?? lowSoilWarning;
+            }
+            lowSoilCritical = Math.Min(GetValue("AlertRules:SoilMoisture:LowCritical", 50d), lowSoilWarning);
+            highSoilWarning = GetValue("AlertRules:SoilMoisture:HighWarning", 85d);
+            highSoilCritical = GetValue("AlertRules:SoilMoisture:HighCritical", 90d);
+        }
 
         var rules = new[]
         {
             Rule("SoilMoistureLow", "Độ ẩm đất thấp hơn ngưỡng tưới", Metric.SoilMoisture, telemetry.SoilMoisture, "%", lowSoilWarning, lowSoilCritical, value => value < lowSoilWarning, value => value < lowSoilCritical),
-            Rule("SoilMoistureHigh", "Độ ẩm đất vượt ngưỡng an toàn", Metric.SoilMoisture, telemetry.SoilMoisture, "%", GetValue("AlertRules:SoilMoisture:HighWarning", 85d), GetValue("AlertRules:SoilMoisture:HighCritical", 90d), value => value > GetValue("AlertRules:SoilMoisture:HighWarning", 85d), value => value > GetValue("AlertRules:SoilMoisture:HighCritical", 90d)),
+            Rule("SoilMoistureHigh", "Độ ẩm đất vượt ngưỡng an toàn", Metric.SoilMoisture, telemetry.SoilMoisture, "%", highSoilWarning, highSoilCritical, value => value > highSoilWarning, value => value > highSoilCritical),
             Rule("AirTemperatureLow", "Nhiệt độ không khí thấp hơn ngưỡng an toàn", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:LowWarning", 15d), GetValue("AlertRules:AirTemperature:LowCritical", 10d), value => value < GetValue("AlertRules:AirTemperature:LowWarning", 15d), value => value < GetValue("AlertRules:AirTemperature:LowCritical", 10d)),
             Rule("AirTemperatureHigh", "Nhiệt độ không khí cao hơn ngưỡng an toàn", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:HighWarning", 22d), GetValue("AlertRules:AirTemperature:HighCritical", 25d), value => value > GetValue("AlertRules:AirTemperature:HighWarning", 22d), value => value > GetValue("AlertRules:AirTemperature:HighCritical", 25d)),
             Rule("AirHumidityLow", "Độ ẩm không khí thấp hơn ngưỡng an toàn", Metric.AirHumidity, telemetry.AirHumidity, "%", GetValue("AlertRules:AirHumidity:LowWarning", 75d), GetValue("AlertRules:AirHumidity:LowCritical", 65d), value => value < GetValue("AlertRules:AirHumidity:LowWarning", 75d), value => value < GetValue("AlertRules:AirHumidity:LowCritical", 65d)),

@@ -202,12 +202,28 @@
     }
 
     // Agronomic assessment helpers
-    function getSoilAssessment(val) {
+    function getDeviceSoilThresholds(dev) {
+        const rawDry = Number(dev?.soilDryThreshold);
+        const rawWet = Number(dev?.soilWetThreshold);
+        const dry = Number.isFinite(rawDry) && rawDry >= 0 && rawDry <= 100 ? rawDry : 65;
+        const wet = Number.isFinite(rawWet) && rawWet > dry && rawWet <= 100 ? rawWet : Math.max(85, Math.min(100, dry + 10));
+        return {
+            dry,
+            wet,
+            criticalLow: Math.max(0, dry - 10),
+            criticalHigh: Math.min(100, wet + 10)
+        };
+    }
+
+    function getSoilAssessment(val, dev) {
         if (val == null) return { text: "Chưa có dữ liệu", cls: "bg-secondary-subtle text-secondary" };
-        if (val < 50) return { text: "Cực thấp (< 50%)", cls: "bg-danger-subtle text-danger" };
-        if (val < 65) return { text: "Hơi khô (50-65%)", cls: "bg-warning-subtle text-warning-emphasis" };
-        if (val <= 85) return { text: "Lý tưởng (65-85%)", cls: "bg-success-subtle text-success" };
-        return { text: "Quá ẩm (> 85%)", cls: "bg-info-subtle text-info-emphasis" };
+        const { dry, wet, criticalLow, criticalHigh } = getDeviceSoilThresholds(dev);
+        const fmt = n => Number.isInteger(n) ? String(n) : n.toFixed(1);
+        if (val < criticalLow) return { text: `Cực thấp (< ${fmt(criticalLow)}%)`, cls: "bg-danger-subtle text-danger" };
+        if (val < dry) return { text: `Hơi khô (${fmt(criticalLow)}-${fmt(dry)}%)`, cls: "bg-warning-subtle text-warning-emphasis" };
+        if (val <= wet) return { text: `Lý tưởng (${fmt(dry)}-${fmt(wet)}%)`, cls: "bg-success-subtle text-success" };
+        if (val <= criticalHigh) return { text: `Hơi ẩm (${fmt(wet)}-${fmt(criticalHigh)}%)`, cls: "bg-warning-subtle text-warning-emphasis" };
+        return { text: `Quá ẩm (> ${fmt(criticalHigh)}%)`, cls: "bg-info-subtle text-info-emphasis" };
     }
 
     function getDeviceLightThresholds(dev) {
@@ -437,7 +453,7 @@
         const luxFormatted = device.lightLux == null ? "—" : `${Math.round(Number(device.lightLux)).toLocaleString("vi-VN")} lx`;
         const batteryFormatted = device.batteryPct == null ? "—" : `${device.batteryPct}%`;
 
-        const soilAssessment = getSoilAssessment(device.soilMoisture);
+        const soilAssessment = getSoilAssessment(device.soilMoisture, device);
         const tempAssessment = getTempAssessment(device.airTemperature);
 
         const parcelName = device.parcelName || (device.parcelId ? `Lô ${device.parcelId}` : "Chưa gán lô");
@@ -821,7 +837,7 @@
 
         // Set Context Box Readings (Độ ẩm đất, Nhiệt độ, Ánh sáng)
         const { low: lightLow, high: lightHigh } = getDeviceLightThresholds(device);
-        const soilAssessment = getSoilAssessment(device.soilMoisture);
+        const soilAssessment = getSoilAssessment(device.soilMoisture, device);
         const tempAssessment = getTempAssessment(device.airTemperature);
         const lightAssessment = getLightAssessment(device.lightLux, lightLow, lightHigh);
 
@@ -1618,7 +1634,7 @@
 
             const soilAssEl = document.getElementById(`soil-assessment-${deviceId}`);
             if (soilAssEl) {
-                const ass = getSoilAssessment(dev.soilMoisture);
+                const ass = getSoilAssessment(dev.soilMoisture, dev);
                 soilAssEl.className = `badge ${ass.cls} rounded-pill px-2 py-0.5`;
                 soilAssEl.textContent = ass.text;
             }
@@ -1706,7 +1722,7 @@
         if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
             if (DOM.modalRefSoil && dev.soilMoisture != null) DOM.modalRefSoil.textContent = `${dev.soilMoisture.toFixed(1)}%`;
             if (DOM.modalRefSoilBadge) {
-                const ass = getSoilAssessment(dev.soilMoisture);
+                const ass = getSoilAssessment(dev.soilMoisture, dev);
                 DOM.modalRefSoilBadge.className = `badge rounded-pill d-block mt-1 small ${ass.cls}`;
                 DOM.modalRefSoilBadge.textContent = ass.text;
             }

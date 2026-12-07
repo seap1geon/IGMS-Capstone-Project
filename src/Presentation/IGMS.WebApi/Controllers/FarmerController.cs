@@ -40,7 +40,7 @@ public class FarmerController : ControllerBase
         var garden = await _db.Gardens.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gardenId && !g.IsDeleted, cancellationToken);
         if (garden is null) return NotFound();
         var parcels = await VisibleParcels(gardenId).ToListAsync(cancellationToken);
-        var devices = await VisibleDevices(gardenId).ToListAsync(cancellationToken);
+        var devices = await VisibleDevices(gardenId).Include(d => d.IrrigationRule).ToListAsync(cancellationToken);
         var latest = await VisibleTelemetry(gardenId).GroupBy(t => t.DeviceId)
             .Select(g => g.OrderByDescending(t => t.Timestamp).First()).ToListAsync(cancellationToken);
         var readings = latest.ToDictionary(t => t.DeviceId);
@@ -74,6 +74,11 @@ public class FarmerController : ControllerBase
                 .Distinct()
                 .ToListAsync(cancellationToken)).ToHashSet();
 
+        var activeParcelSoilRule = devices
+            .Where(d => d.ParcelId != null && d.IrrigationRule is { IsDeleted: false, IsEnabled: true } r && r.WetThreshold > r.DryThreshold)
+            .GroupBy(d => d.ParcelId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.Id).First().IrrigationRule!);
+
         var deviceDtos = devices.Select(d => {
             readings.TryGetValue(d.DeviceCode, out var reading);
             if (EnforceParcelAccess && reading?.ParcelId != d.ParcelId) reading = null;
@@ -89,7 +94,13 @@ public class FarmerController : ControllerBase
             var pumpStatus = pumpState.PumpStatus;
             bool isIrrigating = pumpStatus == "ON";
             int remainingSec = isIrrigating ? pumpState.RemainingSec : 0;
-            string? parcelName = d.ParcelId.HasValue && parcelMap.TryGetValue(d.ParcelId.Value, out var p) ? p.Name : null;
+            Parcel? parcel = d.ParcelId.HasValue && parcelMap.TryGetValue(d.ParcelId.Value, out var foundParcel) ? foundParcel : null;
+            string? parcelName = parcel?.Name;
+            var effectiveRule = d.IrrigationRule is { IsDeleted: false, IsEnabled: true } ownRule && ownRule.WetThreshold > ownRule.DryThreshold
+                ? ownRule
+                : (d.ParcelId.HasValue && activeParcelSoilRule.TryGetValue(d.ParcelId.Value, out var pRule) ? pRule : null);
+            double soilDry = effectiveRule?.DryThreshold ?? parcel?.IrrigationThreshold ?? 65.0;
+            double soilWet = effectiveRule?.WetThreshold ?? Math.Max(85.0, soilDry + 10.0);
             var (lightLow, lightHigh) = DeviceConfigPayloads.NormalizeLightThresholds(d.LightThresholdLow, d.LightThresholdHigh);
             return new FarmerDeviceDto(
                 d.Id, d.DeviceCode, d.DeviceType, d.Status,
@@ -102,7 +113,8 @@ public class FarmerController : ControllerBase
                 MonitoringRules.NormalizeSwitchMode(d.HardwareSwitchMode) ?? "AUTO",
                 MonitoringRules.NormalizeRelayStatus(d.HardwareLightStatus) ?? "OFF",
                 lightLow, lightHigh, d.IsAutoLightEnabled,
-                reading?.DataSource
+                reading?.DataSource,
+                soilDry, soilWet, effectiveRule?.RuleName
             );
         }).ToList();
 
@@ -117,11 +129,15 @@ public class FarmerController : ControllerBase
             var activeDiseases = diseasesByParcel.TryGetValue(p.Id, out var pDiseases) ? pDiseases : new List<string>();
             var treatingCount = treatingCountByParcel.GetValueOrDefault(p.Id, 0);
             var hasDiseaseLock = lockedParcelIds.Contains(p.Id);
+            activeParcelSoilRule.TryGetValue(p.Id, out var pSoilRule);
+            double effectiveDry = pSoilRule?.DryThreshold ?? p.IrrigationThreshold;
+            double effectiveWet = pSoilRule?.WetThreshold ?? Math.Max(85.0, effectiveDry + 10.0);
             return new FarmerParcelDetailDto(
                 p.Id, p.Name, p.AreaSquareMeters, p.PlantCount, p.SoilType, p.Description,
-                p.IrrigationThreshold, p.CultivationStatus, devCodes,
+                effectiveDry, p.CultivationStatus, devCodes,
                 avgSoil, avgTemp, pDevices.Count, onlineDevices.Count, isIrrigating,
-                activeDiseases, treatingCount, hasDiseaseLock
+                activeDiseases, treatingCount, hasDiseaseLock,
+                effectiveWet, pSoilRule?.RuleName
             );
         }).ToList();
 
@@ -941,8 +957,8 @@ public class FarmerController : ControllerBase
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null, int TreatingDiseaseCount = 0);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true, string? DataSource = null);
-public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false, IReadOnlyList<string>? ActiveDiseases = null, int TreatingDiseaseCount = 0, bool HasDiseaseLock = false);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true, string? DataSource = null, double SoilDryThreshold = 65.0, double SoilWetThreshold = 85.0, string? SoilRuleName = null);
+public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false, IReadOnlyList<string>? ActiveDiseases = null, int TreatingDiseaseCount = 0, bool HasDiseaseLock = false, double SoilWetThreshold = 85.0, string? SoilRuleName = null);
 public sealed record FarmerDiseaseOptionDto(string Code, string Name, bool AffectsRoot);
 public sealed record FarmerDiseaseSeverityOptionDto(string Code, string Name);
 public sealed record FarmerDiseaseParcelDto(int Id, string Name, bool HasActiveAutoIrrigation, bool HasDiseaseLock, string IrrigationMode, int TreatingCount, int TreatingRootCount);
