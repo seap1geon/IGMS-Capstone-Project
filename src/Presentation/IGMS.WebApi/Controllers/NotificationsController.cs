@@ -221,6 +221,77 @@ public sealed class NotificationsController(IGMSDbContext db, NotificationUpdate
         return NoContent();
     }
 
+    public sealed record ParcelUpdatedBroadcastRequest(int ParcelId);
+
+    /// <summary>Đẩy tín hiệu SignalR NotificationsChanged đến mọi quản lý/nông hộ đang xem cùng lô (cảnh báo &amp; bệnh hại realtime).</summary>
+    [HttpPost("parcel-updated")]
+    public async Task<IActionResult> BroadcastParcelUpdated([FromBody] ParcelUpdatedBroadcastRequest request, CancellationToken ct)
+    {
+        if (notificationUpdates is null || request.ParcelId <= 0) return NoContent();
+        var actorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actorId)) return Unauthorized();
+
+        var parcel = await db.Parcels.AsNoTracking()
+            .Where(p => p.Id == request.ParcelId && !p.IsDeleted && !p.Garden.IsDeleted)
+            .Select(p => new { p.Id, p.GardenId, GardenCreatedBy = p.Garden.CreatedBy })
+            .FirstOrDefaultAsync(ct);
+        if (parcel is null) return NotFound();
+
+        var isAdmin = User.IsInRole("SystemAdmin");
+        if (!isAdmin)
+        {
+            var allowed = User.IsInRole("FarmManager")
+                ? await db.ManagedGardens(actorId).AnyAsync(g => g.Id == parcel.GardenId, ct)
+                : await db.FarmerParcels(actorId).AnyAsync(p => p.Id == parcel.Id, ct);
+            if (!allowed) return Forbid();
+        }
+
+        var recipients = new HashSet<string>(StringComparer.Ordinal);
+        var managerIds = await db.GardenManagerAssignments.AsNoTracking()
+            .Where(a => a.GardenId == parcel.GardenId && a.EndedAt == null && a.Manager.IsActive)
+            .Select(a => a.ManagerUserId)
+            .ToListAsync(ct);
+        foreach (var id in managerIds) recipients.Add(id);
+
+        var managerRoleIds = await db.Roles.AsNoTracking()
+            .Where(r => r.Name == "FarmManager" || r.Name == "SystemAdmin")
+            .Select(r => new { r.Id, r.Name })
+            .ToListAsync(ct);
+        var fmRoleId = managerRoleIds.FirstOrDefault(r => r.Name == "FarmManager")?.Id;
+        var adminRoleId = managerRoleIds.FirstOrDefault(r => r.Name == "SystemAdmin")?.Id;
+
+        if (fmRoleId != null)
+        {
+            var fallbackManagers = await db.Users.AsNoTracking()
+                .Where(u => u.IsActive
+                    && db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == fmRoleId)
+                    && (u.AssignedGardenId == parcel.GardenId || u.Id == parcel.GardenCreatedBy))
+                .Select(u => u.Id)
+                .ToListAsync(ct);
+            foreach (var id in fallbackManagers) recipients.Add(id);
+        }
+
+        if (adminRoleId != null)
+        {
+            var adminIds = await db.Users.AsNoTracking()
+                .Where(u => u.IsActive && db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == adminRoleId))
+                .Select(u => u.Id)
+                .ToListAsync(ct);
+            foreach (var id in adminIds) recipients.Add(id);
+        }
+
+        var farmerIds = await db.ParcelAssignments.AsNoTracking()
+            .Where(a => a.ParcelId == parcel.Id && a.EndedAt == null)
+            .Select(a => a.FarmerId)
+            .ToListAsync(ct);
+        foreach (var id in farmerIds) recipients.Add(id);
+
+        if (recipients.Count > 0)
+            await notificationUpdates.PublishInboxRefreshAsync(recipients.ToList());
+
+        return NoContent();
+    }
+
     [HttpPut("devices/{installationId:guid}")]
     public async Task<IActionResult> RegisterDevice(Guid installationId,
         [FromBody] PushDeviceRegistrationRequest request, CancellationToken ct)

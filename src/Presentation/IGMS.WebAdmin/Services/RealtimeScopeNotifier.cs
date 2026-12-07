@@ -46,6 +46,36 @@ public sealed class RealtimeScopeNotifier(
             : SendAsync(null, ids, reason, message, false, ct);
     }
 
+    /// <summary>Đẩy tín hiệu SignalR NotificationsChanged (không reload trang) cho mọi người đang mở cảnh báo/bệnh hại của lô.</summary>
+    public async Task NotifyParcelUpdatedAsync(int parcelId, CancellationToken ct = default)
+    {
+        if (parcelId <= 0) return;
+        var token = httpContextAccessor.HttpContext?.User.FindFirstValue("access_token");
+        if (string.IsNullOrWhiteSpace(token)) return;
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            using var client = httpClientFactory.CreateClient("IGMS.WebApi");
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/notifications/parcel-updated")
+            {
+                Content = JsonContent.Create(new { parcelId })
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await client.SendAsync(request, timeout.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogDebug("Parcel-updated broadcast returned HTTP {StatusCode} for parcel {ParcelId}",
+                    (int)response.StatusCode, parcelId);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Skipped parcel-updated realtime broadcast for parcel {ParcelId}", parcelId);
+        }
+    }
+
     private async Task SendAsync(
         IReadOnlyList<string>? userIds,
         IReadOnlyList<int>? parcelIds,

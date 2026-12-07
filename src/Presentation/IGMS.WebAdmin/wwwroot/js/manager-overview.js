@@ -976,6 +976,11 @@
             focusIncidentsSection();
         });
 
+        window.addEventListener('igms:alerts-updated', () => {
+            scheduleRefresh(600);
+            loadIncidents();
+        });
+
         load().then(() => {
             if (window.location.hash === '#ov-incidents') focusIncidentsSection();
             return connectLive();

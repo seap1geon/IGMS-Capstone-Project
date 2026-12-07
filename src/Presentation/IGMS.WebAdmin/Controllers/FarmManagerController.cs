@@ -1627,8 +1627,15 @@ public partial class FarmManagerController : Controller
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> AcknowledgeParcelAlert(int parcelId, long id,
-        [FromServices] IManagerReportService reports, bool resolved = true, CancellationToken ct = default)
-        => await reports.SetParcelAlertAcknowledgedAsync(ReportActor, parcelId, id, resolved, ct) ? NoContent() : NotFound();
+        [FromServices] IManagerReportService reports,
+        [FromServices] IGMS.WebAdmin.Services.RealtimeScopeNotifier realtime,
+        bool resolved = true, CancellationToken ct = default)
+    {
+        if (!await reports.SetParcelAlertAcknowledgedAsync(ReportActor, parcelId, id, resolved, ct))
+            return NotFound();
+        await realtime.NotifyParcelUpdatedAsync(parcelId, ct);
+        return NoContent();
+    }
 
     /// <summary>Trang Tổng quan: mọi thiết bị của mọi lô trong phạm vi, kèm số đo mới nhất, kết nối, trạng thái tưới, cảnh báo, bệnh hại.</summary>
     [HttpGet]

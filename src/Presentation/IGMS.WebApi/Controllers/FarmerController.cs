@@ -191,6 +191,14 @@ public class FarmerController : ControllerBase
             alert.AcknowledgedByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         }
         await _db.SaveChangesAsync(cancellationToken);
+
+        var updates = HttpContext.RequestServices.GetService<IGMS.Infrastructure.Services.NotificationUpdates>();
+        if (updates is not null)
+        {
+            var recipients = await GetParcelAudienceUserIdsAsync(gardenId, alert.ParcelId, cancellationToken);
+            if (recipients.Count > 0)
+                await updates.PublishInboxRefreshAsync(recipients);
+        }
         return NoContent();
     }
 
@@ -759,6 +767,12 @@ public class FarmerController : ControllerBase
 
         if (result.NotFound) return NotFound(new { message = result.Message });
         if (!result.Succeeded) return BadRequest(new { message = result.Message });
+        var createUpdates = HttpContext.RequestServices.GetService<IGMS.Infrastructure.Services.NotificationUpdates>();
+        if (createUpdates is not null)
+        {
+            var recipients = await GetParcelAudienceUserIdsAsync(gardenId, parcelId, cancellationToken);
+            if (recipients.Count > 0) await createUpdates.PublishInboxRefreshAsync(recipients);
+        }
         return Ok(new { id = result.RecordId, message = result.Message });
     }
 
@@ -791,7 +805,66 @@ public class FarmerController : ControllerBase
 
         if (result.NotFound) return NotFound(new { message = result.Message });
         if (!result.Succeeded) return BadRequest(new { message = result.Message });
+        var resolveUpdates = HttpContext.RequestServices.GetService<IGMS.Infrastructure.Services.NotificationUpdates>();
+        if (resolveUpdates is not null)
+        {
+            var recipients = await GetParcelAudienceUserIdsAsync(gardenId, parcelId, cancellationToken);
+            if (recipients.Count > 0) await resolveUpdates.PublishInboxRefreshAsync(recipients);
+        }
         return Ok(new { id = result.RecordId, message = result.Message });
+    }
+
+    private async Task<List<string>> GetParcelAudienceUserIdsAsync(int gardenId, int? parcelId, CancellationToken ct)
+    {
+        var recipients = new HashSet<string>(StringComparer.Ordinal);
+        var managerIds = await _db.GardenManagerAssignments.AsNoTracking()
+            .Where(a => a.GardenId == gardenId && a.EndedAt == null && a.Manager.IsActive)
+            .Select(a => a.ManagerUserId)
+            .ToListAsync(ct);
+        foreach (var id in managerIds) recipients.Add(id);
+
+        var gardenCreatedBy = await _db.Gardens.AsNoTracking()
+            .Where(g => g.Id == gardenId && !g.IsDeleted)
+            .Select(g => g.CreatedBy)
+            .FirstOrDefaultAsync(ct);
+
+        var roleMap = await _db.Roles.AsNoTracking()
+            .Where(r => r.Name == "FarmManager" || r.Name == "SystemAdmin")
+            .Select(r => new { r.Id, r.Name })
+            .ToListAsync(ct);
+        var fmRoleId = roleMap.FirstOrDefault(r => r.Name == "FarmManager")?.Id;
+        var adminRoleId = roleMap.FirstOrDefault(r => r.Name == "SystemAdmin")?.Id;
+
+        if (fmRoleId != null)
+        {
+            var fallbackManagers = await _db.Users.AsNoTracking()
+                .Where(u => u.IsActive
+                    && _db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == fmRoleId)
+                    && (u.AssignedGardenId == gardenId || u.Id == gardenCreatedBy))
+                .Select(u => u.Id)
+                .ToListAsync(ct);
+            foreach (var id in fallbackManagers) recipients.Add(id);
+        }
+
+        if (adminRoleId != null)
+        {
+            var adminIds = await _db.Users.AsNoTracking()
+                .Where(u => u.IsActive && _db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == adminRoleId))
+                .Select(u => u.Id)
+                .ToListAsync(ct);
+            foreach (var id in adminIds) recipients.Add(id);
+        }
+
+        if (parcelId.HasValue)
+        {
+            var farmerIds = await _db.ParcelAssignments.AsNoTracking()
+                .Where(a => a.ParcelId == parcelId.Value && a.EndedAt == null)
+                .Select(a => a.FarmerId)
+                .ToListAsync(ct);
+            foreach (var id in farmerIds) recipients.Add(id);
+        }
+
+        return recipients.ToList();
     }
 
     private string? CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier);
