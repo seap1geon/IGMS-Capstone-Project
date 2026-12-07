@@ -2,6 +2,7 @@ using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.Domain.Entities;
+using IGMS.Domain.Ginseng;
 using IGMS.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -50,6 +51,28 @@ public class FarmerController : ControllerBase
         var nowUtc = DateTime.UtcNow;
 
         var parcelMap = parcels.ToDictionary(p => p.Id);
+        var visibleParcelIds = parcels.Select(p => p.Id).ToList();
+        var activeDiseaseRows = visibleParcelIds.Count == 0
+            ? []
+            : await _db.ParcelDiseaseRecords.AsNoTracking()
+                .Where(r => !r.IsDeleted && r.Status == DiseaseRecordStatuses.Treating && visibleParcelIds.Contains(r.ParcelId))
+                .OrderByDescending(r => r.DetectedOn).ThenByDescending(r => r.Id)
+                .Select(r => new { r.ParcelId, r.DiseaseCode })
+                .ToListAsync(cancellationToken);
+        var diseasesByParcel = activeDiseaseRows
+            .GroupBy(r => r.ParcelId)
+            .ToDictionary(g => g.Key, g => g.Select(x => GinsengDiseases.Label(x.DiseaseCode)).Distinct().ToList());
+        var treatingCountByParcel = activeDiseaseRows
+            .GroupBy(r => r.ParcelId)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var lockedParcelIds = visibleParcelIds.Count == 0
+            ? new HashSet<int>()
+            : (await _db.IrrigationHolds.AsNoTracking()
+                .Where(h => h.EndedAt == null && h.ParcelId != null && visibleParcelIds.Contains(h.ParcelId.Value)
+                    && h.GuardType == IrrigationGuardTypes.DiseaseLock)
+                .Select(h => h.ParcelId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken)).ToHashSet();
 
         var deviceDtos = devices.Select(d => {
             readings.TryGetValue(d.DeviceCode, out var reading);
@@ -91,10 +114,14 @@ public class FarmerController : ControllerBase
             var avgSoil = pReadings.Count > 0 ? (double?)Math.Round(pReadings.Average(d => d.SoilMoisture!.Value), 1) : null;
             var avgTemp = pReadings.Count > 0 && pReadings.Any(d => d.AirTemperature.HasValue) ? (double?)Math.Round(pReadings.Where(d => d.AirTemperature.HasValue).Average(d => d.AirTemperature!.Value), 1) : null;
             bool isIrrigating = pDevices.Any(d => d.IsIrrigating);
+            var activeDiseases = diseasesByParcel.TryGetValue(p.Id, out var pDiseases) ? pDiseases : new List<string>();
+            var treatingCount = treatingCountByParcel.GetValueOrDefault(p.Id, 0);
+            var hasDiseaseLock = lockedParcelIds.Contains(p.Id);
             return new FarmerParcelDetailDto(
                 p.Id, p.Name, p.AreaSquareMeters, p.PlantCount, p.SoilType, p.Description,
                 p.IrrigationThreshold, p.CultivationStatus, devCodes,
-                avgSoil, avgTemp, pDevices.Count, onlineDevices.Count, isIrrigating
+                avgSoil, avgTemp, pDevices.Count, onlineDevices.Count, isIrrigating,
+                activeDiseases, treatingCount, hasDiseaseLock
             );
         }).ToList();
 
@@ -110,7 +137,8 @@ public class FarmerController : ControllerBase
             await VisibleAlerts(gardenId).CountAsync(a => !a.IsAcknowledged, cancellationToken),
             deviceDtos,
             parcelDtos,
-            avgLightAll
+            avgLightAll,
+            activeDiseaseRows.Count
         ));
     }
 
@@ -576,6 +604,196 @@ public class FarmerController : ControllerBase
         });
     }
 
+    [HttpGet("diseases")]
+    public async Task<ActionResult<FarmerDiseaseBoardDto>> GetDiseases(int? parcelId = null, string? status = null, CancellationToken cancellationToken = default)
+    {
+        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
+
+        var parcels = await VisibleParcels(gardenId)
+            .OrderBy(p => p.Name).ThenBy(p => p.Id)
+            .Select(p => new { p.Id, p.Name })
+            .ToListAsync(cancellationToken);
+
+        var visibleIds = parcels.Select(p => p.Id).ToList();
+        if (parcelId.HasValue && !visibleIds.Contains(parcelId.Value))
+            return Forbid();
+
+        var parcelDevices = visibleIds.Count == 0
+            ? []
+            : await _db.Devices.AsNoTracking()
+                .Where(d => d.ParcelId != null && visibleIds.Contains(d.ParcelId.Value) && !d.IsDeleted)
+                .Select(d => new
+                {
+                    ParcelId = d.ParcelId!.Value,
+                    d.Status,
+                    d.DeviceCode,
+                    d.DeviceType,
+                    RuleActive = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted && d.IrrigationRule.IsEnabled,
+                    RuleHasStage = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted && d.IrrigationRule.GrowthStage != null
+                })
+                .ToListAsync(cancellationToken);
+
+        var lockedIds = visibleIds.Count == 0
+            ? new HashSet<int>()
+            : (await _db.IrrigationHolds.AsNoTracking()
+                .Where(h => h.EndedAt == null && h.ParcelId != null && visibleIds.Contains(h.ParcelId.Value)
+                    && h.GuardType == IrrigationGuardTypes.DiseaseLock)
+                .Select(h => h.ParcelId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken)).ToHashSet();
+
+        var allRecords = visibleIds.Count == 0
+            ? []
+            : await _db.ParcelDiseaseRecords.AsNoTracking()
+                .Where(r => !r.IsDeleted && visibleIds.Contains(r.ParcelId))
+                .OrderBy(r => r.Status == DiseaseRecordStatuses.Treating ? 0 : 1)
+                .ThenByDescending(r => r.DetectedOn)
+                .ThenByDescending(r => r.Id)
+                .ToListAsync(cancellationToken);
+
+        var userIds = allRecords
+            .SelectMany(r => new[] { r.RecordedByUserId, r.ResolvedByUserId })
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .Cast<string>()
+            .ToList();
+        var userNames = userIds.Count == 0
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : await _db.Users.AsNoTracking()
+                .Where(u => userIds.Contains(u.Id))
+                .ToDictionaryAsync(
+                    u => u.Id,
+                    u => string.IsNullOrWhiteSpace(u.FullName) ? (u.UserName ?? u.Email ?? "Người dùng") : u.FullName,
+                    StringComparer.Ordinal,
+                    cancellationToken);
+
+        var parcelNameMap = parcels.ToDictionary(p => p.Id, p => p.Name);
+
+        var parcelDtos = parcels.Select(p =>
+        {
+            var devs = parcelDevices.Where(d => d.ParcelId == p.Id).ToList();
+            var mode = devs.Any(d => d.RuleHasStage) ? ParcelIrrigationModes.Auto : ParcelIrrigationModes.Manual;
+            var hasActiveAuto = devs.Any(d =>
+                d.Status == "Active"
+                && !d.DeviceCode.StartsWith(DemoDevice.CodePrefix, StringComparison.OrdinalIgnoreCase)
+                && (d.DeviceType == null || d.DeviceType != "Actuator")
+                && d.RuleActive);
+            var treating = allRecords.Where(r => r.ParcelId == p.Id && r.Status == DiseaseRecordStatuses.Treating).ToList();
+            var treatingRoot = treating.Count(r => GinsengDiseases.IsRootDisease(r.DiseaseCode));
+            return new FarmerDiseaseParcelDto(
+                p.Id,
+                p.Name,
+                hasActiveAuto,
+                lockedIds.Contains(p.Id),
+                mode,
+                treating.Count,
+                treatingRoot);
+        }).ToList();
+
+        var filtered = allRecords.AsEnumerable();
+        if (parcelId.HasValue) filtered = filtered.Where(r => r.ParcelId == parcelId.Value);
+        if (string.Equals(status, DiseaseRecordStatuses.Treating, StringComparison.OrdinalIgnoreCase))
+            filtered = filtered.Where(r => r.Status == DiseaseRecordStatuses.Treating);
+        else if (string.Equals(status, DiseaseRecordStatuses.Resolved, StringComparison.OrdinalIgnoreCase))
+            filtered = filtered.Where(r => r.Status == DiseaseRecordStatuses.Resolved);
+
+        var recordDtos = filtered.Select(r => new FarmerDiseaseRecordDto(
+            r.Id,
+            r.ParcelId,
+            parcelNameMap.GetValueOrDefault(r.ParcelId, $"Lô #{r.ParcelId}"),
+            r.DiseaseCode,
+            GinsengDiseases.Label(r.DiseaseCode),
+            GinsengDiseases.IsRootDisease(r.DiseaseCode),
+            r.DetectedOn,
+            r.AffectedPlants,
+            r.Severity,
+            DiseaseSeverities.Label(r.Severity),
+            r.Measures,
+            r.Status,
+            r.RecordedByUserId,
+            userNames.GetValueOrDefault(r.RecordedByUserId, "Người dùng"),
+            DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc),
+            r.ResolvedAt.HasValue ? DateTime.SpecifyKind(r.ResolvedAt.Value, DateTimeKind.Utc) : null,
+            r.ResolvedByUserId,
+            r.ResolvedByUserId != null ? userNames.GetValueOrDefault(r.ResolvedByUserId, "Người dùng") : null,
+            r.ResolutionNote
+        )).ToList();
+
+        return Ok(new FarmerDiseaseBoardDto(
+            parcelDtos,
+            recordDtos,
+            GinsengDiseases.All.Select(d => new FarmerDiseaseOptionDto(d.Code, d.Name, d.AffectsRoot)).ToList(),
+            DiseaseSeverities.All.Select(s => new FarmerDiseaseSeverityOptionDto(s.Code, s.Name)).ToList(),
+            DateTime.UtcNow.AddHours(7).ToString("yyyy-MM-dd")
+        ));
+    }
+
+    [HttpPost("parcels/{parcelId:int}/diseases")]
+    public async Task<IActionResult> CreateParcelDisease(
+        int parcelId,
+        [FromBody] FarmerCreateDiseaseRequest request,
+        [FromServices] IParcelDiseaseService diseaseService,
+        CancellationToken cancellationToken = default)
+    {
+        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
+        if (!await VisibleParcels(gardenId).AnyAsync(p => p.Id == parcelId, cancellationToken))
+            return Forbid();
+
+        var actorUserId = CurrentUserId ?? string.Empty;
+        var actorDisplay = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == actorUserId)
+            .Select(u => string.IsNullOrWhiteSpace(u.FullName) ? (u.UserName ?? u.Email) : u.FullName)
+            .FirstOrDefaultAsync(cancellationToken) ?? User.Identity?.Name ?? "Nông hộ";
+
+        var result = await diseaseService.RecordAsync(new RecordParcelDiseaseRequest(
+            parcelId,
+            request.DiseaseCode,
+            request.DetectedOn,
+            request.AffectedPlants,
+            request.Severity,
+            request.Measures,
+            request.IrrigationAction,
+            actorUserId,
+            actorDisplay,
+            NotifyManagers: true), cancellationToken);
+
+        if (result.NotFound) return NotFound(new { message = result.Message });
+        if (!result.Succeeded) return BadRequest(new { message = result.Message });
+        return Ok(new { id = result.RecordId, message = result.Message });
+    }
+
+    [HttpPost("parcels/{parcelId:int}/diseases/{id:long}/resolve")]
+    public async Task<IActionResult> ResolveParcelDisease(
+        int parcelId,
+        long id,
+        [FromBody] FarmerResolveDiseaseRequest? request,
+        [FromServices] IParcelDiseaseService diseaseService,
+        CancellationToken cancellationToken = default)
+    {
+        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
+        if (!await VisibleParcels(gardenId).AnyAsync(p => p.Id == parcelId, cancellationToken))
+            return Forbid();
+
+        var actorUserId = CurrentUserId ?? string.Empty;
+        var actorDisplay = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == actorUserId)
+            .Select(u => string.IsNullOrWhiteSpace(u.FullName) ? (u.UserName ?? u.Email) : u.FullName)
+            .FirstOrDefaultAsync(cancellationToken) ?? User.Identity?.Name ?? "Nông hộ";
+
+        var result = await diseaseService.ResolveAsync(new ResolveParcelDiseaseRequest(
+            parcelId,
+            id,
+            request?.Note,
+            request?.ResumeAuto,
+            actorUserId,
+            actorDisplay,
+            NotifyManagers: true), cancellationToken);
+
+        if (result.NotFound) return NotFound(new { message = result.Message });
+        if (!result.Succeeded) return BadRequest(new { message = result.Message });
+        return Ok(new { id = result.RecordId, message = result.Message });
+    }
+
     private string? CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier);
     private bool EnforceParcelAccess => _db.ParcelAccessEnabled && !User.IsInRole("SystemAdmin");
 
@@ -649,9 +867,16 @@ public class FarmerController : ControllerBase
 }
 
 public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
-public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
+public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null, int TreatingDiseaseCount = 0);
 public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true, string? DataSource = null);
-public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
+public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false, IReadOnlyList<string>? ActiveDiseases = null, int TreatingDiseaseCount = 0, bool HasDiseaseLock = false);
+public sealed record FarmerDiseaseOptionDto(string Code, string Name, bool AffectsRoot);
+public sealed record FarmerDiseaseSeverityOptionDto(string Code, string Name);
+public sealed record FarmerDiseaseParcelDto(int Id, string Name, bool HasActiveAutoIrrigation, bool HasDiseaseLock, string IrrigationMode, int TreatingCount, int TreatingRootCount);
+public sealed record FarmerDiseaseRecordDto(long Id, int ParcelId, string ParcelName, string DiseaseCode, string DiseaseName, bool AffectsRoot, DateTime DetectedOn, int? AffectedPlants, string Severity, string SeverityLabel, string? Measures, string Status, string RecordedByUserId, string RecordedByName, DateTime CreatedAt, DateTime? ResolvedAt, string? ResolvedByUserId, string? ResolvedByName, string? ResolutionNote);
+public sealed record FarmerDiseaseBoardDto(IReadOnlyList<FarmerDiseaseParcelDto> Parcels, IReadOnlyList<FarmerDiseaseRecordDto> Records, IReadOnlyList<FarmerDiseaseOptionDto> Diseases, IReadOnlyList<FarmerDiseaseSeverityOptionDto> Severities, string TodayVietnam);
+public sealed record FarmerCreateDiseaseRequest(string DiseaseCode, DateTime DetectedOn, int? AffectedPlants, string Severity, string? Measures, string? IrrigationAction);
+public sealed record FarmerResolveDiseaseRequest(string? Note, bool? ResumeAuto);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null, int? ParcelId = null, DateTime? RecoveredAt = null, int? ClimateProfileId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 public sealed record FarmerIrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);

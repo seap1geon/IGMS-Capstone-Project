@@ -456,11 +456,31 @@
             else connection = `<span class="ig-chip ${d.isOnline ? 'ig-chip-green' : 'ig-chip-red'}" title="Lần cuối gửi dữ liệu ${fullTime(lastSeen)}"
                 data-ov-seen="${lastSeen.toISOString()}" data-ov-online="${d.isOnline ? 1 : 0}"><i class="ov-dot"></i>${d.isOnline ? 'Online' : 'Offline'} · ${ago(lastSeen)}</span>`;
 
+            const pumpStatus = String(d.pumpStatus || '').toUpperCase();
+            const switchMode = String(d.switchMode || '').toUpperCase();
             let water;
-            if (!d.isOnline && !d.isIrrigating) water = '<span class="ov-na" title="Thiết bị đang mất kết nối">— Mất kết nối</span>';
-            else if (!d.hasValve) water = '<span class="ov-na" title="Thiết bị không có van tưới">— không có van</span>';
-            else if (d.isIrrigating) water = `<span class="ig-chip ig-chip-blue" data-ov-water="${d.id}"><i class="bi bi-droplet-fill"></i>Đang tưới · ${countdown(d.irrigationRemainingSec)}</span>`;
-            else water = '<span class="ig-chip ig-chip-gray">Tắt</span>';
+            if (!d.isOnline && !d.isIrrigating) {
+                water = '<span class="ov-na" title="Thiết bị đang mất kết nối">— Mất kết nối</span>';
+            } else if (!d.hasValve) {
+                water = '<span class="ov-na" title="Thiết bị không có van tưới">— không có van</span>';
+            } else if (d.isIrrigating) {
+                if (pumpStatus === 'PENDING') {
+                    water = `<span class="ig-chip ig-chip-amber" data-ov-water="${d.id}" data-ov-water-pending="1" title="Đã gửi lệnh tưới, đang chờ thiết bị phản hồi"><i class="bi bi-hourglass-split"></i>Chờ bật · ${countdown(d.irrigationRemainingSec)}</span>`;
+                } else if (d.irrigationRemainingSec > 0) {
+                    water = `<span class="ig-chip ig-chip-blue" data-ov-water="${d.id}" title="Bơm/van đang tưới${switchMode ? ` (chế độ ${switchMode})` : ''}"><i class="bi bi-droplet-fill"></i>Đang tưới · ${countdown(d.irrigationRemainingSec)}</span>`;
+                } else {
+                    const modeSuffix = switchMode === 'MANUAL' ? ' · Thủ công' : '';
+                    water = `<span class="ig-chip ig-chip-blue" title="Bơm đang bật theo trạng thái phần cứng${switchMode ? ` (chế độ ${switchMode})` : ''}"><i class="bi bi-droplet-fill"></i>Đang tưới${modeSuffix}</span>`;
+                }
+            } else if (pumpStatus === 'OFF') {
+                const offSuffix = switchMode === 'OFF' ? ' · Công tắc' : '';
+                const offTitle = switchMode === 'OFF'
+                    ? 'Công tắc vật lý đang ở vị trí TẮT (OFF)'
+                    : `Trạng thái bơm từ thiết bị: Tắt${switchMode ? ` (chế độ ${switchMode})` : ''}`;
+                water = `<span class="ig-chip ig-chip-gray" title="${esc(offTitle)}">Tắt${offSuffix}</span>`;
+            } else {
+                water = '<span class="ig-chip ig-chip-gray" title="Chưa ghi nhận lệnh tưới hoặc bơm đang tắt">Tắt</span>';
+            }
 
             const rowLink = parcel.parcelId != null ? climateUrl(parcel.parcelId) : nodesUrl(d.id);
             return `<tr class="ov-device${loCell ? ' ov-lo-start' : ''}" data-ov-row="${esc(rowLink)}" tabindex="0">${loCell}
@@ -506,7 +526,9 @@
             const now = Date.now();
             for (const parcel of state.data?.parcels || []) {
                 for (const d of parcel.devices) {
-                    if (d.isIrrigating) state.deadlines.set(String(d.id), now + d.irrigationRemainingSec * 1000);
+                    if (d.isIrrigating && d.irrigationRemainingSec > 0) {
+                        state.deadlines.set(String(d.id), now + d.irrigationRemainingSec * 1000);
+                    }
                 }
             }
         }
@@ -518,11 +540,19 @@
         }
 
         function tick() {
+            let becameOffline = false;
             root.querySelectorAll('[data-ov-seen]').forEach(el => {
                 const seen = parseUtc(el.dataset.ovSeen);
-                const online = el.dataset.ovOnline === '1';
+                let online = el.dataset.ovOnline === '1';
+                if (online && seen && (Date.now() - seen.getTime() > 20000)) {
+                    online = false;
+                    el.dataset.ovOnline = '0';
+                    el.className = 'ig-chip ig-chip-red';
+                    becameOffline = true;
+                }
                 el.lastChild.textContent = `${online ? 'Online' : 'Offline'} · ${ago(seen)}`;
             });
+            if (becameOffline) scheduleRefresh(200);
             let ended = false;
             root.querySelectorAll('[data-ov-water]').forEach(el => {
                 const deadline = state.deadlines.get(el.dataset.ovWater);
@@ -534,7 +564,8 @@
                     el.textContent = 'Tắt';
                     ended = true;
                 } else {
-                    el.lastChild.textContent = `Đang tưới · ${countdown(left)}`;
+                    const label = el.dataset.ovWaterPending === '1' ? 'Chờ bật' : 'Đang tưới';
+                    el.lastChild.textContent = `${label} · ${countdown(left)}`;
                 }
             });
             if (ended) scheduleRefresh(3000);
@@ -923,7 +954,7 @@
                 const joinGardens = async () => {
                     for (const garden of state.data?.gardens || []) await connection.invoke('JoinGardenGroup', String(garden.id));
                 };
-                connection.on('ReceiveTelemetry', () => scheduleRefresh(3000));
+                connection.on('ReceiveTelemetry', () => scheduleRefresh(1500));
                 connection.onreconnected(() => joinGardens().catch(() => { }));
                 await connection.start();
                 await joinGardens();

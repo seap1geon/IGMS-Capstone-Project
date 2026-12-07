@@ -198,11 +198,9 @@ public class MqttTelemetryConsumerService : BackgroundService
         if (useReceiptTime)
         {
             telemetryDto.Timestamp = utcNow;
-            telemetryDto.AirTemperatureMeasured = false;
-            telemetryDto.AirHumidityMeasured = false;
         }
 
-        if (!useReceiptTime && _configuration.GetValue<bool>("AlertRules:UseParcelClimateProfiles") && registeredDevice.ParcelId is int parcelId)
+        if (isDeviceTelemetry && _configuration.GetValue<bool>("AlertRules:UseParcelClimateProfiles") && registeredDevice.ParcelId is int parcelId)
         {
             var allowTrial = _configuration.GetValue<bool>("AlertRules:AllowTrialClimateProfiles");
             telemetryDto.ClimateProfileId = await dbContext.ParcelClimateProfiles.AsNoTracking()

@@ -616,7 +616,7 @@ public partial class FarmManagerController : Controller
                 RssiDbm = tel?.RssiDbm,
                 LastSeen = tel?.Timestamp,
                 DataSource = tel?.DataSource ?? "Unknown",
-                IsOnline = tel != null && tel.Timestamp >= DateTime.UtcNow.AddMinutes(-15)
+                IsOnline = MonitoringRules.IsOnline(tel?.Timestamp, DateTime.UtcNow)
             };
         }).ToList();
 

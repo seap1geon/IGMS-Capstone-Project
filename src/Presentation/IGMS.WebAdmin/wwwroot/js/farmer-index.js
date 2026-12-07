@@ -79,6 +79,8 @@
         modalInfoThreshold: document.getElementById("modal-info-threshold"),
         modalInfoDuration: document.getElementById("modal-info-duration"),
         modalInfoDevicesList: document.getElementById("modal-info-devices-list"),
+        modalInfoDiseaseBox: document.getElementById("modal-info-disease-box"),
+        modalBtnToDiseases: document.getElementById("modal-btn-to-diseases"),
         modalBtnToDevices: document.getElementById("modal-btn-to-devices")
     };
 
@@ -492,6 +494,24 @@
             }
 
             const areaText = p.areaSquareMeters ? `${p.areaSquareMeters.toLocaleString("vi-VN")} m²` : "Quy mô chuẩn";
+            const activeDiseases = Array.isArray(p.activeDiseases) ? p.activeDiseases : [];
+            const escInline = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+            const diseaseChips = [];
+            if (activeDiseases.length > 0) {
+                diseaseChips.push(
+                    `<a href="/Farmer/Diseases?parcelId=${p.id}" class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill text-decoration-none px-2 py-0.5 fw-semibold" style="font-size: 0.7rem;" title="Mở sổ theo dõi bệnh hại của lô">`
+                    + `<i class="bi bi-bug-fill me-1"></i>${escInline(activeDiseases.join(", "))}</a>`
+                );
+            }
+            if (p.hasDiseaseLock) {
+                diseaseChips.push(
+                    `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5 fw-semibold" style="font-size: 0.7rem;" title="Tưới tự động đang tạm dừng do bệnh hại">`
+                    + `<i class="bi bi-lock-fill me-1"></i>Khóa tưới</span>`
+                );
+            }
+            const diseaseRowHtml = diseaseChips.length > 0
+                ? `<div class="d-flex flex-wrap align-items-center gap-1 mt-1">${diseaseChips.join("")}</div>`
+                : "";
 
             const div = document.createElement("div");
             div.className = "zone-item card border rounded-3 p-3 transition-all";
@@ -502,14 +522,15 @@
                 <div class="zone-item-layout">
                     <!-- 1. Tên lô & trạm -->
                     <div class="zone-item-identity">
-                        <div class="zone-icon-box rounded-3 d-flex align-items-center justify-content-center bg-success-subtle text-success flex-shrink-0" style="width: 38px; height: 38px;">
-                            <i class="bi bi-bounding-box-circles fs-5"></i>
+                        <div class="zone-icon-box rounded-3 d-flex align-items-center justify-content-center ${activeDiseases.length > 0 ? "bg-danger-subtle text-danger" : "bg-success-subtle text-success"} flex-shrink-0" style="width: 38px; height: 38px;">
+                            <i class="bi ${activeDiseases.length > 0 ? "bi-bug-fill" : "bi-bounding-box-circles"} fs-5"></i>
                         </div>
                         <div class="min-w-0 flex-grow-1">
-                            <h6 class="mb-0 fw-bold text-dark zone-item-title" style="font-size: 0.92rem;">${p.name}</h6>
+                            <h6 class="mb-0 fw-bold text-dark zone-item-title" style="font-size: 0.92rem;">${escInline(p.name)}</h6>
                             <small class="text-muted d-block zone-item-meta" style="font-size: 0.75rem;">
                                 <span id="zone-station-stat-${p.id}">${onlineDevs}/${totalDevs} trạm</span> • <span>${areaText}</span>
                             </small>
+                            ${diseaseRowHtml}
                         </div>
                     </div>
 
@@ -1086,6 +1107,24 @@
             }
         }
 
+        // Disease status inside parcel modal
+        if (DOM.modalInfoDiseaseBox) {
+            const activeDiseases = Array.isArray(parcel.activeDiseases) ? parcel.activeDiseases : [];
+            const escInline = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+            if (activeDiseases.length > 0 || parcel.hasDiseaseLock) {
+                const badges = activeDiseases.map(name => `<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill me-1"><i class="bi bi-bug-fill me-1"></i>${escInline(name)}</span>`).join("");
+                const lockNote = parcel.hasDiseaseLock
+                    ? '<div class="text-warning-emphasis mt-1"><i class="bi bi-lock-fill me-1"></i>Tưới tự động của lô hiện đang tạm dừng để xử lý bệnh.</div>'
+                    : "";
+                DOM.modalInfoDiseaseBox.innerHTML = `<div>${badges || '<span class="text-warning-emphasis fw-semibold">Đang theo dõi sau xử lý</span>'}</div>${lockNote}`;
+            } else {
+                DOM.modalInfoDiseaseBox.innerHTML = '<span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Không có bệnh hại đang điều trị.</span>';
+            }
+        }
+        if (DOM.modalBtnToDiseases) {
+            DOM.modalBtnToDiseases.href = `/Farmer/Diseases?parcelId=${parcel.id}`;
+        }
+
         // Link button to Devices page
         if (DOM.modalBtnToDevices) {
             const firstDev = state.devices.find(d => d.parcelId === parcel.id);
@@ -1260,6 +1299,10 @@
             counter.textContent = "0";
             counter.style.display = "none";
         });
+        document.querySelectorAll("#disease-counter, .disease-counter-mobile").forEach(counter => {
+            counter.textContent = "0";
+            counter.style.display = "none";
+        });
     }
 
     /**
@@ -1348,6 +1391,12 @@
                 document.querySelectorAll("#alert-counter, .alert-counter-mobile").forEach(counter => {
                     counter.textContent = data.unacknowledgedAlertCount;
                     counter.style.display = data.unacknowledgedAlertCount ? "" : "none";
+                });
+            }
+            if (data.treatingDiseaseCount !== undefined) {
+                document.querySelectorAll("#disease-counter, .disease-counter-mobile").forEach(counter => {
+                    counter.textContent = data.treatingDiseaseCount;
+                    counter.style.display = data.treatingDiseaseCount > 0 ? "" : "none";
                 });
             }
         } catch (err) {
