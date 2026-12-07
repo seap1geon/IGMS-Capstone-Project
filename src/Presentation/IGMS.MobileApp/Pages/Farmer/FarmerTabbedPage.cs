@@ -12,7 +12,7 @@ public class FarmerTabbedPage : RoleWorkspacePage
     }
 
     private FarmerTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, AlertsPage alertsPage)
-        : base(authService, farmerService, telemetryHub, "Không gian người trồng", CreateTabs(farmerService, telemetryHub, alertsPage), showNotificationSettings: true)
+        : base(authService, farmerService, telemetryHub, "Không gian người trồng", CreateTabs(farmerService, telemetryHub, alertsPage), showNotificationSettings: true, showFarmerAssignmentState: true)
     {
         _alertsPage = alertsPage;
         Services.PushRegistrationService.AlertTapped += OnAlertTapped;

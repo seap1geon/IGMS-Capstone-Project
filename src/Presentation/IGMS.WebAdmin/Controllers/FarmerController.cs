@@ -408,7 +408,7 @@ public class FarmerController : Controller
         }
     }
 }
-public sealed record FarmerContextViewModel(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
+public sealed record FarmerContextViewModel(string UserName, string UserRole, string? GardenName, string? GardenLocation, double? GardenElevation, bool HasAssignedParcels = true);
 
 public sealed record UpdateLightThresholdDto(string DeviceId, double LowThreshold, double HighThreshold, bool? IsAutoLightEnabled = true);
 public sealed record FarmerCreateDiseaseProxyRequest(string DiseaseCode, DateTime DetectedOn, int? AffectedPlants, string Severity, string? Measures, string? IrrigationAction);

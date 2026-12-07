@@ -2,6 +2,16 @@ using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp.Models;
 
+public sealed class FarmerContext
+{
+    public string UserName { get; set; } = string.Empty;
+    public string UserRole { get; set; } = string.Empty;
+    public string? GardenName { get; set; }
+    public string? GardenLocation { get; set; }
+    public double? GardenElevation { get; set; }
+    public bool HasAssignedParcels { get; set; } = true;
+}
+
 public sealed class FarmerDashboard
 {
     public string GardenName { get; set; } = "Vườn chưa được gán";

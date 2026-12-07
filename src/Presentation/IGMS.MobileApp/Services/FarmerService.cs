@@ -8,6 +8,19 @@ namespace IGMS.MobileApp.Services;
 
 public sealed class FarmerService(HttpClient httpClient, AuthService authService)
 {
+    public async Task<FarmerContext> GetContextAsync()
+    {
+        try
+        {
+            return await GetAsync<FarmerContext>("api/farmer/context");
+        }
+        catch (InvalidOperationException exception) when (
+            string.Equals(exception.Message, "Bạn không có quyền thực hiện thao tác này.", StringComparison.Ordinal))
+        {
+            // Older API deployments return 403 when a farmer has no garden.
+            return new FarmerContext { HasAssignedParcels = false };
+        }
+    }
     public Task<FarmerDashboard> GetDashboardAsync() => GetAsync<FarmerDashboard>("api/farmer/dashboard");
     public Task<FarmerDiseaseBoard> GetDiseasesAsync(int? parcelId = null, string? status = null)
     {
