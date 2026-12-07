@@ -9,6 +9,18 @@ namespace IGMS.MobileApp.Services;
 public sealed class FarmerService(HttpClient httpClient, AuthService authService)
 {
     public Task<FarmerDashboard> GetDashboardAsync() => GetAsync<FarmerDashboard>("api/farmer/dashboard");
+    public Task<FarmerDiseaseBoard> GetDiseasesAsync(int? parcelId = null, string? status = null)
+    {
+        var query = new List<string>();
+        if (parcelId.HasValue) query.Add($"parcelId={parcelId.Value}");
+        if (!string.IsNullOrWhiteSpace(status)) query.Add($"status={Uri.EscapeDataString(status)}");
+        var path = query.Count == 0 ? "api/farmer/diseases" : $"api/farmer/diseases?{string.Join("&", query)}";
+        return GetAsync<FarmerDiseaseBoard>(path);
+    }
+    public Task<FarmerDiseaseActionResponse> CreateParcelDiseaseAsync(int parcelId, CreateFarmerDiseaseRequest request) =>
+        SendAndReadAsync<FarmerDiseaseActionResponse>(HttpMethod.Post, $"api/farmer/parcels/{parcelId}/diseases", request);
+    public Task<FarmerDiseaseActionResponse> ResolveParcelDiseaseAsync(int parcelId, long id, ResolveFarmerDiseaseRequest request) =>
+        SendAndReadAsync<FarmerDiseaseActionResponse>(HttpMethod.Post, $"api/farmer/parcels/{parcelId}/diseases/{id}/resolve", request);
     public async Task<IReadOnlyList<FarmerAlert>> GetAlertsAsync(bool? acknowledged = null, int pageSize = 50)
     {
         var alerts = new List<FarmerAlert>();
@@ -35,6 +47,9 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
 
     public Task AcknowledgeAlertAsync(long id, bool unresolve = false) => SendAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve.ToString().ToLowerInvariant()}");
     public Task SendIrrigationCommandAsync(IrrigationRequest request) => SendAsync(HttpMethod.Post, "api/farmer/irrigation", request);
+    public Task UpdateLightThresholdAsync(string deviceCode, double low, double high, bool autoEnabled) =>
+        SendAsync(HttpMethod.Post, "api/farmer/config/light-threshold",
+            new { deviceId = deviceCode, lowThreshold = low, highThreshold = high, isAutoLightEnabled = autoEnabled });
     public Task CreateJournalAsync(JournalRequest request) => SendAsync(HttpMethod.Post, "api/farmer/journals", request);
     public Task UpdateJournalAsync(long id, JournalRequest request) => SendAsync(HttpMethod.Put, $"api/farmer/journals/{id}", request);
     public Task DeleteJournalAsync(long id) => SendAsync(HttpMethod.Delete, $"api/farmer/journals/{id}");

@@ -19,6 +19,10 @@ public sealed class ManagerReportsController(IManagerReportService reports) : Co
     public async Task<ActionResult<ManagerReportScopeDto>> Scope(CancellationToken ct) =>
         Ok(await reports.GetScopeAsync(Actor, ct));
 
+    [HttpGet("monitoring/overview")]
+    public async Task<ActionResult<MonitoringTotalsDto>> MonitoringOverview(CancellationToken ct) =>
+        Ok((await reports.GetMonitoringOverviewAsync(Actor, ct)).Totals);
+
     [HttpGet("reports/summary")]
     public async Task<ActionResult<ManagerReportSummaryDto>> Summary(DateTime from, DateTime to, int? gardenId, int? parcelId, CancellationToken ct)
     {

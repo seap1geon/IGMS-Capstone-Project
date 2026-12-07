@@ -1,4 +1,5 @@
 using IGMS.MobileApp.Services;
+using Microsoft.Maui.Layouts;
 using IGMS.MobileApp.Models;
 
 namespace IGMS.MobileApp;
@@ -23,6 +24,7 @@ public sealed class DashboardPage : WorkspaceTabView
     private readonly Label DevicesSummaryLabel;
     private readonly Label ParcelCountLabel;
     private readonly VerticalStackLayout ParcelsList;
+    private readonly Button DiseaseRegisterButton;
 
     public DashboardPage(FarmerService farmerService, TelemetryHubService telemetryHub)
     {
@@ -40,6 +42,17 @@ public sealed class DashboardPage : WorkspaceTabView
         DevicesSummaryLabel = FarmerUi.Label("Đang tải thiết bị...", 18, FarmerUi.GreenDark, FontAttributes.Bold);
         ParcelCountLabel = FarmerUi.Label("0 lô", 12, FarmerUi.GreenDark, FontAttributes.Bold);
         ParcelsList = new VerticalStackLayout { Spacing = 10 };
+        DiseaseRegisterButton = new Button
+        {
+            Text = "🦠  Sổ bệnh hại",
+            FontSize = 14,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = FarmerUi.GreenDark,
+            BackgroundColor = FarmerUi.GreenSoft,
+            CornerRadius = 14,
+            HorizontalOptions = LayoutOptions.Fill
+        };
+        DiseaseRegisterButton.Clicked += async (_, _) => await WorkspaceDialogs.PushPageAsync(new FarmerDiseasesPage(_farmerService));
 
         var greeting = FarmerUi.Card(new VerticalStackLayout
         {
@@ -152,7 +165,7 @@ public sealed class DashboardPage : WorkspaceTabView
         {
             Padding = new Thickness(20, 18, 20, 28),
             Spacing = 16,
-            Children = { greeting, updateInfo, metrics, parcelsCard, alertsCard, devicesCard }
+            Children = { greeting, updateInfo, metrics, DiseaseRegisterButton, parcelsCard, alertsCard, devicesCard }
         };
         PageRefresh = FarmerUi.Refresh(new ScrollView { Content = body }, OnRefreshing);
         Content = PageRefresh;
@@ -276,6 +289,9 @@ public sealed class DashboardPage : WorkspaceTabView
         {
             var dashboard = await _farmerService.GetDashboardAsync();
             RenderParcels(dashboard);
+            DiseaseRegisterButton.Text = dashboard.TreatingDiseaseCount > 0
+                ? $"🦠  Sổ bệnh hại  ·  {dashboard.TreatingDiseaseCount} đang điều trị"
+                : "🦠  Sổ bệnh hại";
             GardenLabel.Text = string.IsNullOrWhiteSpace(dashboard.Location)
                 ? dashboard.GardenName
                 : $"{dashboard.GardenName} · {dashboard.Location}";
@@ -323,7 +339,7 @@ public sealed class DashboardPage : WorkspaceTabView
             var totalCount = parcel.TotalDevices > 0 ? parcel.TotalDevices : parcelDevices.Count;
             var onlineCount = parcel.OnlineDevices > 0
                 ? parcel.OnlineDevices
-                : parcelDevices.Count(device => device.LastReadingAt.HasValue && (DateTime.UtcNow - device.LastReadingAt.Value.ToUniversalTime()).TotalMinutes < 15);
+                : parcelDevices.Count(device => device.LastReadingAt.HasValue && (DateTime.UtcNow - TelemetryTimestamp.AsUtc(device.LastReadingAt.Value)).TotalMinutes < 15);
             var soilMoisture = parcel.AvgSoilMoisture ?? Average(parcelDevices.Select(device => device.SoilMoisture));
             var airTemperature = parcel.AvgAirTemp ?? Average(parcelDevices.Select(device => device.AirTemperature));
             var isIrrigating = parcel.IsIrrigating || parcelDevices.Any(device => device.IsIrrigating);
@@ -394,6 +410,12 @@ public sealed class DashboardPage : WorkspaceTabView
             actionsRow.Add(status, 0, 0);
             actionsRow.Add(detailsButton, 2, 0);
 
+            var diseaseChips = new FlexLayout { Wrap = FlexWrap.Wrap, Direction = FlexDirection.Row, JustifyContent = FlexJustify.Start };
+            foreach (var disease in parcel.ActiveDiseases ?? [])
+                diseaseChips.Children.Add(ParcelChip($"Bệnh: {disease}", "#FEE2E2", "#B91C1C"));
+            if (parcel.HasDiseaseLock)
+                diseaseChips.Children.Add(ParcelChip("Khóa tưới", "#FEF3C7", "#92400E"));
+
             var parcelCard = FarmerUi.Card(new VerticalStackLayout
             {
                 Spacing = 8,
@@ -401,6 +423,7 @@ public sealed class DashboardPage : WorkspaceTabView
                 {
                     new HorizontalStackLayout { Spacing = 9, Children = { FarmerUi.Label("🌿", 19, FarmerUi.Green, FontAttributes.Bold), nameLabel } },
                     subtitle,
+                    diseaseChips,
                     measurements,
                     actionsRow
                 }
@@ -409,9 +432,19 @@ public sealed class DashboardPage : WorkspaceTabView
         }
     }
 
+    private static View ParcelChip(string text, string background, string foreground) => new Border
+    {
+        StrokeThickness = 0,
+        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
+        BackgroundColor = Color.FromArgb(background),
+        Padding = new Thickness(9, 4),
+        Margin = new Thickness(0, 0, 6, 0),
+        Content = new Label { Text = text, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(foreground) }
+    };
+
     private async Task ShowParcelDetailsAsync(FarmerParcelDetail parcel, int onlineCount, int totalCount, double? soilMoisture, double? airTemperature, bool isIrrigating)
     {
-        await WorkspaceDialogs.PushPageAsync(new FarmerPlotDetailsPage(parcel, onlineCount, totalCount, soilMoisture, airTemperature, isIrrigating));
+        await WorkspaceDialogs.PushPageAsync(new FarmerPlotDetailsPage(_farmerService, parcel, onlineCount, totalCount, soilMoisture, airTemperature, isIrrigating));
     }
 
     private static double? Average(IEnumerable<double?> values)

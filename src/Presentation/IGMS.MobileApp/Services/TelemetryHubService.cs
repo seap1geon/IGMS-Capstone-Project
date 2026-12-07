@@ -21,6 +21,7 @@ public sealed class TelemetryHubService(
     public event Action<TelemetryReading>? ReadingReceived;
 
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
+    public HubConnectionState State => _connection?.State ?? HubConnectionState.Disconnected;
 
     /// <param name="gardenIds">
     /// Gardens the signed-in user may view. The hub checks each request server-side.
@@ -50,6 +51,15 @@ public sealed class TelemetryHubService(
                 await _connection.StartAsync(cancellationToken);
 
             await JoinRequestedGardensAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not start the mobile telemetry SignalR connection.");
+            throw;
         }
         finally
         {
@@ -86,7 +96,9 @@ public sealed class TelemetryHubService(
             // Refresh the JWT before reconnect attempts when the server closes an expired session.
             try
             {
-                await authService.RefreshAccessTokenAsync();
+                var token = await authService.RefreshAccessTokenAsync();
+                if (string.IsNullOrWhiteSpace(token))
+                    logger.LogWarning("SignalR reconnect could not obtain a refreshed access token.");
             }
             catch (Exception refreshException)
             {

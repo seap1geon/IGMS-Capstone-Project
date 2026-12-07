@@ -9,6 +9,7 @@ public sealed class AlertsPage : WorkspaceTabView
     private const string SnoozesKey = "farmer-alerts-snoozes";
     private const int PageSize = 8;
     private readonly FarmerService _farmerService;
+    private readonly NotificationHubService _notificationHub;
     private readonly List<FarmerAlert> _alerts = [];
     private readonly CollectionView _list;
     private readonly RefreshView _refresh;
@@ -28,10 +29,14 @@ public sealed class AlertsPage : WorkspaceTabView
     private string _searchText = string.Empty;
     private int _page = 1;
     private bool _loading;
+    private bool _reloadRequested;
+    private bool _isVisible;
+    private DateTime _lastSignalRRefreshUtc = DateTime.MinValue;
 
-    public AlertsPage(FarmerService farmerService)
+    public AlertsPage(FarmerService farmerService, NotificationHubService notificationHub)
     {
         _farmerService = farmerService;
+        _notificationHub = notificationHub;
         BackgroundColor = FarmerUi.Surface;
         _summary = FarmerUi.Label("Đang tải cảnh báo...", 12, FarmerUi.Muted);
         _allCount = CountBadge("0", "#667085", "#F2F4F7");
@@ -394,41 +399,89 @@ public sealed class AlertsPage : WorkspaceTabView
 
     public override async Task OnTabSelectedAsync()
     {
+        if (_refreshCts is null)
+        {
+            _isVisible = true;
+            _notificationHub.NotificationsChanged += OnNotificationsChanged;
+            _refreshCts = new CancellationTokenSource();
+            _ = RefreshLoopAsync(_refreshCts.Token);
+        }
         await LoadAsync();
-        if (_refreshCts is not null) return;
-        _refreshCts = new CancellationTokenSource();
-        _ = RefreshLoopAsync(_refreshCts.Token);
     }
 
     public override void OnTabDeselected()
     {
+        _isVisible = false;
+        _notificationHub.NotificationsChanged -= OnNotificationsChanged;
         _refreshCts?.Cancel();
         _refreshCts?.Dispose();
         _refreshCts = null;
+        _ = StopNotificationHubAsync();
     }
 
     private async Task RefreshLoopAsync(CancellationToken cancellationToken)
     {
         try
         {
+            var nextFallbackRefreshUtc = DateTime.UtcNow.AddSeconds(30);
             while (true)
             {
-                await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
-                await MainThread.InvokeOnMainThreadAsync(LoadAsync);
+                if (!_isVisible) return;
+                if (!_notificationHub.IsConnected)
+                {
+                    try { await _notificationHub.StartAsync(cancellationToken); }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+                    catch (Exception) { /* The periodic API refresh remains the fallback. */ }
+                }
+
+                if (DateTime.UtcNow >= nextFallbackRefreshUtc)
+                {
+                    await MainThread.InvokeOnMainThreadAsync(LoadAsync);
+                    nextFallbackRefreshUtc = DateTime.UtcNow.AddSeconds(30);
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
+    private void OnNotificationsChanged()
+    {
+        if (!_isVisible) return;
+        var now = DateTime.UtcNow;
+        if (now - _lastSignalRRefreshUtc < TimeSpan.FromSeconds(1)) return;
+        _lastSignalRRefreshUtc = now;
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            if (_isVisible) await LoadAsync();
+        });
+    }
+
+    private async Task StopNotificationHubAsync()
+    {
+        try { await _notificationHub.StopAsync(); }
+        catch (Exception) { /* The next visit will reconnect. */ }
+    }
+
     private async Task LoadAsync()
     {
-        if (_loading) return;
+        if (_loading)
+        {
+            _reloadRequested = true;
+            return;
+        }
         _loading = true;
         try
         {
-            _alerts.Clear();
-            _alerts.AddRange(await _farmerService.GetAlertsAsync(null));
-            Render();
+            do
+            {
+                _reloadRequested = false;
+                var refreshedAlerts = await _farmerService.GetAlertsAsync(null);
+                _alerts.Clear();
+                _alerts.AddRange(refreshedAlerts);
+                Render();
+            } while (_reloadRequested && _isVisible);
         }
         catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Cảnh báo", ex.Message, "Đóng"); }
         finally { _refresh.IsRefreshing = false; _loading = false; }

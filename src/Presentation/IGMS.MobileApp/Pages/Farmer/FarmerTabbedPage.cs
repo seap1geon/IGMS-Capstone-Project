@@ -6,8 +6,8 @@ public class FarmerTabbedPage : RoleWorkspacePage
 {
     private readonly AlertsPage _alertsPage;
 
-    public FarmerTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
-        : this(authService, farmerService, telemetryHub, new AlertsPage(farmerService))
+    public FarmerTabbedPage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, NotificationHubService notificationHub)
+        : this(authService, farmerService, telemetryHub, new AlertsPage(farmerService, notificationHub))
     {
     }
 
