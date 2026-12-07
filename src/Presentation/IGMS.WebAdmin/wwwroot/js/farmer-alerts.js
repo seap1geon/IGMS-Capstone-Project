@@ -1116,6 +1116,19 @@
             url.searchParams.set('page', '1');
 
             const response = await fetch(url);
+            if (response.status === 401 || (response.redirected && response.url.includes('/Account/Login'))) {
+                window.location.href = '/Account/Login';
+                return;
+            }
+            if (response.status === 403) {
+                rawAlerts = [];
+                currentPage = 1;
+                renderView();
+                renderEmptyState('Bạn hiện chưa được phân công vào vườn nào');
+                setAlertsStatus('Chưa phân công vườn', 'bi-info-circle text-warning');
+                updateAlertCounters();
+                return;
+            }
             if (response.redirected || !response.ok) throw new Error('Lỗi kết nối máy chủ');
             const result = await response.json();
 

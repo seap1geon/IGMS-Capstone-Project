@@ -87,18 +87,140 @@ body:has(dialog[open], .modal.show, .offcanvas.show) .farm-assistant { visibilit
 .farm-assistant-header button { min-width: 2.5rem; min-height: 2.5rem; border: 0; border-radius: .5rem; background: transparent; color: inherit; font-size: 1.25rem; }
 .farm-assistant-header button:hover { background: #ffffff24; }
 .farm-assistant-form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.farm-assistant-scope { display: grid; grid-template-columns: auto minmax(0,1fr); gap: .35rem .6rem; padding: .65rem .85rem; align-items: center; border-bottom: 1px solid var(--assistant-border); font-size: .8rem; }
+.farm-assistant-scope { position: relative; z-index: 4; display: grid; grid-template-columns: auto minmax(0,1fr); gap: .35rem .6rem; padding: .65rem .85rem; align-items: center; border-bottom: 1px solid var(--assistant-border); font-size: .8rem; }
 .farm-assistant-scope label { font-weight: 650; }
 .farm-assistant-scope details, .farm-assistant-scope p { grid-column: 1 / -1; margin: 0; color: var(--assistant-muted); }
 .farm-assistant-scope p:empty { display: none; }
-.farm-assistant-alert-picker select { margin-top: .3rem; }
+.farm-assistant-alert-picker select,
+.farm-assistant-alert-picker .choices { margin-top: .35rem; }
 .farm-assistant :is(.form-control, .form-select, .form-control:focus, .form-select:focus) {
     color: var(--assistant-ink);
     background-color: var(--assistant-input);
     border-color: var(--assistant-border);
     border-radius: .75rem;
 }
-.farm-assistant .form-select { appearance: auto; background-image: none; padding-inline-end: .5rem; }
+.farm-assistant .form-select { padding-inline-end: 2rem; }
+@supports (appearance: base-select) {
+    .farm-assistant select.form-select:not(.choices__input),
+    .farm-assistant select.form-select:not(.choices__input)::picker(select) {
+        appearance: base-select;
+    }
+    .farm-assistant select.form-select:not(.choices__input)::picker(select) {
+        background-color: var(--assistant-surface);
+        color: var(--assistant-ink);
+        border: 1px solid var(--assistant-border);
+        border-radius: .75rem;
+        padding: .25rem;
+        box-shadow: 0 12px 28px rgba(8, 27, 22, 0.16);
+    }
+    .farm-assistant select.form-select:not(.choices__input) option {
+        padding: .42rem .65rem;
+        border-radius: .5rem;
+    }
+}
+/* Synchronized IGMS Choices.js combobox styling inside Trợ lý IGMS */
+.farm-assistant-scope .choices {
+    margin-bottom: 0;
+    min-width: 0;
+    width: 100%;
+    font-size: .84rem;
+}
+.farm-assistant-scope .choices__inner {
+    min-height: 2.25rem;
+    padding: .3rem 2rem .3rem .72rem !important;
+    border-radius: .75rem !important;
+    border: 1px solid var(--assistant-border) !important;
+    background-color: var(--assistant-input) !important;
+    color: var(--assistant-ink) !important;
+    display: flex;
+    align-items: center;
+    line-height: 1.3;
+}
+.farm-assistant-scope .choices.is-focused .choices__inner,
+.farm-assistant-scope .choices.is-open .choices__inner {
+    border-color: var(--assistant-accent) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--assistant-accent) 18%, transparent) !important;
+}
+.farm-assistant-scope .choices.is-disabled .choices__inner {
+    opacity: .68;
+    cursor: not-allowed;
+}
+.farm-assistant-scope .choices__list--single {
+    padding: 0;
+    width: 100%;
+}
+.farm-assistant-scope .choices__list--single .choices__item {
+    color: var(--assistant-ink);
+    font-weight: 550;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.farm-assistant-scope .choices__list--dropdown,
+.farm-assistant-scope .choices__list[aria-expanded] {
+    z-index: 30 !important;
+    margin-top: .28rem;
+    border-radius: .85rem !important;
+    border: 1px solid var(--assistant-border) !important;
+    background-color: var(--assistant-surface) !important;
+    box-shadow: 0 14px 32px rgba(8, 27, 22, 0.18) !important;
+    overflow: hidden;
+}
+.farm-assistant-scope .choices__list--dropdown .choices__input {
+    margin: .45rem .5rem !important;
+    width: calc(100% - 1rem) !important;
+    padding: .4rem .65rem !important;
+    border-radius: .6rem !important;
+    border: 1px solid var(--assistant-border) !important;
+    background-color: var(--assistant-input) !important;
+    color: var(--assistant-ink) !important;
+    font-size: .82rem !important;
+}
+.farm-assistant-scope .choices__list--dropdown .choices__input:focus {
+    outline: none;
+    border-color: var(--assistant-accent) !important;
+}
+.farm-assistant-scope .choices__list--dropdown .choices__list {
+    max-height: 13.5rem;
+    padding: .25rem;
+    overscroll-behavior: contain;
+}
+.farm-assistant-scope .choices__heading {
+    padding: .4rem .65rem .25rem;
+    font-size: .72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--assistant-muted);
+    border-bottom: 1px solid var(--assistant-border);
+    margin-bottom: .15rem;
+}
+.farm-assistant-scope .choices__list--dropdown .choices__item--selectable {
+    padding: .46rem .7rem !important;
+    border-radius: .55rem;
+    color: var(--assistant-ink);
+    font-size: .83rem;
+}
+.farm-assistant-scope .choices__list--dropdown .choices__item--selectable.is-highlighted {
+    background-color: var(--assistant-tint) !important;
+    color: var(--assistant-accent) !important;
+    font-weight: 600;
+}
+.farm-assistant-scope .choices__list--dropdown .choices__item.is-selected {
+    font-weight: 700;
+}
+.farm-assistant-scope .choices__list--dropdown .has-no-results {
+    padding: .65rem .75rem;
+    color: var(--assistant-muted);
+    font-size: .8rem;
+}
+.farm-assistant-scope .choices[data-type*="select-one"]::after {
+    right: .75rem;
+    border-color: var(--assistant-muted) transparent transparent !important;
+}
+.farm-assistant-scope .choices[data-type*="select-one"].is-open::after {
+    border-color: transparent transparent var(--assistant-accent) !important;
+}
 .farm-assistant .form-control::placeholder { color: var(--assistant-muted); opacity: 1; }
 .farm-assistant :is(button, select, textarea, summary):focus-visible {
     outline: 2px solid var(--assistant-accent);

@@ -32,8 +32,8 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
 
     [HttpGet("parcels")]
     public Task<List<FarmAssistantParcel>> Parcels(CancellationToken ct) =>
-        VisibleParcels().OrderBy(p => p.Name).ThenBy(p => p.Id)
-            .Select(p => new FarmAssistantParcel(p.Id, p.Name)).ToListAsync(ct);
+        VisibleParcels().OrderBy(p => p.Garden.Name).ThenBy(p => p.Name).ThenBy(p => p.Id)
+            .Select(p => new FarmAssistantParcel(p.Id, p.Name, p.Garden.Name)).ToListAsync(ct);
 
     [HttpPost("ask")]
     [EnableRateLimiting("FarmAssistant")]

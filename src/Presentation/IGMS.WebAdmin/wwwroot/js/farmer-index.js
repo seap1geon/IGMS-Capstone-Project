@@ -1206,23 +1206,85 @@
         });
     }
 
+    function renderUnassignedGardenState() {
+        state.gardenId = null;
+        state.gardenName = "";
+        state.parcels = [];
+        state.devices = [];
+        state.selectedZoneFilter = "all";
+        state.hasLiveTelemetry = false;
+        state.wasUnassigned = true;
+
+        if (DOM.kpiAvgSoil) DOM.kpiAvgSoil.textContent = "--";
+        if (DOM.kpiSoilRange) DOM.kpiSoilRange.textContent = "Chưa được phân công vườn";
+        if (DOM.kpiAvgTemp) DOM.kpiAvgTemp.textContent = "--";
+        if (DOM.kpiTempRange) DOM.kpiTempRange.textContent = "Chưa được phân công vườn";
+        if (DOM.kpiAvgHumidity) DOM.kpiAvgHumidity.textContent = "--";
+        if (DOM.kpiHumidityRange) DOM.kpiHumidityRange.textContent = "Chưa được phân công vườn";
+        if (DOM.kpiAvgLight) DOM.kpiAvgLight.textContent = "--";
+        if (DOM.kpiLightRange) DOM.kpiLightRange.textContent = "Chưa được phân công vườn";
+        if (DOM.kpiStationRatio) DOM.kpiStationRatio.textContent = "0 / 0";
+        if (DOM.kpiPumpSummary) {
+            DOM.kpiPumpSummary.innerHTML = `
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2.5 py-1 small d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-info-circle-fill" style="font-size: 10px;"></i>Chưa được phân công vườn
+                </span>
+            `;
+        }
+
+        if (DOM.zonesCountBadge) DOM.zonesCountBadge.textContent = "0 Lô";
+        if (DOM.zonesListContainer) {
+            DOM.zonesListContainer.innerHTML = `
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-house-slash fs-1 d-block mb-2 text-warning opacity-75"></i>
+                    <p class="mb-1 fw-semibold text-dark">Bạn hiện chưa được phân công vào vườn nào</p>
+                    <p class="mb-0 small">Khi Quản lý vùng trồng phân công lại, dữ liệu lô canh tác sẽ tự động hiển thị.</p>
+                </div>
+            `;
+        }
+        if (DOM.devicesListContainer) {
+            DOM.devicesListContainer.innerHTML = `
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-cpu fs-1 d-block mb-2 text-secondary opacity-50"></i>
+                    <p class="mb-0 small">Chưa có thiết bị nào trong phạm vi được phân công.</p>
+                </div>
+            `;
+        }
+
+        renderPagination({ container: DOM.zonesPagination, totalItems: 0, pageSize: ZONES_PAGE_SIZE, currentPage: 1, unitLabel: "lô", ariaLabel: "Phân trang lô canh tác", onPageChange: () => {} });
+        renderPagination({ container: DOM.devicesPagination, totalItems: 0, pageSize: DEVICES_PAGE_SIZE, currentPage: 1, unitLabel: "thiết bị", ariaLabel: "Phân trang thiết bị", onPageChange: () => {} });
+        populateZoneFilter();
+        updateStreamBadge("Chưa được phân công vườn", "bg-warning-subtle text-warning-emphasis border-warning-subtle");
+
+        document.querySelectorAll("#alert-counter, .alert-counter-mobile").forEach(counter => {
+            counter.textContent = "0";
+            counter.style.display = "none";
+        });
+    }
+
     /**
      * Load initial snapshot from /Farmer/DashboardData
      */
     async function loadDashboardData() {
         try {
             const response = await fetch("/Farmer/DashboardData", { credentials: "same-origin", cache: "no-store" });
-            if (response.status === 401 || response.status === 403 || response.redirected) {
+            if (response.status === 401 || (response.redirected && response.url.includes("/Account/Login"))) {
                 window.location.href = "/Account/Login";
+                return;
+            }
+            if (response.status === 403) {
+                renderUnassignedGardenState();
                 return;
             }
             if (!response.ok) throw new Error("Không thể tải dữ liệu bảng điều khiển.");
             const data = await response.json();
 
             const prevGardenId = state.gardenId;
+            const wasUnassigned = Boolean(state.wasUnassigned);
             state.gardenId = data.gardenId;
             state.gardenName = data.gardenName || "";
-            if (prevGardenId && state.gardenId && prevGardenId !== state.gardenId) {
+            state.wasUnassigned = false;
+            if ((prevGardenId && state.gardenId && prevGardenId !== state.gardenId) || (wasUnassigned && state.gardenId)) {
                 window.location.reload();
                 return;
             }
