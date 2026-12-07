@@ -73,7 +73,15 @@
                             <span id="alert-counter" class="sidebar-alert-count badge bg-danger rounded-pill px-2 py-1 small" style="font-size: 0.7rem; display: none;">0</span>
                         </a>
 
-                        <!-- Item 4: Báo cáo Phân tích (Reports & Analytics) -->
+                        <!-- Item 4: Bệnh hại lô (Parcel Diseases) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Diseases" ? "active" : "")"
+                           asp-controller="Farmer" asp-action="Diseases">
+                            <i class="bi bi-bug-fill fs-5"></i>
+                            <span class="sidebar-link-text">Bệnh hại lô</span>
+                            <span id="disease-counter" class="sidebar-alert-count badge bg-warning text-dark rounded-pill px-2 py-1 small" style="font-size: 0.7rem; display: none;">0</span>
+                        </a>
+
+                        <!-- Item 5: Báo cáo Phân tích (Reports & Analytics) -->
                         <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Reports" ? "active" : "")"
                            asp-controller="Farmer" asp-action="Reports">
                             <i class="bi bi-bar-chart-line-fill fs-5"></i>
@@ -134,7 +142,16 @@
                             </div>
                         </a>
 
-                        <!-- Item 4: Báo cáo Phân tích (Reports & Analytics) -->
+                        <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Diseases" ? "active" : "")" 
+                           asp-controller="Farmer" asp-action="Diseases">
+                            <i class="bi bi-bug-fill fs-5"></i>
+                            <div class="d-flex align-items-center justify-content-between flex-grow-1">
+                                <span>Bệnh hại lô</span>
+                                <span class="badge bg-warning text-dark rounded-pill px-2 py-1 small disease-counter-mobile" style="font-size: 0.7rem; display: none;">0</span>
+                            </div>
+                        </a>
+
+                        <!-- Item 5: Báo cáo Phân tích (Reports & Analytics) -->
                         <a class="nav-link py-3 px-3 rounded-3 d-flex align-items-center gap-3 fs-6 fw-semibold @(currentAction == "Reports" ? "active" : "")" 
                            asp-controller="Farmer" asp-action="Reports">
                             <i class="bi bi-bar-chart-line-fill fs-5"></i>
@@ -185,6 +202,11 @@
                 document.querySelectorAll('#alert-counter, .alert-counter-mobile').forEach(counter => {
                     counter.textContent = data.unacknowledgedAlertCount;
                     counter.style.display = data.unacknowledgedAlertCount ? '' : 'none';
+                });
+                const treating = Number(data.treatingDiseaseCount || 0);
+                document.querySelectorAll('#disease-counter, .disease-counter-mobile').forEach(counter => {
+                    counter.textContent = treating;
+                    counter.style.display = treating > 0 ? '' : 'none';
                 });
             })
             .catch(() => { /* The page itself shows any data-loading failure. */ });

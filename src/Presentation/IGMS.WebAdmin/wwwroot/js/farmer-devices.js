@@ -481,6 +481,20 @@
 
                 <!-- 2. Card Body: Dữ liệu vi khí hậu thực địa -->
                 <div class="card-body p-0 mb-3">
+                    ${(() => {
+                        const parcelInfo = state.parcels.find(p => String(p.id) === String(device.parcelId));
+                        const activeDiseases = Array.isArray(parcelInfo?.activeDiseases) ? parcelInfo.activeDiseases : [];
+                        const hasLock = Boolean(parcelInfo?.hasDiseaseLock);
+                        if (!parcelInfo || (activeDiseases.length === 0 && !hasLock)) return "";
+                        const escText = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+                        const label = activeDiseases.length > 0
+                            ? `Bệnh đang điều trị: ${escText(activeDiseases.join(", "))}${hasLock ? " · Khóa tưới tự động" : ""}`
+                            : "Tưới tự động đang tạm khóa do bệnh hại";
+                        return `<a href="/Farmer/Diseases?parcelId=${parcelInfo.id}" class="d-flex align-items-center justify-content-between text-danger bg-danger-subtle border border-danger-subtle rounded-2 px-2.5 py-1 mb-2 small text-decoration-none" style="font-size: 0.72rem;" title="Mở sổ bệnh hại của lô">
+                            <span class="fw-semibold text-truncate pe-2"><i class="bi bi-bug-fill me-1"></i>${label}</span>
+                            <span class="fw-semibold text-nowrap">Sổ bệnh &rarr;</span>
+                        </a>`;
+                    })()}
                     <div class="d-flex align-items-center justify-content-between text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-2 px-2.5 py-1 mb-2 small ${isOnline ? "d-none" : ""}" id="stale-label-${device.deviceCode}" style="font-size: 0.72rem;">
                         <span class="fw-medium"><i class="bi bi-clock-history me-1"></i>Dữ liệu đo lần cuối</span>
                         <span class="fw-semibold" id="stale-time-${device.deviceCode}">${lastSeenUtcIso ? formattedTime : "Chưa có dữ liệu"}</span>

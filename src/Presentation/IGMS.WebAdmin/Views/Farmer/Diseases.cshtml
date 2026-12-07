@@ -1,0 +1,262 @@
+@{
+    Layout = "_LayoutFarmer";
+    ViewData["Title"] = "Bệnh hại lô";
+    var gardenName = ViewBag.GardenName as string ?? "Chưa được gán vườn";
+    var selectedParcelId = ViewBag.SelectedParcelId as int?;
+}
+
+<section id="farmer-diseases-page"
+         data-diseases-url="@Url.Action("DiseasesData")"
+         data-create-url="@Url.Action("CreateParcelDisease")"
+         data-resolve-url="@Url.Action("ResolveParcelDisease")"
+         data-initial-parcel="@(selectedParcelId?.ToString() ?? "")">
+
+    <!-- 1. Header Card -->
+    <div class="card rounded-4 border-0 shadow-sm p-3 p-md-4 mb-4 bg-white">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 d-flex align-items-center justify-content-center flex-shrink-0 shadow-sm"
+                     style="width: 52px; height: 52px; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white;">
+                    <i class="bi bi-bug-fill fs-4"></i>
+                </div>
+                <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1 fw-semibold">
+                            <i class="bi bi-geo-alt-fill me-1"></i>@gardenName
+                        </span>
+                        <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1 small">
+                            GACP-WHO · Mục 7.2
+                        </span>
+                    </div>
+                    <h4 class="mb-1 fw-bold text-dark" style="letter-spacing: -0.02em;">Sổ Theo Dõi Bệnh Hại Lô</h4>
+                    <p class="text-secondary mb-0 small">
+                        Ghi nhận bệnh hại ngoài thực địa, điều chỉnh tạm dừng tưới tự động và đánh dấu xử lý cho các lô bạn phụ trách.
+                    </p>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <button type="button" id="btn-open-record-disease" class="btn btn-success rounded-pill px-3.5 py-2 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm">
+                    <i class="bi bi-plus-lg"></i>
+                    <span>Ghi nhận bệnh</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 3 Compact Summary KPIs -->
+    <div class="row row-cols-1 row-cols-sm-3 g-3 mb-4">
+        <div class="col">
+            <div class="card kpi-metric-card p-3 h-100" style="border-left: 4px solid #ef4444 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Đang điều trị</span>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background: #fef2f2; color: #dc2626;">
+                        <i class="bi bi-exclamation-octagon-fill"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2">
+                    <h3 class="mb-0 fw-bold text-dark tabular-nums" id="kpi-disease-treating">--</h3>
+                    <span class="small text-muted">ca bệnh</span>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card kpi-metric-card p-3 h-100" style="border-left: 4px solid #f59e0b !important;">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Lô khóa tưới do bệnh</span>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background: #fffbeb; color: #d97706;">
+                        <i class="bi bi-lock-fill"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2">
+                    <h3 class="mb-0 fw-bold text-dark tabular-nums" id="kpi-disease-locked">--</h3>
+                    <span class="small text-muted">lô đang tạm dừng</span>
+                </div>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card kpi-metric-card p-3 h-100" style="border-left: 4px solid #10b981 !important;">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                    <span class="text-muted fw-bold small text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.05em;">Đã xử lý xong</span>
+                    <div class="rounded-circle d-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background: #ecfdf5; color: #059669;">
+                        <i class="bi bi-clipboard2-check-fill"></i>
+                    </div>
+                </div>
+                <div class="d-flex align-items-baseline gap-2">
+                    <h3 class="mb-0 fw-bold text-dark tabular-nums" id="kpi-disease-resolved">--</h3>
+                    <span class="small text-muted">ca hoàn tất</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Contextual Filter Bar -->
+    <div class="card contextual-bar mb-3">
+        <div class="contextual-bar-inner">
+            <div class="contextual-bar-left flex-wrap">
+                <div class="btn-group igms-pill-tabs" role="group" aria-label="Lọc trạng thái bệnh hại">
+                    <input type="radio" class="btn-check" name="disease-status-tab" id="disease-tab-all" value="" checked autocomplete="off">
+                    <label class="btn d-inline-flex align-items-center gap-1.5 py-1 px-3" for="disease-tab-all">
+                        <span>Tất cả</span>
+                        <span class="badge bg-secondary-subtle text-secondary rounded-pill" id="disease-count-all" style="font-size: 0.72rem;">0</span>
+                    </label>
+
+                    <input type="radio" class="btn-check" name="disease-status-tab" id="disease-tab-treating" value="Treating" autocomplete="off">
+                    <label class="btn d-inline-flex align-items-center gap-1.5 py-1 px-3" for="disease-tab-treating">
+                        <i class="bi bi-clock"></i>
+                        <span>Đang điều trị</span>
+                        <span class="badge bg-warning text-dark rounded-pill" id="disease-count-treating" style="font-size: 0.72rem;">0</span>
+                    </label>
+
+                    <input type="radio" class="btn-check" name="disease-status-tab" id="disease-tab-resolved" value="Resolved" autocomplete="off">
+                    <label class="btn d-inline-flex align-items-center gap-1.5 py-1 px-3" for="disease-tab-resolved">
+                        <i class="bi bi-check-circle"></i>
+                        <span>Đã xử lý</span>
+                        <span class="badge bg-success-subtle text-success rounded-pill" id="disease-count-resolved" style="font-size: 0.72rem;">0</span>
+                    </label>
+                </div>
+
+                <div style="min-width: 210px; max-width: 270px;">
+                    <select id="filter-disease-parcel" class="form-select form-select-sm igms-choices" data-search="true" data-search-placeholder="Tìm nhanh tên lô...">
+                        <option value="">Tất cả lô phụ trách</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="contextual-bar-right">
+                <div class="contextual-search-box">
+                    <i class="bi bi-search contextual-search-icon" aria-hidden="true"></i>
+                    <input type="search" id="disease-quick-search" class="form-control form-control-sm contextual-search-input" placeholder="Tìm bệnh, lô, biện pháp...">
+                </div>
+                <button type="button" id="btn-reload-diseases" class="btn igms-btn-secondary btn-sm px-3 py-1.5 rounded-pill fw-semibold d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                    <span>Làm mới</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Disease Records List Container -->
+    <div class="card rounded-4 border-0 shadow-sm bg-white overflow-hidden">
+        <div id="farmer-diseases-list" class="p-3 p-md-4">
+            <div class="text-center py-5 text-muted">
+                <span class="spinner-border spinner-border-sm me-2 text-success" role="status"></span>
+                Đang tải sổ theo dõi bệnh hại...
+            </div>
+        </div>
+        <div id="farmer-diseases-pagination" class="px-3 px-md-4 pb-3 d-none"></div>
+    </div>
+</section>
+
+<!-- Modal Ghi nhận bệnh mới -->
+<div class="modal fade" id="farmerDiseaseModal" tabindex="-1" aria-labelledby="farmerDiseaseModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 540px;">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <form id="farmer-disease-form">
+                <div class="modal-header border-bottom py-3 px-4">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="farmerDiseaseModalTitle" style="font-size: 16px;">Ghi nhận bệnh hại</h5>
+                        <small class="text-muted">@gardenName · Đồng bộ tức thời với Quản lý vùng trồng</small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body px-4 py-3">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1" for="fd-parcel">Lô canh tác *</label>
+                            <select id="fd-parcel" name="parcelId" class="form-select form-select-sm" data-search="true" data-search-placeholder="Tìm nhanh tên lô..." required></select>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1" for="fd-disease">Bệnh *</label>
+                            <select id="fd-disease" name="diseaseCode" class="form-select form-select-sm" required></select>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1" for="fd-detected-on">Ngày phát hiện *</label>
+                            <input id="fd-detected-on" type="date" name="detectedOn" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1" for="fd-affected-plants">Số cây bị bệnh</label>
+                            <input id="fd-affected-plants" type="number" name="affectedPlants" min="0" max="1000000" class="form-control form-control-sm" placeholder="VD: 5" />
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <label class="form-label small fw-semibold mb-1" for="fd-severity">Mức độ *</label>
+                            <select id="fd-severity" name="severity" class="form-select form-select-sm" required></select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1" for="fd-measures">Biện pháp đã làm</label>
+                            <textarea id="fd-measures" name="measures" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Nhổ, tiêu hủy cây bệnh; khơi rãnh thoát nước"></textarea>
+                        </div>
+                        <div class="col-12" id="fd-irrigation-section"></div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2.5 px-4">
+                    <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" id="fd-submit-btn" class="btn btn-success rounded-pill px-3.5 fw-semibold d-inline-flex align-items-center gap-1.5">
+                        <i class="bi bi-save"></i>
+                        <span>Ghi nhận</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Xác nhận đã xử lý bệnh -->
+<div class="modal fade" id="farmerResolveDiseaseModal" tabindex="-1" aria-labelledby="farmerResolveDiseaseTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <form id="farmer-resolve-form">
+                <input type="hidden" id="fr-parcel-id" value="" />
+                <input type="hidden" id="fr-record-id" value="" />
+                <div class="modal-header border-bottom py-3 px-4">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="farmerResolveDiseaseTitle" style="font-size: 16px;">Xác nhận đã xử lý bệnh hại</h5>
+                        <small class="text-muted" id="fr-subtitle">--</small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body px-4 py-3 d-flex flex-column gap-3">
+                    <div id="fr-resume-section" class="d-none">
+                        <div class="small text-secondary mb-2" id="fr-resume-prompt">
+                            Bạn có muốn bật lại tưới tự động cho lô này không?
+                        </div>
+                        <div class="d-flex flex-column gap-2">
+                            <label class="border rounded-3 p-2.5 d-flex align-items-start gap-2 mb-0" style="cursor:pointer;">
+                                <input type="radio" class="form-check-input mt-1" name="resumeAuto" id="fr-resume-yes" value="true" checked />
+                                <span class="small">
+                                    <strong class="d-block text-dark">Có, bật lại tưới tự động</strong>
+                                    <span class="text-muted">Mở khóa và khôi phục chế độ tưới bình thường của lô.</span>
+                                </span>
+                            </label>
+                            <label class="border rounded-3 p-2.5 d-flex align-items-start gap-2 mb-0" style="cursor:pointer;">
+                                <input type="radio" class="form-check-input mt-1" name="resumeAuto" id="fr-resume-no" value="false" />
+                                <span class="small">
+                                    <strong class="d-block text-dark">Không, vẫn giữ tạm dừng tưới</strong>
+                                    <span class="text-muted">Tiếp tục khóa tưới tự động để theo dõi thêm sau xử lý.</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                    <div id="fr-remaining-note" class="alert alert-warning small py-2 px-3 mb-0 d-none">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Lô vẫn còn bệnh rễ/củ khác đang điều trị nên chế độ hạn chế/tạm dừng tưới sẽ được giữ nguyên.
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1" for="fr-note">Ghi chú kết quả xử lý (tùy chọn)</label>
+                        <textarea id="fr-note" rows="2" maxlength="500" class="form-control form-control-sm" placeholder="Đã cắt bỏ cây bệnh, đất khô ráo, lá ổn định..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2.5 px-4">
+                    <button type="button" class="btn btn-light border rounded-pill px-3" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" id="fr-submit-btn" class="btn btn-success rounded-pill px-3.5 fw-semibold d-inline-flex align-items-center gap-1.5">
+                        <i class="bi bi-check2-circle"></i>
+                        <span>Xác nhận đã xử lý</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/farmer-diseases.js" asp-append-version="true"></script>
+}

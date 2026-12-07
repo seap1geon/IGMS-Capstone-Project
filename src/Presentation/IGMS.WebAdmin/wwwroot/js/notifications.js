@@ -120,6 +120,18 @@
             icon: 'bi-person-x-fill',
             sub: 'Cập nhật thành viên trong vườn',
             hint: 'Các phân công lô liên quan đã được tự động kết thúc.'
+        },
+        DiseaseRecorded: {
+            title: 'Ghi nhận bệnh hại mới',
+            icon: 'bi-bug-fill',
+            sub: 'Cập nhật sổ bệnh hại thực địa',
+            hint: 'Mở trang Tổng quan hoặc Khí hậu & phân tích lô (tab Bệnh hại) để theo dõi và phối hợp xử lý.'
+        },
+        DiseaseResolved: {
+            title: 'Đã xử lý bệnh hại',
+            icon: 'bi-clipboard2-check-fill',
+            sub: 'Cập nhật sổ bệnh hại thực địa',
+            hint: 'Kiểm tra lại trạng thái tưới tự động và ghi chú xử lý của lô nếu cần.'
         }
     };
 

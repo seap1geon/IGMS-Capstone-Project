@@ -133,6 +133,68 @@ public sealed class StaffNotificationService(
         await PersistAndDispatchAsync(gardenId, recipients, ct);
     }
 
+    public async Task NotifyDiseaseRecordedAsync(
+        int gardenId,
+        string gardenName,
+        string parcelName,
+        string diseaseName,
+        string severityLabel,
+        string? irrigationNote,
+        string? actorUserId,
+        string? actorDisplay,
+        CancellationToken ct = default)
+    {
+        var managers = await ActiveManagersAsync(gardenId, actorUserId, ct);
+        if (managers.Count == 0) return;
+
+        var actorLabel = string.IsNullOrWhiteSpace(actorDisplay) ? "Nông hộ" : actorDisplay;
+        var severity = string.Equals(severityLabel, "Nặng", StringComparison.OrdinalIgnoreCase) ? "Critical" : "Warning";
+        var noteSuffix = string.IsNullOrWhiteSpace(irrigationNote) ? string.Empty : $" {irrigationNote}";
+        var inApp = $"{actorLabel} vừa ghi nhận bệnh {diseaseName} (mức độ: {severityLabel}) tại lô “{parcelName}” — vườn “{gardenName}”.{noteSuffix}";
+        var subject = $"[IGMS] Ghi nhận bệnh hại tại lô {parcelName} ({gardenName})";
+        var html = BuildEmailHtml(
+            "Ghi nhận bệnh hại ngoài thực địa",
+            $"<strong>{Encode(actorLabel)}</strong> vừa ghi nhận bệnh <strong>{Encode(diseaseName)}</strong> (mức độ: <strong>{Encode(severityLabel)}</strong>) tại lô <strong>{Encode(parcelName)}</strong> thuộc vườn <strong>{Encode(gardenName)}</strong>.",
+            string.IsNullOrWhiteSpace(irrigationNote)
+                ? "Mở mục Sổ theo dõi bệnh hại của lô trên hệ thống IGMS để kiểm tra và phối hợp xử lý."
+                : irrigationNote);
+
+        var recipients = managers
+            .Select(m => (m.UserId, m.Email, "DiseaseRecorded", severity, inApp, subject, html))
+            .ToList();
+        await PersistAndDispatchAsync(gardenId, recipients, ct, broadcastScopeChange: false);
+    }
+
+    public async Task NotifyDiseaseResolvedAsync(
+        int gardenId,
+        string gardenName,
+        string parcelName,
+        string diseaseName,
+        string? resolutionNote,
+        string? actorUserId,
+        string? actorDisplay,
+        CancellationToken ct = default)
+    {
+        var managers = await ActiveManagersAsync(gardenId, actorUserId, ct);
+        if (managers.Count == 0) return;
+
+        var actorLabel = string.IsNullOrWhiteSpace(actorDisplay) ? "Nông hộ" : actorDisplay;
+        var noteSuffix = string.IsNullOrWhiteSpace(resolutionNote) ? string.Empty : $" {resolutionNote}";
+        var inApp = $"{actorLabel} đã đánh dấu xử lý xong bệnh {diseaseName} tại lô “{parcelName}” — vườn “{gardenName}”.{noteSuffix}";
+        var subject = $"[IGMS] Đã xử lý bệnh hại tại lô {parcelName} ({gardenName})";
+        var html = BuildEmailHtml(
+            "Cập nhật xử lý bệnh hại",
+            $"<strong>{Encode(actorLabel)}</strong> đã đánh dấu xử lý xong bệnh <strong>{Encode(diseaseName)}</strong> tại lô <strong>{Encode(parcelName)}</strong> thuộc vườn <strong>{Encode(gardenName)}</strong>.",
+            string.IsNullOrWhiteSpace(resolutionNote)
+                ? "Mở sổ theo dõi bệnh hại của lô trên hệ thống IGMS để xem chi tiết kết quả."
+                : resolutionNote);
+
+        var recipients = managers
+            .Select(m => (m.UserId, m.Email, "DiseaseResolved", "Info", inApp, subject, html))
+            .ToList();
+        await PersistAndDispatchAsync(gardenId, recipients, ct, broadcastScopeChange: false);
+    }
+
     private async Task SendSingleAsync(
         int gardenId,
         string userId,
@@ -157,19 +219,39 @@ public sealed class StaffNotificationService(
 
     private async Task<List<(string UserId, string? Email)>> ActiveManagersAsync(int gardenId, string? excludeUserId, CancellationToken ct)
     {
-        var rows = await db.GardenManagerAssignments.AsNoTracking()
+        var assignedRows = await db.GardenManagerAssignments.AsNoTracking()
             .Where(a => a.GardenId == gardenId && a.EndedAt == null && a.Manager.IsActive)
             .Where(a => excludeUserId == null || a.ManagerUserId != excludeUserId)
-            .Select(a => new { a.ManagerUserId, a.Manager.Email })
-            .Distinct()
+            .Select(a => new { UserId = a.ManagerUserId, a.Manager.Email })
             .ToListAsync(ct);
-        return rows.Select(r => (r.ManagerUserId, r.Email)).ToList();
+
+        var managerRoleId = await db.Roles.AsNoTracking()
+            .Where(r => r.Name == "FarmManager")
+            .Select(r => r.Id)
+            .FirstOrDefaultAsync(ct);
+
+        var fallbackRows = managerRoleId == null
+            ? []
+            : await db.Users.AsNoTracking()
+                .Where(u => u.IsActive
+                    && (excludeUserId == null || u.Id != excludeUserId)
+                    && db.UserRoles.Any(ur => ur.UserId == u.Id && ur.RoleId == managerRoleId)
+                    && (u.AssignedGardenId == gardenId || db.Gardens.Any(g => g.Id == gardenId && !g.IsDeleted && g.CreatedBy == u.Id)))
+                .Select(u => new { UserId = u.Id, u.Email })
+                .ToListAsync(ct);
+
+        return assignedRows
+            .Concat(fallbackRows)
+            .GroupBy(r => r.UserId, StringComparer.Ordinal)
+            .Select(g => (g.Key, g.Select(x => x.Email).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e))))
+            .ToList();
     }
 
     private async Task PersistAndDispatchAsync(
         int gardenId,
         IReadOnlyList<(string UserId, string? Email, string Type, string Severity, string InApp, string Subject, string Html)> items,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool broadcastScopeChange = true)
     {
         if (items.Count == 0) return;
 
@@ -194,9 +276,12 @@ public sealed class StaffNotificationService(
         {
             var userIds = items.Select(i => i.UserId).Distinct().ToList();
             await updates.PublishAsync(userIds);
-            foreach (var item in items)
+            if (broadcastScopeChange)
             {
-                await updates.PublishScopeChangedAsync([item.UserId], item.Type, item.InApp);
+                foreach (var item in items)
+                {
+                    await updates.PublishScopeChangedAsync([item.UserId], item.Type, item.InApp);
+                }
             }
         }
 

@@ -538,108 +538,35 @@ public partial class FarmManagerController
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddParcelDisease(int parcelId, string diseaseCode, DateTime detectedOn, int? affectedPlants,
-        string severity, string? measures, string? irrigationAction, [FromServices] IGinsengIrrigationService ginseng)
+        string severity, string? measures, string? irrigationAction, [FromServices] IParcelDiseaseService diseaseService)
     {
         var parcel = await GetScopedParcels().AsNoTracking().FirstOrDefaultAsync(item => item.Id == parcelId);
         if (parcel == null) return NotFound();
-        var disease = GinsengDiseases.Find(diseaseCode);
-        if (disease == null || detectedOn.Year < 2000 || detectedOn.Date > VietnamNow.Date
-            || affectedPlants is < 0 or > 1_000_000 || DiseaseSeverities.All.All(item => item.Code != severity)
-            || (measures?.Length ?? 0) > 1000)
-        {
-            TempData["ErrorMessage"] = "Kiểm tra lại bệnh, ngày phát hiện, số cây và mức độ.";
-            return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
-        }
 
-        _context.ParcelDiseaseRecords.Add(new ParcelDiseaseRecord
-        {
-            ParcelId = parcelId,
-            DiseaseCode = disease.Code,
-            DetectedOn = detectedOn.Date,
-            AffectedPlants = affectedPlants,
-            Severity = severity,
-            Measures = string.IsNullOrWhiteSpace(measures) ? null : measures.Trim(),
-            Status = DiseaseRecordStatuses.Treating,
-            RecordedByUserId = CurrentUserId,
-            CreatedAt = DateTime.UtcNow
-        });
-        await _context.SaveChangesAsync();
-
-        var action = string.IsNullOrWhiteSpace(irrigationAction)
-            ? (disease.AffectsRoot ? DiseaseIrrigationActions.DiseasedRule : DiseaseIrrigationActions.Keep)
-            : irrigationAction.Trim();
-
-        if (action == DiseaseIrrigationActions.Disable)
-        {
-            var lockedCount = await ginseng.LockParcelForDiseaseAsync(parcelId, $"Tạm dừng tưới khi ghi nhận {disease.Name}");
-            TempData["SuccessMessage"] = lockedCount > 0
-                ? $"Đã ghi nhận {disease.Name} và tắt tạm thời tưới tự động cho {lockedCount} thiết bị trong lô cho đến khi xử lý xong."
-                : $"Đã ghi nhận {disease.Name}. Tưới tự động của các thiết bị trong lô hiện đang tạm dừng.";
-        }
-        else if (action == DiseaseIrrigationActions.Keep)
-        {
-            TempData["SuccessMessage"] = disease.AffectsRoot
-                ? $"Đã ghi nhận {disease.Name} và giữ nguyên quy tắc tưới hiện tại theo lựa chọn của bạn."
-                : $"Đã ghi nhận {disease.Name}. Quy tắc tưới giữ nguyên; điều kiện phòng bệnh lá vẫn hạn chế làm ướt lá.";
-        }
-        else if (disease.AffectsRoot)
-        {
-            await RunGinsengPolicySafelyAsync(ginseng, parcelId);
-            TempData["SuccessMessage"] = $"Đã ghi nhận {disease.Name}. Thiết bị tưới tự động trong lô chuyển sang quy tắc \"Lô có bệnh\" cho đến khi bấm \"Đã xử lý\"; thiết bị dùng quy tắc tùy chỉnh giữ nguyên.";
-        }
+        var result = await diseaseService.RecordAsync(new RecordParcelDiseaseRequest(
+            parcelId, diseaseCode, detectedOn, affectedPlants, severity, measures, irrigationAction,
+            CurrentUserId, User.Identity?.Name, NotifyManagers: false));
+        if (!result.Succeeded)
+            TempData["ErrorMessage"] = result.Message;
         else
-        {
-            TempData["SuccessMessage"] = $"Đã ghi nhận {disease.Name}. Quy tắc tưới giữ nguyên; điều kiện phòng bệnh lá vẫn hạn chế làm ướt lá.";
-        }
+            TempData["SuccessMessage"] = result.Message;
         return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ResolveParcelDisease(int parcelId, long id, string? note, bool? resumeAuto, [FromServices] IGinsengIrrigationService ginseng)
+    public async Task<IActionResult> ResolveParcelDisease(int parcelId, long id, string? note, bool? resumeAuto, [FromServices] IParcelDiseaseService diseaseService)
     {
         var parcel = await GetScopedParcels().AsNoTracking().FirstOrDefaultAsync(item => item.Id == parcelId);
         if (parcel == null) return NotFound();
-        var record = await _context.ParcelDiseaseRecords
-            .FirstOrDefaultAsync(item => item.Id == id && item.ParcelId == parcelId && !item.IsDeleted);
-        if (record == null) return NotFound();
-        var diseaseName = GinsengDiseases.Label(record.DiseaseCode);
-        if (record.Status != DiseaseRecordStatuses.Resolved)
-        {
-            record.Status = DiseaseRecordStatuses.Resolved;
-            record.ResolvedAt = DateTime.UtcNow;
-            record.ResolvedByUserId = CurrentUserId;
-            record.ResolutionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, 500)];
-            await _context.SaveChangesAsync();
 
-            var treatingCodes = await _context.ParcelDiseaseRecords.AsNoTracking()
-                .Where(item => item.ParcelId == parcelId && !item.IsDeleted && item.Status == DiseaseRecordStatuses.Treating)
-                .Select(item => item.DiseaseCode)
-                .ToListAsync();
-            var hasRemainingRootDisease = treatingCodes.Any(GinsengDiseases.IsRootDisease);
-
-            if (hasRemainingRootDisease)
-            {
-                await RunGinsengPolicySafelyAsync(ginseng, parcelId);
-                TempData["SuccessMessage"] = $"Đã đánh dấu đã xử lý {diseaseName}. Lô vẫn còn bệnh rễ/củ khác đang xử lý nên chế độ hạn chế/tạm dừng tưới được giữ nguyên.";
-                return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
-            }
-
-            if (resumeAuto == false)
-            {
-                await ginseng.LockParcelForDiseaseAsync(parcelId, $"Giữ tạm dừng tưới sau khi xử lý {diseaseName}");
-                TempData["SuccessMessage"] = $"Đã đánh dấu đã xử lý {diseaseName}. Tưới tự động vẫn đang tạm dừng theo lựa chọn của bạn.";
-                return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
-            }
-
-            var released = await ginseng.ReleaseDiseaseLockAsync(parcelId, $"Đã xử lý {diseaseName}");
-            await RunGinsengPolicySafelyAsync(ginseng, parcelId);
-            TempData["SuccessMessage"] = released > 0
-                ? $"Đã đánh dấu đã xử lý {diseaseName} và bật lại tưới tự động cho lô."
-                : $"Đã đánh dấu đã xử lý {diseaseName}.";
-            return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
-        }
-        TempData["SuccessMessage"] = $"Đã đánh dấu đã xử lý {diseaseName}.";
+        var result = await diseaseService.ResolveAsync(new ResolveParcelDiseaseRequest(
+            parcelId, id, note, resumeAuto, CurrentUserId, User.Identity?.Name, NotifyManagers: false));
+        if (result.NotFound) return NotFound();
+        if (!result.Succeeded)
+            TempData["ErrorMessage"] = result.Message;
+        else
+            TempData["SuccessMessage"] = result.Message;
         return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
     }
 
