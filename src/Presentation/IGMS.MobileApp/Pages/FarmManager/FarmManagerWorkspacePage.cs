@@ -27,13 +27,13 @@ public sealed class FarmManagerWorkspacePage : ContentPage
     private readonly List<Label> _tabLabels = [];
     private readonly List<Label> _tabIcons = [];
 
-    public FarmManagerWorkspacePage(FarmerService farmerService, TelemetryHubService telemetryHub)
+    public FarmManagerWorkspacePage(FarmerService farmerService, TelemetryHubService telemetryHub, NotificationHubService notificationHub)
         : this(IPlatformApplication.Current?.Services.GetRequiredService<AuthService>()
-            ?? throw new InvalidOperationException("AuthService is not registered in the application services."), farmerService, telemetryHub)
+            ?? throw new InvalidOperationException("AuthService is not registered in the application services."), farmerService, telemetryHub, notificationHub)
     {
     }
 
-    public FarmManagerWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
+    public FarmManagerWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, NotificationHubService notificationHub)
     {
         _management = new ManagementService(farmerService);
         _telemetryHub = telemetryHub;
@@ -50,13 +50,13 @@ public sealed class FarmManagerWorkspacePage : ContentPage
                 Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific.WindowSoftInputModeAdjust.Resize);
         }
 
-        _overviewView = new FarmOverviewPage(_management);
+        _overviewView = new FarmOverviewPage(_management, _api);
         _gardensView = new FarmGardensPage(_management);
         _parcelsView = new FarmParcelsPage(_management, _api);
-        _devicesView = new FarmDevicesPage(_management);
+        _devicesView = new FarmDevicesPage(_management, _api, _telemetryHub);
         _telemetryView = new FarmTelemetryPage(_management, _telemetryHub);
-        _irrigationView = new FarmIrrigationPage(_api);
-        _moreView = new FarmMorePage(_api, _management, _telemetryHub);
+        _irrigationView = new FarmIrrigationPage(_api, _telemetryHub);
+        _moreView = new FarmMorePage(_api, _management, _telemetryHub, notificationHub);
 
         _bodyContainer = new ContentView
         {

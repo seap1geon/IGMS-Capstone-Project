@@ -7,6 +7,8 @@ namespace IGMS.MobileApp;
 public sealed class FarmDevicesPage : ContentView
 {
     private readonly ManagementService _management;
+    private readonly FarmManagerApi _api;
+    private readonly TelemetryHubService _telemetryHub;
     private readonly RefreshView _refreshView;
     private readonly VerticalStackLayout _listContainer;
     private readonly Label _totalDevicesLabel;
@@ -18,9 +20,11 @@ public sealed class FarmDevicesPage : ContentView
     private List<ParcelSummary> _parcels = [];
     private bool _isNavigating = false;
 
-    public FarmDevicesPage(ManagementService management)
+    public FarmDevicesPage(ManagementService management, FarmManagerApi api, TelemetryHubService telemetryHub)
     {
         _management = management;
+        _api = api;
+        _telemetryHub = telemetryHub;
         BackgroundColor = Color.FromArgb("#F6F9F6");
 
         var header = new Grid
@@ -256,6 +260,7 @@ public sealed class FarmDevicesPage : ContentView
                 statusBadge,
                 ManagerUi.MoreButton(device.DeviceCode, () =>
                 [
+                    new ManagerUi.MenuAction("Điều khiển thiết bị", () => OpenDeviceControlAsync(device)),
                     new ManagerUi.MenuAction("Xem thông số vi khí hậu", () => OpenDeviceDetailAsync(device)),
                     new ManagerUi.MenuAction("Sửa thiết bị", () => EditDeviceAsync(device)),
                     new ManagerUi.MenuAction("Xóa thiết bị", () => DeleteDeviceAsync(device), Destructive: true)
@@ -368,6 +373,63 @@ public sealed class FarmDevicesPage : ContentView
             {
                 await MobileThemeStyler.PushAsync(nav, new FarmDeviceDetailPage(_management, device));
             }
+        }
+        finally
+        {
+            await Task.Delay(500);
+            _isNavigating = false;
+        }
+    }
+
+    private async Task OpenDeviceControlAsync(ManagedDevice managedDevice)
+    {
+        if (_isNavigating) return;
+        _isNavigating = true;
+        try
+        {
+            var controlData = await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu điều khiển…", async () =>
+            {
+                var overviewTask = _api.GetIrrigationOverviewAsync();
+                var telemetryTask = _api.GetLatestTelemetryAsync();
+                var overview = await overviewTask;
+                var device = overview.Devices.FirstOrDefault(item => item.DeviceId == managedDevice.Id)
+                    ?? overview.Devices.FirstOrDefault(item => string.Equals(item.DeviceCode, managedDevice.DeviceCode, StringComparison.OrdinalIgnoreCase));
+
+                TelemetryReading? reading = null;
+                try
+                {
+                    reading = (await telemetryTask)
+                        .Where(item => string.Equals(item.DeviceId, managedDevice.DeviceCode, StringComparison.OrdinalIgnoreCase))
+                        .MaxBy(item => item.Timestamp);
+                }
+                catch
+                {
+                    // The control page can still be opened with its last known device state when telemetry is unavailable.
+                }
+
+                return (Overview: overview, Device: device, Reading: reading);
+            });
+
+            if (controlData.Device is null)
+            {
+                await WorkspaceDialogs.DisplayAlertAsync("Điều khiển thiết bị", "Không tìm thấy thiết bị trong dữ liệu điều khiển của vườn.", "Đóng");
+                return;
+            }
+
+            var isOnline = controlData.Reading is not null
+                && TelemetryTimestamp.AsUtc(controlData.Reading.Timestamp) >= DateTime.UtcNow.AddMinutes(-15);
+            await ManagerUi.PushAsync(new FarmManagerDeviceControlPage(
+                _api,
+                _telemetryHub,
+                controlData.Device,
+                controlData.Reading,
+                isOnline,
+                controlData.Overview.CanStartManual,
+                controlData.Overview.MaxManualDurationSeconds));
+        }
+        catch (Exception exception)
+        {
+            await WorkspaceDialogs.DisplayAlertAsync("Không mở được điều khiển", exception.Message, "Đóng");
         }
         finally
         {

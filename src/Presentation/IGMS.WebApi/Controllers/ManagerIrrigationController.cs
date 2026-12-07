@@ -63,7 +63,13 @@ public sealed class ManagerIrrigationController(
                 device.IrrigationRuleId,
                 RuleName = device.IrrigationRule != null && !device.IrrigationRule.IsDeleted ? device.IrrigationRule.RuleName : null,
                 RuleEnabled = device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.IsEnabled,
-                RuleStage = device.IrrigationRule != null && !device.IrrigationRule.IsDeleted ? device.IrrigationRule.GrowthStage : null
+                RuleStage = device.IrrigationRule != null && !device.IrrigationRule.IsDeleted ? device.IrrigationRule.GrowthStage : null,
+                device.HardwareSwitchMode,
+                device.HardwarePumpStatus,
+                device.HardwareLightStatus,
+                device.LightThresholdLow,
+                device.LightThresholdHigh,
+                device.IsAutoLightEnabled
             })
             .ToListAsync(ct);
 
@@ -106,6 +112,12 @@ public sealed class ManagerIrrigationController(
                 stage, GinsengGrowthStages.Label(stage),
                 device.Status == "Active" && (device.DeviceType == null || device.DeviceType != "Actuator"),
                 irrigable.Contains($"{device.GardenId}|{device.DeviceCode}"),
+                MonitoringRules.NormalizeSwitchMode(device.HardwareSwitchMode) ?? "AUTO",
+                MonitoringRules.NormalizeRelayStatus(device.HardwarePumpStatus) ?? "OFF",
+                MonitoringRules.NormalizeRelayStatus(device.HardwareLightStatus) ?? "OFF",
+                device.LightThresholdLow,
+                device.LightThresholdHigh,
+                device.IsAutoLightEnabled,
                 deviceDiseases.Select(GinsengDiseases.Label).Distinct().ToList(),
                 holdRows.Where(hold => hold.DeviceId == device.Id).ToList());
         }).ToList();
@@ -953,7 +965,8 @@ public sealed record ManagerRuleDevice(int DeviceId, string DeviceCode, int Gard
 
 public sealed record ManagerIrrigationDevice(int DeviceId, string DeviceCode, string? DeviceType, string Status, int GardenId, string GardenName,
     int? ParcelId, string? ParcelName, string ParcelType, DateTime? PlantedOn, int? RuleId, string? RuleName, bool RuleEnabled, bool IsAuto,
-    string Stage, string StageName, bool CanUseRule, bool CanIrrigate, IReadOnlyList<string> Diseases, IReadOnlyList<ManagerIrrigationHold> Holds);
+    string Stage, string StageName, bool CanUseRule, bool CanIrrigate, string SwitchMode, string PumpStatus, string LightStatus, double LightThresholdLow,
+    double LightThresholdHigh, bool IsAutoLightEnabled, IReadOnlyList<string> Diseases, IReadOnlyList<ManagerIrrigationHold> Holds);
 
 public sealed record ManagerIrrigationHold(long Id, int DeviceId, string DeviceCode, int GardenId, string GardenName, int? ParcelId, string? ParcelName,
     string GuardType, string GuardLabel, string Reason, DateTime StartedAtUtc, string ReleaseText, string SuggestedAction);

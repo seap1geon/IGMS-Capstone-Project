@@ -61,7 +61,7 @@ public class MainActivity : MauiAppCompatActivity
             var pendingIntent = PendingIntent.GetActivity(this, requestCode, intent, pendingIntentFlags);
 
             var builder = new NotificationCompat.Builder(this, channelId)
-                .SetSmallIcon(Resource.Mipmap.appicon)
+                .SetSmallIcon(Resource.Mipmap.igms_logo)
                 .SetContentTitle(notification.Title)
                 .SetContentText(notification.Body)
                 .SetAutoCancel(true)

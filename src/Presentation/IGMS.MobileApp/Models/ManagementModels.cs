@@ -63,7 +63,7 @@ public sealed class ManagedDevice
     public string Status { get; set; } = "Active";
     public DateTime? LastTelemetryUtc { get; set; }
     public bool IsOnline => LastTelemetryUtc.HasValue
-        && LastTelemetryUtc.Value.ToUniversalTime() >= DateTime.UtcNow.AddMinutes(-15);
+        && TelemetryTimestamp.AsUtc(LastTelemetryUtc.Value) >= DateTime.UtcNow.AddMinutes(-15);
     public int GardenId { get; set; }
     public int? ParcelId { get; set; }
     public string? FirmwareVersion { get; set; } = "v1.0-esp32";

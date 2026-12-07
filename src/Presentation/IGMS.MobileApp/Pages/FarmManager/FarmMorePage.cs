@@ -9,15 +9,17 @@ public sealed class FarmMorePage : ContentView
     private readonly FarmManagerApi _api;
     private readonly ManagementService _management;
     private readonly TelemetryHubService _telemetryHub;
+    private readonly NotificationHubService _notificationHub;
     private readonly Label _unreadBadge = new() { FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White };
     private readonly Border _unreadChip;
     private readonly Label _serverLabel = ManagerUi.Caption("", 12);
 
-    public FarmMorePage(FarmManagerApi api, ManagementService management, TelemetryHubService telemetryHub)
+    public FarmMorePage(FarmManagerApi api, ManagementService management, TelemetryHubService telemetryHub, NotificationHubService notificationHub)
     {
         _api = api;
         _management = management;
         _telemetryHub = telemetryHub;
+        _notificationHub = notificationHub;
         BackgroundColor = ManagerUi.PageBackground;
 
         _unreadChip = new Border
@@ -39,7 +41,7 @@ public sealed class FarmMorePage : ContentView
             {
                 ManagerUi.SectionLabel("Theo dõi"),
                 Item("Cảnh báo và thông báo", "Thông báo của các vườn, cảnh báo theo lô, xác nhận đã xử lý.",
-                    () => ManagerUi.PushAsync(new FarmAlertsPage(_api)), _unreadChip),
+                    () => ManagerUi.PushAsync(new FarmAlertsPage(_api, _notificationHub)), _unreadChip),
                 Item("Báo cáo vi khí hậu", "Độ ẩm đất, nhiệt độ, tưới và cảnh báo theo vườn, lô và kỳ báo cáo.",
                     () => ManagerUi.PushAsync(new FarmReportsPage(_api))),
                 Item("Số đo trực tiếp", "Số đo mới nhất của từng thiết bị, tự làm mới.",

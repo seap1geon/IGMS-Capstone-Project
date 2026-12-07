@@ -7,40 +7,115 @@ namespace IGMS.MobileApp;
 public sealed class FarmAlertsPage : ManagerSubPage
 {
     private readonly FarmManagerApi _api;
+    private readonly NotificationHubService _notificationHub;
     private readonly SegmentedControl _tabs = new(["Thông báo", "Cảnh báo theo lô"]);
     private readonly SegmentedControl _filter = new(["Chưa xử lý", "Đã xử lý", "Tất cả"]);
+    private readonly Border _gardenSelector;
+    private readonly Label _gardenLabel = ManagerUi.Body("", 14);
     private readonly Border _parcelSelector;
     private readonly Label _parcelLabel = ManagerUi.Body("", 14);
     private readonly VerticalStackLayout _list = new() { Spacing = 10 };
     private readonly VerticalStackLayout _parcelFilters = new() { Spacing = 10 };
-    private readonly List<(int Id, string Name)> _parcels = [];
-    private int _selectedParcelIndex = -1;
+    private readonly List<ReportGardenOption> _gardens = [];
+    private int _selectedGardenIndex = -1;
+    private int? _selectedParcelId;
     private bool _ready;
+    private bool _isVisible;
+    private bool _reloading;
+    private bool _reloadRequested;
+    private DateTime _lastSignalRRefreshUtc = DateTime.MinValue;
+    private CancellationTokenSource? _notificationRetryCts;
 
-    public FarmAlertsPage(FarmManagerApi api) : base("Cảnh báo và thông báo", "Các vườn bạn đang quản lý")
+    public FarmAlertsPage(FarmManagerApi api, NotificationHubService notificationHub)
+        : base("Cảnh báo và thông báo", "Các vườn bạn đang quản lý")
     {
         _api = api;
+        _notificationHub = notificationHub;
+        _gardenSelector = ManagerUi.SelectionField("Vườn", _gardenLabel, SelectGardenAsync);
         _parcelSelector = ManagerUi.SelectionField("Lô", _parcelLabel, SelectParcelAsync);
+        _parcelFilters.Children.Add(ManagerUi.Card(_gardenSelector, 12));
         _parcelFilters.Children.Add(ManagerUi.Card(_parcelSelector, 12));
         _parcelFilters.Children.Add(_filter);
         _tabs.SelectionChanged += async (_, _) => await ReloadListAsync();
         _filter.SelectionChanged += async (_, _) => await ReloadListAsync();
     }
 
+    protected override void OnAppearing()
+    {
+        _isVisible = true;
+        _notificationHub.NotificationsChanged += OnNotificationsChanged;
+        _notificationRetryCts?.Cancel();
+        _notificationRetryCts?.Dispose();
+        _notificationRetryCts = new CancellationTokenSource();
+        _ = MaintainNotificationConnectionAsync(_notificationRetryCts.Token);
+        base.OnAppearing();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _isVisible = false;
+        _notificationHub.NotificationsChanged -= OnNotificationsChanged;
+        _notificationRetryCts?.Cancel();
+        _notificationRetryCts?.Dispose();
+        _notificationRetryCts = null;
+        _ = StopNotificationHubAsync();
+        base.OnDisappearing();
+    }
+
+    private async Task MaintainNotificationConnectionAsync(CancellationToken cancellationToken)
+    {
+        var nextFallbackRefreshUtc = DateTime.UtcNow.AddSeconds(30);
+        while (_isVisible && !cancellationToken.IsCancellationRequested)
+        {
+            if (!_notificationHub.IsConnected)
+            {
+                try { await _notificationHub.StartAsync(cancellationToken); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+                catch (Exception) { /* The periodic API refresh remains the fallback. */ }
+            }
+
+            if (DateTime.UtcNow >= nextFallbackRefreshUtc)
+            {
+                await MainThread.InvokeOnMainThreadAsync(ReloadListAsync);
+                nextFallbackRefreshUtc = DateTime.UtcNow.AddSeconds(30);
+            }
+
+            try { await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+        }
+    }
+
+    private void OnNotificationsChanged()
+    {
+        if (!_isVisible) return;
+        var now = DateTime.UtcNow;
+        if (now - _lastSignalRRefreshUtc < TimeSpan.FromSeconds(1)) return;
+        _lastSignalRRefreshUtc = now;
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            if (_isVisible) await ReloadListAsync();
+        });
+    }
+
+    private async Task StopNotificationHubAsync()
+    {
+        try { await _notificationHub.StopAsync(); }
+        catch (Exception) { /* The next visit will reconnect. */ }
+    }
+
     protected override async Task LoadAsync()
     {
         _ready = false;
         var scope = await _api.GetReportScopeAsync();
-        var selectedId = _selectedParcelIndex >= 0 && _selectedParcelIndex < _parcels.Count
-            ? _parcels[_selectedParcelIndex].Id
+        var selectedId = _selectedGardenIndex >= 0 && _selectedGardenIndex < _gardens.Count
+            ? _gardens[_selectedGardenIndex].Id
             : (int?)null;
-        _parcels.Clear();
-        foreach (var garden in scope.Gardens)
-            foreach (var parcel in garden.Parcels)
-                _parcels.Add((parcel.Id, $"{garden.Name} · {parcel.Name}"));
-        var index = selectedId.HasValue ? _parcels.FindIndex(item => item.Id == selectedId.Value) : -1;
-        _selectedParcelIndex = index >= 0 ? index : (_parcels.Count > 0 ? 0 : -1);
-        _parcelLabel.Text = _selectedParcelIndex >= 0 ? _parcels[_selectedParcelIndex].Name : "Chưa có lô";
+        _gardens.Clear();
+        _gardens.AddRange(scope.Gardens);
+        _selectedGardenIndex = selectedId.HasValue ? _gardens.FindIndex(garden => garden.Id == selectedId.Value) : -1;
+        if (_selectedGardenIndex < 0 || !_gardens[_selectedGardenIndex].Parcels.Any(parcel => parcel.Id == _selectedParcelId))
+            _selectedParcelId = null;
+        UpdateFilterLabels();
 
         if (Body.Children.Count != 3 || Body.Children[0] != _tabs)
         {
@@ -56,16 +131,34 @@ public sealed class FarmAlertsPage : ManagerSubPage
     private async Task ReloadListAsync()
     {
         if (!_ready) return;
-        _parcelFilters.IsVisible = _tabs.SelectedIndex == 1;
-        _list.Children.Clear();
+        if (_reloading)
+        {
+            _reloadRequested = true;
+            return;
+        }
+
+        _reloading = true;
         try
         {
-            if (_tabs.SelectedIndex == 0) await RenderNotificationsAsync();
-            else await RenderParcelAlertsAsync();
+            do
+            {
+                _reloadRequested = false;
+                _parcelFilters.IsVisible = _tabs.SelectedIndex == 1;
+                _list.Children.Clear();
+                try
+                {
+                    if (_tabs.SelectedIndex == 0) await RenderNotificationsAsync();
+                    else await RenderParcelAlertsAsync();
+                }
+                catch (Exception exception)
+                {
+                    _list.Children.Add(ManagerUi.Empty("Không tải được dữ liệu", exception.Message));
+                }
+            } while (_reloadRequested && _isVisible);
         }
-        catch (Exception exception)
+        finally
         {
-            _list.Children.Add(ManagerUi.Empty("Không tải được dữ liệu", exception.Message));
+            _reloading = false;
         }
     }
 
@@ -123,24 +216,38 @@ public sealed class FarmAlertsPage : ManagerSubPage
 
     private async Task RenderParcelAlertsAsync()
     {
-        if (_parcels.Count == 0)
+        var parcels = _selectedGardenIndex >= 0
+            ? _gardens[_selectedGardenIndex].Parcels
+            : _gardens.SelectMany(garden => garden.Parcels).ToList();
+        if (_selectedParcelId.HasValue)
+            parcels = parcels.Where(parcel => parcel.Id == _selectedParcelId.Value).ToList();
+        if (parcels.Count == 0)
         {
-            _list.Children.Add(ManagerUi.Empty("Chưa có lô", "Tạo lô sâm trong vườn để theo dõi cảnh báo theo lô."));
+            _list.Children.Add(ManagerUi.Empty("Chưa có lô", "Tạo lô trong vườn để theo dõi cảnh báo."));
             return;
         }
-        if (_selectedParcelIndex < 0 || _selectedParcelIndex >= _parcels.Count) return;
 
-        var parcelId = _parcels[_selectedParcelIndex].Id;
         bool? acknowledged = _filter.SelectedIndex switch { 0 => false, 1 => true, _ => null };
-        var page = await _api.GetParcelAlertsAsync(parcelId, acknowledged, null, 1, 30);
-        _list.Children.Add(ManagerUi.Caption($"Chưa xử lý {page.OpenCount} · Đã xử lý {page.AcknowledgedCount} · Tổng {page.AllCount}", 12));
-        if (page.Items.Count == 0)
+        var pages = await Task.WhenAll(parcels.Select(async parcel =>
+            (Parcel: parcel, Garden: _gardens.First(garden => garden.Parcels.Any(item => item.Id == parcel.Id)),
+                Page: await _api.GetParcelAlertsAsync(parcel.Id, acknowledged, null, 1, 30))));
+        var openCount = pages.Sum(item => item.Page.OpenCount);
+        var acknowledgedCount = pages.Sum(item => item.Page.AcknowledgedCount);
+        var allCount = pages.Sum(item => item.Page.AllCount);
+        var alertCount = pages.Sum(item => item.Page.TotalCount);
+        var alerts = pages.SelectMany(item => item.Page.Items.Select(alert =>
+                (Alert: alert, ParcelId: item.Parcel.Id, GardenName: item.Garden.Name, ParcelName: item.Parcel.Name)))
+            .OrderByDescending(item => item.Alert.TriggeredAt)
+            .Take(30)
+            .ToList();
+        _list.Children.Add(ManagerUi.Caption($"Chưa xử lý {openCount} · Đã xử lý {acknowledgedCount} · Tổng {allCount} · Đang hiển thị {alerts.Count} trên {alertCount}", 12));
+        if (alerts.Count == 0)
         {
-            _list.Children.Add(ManagerUi.Empty("Không có cảnh báo", "Lô này không có cảnh báo phù hợp bộ lọc."));
+            _list.Children.Add(ManagerUi.Empty("Không có cảnh báo", "Không có cảnh báo phù hợp bộ lọc."));
             return;
         }
 
-        foreach (var alert in page.Items)
+        foreach (var (alert, parcelId, gardenName, parcelName) in alerts)
         {
             var chips = ManagerUi.ChipRow(
                 ManagerUi.Chip(SeverityText(alert.Severity), SeverityTone(alert.Severity)),
@@ -163,23 +270,53 @@ public sealed class FarmAlertsPage : ManagerSubPage
                 {
                     header,
                     ManagerUi.Body(alert.Message, 14),
-                    ManagerUi.Caption($"{alert.AlertType}{(string.IsNullOrWhiteSpace(alert.DeviceId) ? "" : $" · {alert.DeviceId}")} · {ManagerUi.LocalTime(alert.TriggeredAt)}", 12)
+                    ManagerUi.Caption($"{gardenName} · {parcelName} · {alert.AlertType}{(string.IsNullOrWhiteSpace(alert.DeviceId) ? "" : $" · {alert.DeviceId}")} · {ManagerUi.LocalTime(alert.TriggeredAt)}", 12)
                 }
             };
             _list.Children.Add(ManagerUi.Card(stack, 12));
         }
     }
 
+    private async Task SelectGardenAsync()
+    {
+        var choices = new List<string> { "Tất cả vườn đang quản lý" };
+        choices.AddRange(_gardens.Select(garden => garden.Name));
+        var choice = await ManagerUi.ChooseAsync("Chọn vườn", choices);
+        if (choice is null) return;
+        var index = choice == choices[0] ? -1 : _gardens.FindIndex(garden => garden.Name == choice);
+        if (index == _selectedGardenIndex) return;
+        _selectedGardenIndex = index;
+        _selectedParcelId = null;
+        UpdateFilterLabels();
+        await ReloadListAsync();
+    }
+
     private async Task SelectParcelAsync()
     {
-        if (_parcels.Count == 0) return;
-        var choice = await ManagerUi.ChooseAsync("Chọn lô", _parcels.Select(parcel => parcel.Name).ToList());
+        if (_selectedGardenIndex < 0) return;
+        var garden = _gardens[_selectedGardenIndex];
+        var choices = new List<string> { "Tất cả lô trong vườn" };
+        choices.AddRange(garden.Parcels.Select(parcel => parcel.Name));
+        var choice = await ManagerUi.ChooseAsync("Chọn lô", choices);
         if (choice is null) return;
-        var index = _parcels.FindIndex(parcel => parcel.Name == choice);
-        if (index < 0 || index == _selectedParcelIndex) return;
-        _selectedParcelIndex = index;
-        _parcelLabel.Text = _parcels[index].Name;
+        var selectedParcel = choice == choices[0] ? null : garden.Parcels.FirstOrDefault(parcel => parcel.Name == choice);
+        if (selectedParcel?.Id == _selectedParcelId) return;
+        _selectedParcelId = selectedParcel?.Id;
+        UpdateFilterLabels();
         await ReloadListAsync();
+    }
+
+    private void UpdateFilterLabels()
+    {
+        var gardenSelected = _selectedGardenIndex >= 0;
+        _gardenLabel.Text = gardenSelected ? _gardens[_selectedGardenIndex].Name : "Tất cả vườn đang quản lý";
+        _parcelSelector.IsEnabled = gardenSelected;
+        _parcelSelector.Opacity = gardenSelected ? 1 : 0.55;
+        _parcelLabel.Text = !gardenSelected
+            ? "Chọn vườn trước"
+            : _selectedParcelId.HasValue
+                ? _gardens[_selectedGardenIndex].Parcels.First(parcel => parcel.Id == _selectedParcelId.Value).Name
+                : "Tất cả lô trong vườn";
     }
 
     public static string SeverityText(string severity) => severity switch

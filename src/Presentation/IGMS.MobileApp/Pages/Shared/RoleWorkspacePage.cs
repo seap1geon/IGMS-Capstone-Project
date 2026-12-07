@@ -1,4 +1,5 @@
 using IGMS.MobileApp.Services;
+using IGMS.MobileApp.Models;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
@@ -11,16 +12,19 @@ public abstract class RoleWorkspacePage : ContentPage
     private readonly FarmerService _farmerService;
     private readonly TelemetryHubService _telemetryHub;
     private readonly ContentView _body = new();
+    private readonly bool _showFarmerAssignmentState;
     private readonly List<Border> _tabBorders = [];
     private readonly List<Label> _tabLabels = [];
     private WorkspaceTab? _selectedTab;
+    private FarmerContext? _assignmentContext;
     private bool _isVisible;
 
-    protected RoleWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle, IReadOnlyList<WorkspaceTab> tabs, bool showNotificationSettings)
+    protected RoleWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, string roleSubtitle, IReadOnlyList<WorkspaceTab> tabs, bool showNotificationSettings, bool showFarmerAssignmentState = false)
     {
         _authService = authService;
         _farmerService = farmerService;
         _telemetryHub = telemetryHub;
+        _showFarmerAssignmentState = showFarmerAssignmentState;
         Title = "IGMS SMART FARM";
         BackgroundColor = Color.FromArgb("#F6F9F6");
         NavigationPage.SetHasNavigationBar(this, false);
@@ -92,6 +96,7 @@ public abstract class RoleWorkspacePage : ContentPage
     {
         base.OnAppearing();
         _isVisible = true;
+        if (_showFarmerAssignmentState && await ShowAssignmentStateIfNeededAsync()) return;
         if (_selectedTab is not null)
             await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", _selectedTab.View.OnTabSelectedAsync);
     }
@@ -151,6 +156,14 @@ public abstract class RoleWorkspacePage : ContentPage
 
     private async Task SelectTabAsync(WorkspaceTab tab, int index)
     {
+        if (_showFarmerAssignmentState && await ShowAssignmentStateIfNeededAsync())
+        {
+            _selectedTab = tab;
+            _body.Content = CreateAssignmentStateView();
+            UpdateTabSelection(index);
+            return;
+        }
+
         if (ReferenceEquals(_selectedTab, tab))
         {
             if (_isVisible)
@@ -162,6 +175,13 @@ public abstract class RoleWorkspacePage : ContentPage
         _selectedTab = tab;
         MobileThemeStyler.Apply(tab.View);
         _body.Content = tab.View;
+        UpdateTabSelection(index);
+        if (_isVisible)
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", tab.View.OnTabSelectedAsync);
+    }
+
+    private void UpdateTabSelection(int index)
+    {
         for (var i = 0; i < _tabBorders.Count; i++)
         {
             var selected = i == index;
@@ -174,9 +194,39 @@ public abstract class RoleWorkspacePage : ContentPage
                 selected ? Color.FromArgb("#1B5E20") : Color.FromArgb("#757575"),
                 selected ? Color.FromArgb("#A5D6A7") : Color.FromArgb("#AAB8AB"));
         }
-        if (_isVisible)
-            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", tab.View.OnTabSelectedAsync);
     }
+
+    private async Task<bool> ShowAssignmentStateIfNeededAsync()
+    {
+        FarmerContext context;
+        try
+        {
+            context = await _farmerService.GetContextAsync();
+        }
+        catch
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(context.GardenName) && context.HasAssignedParcels)
+        {
+            _assignmentContext = null;
+            if (_body.Content is AssignmentStateView)
+            {
+                _body.Content = _selectedTab?.View;
+            }
+            return false;
+        }
+
+        _assignmentContext = context;
+        _selectedTab?.View.OnTabDeselected();
+        _body.Content = CreateAssignmentStateView();
+        return true;
+    }
+
+    private AssignmentStateView CreateAssignmentStateView() => new(
+        _assignmentContext is null || string.IsNullOrWhiteSpace(_assignmentContext.GardenName),
+        _assignmentContext?.GardenName);
 
     private async Task LogoutAsync()
     {
@@ -184,5 +234,43 @@ public abstract class RoleWorkspacePage : ContentPage
             return;
         await _authService.LogoutAsync();
         await MobileNavigation.ShowLoginAsync(_authService, _farmerService, _telemetryHub);
+    }
+}
+
+internal sealed class AssignmentStateView : ContentView
+{
+    public AssignmentStateView(bool noGarden, string? gardenName)
+    {
+        var title = noGarden ? "Chưa được phân công vào vườn" : "Chưa được phân công lô canh tác";
+        var message = noGarden
+            ? "Tài khoản của bạn hiện chưa được gán vào vườn nào. Vui lòng liên hệ Quản lý vườn để được phân công."
+            : $"Bạn đã được gán vào {gardenName}, nhưng chưa được giao lô canh tác. Vui lòng liên hệ Quản lý vườn để được phân công lô.";
+        Content = new Grid
+        {
+            Padding = new Thickness(24),
+            Children =
+            {
+                new Border
+                {
+                    Stroke = Color.FromArgb("#B6E2CE"),
+                    StrokeThickness = 1,
+                    StrokeShape = new RoundRectangle { CornerRadius = 20 },
+                    BackgroundColor = Colors.White,
+                    Padding = new Thickness(22),
+                    VerticalOptions = LayoutOptions.Center,
+                    Content = new VerticalStackLayout
+                    {
+                        Spacing = 12,
+                        HorizontalOptions = LayoutOptions.Fill,
+                        Children =
+                        {
+                            new Label { Text = "🌱", FontSize = 38, HorizontalTextAlignment = TextAlignment.Center },
+                            new Label { Text = title, FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark, HorizontalTextAlignment = TextAlignment.Center },
+                            new Label { Text = message, FontSize = 14, TextColor = FarmerUi.Muted, HorizontalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.WordWrap }
+                        }
+                    }
+                }
+            }
+        };
     }
 }

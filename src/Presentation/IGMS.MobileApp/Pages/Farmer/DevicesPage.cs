@@ -11,6 +11,7 @@ public sealed class DevicesPage : WorkspaceTabView
     private readonly TelemetryHubService _telemetryHub;
     private readonly ObservableCollection<FarmerDevice> _devices = [];
     private readonly List<FarmerDevice> _allDevices = [];
+    private readonly Dictionary<int, FarmerParcelDetail> _parcelsById = [];
     private readonly List<(string Id, string Name)> _zoneOptions = [];
     private readonly SemaphoreSlim _loadLock = new(1, 1);
     private readonly RefreshView PageRefresh;
@@ -40,6 +41,7 @@ public sealed class DevicesPage : WorkspaceTabView
         EmptyLabel = FarmerUi.Label("", 14, FarmerUi.Muted);
         EmptyLabel.HorizontalTextAlignment = TextAlignment.Center;
         EmptyLabel.Margin = new Thickness(0, 18);
+        EmptyLabel.IsVisible = false;
 
         ManualIrrigationSwitch = new Switch { IsToggled = true, OnColor = FarmerUi.Green, ThumbColor = Colors.White, VerticalOptions = LayoutOptions.Center };
         ManualIrrigationSwitch.Toggled += OnManualSwitchToggled;
@@ -269,19 +271,21 @@ public sealed class DevicesPage : WorkspaceTabView
             ItemsSource = _devices,
             ItemTemplate = MobileThemeStyler.CreateAdaptiveTemplate(CreateDeviceCard),
             Header = controlHeader,
-            Footer = new Label
+            Footer = new VerticalStackLayout
             {
-                Text = "Chỉ điều khiển thủ công sau khi đã kiểm tra điều kiện thực địa.",
-                FontSize = 12,
-                TextColor = FarmerUi.Muted,
-                HorizontalTextAlignment = TextAlignment.Center,
-                Margin = new Thickness(20, 8, 20, 24)
-            },
-            EmptyView = new VerticalStackLayout
-            {
-                Padding = new Thickness(24, 8),
                 Spacing = 8,
-                Children = { new Label { Text = "⌁", FontSize = 34, HorizontalTextAlignment = TextAlignment.Center, TextColor = FarmerUi.Green }, EmptyLabel }
+                Padding = new Thickness(20, 8, 20, 24),
+                Children =
+                {
+                    EmptyLabel,
+                    new Label
+                    {
+                        Text = "Chỉ điều khiển thủ công sau khi đã kiểm tra điều kiện thực địa.",
+                        FontSize = 12,
+                        TextColor = FarmerUi.Muted,
+                        HorizontalTextAlignment = TextAlignment.Center
+                    }
+                }
             }
         };
         PageRefresh = FarmerUi.Refresh(DevicesList, OnRefreshing);
@@ -332,7 +336,24 @@ public sealed class DevicesPage : WorkspaceTabView
         Grid.SetColumn(onlineBadge, 1);
 
         var lastReading = FarmerUi.Label("Chưa có số đo", 11, FarmerUi.Muted);
-        lastReading.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.LastReadingAt), stringFormat: "Cập nhật: {0:dd/MM HH:mm:ss}") { TargetNullValue = "Chưa có số đo" });
+        lastReading.SetBinding(Label.TextProperty, new Binding(nameof(FarmerDevice.LastReadingAt), converter: LastReadingTimeConverter.Instance));
+
+        var diseaseWarning = new Button
+        {
+            FontSize = 11,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = Color.FromArgb("#9A3412"),
+            BackgroundColor = Color.FromArgb("#FFF7ED"),
+            BorderColor = Color.FromArgb("#FDBA74"),
+            BorderWidth = 1,
+            CornerRadius = 12,
+            Padding = new Thickness(10, 7),
+            HorizontalOptions = LayoutOptions.Fill
+        };
+        diseaseWarning.SetBinding(Button.TextProperty, nameof(FarmerDevice.DiseaseWarningText));
+        diseaseWarning.SetBinding(IsVisibleProperty, nameof(FarmerDevice.HasDiseaseWarning));
+        diseaseWarning.SetBinding(Button.CommandParameterProperty, nameof(FarmerDevice.ParcelId));
+        diseaseWarning.Clicked += OnDiseaseWarningClicked;
 
         var primaryMetrics = new Grid
         {
@@ -390,7 +411,7 @@ public sealed class DevicesPage : WorkspaceTabView
 
         var control = new Button
         {
-            Text = "Tưới",
+            Text = "Điều khiển",
             FontSize = 13,
             FontAttributes = FontAttributes.Bold,
             TextColor = Colors.White,
@@ -423,6 +444,7 @@ public sealed class DevicesPage : WorkspaceTabView
             {
                 header,
                 new BoxView { HeightRequest = 1, BackgroundColor = Color.FromArgb("#E5ECE6") },
+                diseaseWarning,
                 lastReading,
                 primaryMetrics,
                 secondaryMetrics,
@@ -543,6 +565,9 @@ public sealed class DevicesPage : WorkspaceTabView
             device.LightLux = reading.LightLux;
             device.BatteryPct = reading.BatteryPct;
             device.RssiDbm = reading.RssiDbm;
+            if (reading.SwitchMode is not null) device.SwitchMode = reading.SwitchMode;
+            if (reading.LightStatus is not null) device.LightStatus = reading.LightStatus;
+            if (reading.PumpStatus is not null) device.IsIrrigating = string.Equals(reading.PumpStatus, "ON", StringComparison.OrdinalIgnoreCase);
             device.LastReadingAt = reading.Timestamp;
             ApplyFilters();
             UpdateSummary();
@@ -556,11 +581,24 @@ public sealed class DevicesPage : WorkspaceTabView
         {
             var dashboard = await _farmerService.GetDashboardAsync();
             _hasAssignedParcels = dashboard.Parcels is { Count: > 0 };
+            _parcelsById.Clear();
+            foreach (var parcel in dashboard.Parcels ?? []) _parcelsById[parcel.Id] = parcel;
             var previousZone = _selectedZone;
             var existing = _allDevices.ToDictionary(device => device.DeviceCode, StringComparer.OrdinalIgnoreCase);
             _allDevices.Clear();
             foreach (var incoming in dashboard.Devices)
             {
+                incoming.GardenName = dashboard.GardenName;
+                if (incoming.ParcelId is int incomingParcelId && _parcelsById.TryGetValue(incomingParcelId, out var parcel))
+                {
+                    var diseaseNames = parcel.ActiveDiseases ?? [];
+                    incoming.DiseaseWarningText = string.Join(" · ", new[]
+                    {
+                        diseaseNames.Count > 0 ? $"Bệnh đang điều trị: {string.Join(", ", diseaseNames)}" : null,
+                        parcel.HasDiseaseLock ? "Khóa tưới tự động" : null
+                    }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                    incoming.HasDiseaseWarning = diseaseNames.Count > 0 || parcel.HasDiseaseLock;
+                }
                 if (existing.TryGetValue(incoming.DeviceCode, out var device))
                 {
                     device.DeviceType = incoming.DeviceType;
@@ -574,8 +612,16 @@ public sealed class DevicesPage : WorkspaceTabView
                     device.RssiDbm = incoming.RssiDbm;
                     device.ParcelId = incoming.ParcelId;
                     device.ParcelName = incoming.ParcelName;
+                    device.GardenName = dashboard.GardenName;
                     device.IsIrrigating = incoming.IsIrrigating;
                     device.RemainingDurationSec = incoming.RemainingDurationSec;
+                    device.SwitchMode = incoming.SwitchMode;
+                    device.LightStatus = incoming.LightStatus;
+                    device.LightThresholdLow = incoming.LightThresholdLow;
+                    device.LightThresholdHigh = incoming.LightThresholdHigh;
+                    device.IsAutoLightEnabled = incoming.IsAutoLightEnabled;
+                    device.DiseaseWarningText = incoming.DiseaseWarningText;
+                    device.HasDiseaseWarning = incoming.HasDiseaseWarning;
                     _allDevices.Add(device);
                 }
                 else
@@ -657,6 +703,7 @@ public sealed class DevicesPage : WorkspaceTabView
         }).ToList();
 
         ReconcileVisibleDevices(filtered);
+        EmptyLabel.IsVisible = filtered.Count == 0;
         EmptyLabel.Text = _allDevices.Count == 0
             ? (_hasAssignedParcels
                 ? "Vườn này chưa có thiết bị IoT nào. Các trạm đo sau khi liên kết sẽ tự động xuất hiện tại đây."
@@ -709,7 +756,13 @@ public sealed class DevicesPage : WorkspaceTabView
         var deviceCode = (sender as Button)?.CommandParameter as string;
         var device = _allDevices.FirstOrDefault(item => item.DeviceCode == deviceCode);
         if (device is null) return;
-        await WorkspaceDialogs.PushPageAsync(new FarmerDeviceControlPage(_farmerService, device, _manualEnabled, () => LoadAsync(showError: false)));
+        await WorkspaceDialogs.PushPageAsync(new FarmerDeviceControlPage(_farmerService, _telemetryHub, device, _manualEnabled, () => LoadAsync(showError: false)));
+    }
+
+    private async void OnDiseaseWarningClicked(object? sender, EventArgs e)
+    {
+        if ((sender as Button)?.CommandParameter is not int parcelId) return;
+        await WorkspaceDialogs.PushPageAsync(new FarmerDiseasesPage(_farmerService, parcelId));
     }
 
     private async void OnStopIrrigationClicked(object? sender, EventArgs e)
@@ -717,7 +770,7 @@ public sealed class DevicesPage : WorkspaceTabView
         var deviceCode = (sender as Button)?.CommandParameter as string;
         var device = _allDevices.FirstOrDefault(item => item.DeviceCode == deviceCode);
         if (device is not null)
-            await WorkspaceDialogs.PushPageAsync(new FarmerDeviceControlPage(_farmerService, device, _manualEnabled, () => LoadAsync(showError: false)));
+            await WorkspaceDialogs.PushPageAsync(new FarmerDeviceControlPage(_farmerService, _telemetryHub, device, _manualEnabled, () => LoadAsync(showError: false)));
     }
 
     private async void OnEmergencyStopClicked(object? sender, EventArgs e)
@@ -733,4 +786,20 @@ public sealed class DevicesPage : WorkspaceTabView
         "actuatornode" or "actuator" => "Bộ điều khiển tưới",
         _ => type ?? string.Empty
     };
+}
+
+internal sealed class LastReadingTimeConverter : IValueConverter
+{
+    public static LastReadingTimeConverter Instance { get; } = new();
+
+    public object Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
+    {
+        if (value is not DateTime timestamp) return "Chưa có số đo";
+
+        var localTimestamp = TelemetryTimestamp.AsUtc(timestamp).ToLocalTime();
+        return $"Cập nhật: {localTimestamp:dd/MM HH:mm:ss}";
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture)
+        => throw new NotSupportedException();
 }

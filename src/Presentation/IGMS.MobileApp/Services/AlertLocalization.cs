@@ -18,7 +18,9 @@ public static partial class AlertLocalization
         ["LightLow"] = "Cường độ ánh sáng thấp",
         ["LightHigh"] = "Cường độ ánh sáng quá cao",
         ["BatteryLow"] = "Dung lượng pin thiết bị yếu",
-        ["RssiWeak"] = "Tín hiệu sóng vô tuyến yếu"
+        ["RssiWeak"] = "Tín hiệu sóng vô tuyến yếu",
+        ["DiseaseRecorded"] = "Ghi nhận bệnh hại mới",
+        ["DiseaseResolved"] = "Đã xử lý bệnh hại"
     };
 
     public static string TranslateTitle(string? alertType) =>
