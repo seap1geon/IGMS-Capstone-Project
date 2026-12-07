@@ -7,6 +7,8 @@ namespace IGMS.MobileApp.Services;
 
 public sealed class AuthService(HttpClient httpClient, PushRegistrationService pushRegistrationService)
 {
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
+
     public async Task<AuthResponse> LoginAsync(string email, string password)
     {
         using var response = await httpClient.PostAsJsonAsync(
@@ -61,37 +63,52 @@ public sealed class AuthService(HttpClient httpClient, PushRegistrationService p
 
     public async Task<string?> RefreshAccessTokenAsync(CancellationToken cancellationToken = default)
     {
-        var accessToken = await SecureStorage.Default.GetAsync("access_token");
-        var refreshToken = await SecureStorage.Default.GetAsync("refresh_token");
-        if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(refreshToken))
+        var observedRefreshToken = await SecureStorage.Default.GetAsync("refresh_token");
+        await _refreshLock.WaitAsync(cancellationToken);
+        try
         {
-            ClearTokens();
-            return null;
+            var accessToken = await SecureStorage.Default.GetAsync("access_token");
+            var refreshToken = await SecureStorage.Default.GetAsync("refresh_token");
+            if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(refreshToken))
+            {
+                ClearTokens();
+                return null;
+            }
+
+            // Another caller may have completed a rotation while this call waited for the lock.
+            // Reuse its current access token instead of submitting the now-revoked refresh token.
+            if (!string.Equals(observedRefreshToken, refreshToken, StringComparison.Ordinal))
+                return accessToken;
+
+            using var response = await httpClient.PostAsJsonAsync(
+                "api/Auth/refresh-token",
+                new { AccessToken = accessToken, RefreshToken = refreshToken },
+                cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                var unauthorizedCurrentRefreshToken = await SecureStorage.Default.GetAsync("refresh_token");
+                if (string.Equals(unauthorizedCurrentRefreshToken, refreshToken, StringComparison.Ordinal))
+                    ClearTokens();
+                return string.Equals(unauthorizedCurrentRefreshToken, refreshToken, StringComparison.Ordinal)
+                    ? null
+                    : await SecureStorage.Default.GetAsync("access_token");
+            }
+            response.EnsureSuccessStatusCode();
+            var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken: cancellationToken);
+            if (auth is null || string.IsNullOrWhiteSpace(auth.AccessToken) || string.IsNullOrWhiteSpace(auth.RefreshToken))
+                throw new InvalidOperationException("Phản hồi làm mới phiên đăng nhập không hợp lệ.");
+
+            // A refresh can finish after sign-out or a newer login. Do not restore or overwrite
+            // credentials belonging to a different local session.
+            var currentRefreshToken = await SecureStorage.Default.GetAsync("refresh_token");
+            if (!string.Equals(currentRefreshToken, refreshToken, StringComparison.Ordinal))
+                return await SecureStorage.Default.GetAsync("access_token");
+
+            await SecureStorage.Default.SetAsync("access_token", auth.AccessToken);
+            await SecureStorage.Default.SetAsync("refresh_token", auth.RefreshToken);
+            return auth.AccessToken;
         }
-
-        using var response = await httpClient.PostAsJsonAsync(
-            "api/Auth/refresh-token",
-            new { AccessToken = accessToken, RefreshToken = refreshToken },
-            cancellationToken);
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            ClearTokens();
-            return null;
-        }
-        response.EnsureSuccessStatusCode();
-        var auth = await response.Content.ReadFromJsonAsync<AuthResponse>(cancellationToken: cancellationToken);
-        if (auth is null || string.IsNullOrWhiteSpace(auth.AccessToken) || string.IsNullOrWhiteSpace(auth.RefreshToken))
-            throw new InvalidOperationException("Phản hồi làm mới phiên đăng nhập không hợp lệ.");
-
-        // A refresh can finish after the user signs out. Do not let that in-flight response
-        // recreate the local session (or overwrite a newer login).
-        var currentRefreshToken = await SecureStorage.Default.GetAsync("refresh_token");
-        if (!string.Equals(currentRefreshToken, refreshToken, StringComparison.Ordinal))
-            return null;
-
-        await SecureStorage.Default.SetAsync("access_token", auth.AccessToken);
-        await SecureStorage.Default.SetAsync("refresh_token", auth.RefreshToken);
-        return auth.AccessToken;
+        finally { _refreshLock.Release(); }
     }
 
     public void ClearTokens()

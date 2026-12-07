@@ -24,12 +24,21 @@ public class FarmerController : ControllerBase
     [HttpGet("context")]
     public async Task<ActionResult<FarmerContextDto>> GetContext(CancellationToken cancellationToken)
     {
-        if (await GetGardenIdAsync(cancellationToken) is not int gardenId) return Forbid();
+        if (await GetGardenIdAsync(cancellationToken) is not int gardenId)
+        {
+            if (!User.IsInRole("Farmer")) return Forbid();
+
+            return Ok(new FarmerContextDto(
+                User.Identity?.Name ?? "Người dùng", "Nông hộ", null, null, null, false));
+        }
 
         var garden = await _db.Gardens.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gardenId && !g.IsDeleted, cancellationToken);
-        return garden is null ? NotFound() : Ok(new FarmerContextDto(
+        if (garden is null) return NotFound();
+
+        var hasAssignedParcels = !EnforceParcelAccess || await VisibleParcels(gardenId).AnyAsync(cancellationToken);
+        return Ok(new FarmerContextDto(
             User.Identity?.Name ?? "Người dùng", User.IsInRole("SystemAdmin") ? "Quản trị hệ thống" : "Nông hộ",
-            garden.Name, garden.Location, garden.ElevationMeters));
+            garden.Name, garden.Location, garden.ElevationMeters, hasAssignedParcels));
     }
 
     [HttpGet("dashboard")]
@@ -866,7 +875,7 @@ public class FarmerController : ControllerBase
     }
 }
 
-public sealed record FarmerContextDto(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
+public sealed record FarmerContextDto(string UserName, string UserRole, string? GardenName, string? GardenLocation, double? GardenElevation, bool HasAssignedParcels = true);
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null, int TreatingDiseaseCount = 0);
 public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true, string? DataSource = null);
 public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false, IReadOnlyList<string>? ActiveDiseases = null, int TreatingDiseaseCount = 0, bool HasDiseaseLock = false);

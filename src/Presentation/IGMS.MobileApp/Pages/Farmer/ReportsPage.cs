@@ -170,7 +170,6 @@ public sealed class ReportsPage : WorkspaceTabView
         };
         _refresh = FarmerUi.Refresh(new ScrollView { Content = body }, OnRefreshing);
         Content = _refresh;
-        _ = LoadAsync();
     }
 
     private Grid FilterSelectorsRow()

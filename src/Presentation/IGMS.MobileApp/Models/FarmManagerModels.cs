@@ -83,6 +83,12 @@ public sealed class IrrigationDeviceItem
     public string? RuleName { get; set; }
     public bool RuleEnabled { get; set; }
     public bool IsAuto { get; set; }
+    public string SwitchMode { get; set; } = "AUTO";
+    public string PumpStatus { get; set; } = "OFF";
+    public string LightStatus { get; set; } = "OFF";
+    public double LightThresholdLow { get; set; } = 200;
+    public double LightThresholdHigh { get; set; } = 500;
+    public bool IsAutoLightEnabled { get; set; } = true;
     public string Stage { get; set; } = string.Empty;
     public string StageName { get; set; } = string.Empty;
     public bool CanUseRule { get; set; }
@@ -363,6 +369,24 @@ public sealed class ReportSummaryModel
     public int AlertCount { get; set; }
     public int AcknowledgedAlertCount { get; set; }
     public int CriticalAlertCount { get; set; }
+}
+
+public sealed class ManagerMonitoringTotalsModel
+{
+    public int ParcelCount { get; set; }
+    public int DeviceCount { get; set; }
+    public int OnlineCount { get; set; }
+    public int OfflineCount { get; set; }
+    public int IrrigatingCount { get; set; }
+    public int ParcelsOutOfRange { get; set; }
+    public int ParcelsCritical { get; set; }
+    public int DryParcels { get; set; }
+    public int HotParcels { get; set; }
+    public int HumidityParcels { get; set; }
+    public int OpenAlertCount { get; set; }
+    public int CriticalOpenAlertCount { get; set; }
+    public int DiseasedParcelCount { get; set; }
+    public int HeldParcelCount { get; set; }
 }
 
 public sealed class ReportSeriesModel

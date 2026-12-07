@@ -53,6 +53,15 @@ public sealed class FarmManagerApi(HttpClient httpClient, AuthService authServic
             new { gardenId, deviceId = deviceCode, relayId = 1, action, durationSec, confirmHold },
             idempotencyKey: Guid.NewGuid().ToString());
 
+    public Task<IrrigationCommandReply> SendRelayCommandAsync(int gardenId, string deviceCode, int relayId, string action, int durationSec) =>
+        SendAsync<IrrigationCommandReply>(HttpMethod.Post, "api/irrigation/trigger",
+            new { gardenId, deviceId = deviceCode, relayId, action, durationSec },
+            idempotencyKey: Guid.NewGuid().ToString());
+
+    public Task<ApiMessage> UpdateLightThresholdAsync(int gardenId, string deviceCode, double low, double high, bool autoEnabled) =>
+        SendAsync<ApiMessage>(HttpMethod.Post, "api/irrigation/light-threshold",
+            new { gardenId, deviceId = deviceCode, lowThreshold = low, highThreshold = high, isAutoLightEnabled = autoEnabled });
+
     public Task<IrrigationCommandReply> GetCommandStatusAsync(string commandId) =>
         GetAsync<IrrigationCommandReply>($"api/Irrigation/commands/{Uri.EscapeDataString(commandId)}");
 
@@ -107,6 +116,9 @@ public sealed class FarmManagerApi(HttpClient httpClient, AuthService authServic
     #region Báo cáo, cảnh báo, thông báo
 
     public Task<ReportScopeModel> GetReportScopeAsync() => GetAsync<ReportScopeModel>("api/manager/reports/scope");
+
+    public Task<ManagerMonitoringTotalsModel> GetMonitoringOverviewAsync() =>
+        GetAsync<ManagerMonitoringTotalsModel>("api/manager/monitoring/overview");
 
     public Task<ReportSummaryModel> GetReportSummaryAsync(DateTime fromUtc, DateTime toUtc, int? gardenId, int? parcelId) =>
         GetAsync<ReportSummaryModel>("api/manager/reports/summary" + ReportQuery(fromUtc, toUtc, gardenId, parcelId));
