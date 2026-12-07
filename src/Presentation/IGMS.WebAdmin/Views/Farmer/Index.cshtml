@@ -148,7 +148,7 @@
 <div class="row g-3 g-md-4 mt-1">
     <!-- Khối A (col-lg-7): Quản Lý Lô Canh Tác (Zones Overview) -->
     <div class="col-12 col-lg-7">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100 d-flex flex-column">
             <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
                 <div class="d-flex align-items-center gap-2.5 min-w-0">
                     <div class="rounded-3 p-2 bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
@@ -166,19 +166,42 @@
                 </div>
             </div>
 
-            <!-- Danh sách Lô canh tác -->
-            <div class="d-flex flex-column gap-3" id="zones-list-container">
+            <!-- Thanh tìm kiếm Lô canh tác -->
+            <search class="farmer-card-search mb-3" aria-label="Tìm kiếm lô canh tác">
+                <label for="search-zones-input" class="visually-hidden">Tìm lô canh tác</label>
+                <div class="farmer-search-box">
+                    <i class="bi bi-search farmer-search-icon" aria-hidden="true"></i>
+                    <input type="search"
+                           id="search-zones-input"
+                           name="zoneQuery"
+                           class="form-control form-control-sm farmer-search-input"
+                           placeholder="Tìm theo tên lô, thiết bị hoặc trạng thái..."
+                           autocomplete="off"
+                           autocorrect="off"
+                           autocapitalize="none"
+                           spellcheck="false"
+                           enterkeyhint="search" />
+                    <button type="button" id="clear-zones-search" class="farmer-search-clear" aria-label="Xóa từ khóa tìm lô" hidden>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </search>
+
+            <!-- Danh sách Lô canh tác (tối đa 5 lô / trang) -->
+            <div class="d-flex flex-column gap-3 flex-grow-1" id="zones-list-container">
                 <div class="text-center py-5 text-muted">
                     <span class="spinner-border spinner-border-sm me-2 text-success" role="status"></span>
                     Đang nạp dữ liệu phân khu...
                 </div>
             </div>
+
+            <div id="zones-pagination" class="farmer-overview-pager d-none"></div>
         </div>
     </div>
 
     <!-- Khối B (col-lg-5): Thiết Bị Hoạt Động & Điều Hướng Nhanh -->
     <div class="col-12 col-lg-5">
-        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100">
+        <div class="card rounded-4 border-0 shadow-sm bg-white p-3 p-md-4 h-100 d-flex flex-column">
             <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
                 <div class="d-flex align-items-center gap-2.5 min-w-0">
                     <div class="rounded-3 p-2 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
@@ -186,7 +209,7 @@
                     </div>
                     <div class="min-w-0">
                         <h5 class="fw-bold text-dark mb-0">Thiết Bị Hoạt Động</h5>
-                        <small class="text-muted">Bấm vào thiết bị để điều khiển</small>
+                        <small class="text-muted">Ưu tiên thiết bị trực tuyến &amp; phần cứng thực tế</small>
                     </div>
                 </div>
                 <!-- Dropdown lọc theo Lô (Choices.js) -->
@@ -197,13 +220,36 @@
                 </div>
             </div>
 
-            <!-- Khung cuộn dọc danh sách thiết bị -->
-            <div class="devices-custom-scroll" id="devices-list-container">
+            <!-- Thanh tìm kiếm Thiết bị -->
+            <search class="farmer-card-search mb-3" aria-label="Tìm kiếm thiết bị">
+                <label for="search-devices-input" class="visually-hidden">Tìm thiết bị IoT</label>
+                <div class="farmer-search-box">
+                    <i class="bi bi-search farmer-search-icon" aria-hidden="true"></i>
+                    <input type="search"
+                           id="search-devices-input"
+                           name="deviceQuery"
+                           class="form-control form-control-sm farmer-search-input"
+                           placeholder="Tìm mã thiết bị, tên lô, phần cứng / giả lập..."
+                           autocomplete="off"
+                           autocorrect="off"
+                           autocapitalize="none"
+                           spellcheck="false"
+                           enterkeyhint="search" />
+                    <button type="button" id="clear-devices-search" class="farmer-search-clear" aria-label="Xóa từ khóa tìm thiết bị" hidden>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </div>
+            </search>
+
+            <!-- Danh sách thiết bị (tối đa 5 thiết bị / trang) -->
+            <div class="farmer-devices-list flex-grow-1" id="devices-list-container">
                 <div class="text-center py-5 text-muted">
                     <span class="spinner-border spinner-border-sm me-2 text-primary" role="status"></span>
                     Đang nạp danh sách thiết bị...
                 </div>
             </div>
+
+            <div id="devices-pagination" class="farmer-overview-pager d-none"></div>
         </div>
     </div>
 </div>
@@ -265,6 +311,12 @@
                                     <span class="text-muted d-block mb-1">Mô tả / Ghi chú canh tác:</span>
                                     <p class="text-secondary mb-0 bg-light p-2 rounded-2 border small lh-base" id="modal-info-desc">--</p>
                                 </div>
+                                <div class="col-12 mt-2">
+                                    <span class="text-muted d-block mb-1">Tình trạng bệnh hại:</span>
+                                    <div id="modal-info-disease-box" class="bg-light p-2 rounded-2 border small text-secondary">
+                                        Chưa có bệnh đang điều trị.
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -301,6 +353,9 @@
             </div>
             <div class="modal-footer bento-modal-footer">
                 <button type="button" class="btn btn-light border rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">Đóng</button>
+                <a href="/Farmer/Diseases" class="btn btn-outline-warning text-dark rounded-pill px-3.5 fw-semibold" id="modal-btn-to-diseases">
+                    <i class="bi bi-bug-fill me-1 text-danger"></i>Sổ bệnh hại
+                </a>
                 <a href="/Farmer/Devices" class="btn btn-primary-igms rounded-pill px-4 fw-semibold" id="modal-btn-to-devices">
                     <i class="bi bi-sliders me-1"></i>Đến trang Điều khiển thiết bị
                 </a>

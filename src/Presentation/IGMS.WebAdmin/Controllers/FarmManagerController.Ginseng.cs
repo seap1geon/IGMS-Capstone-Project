@@ -180,6 +180,8 @@ public partial class FarmManagerController
             .Where(rule => rule.GrowthStage == null)
             .OrderBy(rule => rule.RuleName)
             .ToListAsync();
+        var irrigationAdvice = await BuildIrrigationAdviceRowsAsync(rows, stageRules, customRules,
+            DateTime.SpecifyKind(localNow.AddHours(-7), DateTimeKind.Utc));
 
         return new GinsengIrrigationPageViewModel
         {
@@ -191,9 +193,94 @@ public partial class FarmManagerController
             Guards = guardMap,
             Devices = rows,
             Holds = holdRows,
-            CustomRules = customRules
+            CustomRules = customRules,
+            IrrigationAdvice = irrigationAdvice
         };
     }
+
+    private async Task<IReadOnlyList<IrrigationAdviceRow>> BuildIrrigationAdviceRowsAsync(
+        IReadOnlyCollection<GinsengDeviceRow> devices,
+        IReadOnlyCollection<IrrigationRule> stageRules,
+        IReadOnlyCollection<IrrigationRule> customRules,
+        DateTime nowUtc)
+    {
+        var parcelDevices = devices.Where(device => device.ParcelId.HasValue).ToList();
+        var readings = new List<IrrigationAdviceReading>();
+        var readFailed = false;
+        if (parcelDevices.Count > 0)
+        {
+            try
+            {
+                var gardenIds = parcelDevices.Select(device => device.GardenId).Distinct().ToList();
+                var parcelIds = parcelDevices.Select(device => device.ParcelId!.Value).Distinct().ToList();
+                var deviceCodes = parcelDevices.Select(device => device.DeviceCode).Distinct().ToList();
+                readings = await _context.TelemetryLogs.AsNoTracking()
+                    .Where(reading => !reading.IsDeleted && reading.Timestamp <= nowUtc &&
+                        reading.Timestamp >= nowUtc.AddDays(-7) && gardenIds.Contains(reading.GardenId) &&
+                        parcelIds.Contains(reading.ParcelId ?? 0) && deviceCodes.Contains(reading.DeviceId) &&
+                        (reading.DataSource == "Device" || reading.DataSource == DemoDevice.DataSource))
+                    .GroupBy(reading => new { reading.GardenId, reading.ParcelId, reading.DeviceId })
+                    .Select(group => group.OrderByDescending(reading => reading.Timestamp).ThenByDescending(reading => reading.Id)
+                        .Select(reading => new IrrigationAdviceReading(reading.GardenId, reading.ParcelId,
+                            reading.DeviceId, reading.Timestamp, reading.SoilMoisture, reading.DataSource))
+                        .First())
+                    .ToListAsync();
+            }
+            catch (Exception exception)
+            {
+                readFailed = true;
+                _logger.LogWarning(exception, "Không đọc được telemetry cho cố vấn tưới");
+            }
+        }
+
+        var latestByDevice = readings.GroupBy(reading =>
+                (reading.GardenId, reading.ParcelId, reading.DeviceId.ToUpperInvariant()))
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(reading => reading.Timestamp)
+                .ThenByDescending(reading => reading.DeviceId, StringComparer.Ordinal).First());
+        return devices.Select(device =>
+        {
+            var rule = device.IsAuto
+                ? stageRules.Where(item => item.GrowthStage == device.Stage).OrderBy(item => item.Id).FirstOrDefault()
+                : device.RuleId is int ruleId ? customRules.FirstOrDefault(item => item.Id == ruleId) : null;
+            var holdReason = string.Join("; ", device.Holds.Select(hold => hold.Reason)
+                .Where(reason => !string.IsNullOrWhiteSpace(reason)).Distinct());
+            var sample = device.ParcelId.HasValue && latestByDevice.TryGetValue(
+                (device.GardenId, device.ParcelId.Value, device.DeviceCode.ToUpperInvariant()), out var latest)
+                ? latest
+                : null;
+            var status = IrrigationAdvicePolicy.Evaluate(
+                hasRule: rule is not null,
+                ruleEnabled: rule?.IsEnabled == true,
+                holdReason: string.IsNullOrWhiteSpace(holdReason) ? null : holdReason,
+                soilMoisture: sample?.SoilMoisture,
+                observedAtUtc: sample?.Timestamp,
+                dryThreshold: rule?.DryThreshold,
+                wetThreshold: rule?.WetThreshold,
+                nowUtc: nowUtc,
+                maxSampleAge: TimeSpan.FromSeconds(120),
+                sensorMetric: rule?.SensorMetric);
+            return new IrrigationAdviceRow
+            {
+                DeviceId = device.DeviceId,
+                ParcelId = device.ParcelId,
+                DeviceCode = device.DeviceCode,
+                GardenName = device.GardenName,
+                ParcelName = device.ParcelName ?? "Chưa gắn lô",
+                Status = status,
+                SoilMoisture = sample?.SoilMoisture,
+                SampleAtLocal = sample?.Timestamp.AddHours(7),
+                DataSourceLabel = sample?.DataSource == DemoDevice.DataSource ? "Mô phỏng (Simulator)" : sample is null ? null : "Device",
+                RuleName = rule?.RuleName,
+                DryThreshold = rule?.DryThreshold,
+                WetThreshold = rule?.WetThreshold,
+                HoldReason = string.IsNullOrWhiteSpace(holdReason) ? null : holdReason,
+                ReadFailed = readFailed
+            };
+        }).ToList();
+    }
+
+    private sealed record IrrigationAdviceReading(int GardenId, int? ParcelId, string DeviceId,
+        DateTime Timestamp, float SoilMoisture, string DataSource);
 
     #endregion
 
@@ -451,64 +538,35 @@ public partial class FarmManagerController
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddParcelDisease(int parcelId, string diseaseCode, DateTime detectedOn, int? affectedPlants,
-        string severity, string? measures, [FromServices] IGinsengIrrigationService ginseng)
+        string severity, string? measures, string? irrigationAction, [FromServices] IParcelDiseaseService diseaseService)
     {
         var parcel = await GetScopedParcels().AsNoTracking().FirstOrDefaultAsync(item => item.Id == parcelId);
         if (parcel == null) return NotFound();
-        var disease = GinsengDiseases.Find(diseaseCode);
-        if (disease == null || detectedOn.Year < 2000 || detectedOn.Date > VietnamNow.Date
-            || affectedPlants is < 0 or > 1_000_000 || DiseaseSeverities.All.All(item => item.Code != severity)
-            || (measures?.Length ?? 0) > 1000)
-        {
-            TempData["ErrorMessage"] = "Kiểm tra lại bệnh, ngày phát hiện, số cây và mức độ.";
-            return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
-        }
 
-        _context.ParcelDiseaseRecords.Add(new ParcelDiseaseRecord
-        {
-            ParcelId = parcelId,
-            DiseaseCode = disease.Code,
-            DetectedOn = detectedOn.Date,
-            AffectedPlants = affectedPlants,
-            Severity = severity,
-            Measures = string.IsNullOrWhiteSpace(measures) ? null : measures.Trim(),
-            Status = DiseaseRecordStatuses.Treating,
-            RecordedByUserId = CurrentUserId,
-            CreatedAt = DateTime.UtcNow
-        });
-        await _context.SaveChangesAsync();
-
-        if (disease.AffectsRoot)
-        {
-            await RunGinsengPolicySafelyAsync(ginseng, parcelId);
-            TempData["SuccessMessage"] = $"Đã ghi nhận {disease.Name}. Thiết bị tưới tự động trong lô chuyển sang quy tắc \"Lô có bệnh\" cho đến khi bấm \"Đã xử lý\"; thiết bị dùng quy tắc tùy chỉnh giữ nguyên.";
-        }
+        var result = await diseaseService.RecordAsync(new RecordParcelDiseaseRequest(
+            parcelId, diseaseCode, detectedOn, affectedPlants, severity, measures, irrigationAction,
+            CurrentUserId, User.Identity?.Name, NotifyManagers: false));
+        if (!result.Succeeded)
+            TempData["ErrorMessage"] = result.Message;
         else
-        {
-            TempData["SuccessMessage"] = $"Đã ghi nhận {disease.Name}. Quy tắc tưới giữ nguyên; điều kiện phòng bệnh lá vẫn hạn chế làm ướt lá.";
-        }
+            TempData["SuccessMessage"] = result.Message;
         return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ResolveParcelDisease(int parcelId, long id, string? note, [FromServices] IGinsengIrrigationService ginseng)
+    public async Task<IActionResult> ResolveParcelDisease(int parcelId, long id, string? note, bool? resumeAuto, [FromServices] IParcelDiseaseService diseaseService)
     {
         var parcel = await GetScopedParcels().AsNoTracking().FirstOrDefaultAsync(item => item.Id == parcelId);
         if (parcel == null) return NotFound();
-        var record = await _context.ParcelDiseaseRecords
-            .FirstOrDefaultAsync(item => item.Id == id && item.ParcelId == parcelId && !item.IsDeleted);
-        if (record == null) return NotFound();
-        if (record.Status != DiseaseRecordStatuses.Resolved)
-        {
-            record.Status = DiseaseRecordStatuses.Resolved;
-            record.ResolvedAt = DateTime.UtcNow;
-            record.ResolvedByUserId = CurrentUserId;
-            record.ResolutionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, 500)];
-            await _context.SaveChangesAsync();
-            await RunGinsengPolicySafelyAsync(ginseng, parcelId);
-        }
-        TempData["SuccessMessage"] = $"Đã đánh dấu đã xử lý {GinsengDiseases.Label(record.DiseaseCode)}.";
+
+        var result = await diseaseService.ResolveAsync(new ResolveParcelDiseaseRequest(
+            parcelId, id, note, resumeAuto, CurrentUserId, User.Identity?.Name, NotifyManagers: false));
+        if (result.NotFound) return NotFound();
+        if (!result.Succeeded)
+            TempData["ErrorMessage"] = result.Message;
+        else
+            TempData["SuccessMessage"] = result.Message;
         return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
     }
 

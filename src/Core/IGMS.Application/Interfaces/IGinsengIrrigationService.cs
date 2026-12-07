@@ -12,6 +12,12 @@ public interface IGinsengIrrigationService
     /// <param name="utcNow">Thời điểm UTC đang xét.</param>
     /// <param name="parcelId">Chỉ xử lý một lô; null là tất cả.</param>
     Task<GinsengIrrigationRunResult> RunAsync(DateTime utcNow, int? parcelId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Tạm khóa tưới tự động của các thiết bị đang chạy quy tắc trong lô khi ghi nhận bệnh hại.</summary>
+    Task<int> LockParcelForDiseaseAsync(int parcelId, string reason, CancellationToken cancellationToken = default);
+
+    /// <summary>Gỡ khóa tưới do bệnh hại của các thiết bị trong lô.</summary>
+    Task<int> ReleaseDiseaseLockAsync(int parcelId, string endReason, CancellationToken cancellationToken = default);
 }
 
 public sealed class GinsengIrrigationRunResult

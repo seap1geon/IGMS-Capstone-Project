@@ -144,10 +144,15 @@
         </article>
     </section>
 
-    @* ---------- Thanh lọc danh sách (manager-nodes.js): tìm, vườn, trạng thái, dạng xem ---------- *@
+    @* ---------- Thanh lọc danh sách (manager-nodes.js): tìm, vườn, lô theo vườn, trạng thái, dạng xem ---------- *@
     @if (nodesList.Any())
     {
-        <section class="ig-card mn-filter d-print-none" aria-label="Lọc thiết bị" data-mn-filter>
+        var parcelFilterJson = System.Text.Json.JsonSerializer.Serialize(
+            ownedParcels.Select(p => new { id = p.Id.ToString(), gardenId = p.GardenId.ToString(), name = p.Name }));
+        <section class="ig-card mn-filter d-print-none" aria-label="Lọc thiết bị" data-mn-filter
+                 data-mn-parcels="@parcelFilterJson"
+                 data-initial-garden="@(selectedGardenId?.ToString() ?? "")"
+                 data-initial-parcel="@(selectedParcelId?.ToString() ?? "")">
             <label class="ig-search mn-search">
                 <i class="bi bi-search" aria-hidden="true"></i>
                 <input type="search" data-mn-search placeholder="Tìm mã thiết bị, tên lô..." aria-label="Tìm thiết bị theo mã, tên lô hoặc vườn" autocomplete="off" />
@@ -158,6 +163,13 @@
                        role="combobox" aria-expanded="false" aria-controls="mnGardenList" aria-autocomplete="list" />
                 <button type="button" class="mn-combo-btn" data-mn-combo-toggle aria-label="Mở danh sách vườn"><i class="bi bi-chevron-down"></i></button>
                 <div class="mn-combo-menu d-none" id="mnGardenList" role="listbox" data-mn-combo-menu></div>
+            </div>
+            <div class="mn-combo" data-mn-parcel-combo>
+                <i class="bi bi-bounding-box" aria-hidden="true" data-mn-combo-icon></i>
+                <input type="text" data-mn-combo-input placeholder="Chọn vườn để lọc lô" aria-label="Chọn lô theo vườn, gõ để tìm" autocomplete="off"
+                       role="combobox" aria-expanded="false" aria-controls="mnParcelList" aria-autocomplete="list" />
+                <button type="button" class="mn-combo-btn" data-mn-combo-toggle aria-label="Mở danh sách lô"><i class="bi bi-chevron-down"></i></button>
+                <div class="mn-combo-menu d-none" id="mnParcelList" role="listbox" data-mn-combo-menu></div>
             </div>
             <div class="ig-seg" role="group" aria-label="Lọc theo trạng thái thiết bị">
                 <button type="button" class="is-active" data-mn-status="all">Tất cả <span class="ig-seg-count" data-mn-count="all">0</span></button>
@@ -216,6 +228,7 @@
                              data-device-code="@node.DeviceCode"
                              data-garden-id="@node.GardenId"
                              data-garden-name="@node.GardenName"
+                             data-parcel-id="@(node.ParcelId?.ToString() ?? "")"
                              data-parcel-name="@(node.ParcelName ?? "")"
                              data-online="@(node.IsOnline ? "1" : "0")"
                              data-assigned="@(node.ParcelId.HasValue ? "1" : "0")"
@@ -663,7 +676,7 @@
         <section class="ig-card ml-empty d-none" data-mn-empty>
             <span class="ml-empty-icon"><i class="bi bi-search"></i></span>
             <div class="fw-semibold">Không có thiết bị phù hợp</div>
-            <div class="small text-muted">Thử đổi từ khóa, vườn hoặc chọn “Tất cả”.</div>
+            <div class="small text-muted">Thử đổi từ khóa, vườn, lô hoặc chọn “Tất cả”.</div>
         </section>
     }
 </div>

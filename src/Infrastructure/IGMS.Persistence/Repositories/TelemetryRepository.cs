@@ -38,7 +38,7 @@ public class TelemetryRepository : ITelemetryRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IEnumerable<TelemetryLog>> GetByDeviceIdAsync(string deviceId, DateTime? from, DateTime? to, CancellationToken cancellationToken = default)
+    public async Task<IEnumerable<TelemetryLog>> GetByDeviceIdAsync(string deviceId, DateTime? from, DateTime? to, CancellationToken cancellationToken = default, int? take = null)
     {
         var query = _context.TelemetryLogs
             .Where(t => t.DeviceId == deviceId);
@@ -49,9 +49,11 @@ public class TelemetryRepository : ITelemetryRepository
         if (to.HasValue)
             query = query.Where(t => t.Timestamp <= to.Value);
 
-        return await query
-            .OrderByDescending(t => t.Timestamp)
-            .ToListAsync(cancellationToken);
+        IQueryable<TelemetryLog> ordered = query.OrderByDescending(t => t.Timestamp);
+        if (take is > 0)
+            ordered = ordered.Take(take.Value);
+
+        return await ordered.ToListAsync(cancellationToken);
     }
 
     public async Task<TelemetryLog?> GetLatestByDeviceIdAsync(string deviceId, CancellationToken cancellationToken = default)

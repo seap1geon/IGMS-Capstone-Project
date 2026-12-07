@@ -9,6 +9,7 @@ public sealed class AlertsPage : WorkspaceTabView
     private const string SnoozesKey = "farmer-alerts-snoozes";
     private const int PageSize = 8;
     private readonly FarmerService _farmerService;
+    private readonly NotificationHubService _notificationHub;
     private readonly List<FarmerAlert> _alerts = [];
     private readonly CollectionView _list;
     private readonly RefreshView _refresh;
@@ -16,8 +17,8 @@ public sealed class AlertsPage : WorkspaceTabView
     private readonly Label _allCount;
     private readonly Label _openCount;
     private readonly Label _resolvedCount;
-    private readonly Picker _filter;
-    private readonly SearchBar _search;
+    private readonly OptionSelector _filter;
+    private readonly StyledSearchField _search;
     private readonly Switch _grouping;
     private readonly Button _resolveAll;
     private readonly Button _cleanup;
@@ -28,16 +29,20 @@ public sealed class AlertsPage : WorkspaceTabView
     private string _searchText = string.Empty;
     private int _page = 1;
     private bool _loading;
+    private bool _reloadRequested;
+    private bool _isVisible;
+    private DateTime _lastSignalRRefreshUtc = DateTime.MinValue;
 
-    public AlertsPage(FarmerService farmerService)
+    public AlertsPage(FarmerService farmerService, NotificationHubService notificationHub)
     {
         _farmerService = farmerService;
+        _notificationHub = notificationHub;
         BackgroundColor = FarmerUi.Surface;
         _summary = FarmerUi.Label("Đang tải cảnh báo...", 12, FarmerUi.Muted);
         _allCount = CountBadge("0", "#667085", "#F2F4F7");
         _openCount = CountBadge("0", "#B42318", "#FEE4E2");
         _resolvedCount = CountBadge("0", "#15803D", "#DCFCE7");
-        _filter = new Picker { Title = "Tất cả trạng thái", FontSize = 13, BackgroundColor = Colors.White };
+        _filter = new OptionSelector { Title = "Tất cả trạng thái", FontSize = 13, BackgroundColor = Colors.White };
         _filter.Items.Add("Tất cả trạng thái");
         _filter.Items.Add("Chưa xử lý");
         _filter.Items.Add("Đã xử lý");
@@ -45,27 +50,24 @@ public sealed class AlertsPage : WorkspaceTabView
         _filter.SelectedIndexChanged += (_, _) => { _page = 1; Render(); };
         _grouping = new Switch { IsToggled = true, OnColor = FarmerUi.Green, VerticalOptions = LayoutOptions.Center };
         _grouping.Toggled += (_, _) => { _page = 1; Render(); };
-        _search = new SearchBar { Placeholder = "Lọc nhanh sự cố...", FontSize = 13, BackgroundColor = Colors.White };
+        _search = new StyledSearchField { Placeholder = "Lọc nhanh sự cố...", FontSize = 13 };
         _search.TextChanged += (_, e) => { _searchText = e.NewTextValue?.Trim() ?? string.Empty; _page = 1; Render(); };
 
-        _resolveAll = ActionButton("Xử lý tất cả", FarmerUi.GreenSoft, FarmerUi.GreenDark);
+        _resolveAll = ActionButton("✓  Xử lý tất cả", FarmerUi.GreenSoft, FarmerUi.GreenDark);
         _resolveAll.Clicked += OnResolveAllClicked;
-        _cleanup = ActionButton("Dọn dẹp đã xử lý", Colors.White, FarmerUi.Muted);
+        _cleanup = ActionButton("✓  Dọn dẹp đã xử lý", Colors.White, FarmerUi.Muted);
         _cleanup.Clicked += OnCleanupClicked;
-        var reload = ActionButton("Làm mới", Colors.White, FarmerUi.GreenDark);
+        var reload = ActionButton("⟳  Làm mới", Colors.White, FarmerUi.GreenDark);
         reload.Clicked += async (_, _) => await LoadAsync();
 
-        var filters = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-            ColumnSpacing = 8,
-            Children = { _filter, new HorizontalStackLayout { Spacing = 5, VerticalOptions = LayoutOptions.Center, Children = { FarmerUi.Label("Gom nhóm", 12, FarmerUi.Text), _grouping } } }
-        };
-        filters.SetColumn(filters.Children[1], 1);
-
         var resetFilters = ActionButton("Xóa bộ lọc", Colors.White, FarmerUi.GreenDark);
-        resetFilters.BorderColor = Color.FromArgb("#D7E3D8");
-        resetFilters.BorderWidth = 1;
+        resetFilters.FontSize = 12;
+        resetFilters.Padding = 0;
+        resetFilters.HeightRequest = 32;
+        resetFilters.MinimumHeightRequest = 32;
+        resetFilters.BackgroundColor = Colors.Transparent;
+        resetFilters.HorizontalOptions = LayoutOptions.End;
+        resetFilters.VerticalOptions = LayoutOptions.Center;
         resetFilters.Clicked += (_, _) =>
         {
             _filter.SelectedIndex = 0;
@@ -74,15 +76,86 @@ public sealed class AlertsPage : WorkspaceTabView
             _page = 1;
             Render();
         };
-        var filterPanel = FarmerUi.Card(new VerticalStackLayout
+
+        var groupingCard = new Border
         {
-            Spacing = 9,
-            Children = { filters, _search, resetFilters }
-        }, padding: 12);
+            Stroke = Color.FromArgb("#E3EDE4"),
+            StrokeThickness = 1,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 },
+            BackgroundColor = Color.FromArgb("#F7FAF7"),
+            Padding = new Thickness(12, 9),
+            Content = new Grid
+            {
+                ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+                ColumnSpacing = 10,
+                Children =
+                {
+                    new VerticalStackLayout
+                    {
+                        Spacing = 2,
+                        VerticalOptions = LayoutOptions.Center,
+                        Children =
+                        {
+                            FarmerUi.Label("Gom nhóm sự cố", 12, FarmerUi.Text, FontAttributes.Bold),
+                            FarmerUi.Label("Gộp các cảnh báo lặp lại", 11, FarmerUi.Muted)
+                        }
+                    },
+                    _grouping
+                }
+            }
+        };
+        ((Grid)groupingCard.Content).SetColumn(_grouping, 1);
+
+        var searchSection = new VerticalStackLayout
+        {
+            Spacing = 6,
+            Children =
+            {
+                FarmerUi.Label("Tìm trong cảnh báo", 11, FarmerUi.Muted, FontAttributes.Bold),
+                _search
+            }
+        };
+        var filterPanelContent = new VerticalStackLayout
+        {
+            Spacing = 12,
+            Children =
+            {
+                new Grid
+                {
+                    ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+                    HeightRequest = 32,
+                    VerticalOptions = LayoutOptions.Center,
+                    Children =
+                    {
+                        new Label
+                        {
+                            Text = "Tùy chọn lọc",
+                            FontSize = 15,
+                            FontAttributes = FontAttributes.Bold,
+                            TextColor = FarmerUi.GreenDark,
+                            VerticalTextAlignment = TextAlignment.Center,
+                            VerticalOptions = LayoutOptions.Center
+                        },
+                        resetFilters
+                    }
+                },
+                _filter,
+                groupingCard,
+                searchSection
+            }
+        };
+        var filterPanel = FarmerUi.Card(filterPanelContent, padding: 14);
+        var filterPanelHeader = (Grid)filterPanelContent.Children[0];
+        filterPanelHeader.SetColumn(resetFilters, 1);
+        filterPanel.StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 };
+        filterPanel.Stroke = Color.FromArgb("#DDE8DE");
+        filterPanel.BackgroundColor = Colors.White;
         filterPanel.IsVisible = false;
-        var filterButton = ActionButton("Bộ lọc  ▾", Colors.White, FarmerUi.GreenDark);
-        filterButton.BorderColor = Color.FromArgb("#D7E3D8");
+        var filterButton = ActionButton("☷  Bộ lọc  ▾", Colors.White, FarmerUi.GreenDark);
+        filterButton.BorderColor = Color.FromArgb("#CFE0D1");
         filterButton.BorderWidth = 1;
+        filterButton.CornerRadius = 20;
+        filterButton.Padding = new Thickness(14, 9);
         filterButton.HorizontalOptions = LayoutOptions.Start;
         filterButton.Clicked += (_, _) =>
         {
@@ -122,16 +195,81 @@ public sealed class AlertsPage : WorkspaceTabView
             }
         };
 
+        var actionGrid = new Grid
+        {
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) },
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+            ColumnSpacing = 8,
+            RowSpacing = 8,
+            Children = { _resolveAll, _cleanup, reload }
+        };
+        Grid.SetColumnSpan(_resolveAll, 2);
+        Grid.SetRow(_cleanup, 1);
+        Grid.SetRow(reload, 1);
+        Grid.SetColumn(reload, 1);
+        _resolveAll.HorizontalOptions = LayoutOptions.Fill;
+        _cleanup.HorizontalOptions = LayoutOptions.Fill;
+        reload.HorizontalOptions = LayoutOptions.Fill;
+
+        var safetyNote = new Border
+        {
+            Stroke = Color.FromArgb("#F2D6A2"),
+            StrokeThickness = 1,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 14 },
+            BackgroundColor = Color.FromArgb("#FFF8E8"),
+            Padding = new Thickness(12, 10),
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 9,
+                Children =
+                {
+                    new Label { Text = "ⓘ", FontSize = 16, TextColor = Color.FromArgb("#9A6700"), VerticalOptions = LayoutOptions.Center },
+                    new Label
+                    {
+                        Text = "Chỉ xác nhận sau khi đã kiểm tra. Thao tác này không gửi lệnh đến thiết bị.",
+                        FontSize = 12,
+                        TextColor = Color.FromArgb("#72520A"),
+                        VerticalOptions = LayoutOptions.Center
+                    }
+                }
+            }
+        };
+
         var header = new VerticalStackLayout
         {
-            Padding = new Thickness(20, 18, 20, 10),
-            Spacing = 10,
+            Padding = new Thickness(18, 18, 18, 10),
+            Spacing = 12,
             Children =
             {
-                new VerticalStackLayout { Spacing = 2, Children = { new Label { Text = "CẢNH BÁO", FontSize = 24, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark }, _summary } },
                 new HorizontalStackLayout
                 {
-                    Spacing = 6,
+                    Spacing = 10,
+                    VerticalOptions = LayoutOptions.Center,
+                    Children =
+                    {
+                        new Border
+                        {
+                            StrokeThickness = 0,
+                            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 15 },
+                            BackgroundColor = Color.FromArgb("#FFF2CC"),
+                            Padding = new Thickness(11),
+                            Content = new Label { Text = "⚠️", FontSize = 21, VerticalOptions = LayoutOptions.Center }
+                        },
+                        new VerticalStackLayout
+                        {
+                            Spacing = 2,
+                            VerticalOptions = LayoutOptions.Center,
+                            Children =
+                            {
+                                new Label { Text = "Cảnh báo", FontSize = 23, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark },
+                                _summary
+                            }
+                        }
+                    }
+                },
+                new HorizontalStackLayout
+                {
+                    Spacing = 8,
                     Children =
                     {
                         FilterChip("Tất cả", _allCount),
@@ -141,8 +279,8 @@ public sealed class AlertsPage : WorkspaceTabView
                 },
                 filterButton,
                 filterPanel,
-                new HorizontalStackLayout { Spacing = 8, Children = { _resolveAll, _cleanup, reload } },
-                FarmerUi.Card(FarmerUi.Label("Xác nhận cảnh báo sau khi đã kiểm tra. Thao tác này không tự gửi lệnh đến thiết bị.", 12, Color.FromArgb("#7A271A")), Color.FromArgb("#F6C5BF"), 12)
+                actionGrid,
+                safetyNote
             }
         };
         _list.Header = header;
@@ -154,7 +292,7 @@ public sealed class AlertsPage : WorkspaceTabView
 
     private static Label CountBadge(string text, string foreground, string background) => new()
     {
-        Text = text, FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(foreground),
+        Text = text, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(foreground),
         BackgroundColor = Color.FromArgb(background), Padding = new Thickness(8, 4), VerticalTextAlignment = TextAlignment.Center
     };
 
@@ -164,18 +302,56 @@ public sealed class AlertsPage : WorkspaceTabView
         TextColor = foreground, CornerRadius = 18, Padding = new Thickness(10, 7), MinimumHeightRequest = 34
     };
 
-    private View FilterChip(string title, Label badge) => new HorizontalStackLayout { Spacing = 5, VerticalOptions = LayoutOptions.Center, Children = { FarmerUi.Label(title, 11, FarmerUi.Muted, FontAttributes.Bold), badge } };
+    private View FilterChip(string title, Label badge)
+    {
+        var badgeBackground = badge.BackgroundColor;
+        badge.BackgroundColor = Colors.Transparent;
+        badge.Padding = Thickness.Zero;
+        return new Border
+        {
+            Stroke = Color.FromArgb("#E5ECE6"),
+            StrokeThickness = 1,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 },
+            BackgroundColor = Colors.White,
+            Padding = new Thickness(10, 7),
+            Content = new HorizontalStackLayout
+            {
+                Spacing = 7,
+                VerticalOptions = LayoutOptions.Center,
+                Children =
+                {
+                    FarmerUi.Label(title, 12, FarmerUi.Muted, FontAttributes.Bold),
+                    new Border
+                    {
+                        StrokeThickness = 0,
+                        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 },
+                        BackgroundColor = badgeBackground,
+                        Padding = new Thickness(7, 3),
+                        Content = badge
+                    }
+                }
+            }
+        };
+    }
 
     private View CreateIncidentCard()
     {
         var title = FarmerUi.Label("", 15, FarmerUi.Text, FontAttributes.Bold);
         title.SetBinding(Label.TextProperty, nameof(AlertIncident.Title));
-        var severity = new Label { FontSize = 10, FontAttributes = FontAttributes.Bold, Padding = new Thickness(8, 4), HorizontalOptions = LayoutOptions.End };
+        var severity = new Label { FontSize = 10, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center };
         severity.SetBinding(Label.TextProperty, nameof(AlertIncident.SeverityText));
         severity.SetBinding(Label.TextColorProperty, nameof(AlertIncident.SeverityColor));
-        severity.SetBinding(Label.BackgroundColorProperty, nameof(AlertIncident.SeverityBackground));
         MobileThemeStyler.ExcludeFromThemeStyling(severity, Label.TextColorProperty);
-        MobileThemeStyler.ExcludeFromThemeStyling(severity, Label.BackgroundColorProperty);
+        var severityBadge = new Border
+        {
+            StrokeThickness = 0,
+            StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
+            Padding = new Thickness(9, 5),
+            HorizontalOptions = LayoutOptions.End,
+            Content = severity
+        };
+        severityBadge.SetBinding(BackgroundColorProperty, nameof(AlertIncident.SeverityBackground));
+        MobileThemeStyler.ExcludeFromThemeStyling(severityBadge, VisualElement.BackgroundColorProperty);
         var message = FarmerUi.Label("", 13, FarmerUi.Text);
         message.SetBinding(Label.TextProperty, nameof(AlertIncident.Message));
         var metadata = FarmerUi.Label("", 11, FarmerUi.Muted);
@@ -194,14 +370,20 @@ public sealed class AlertsPage : WorkspaceTabView
         reopen.SetBinding(Button.CommandParameterProperty, ".");
         reopen.SetBinding(IsVisibleProperty, nameof(AlertIncident.IsResolved));
         reopen.Clicked += OnIncidentReopenClicked;
+        var titleWithIcon = new HorizontalStackLayout
+        {
+            Spacing = 6,
+            VerticalOptions = LayoutOptions.Center,
+            Children = { FarmerUi.Label("⚠️", 14), title }
+        };
         var titleRow = new Grid
         {
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
             ColumnSpacing = 8,
-            Children = { title, severity }
+            Children = { titleWithIcon, severityBadge }
         };
-        Grid.SetColumn(severity, 1);
-        return FarmerUi.Card(new VerticalStackLayout
+        Grid.SetColumn(severityBadge, 1);
+        var incidentCard = FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 8,
             Children =
@@ -211,45 +393,95 @@ public sealed class AlertsPage : WorkspaceTabView
                 new HorizontalStackLayout { Spacing = 7, Children = { details, resolve, reopen } }
             }
         }, Color.FromArgb("#E0ECE0"), 14);
+        incidentCard.StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 };
+        return incidentCard;
     }
 
     public override async Task OnTabSelectedAsync()
     {
+        if (_refreshCts is null)
+        {
+            _isVisible = true;
+            _notificationHub.NotificationsChanged += OnNotificationsChanged;
+            _refreshCts = new CancellationTokenSource();
+            _ = RefreshLoopAsync(_refreshCts.Token);
+        }
         await LoadAsync();
-        if (_refreshCts is not null) return;
-        _refreshCts = new CancellationTokenSource();
-        _ = RefreshLoopAsync(_refreshCts.Token);
     }
 
     public override void OnTabDeselected()
     {
+        _isVisible = false;
+        _notificationHub.NotificationsChanged -= OnNotificationsChanged;
         _refreshCts?.Cancel();
         _refreshCts?.Dispose();
         _refreshCts = null;
+        _ = StopNotificationHubAsync();
     }
 
     private async Task RefreshLoopAsync(CancellationToken cancellationToken)
     {
         try
         {
+            var nextFallbackRefreshUtc = DateTime.UtcNow.AddSeconds(30);
             while (true)
             {
-                await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
-                await MainThread.InvokeOnMainThreadAsync(LoadAsync);
+                if (!_isVisible) return;
+                if (!_notificationHub.IsConnected)
+                {
+                    try { await _notificationHub.StartAsync(cancellationToken); }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+                    catch (Exception) { /* The periodic API refresh remains the fallback. */ }
+                }
+
+                if (DateTime.UtcNow >= nextFallbackRefreshUtc)
+                {
+                    await MainThread.InvokeOnMainThreadAsync(LoadAsync);
+                    nextFallbackRefreshUtc = DateTime.UtcNow.AddSeconds(30);
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
     }
 
+    private void OnNotificationsChanged()
+    {
+        if (!_isVisible) return;
+        var now = DateTime.UtcNow;
+        if (now - _lastSignalRRefreshUtc < TimeSpan.FromSeconds(1)) return;
+        _lastSignalRRefreshUtc = now;
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            if (_isVisible) await LoadAsync();
+        });
+    }
+
+    private async Task StopNotificationHubAsync()
+    {
+        try { await _notificationHub.StopAsync(); }
+        catch (Exception) { /* The next visit will reconnect. */ }
+    }
+
     private async Task LoadAsync()
     {
-        if (_loading) return;
+        if (_loading)
+        {
+            _reloadRequested = true;
+            return;
+        }
         _loading = true;
         try
         {
-            _alerts.Clear();
-            _alerts.AddRange(await _farmerService.GetAlertsAsync(null));
-            Render();
+            do
+            {
+                _reloadRequested = false;
+                var refreshedAlerts = await _farmerService.GetAlertsAsync(null);
+                _alerts.Clear();
+                _alerts.AddRange(refreshedAlerts);
+                Render();
+            } while (_reloadRequested && _isVisible);
         }
         catch (Exception ex) { await WorkspaceDialogs.DisplayAlertAsync("Cảnh báo", ex.Message, "Đóng"); }
         finally { _refresh.IsRefreshing = false; _loading = false; }
@@ -315,7 +547,7 @@ public sealed class AlertsPage : WorkspaceTabView
     {
         try
         {
-            await LoadAsync();
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải cảnh báo…", LoadAsync);
             var incident = BuildIncidents(_alerts, grouped: true)
                 .FirstOrDefault(item => item.Items.Any(alert => alert.Id == alertId));
             if (incident is null)
@@ -373,8 +605,13 @@ public sealed class AlertsPage : WorkspaceTabView
     {
         try
         {
-            foreach (var alert in incident.Items.Where(alert => alert.IsAcknowledged != resolved))
-                await _farmerService.AcknowledgeAlertAsync(alert.Id, unresolve: !resolved);
+            await WorkspaceDialogs.RunWithLoadingAsync(
+                resolved ? "Đang xác nhận cảnh báo…" : "Đang mở lại cảnh báo…",
+                async () =>
+                {
+                    foreach (var alert in incident.Items.Where(alert => alert.IsAcknowledged != resolved))
+                        await _farmerService.AcknowledgeAlertAsync(alert.Id, unresolve: !resolved);
+                });
             foreach (var alert in incident.Items) alert.IsAcknowledged = resolved;
             Render();
         }
@@ -387,7 +624,10 @@ public sealed class AlertsPage : WorkspaceTabView
         if (open.Count == 0 || !await WorkspaceDialogs.DisplayAlertAsync("Xử lý tất cả", $"Xác nhận đã kiểm tra hoặc xử lý {open.Count} cảnh báo?", "Xác nhận tất cả", "Hủy")) return;
         try
         {
-            foreach (var alert in open) await _farmerService.AcknowledgeAlertAsync(alert.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang cập nhật cảnh báo…", async () =>
+            {
+                foreach (var alert in open) await _farmerService.AcknowledgeAlertAsync(alert.Id);
+            });
             foreach (var alert in open) alert.IsAcknowledged = true;
             Render();
         }

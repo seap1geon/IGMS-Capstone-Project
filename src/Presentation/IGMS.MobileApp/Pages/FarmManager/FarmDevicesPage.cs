@@ -7,19 +7,24 @@ namespace IGMS.MobileApp;
 public sealed class FarmDevicesPage : ContentView
 {
     private readonly ManagementService _management;
+    private readonly FarmManagerApi _api;
+    private readonly TelemetryHubService _telemetryHub;
     private readonly RefreshView _refreshView;
     private readonly VerticalStackLayout _listContainer;
     private readonly Label _totalDevicesLabel;
     private readonly Label _activeDevicesLabel;
     private readonly Label _offlineDevicesLabel;
+    private readonly Dictionary<int, (Border Badge, Label Label)> _connectivityBadges = [];
     private List<ManagedDevice> _devices = [];
     private List<GardenSummary> _gardens = [];
     private List<ParcelSummary> _parcels = [];
     private bool _isNavigating = false;
 
-    public FarmDevicesPage(ManagementService management)
+    public FarmDevicesPage(ManagementService management, FarmManagerApi api, TelemetryHubService telemetryHub)
     {
         _management = management;
+        _api = api;
+        _telemetryHub = telemetryHub;
         BackgroundColor = Color.FromArgb("#F6F9F6");
 
         var header = new Grid
@@ -72,8 +77,8 @@ public sealed class FarmDevicesPage : ContentView
             Children =
             {
                 CreateKpiCard("📡 Tổng thiết bị", _totalDevicesLabel, 0),
-                CreateKpiCard("🟢 Hoạt động", _activeDevicesLabel, 1),
-                CreateKpiCard("🔴 Ngoại tuyến", _offlineDevicesLabel, 2)
+                CreateKpiCard("🟢 Trực tuyến", _activeDevicesLabel, 1),
+                CreateKpiCard("🔴 Mất kết nối", _offlineDevicesLabel, 2)
             }
         };
 
@@ -101,6 +106,30 @@ public sealed class FarmDevicesPage : ContentView
         await LoadDataAsync();
     }
 
+    public async Task RefreshConnectivityAsync()
+    {
+        if (_devices.Count == 0) return;
+        try
+        {
+            await _management.RefreshDeviceConnectivityAsync(_devices);
+            foreach (var device in _devices)
+            {
+                if (!_connectivityBadges.TryGetValue(device.Id, out var badge)) continue;
+                var isOnline = device.IsOnline;
+                badge.Label.Text = isOnline ? "● Đang kết nối" : "○ Mất kết nối";
+                badge.Label.TextColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
+                badge.Badge.BackgroundColor = isOnline ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
+            }
+
+            _activeDevicesLabel.Text = _devices.Count(device => device.IsOnline).ToString();
+            _offlineDevicesLabel.Text = _devices.Count(device => !device.IsOnline).ToString();
+        }
+        catch (Exception)
+        {
+            // Keep the last known status if the periodic connectivity refresh fails.
+        }
+    }
+
     private async Task LoadDataAsync()
     {
         _refreshView.IsRefreshing = true;
@@ -109,11 +138,13 @@ public sealed class FarmDevicesPage : ContentView
             _gardens = await _management.GetGardensAsync();
             _parcels = await _management.GetParcelsAsync();
             _devices = await _management.GetDevicesAsync();
+            await _management.RefreshDeviceConnectivityAsync(_devices);
             _listContainer.Children.Clear();
+            _connectivityBadges.Clear();
 
             _totalDevicesLabel.Text = _devices.Count.ToString();
-            _activeDevicesLabel.Text = _devices.Count(d => string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase)).ToString();
-            _offlineDevicesLabel.Text = _devices.Count(d => !string.Equals(d.Status, "Active", StringComparison.OrdinalIgnoreCase)).ToString();
+            _activeDevicesLabel.Text = _devices.Count(d => d.IsOnline).ToString();
+            _offlineDevicesLabel.Text = _devices.Count(d => !d.IsOnline).ToString();
 
             if (_devices.Count == 0)
             {
@@ -179,10 +210,27 @@ public sealed class FarmDevicesPage : ContentView
 
     private Border CreateDeviceCard(ManagedDevice device)
     {
-        var isActive = string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase);
-        var statusColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
-        var statusBg = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
-        var statusText = isActive ? "● Đang kết nối" : "○ Mất kết nối";
+        var isOnline = device.IsOnline;
+        var statusColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
+        var statusBg = isOnline ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
+        var statusText = isOnline ? "● Đang kết nối" : "○ Mất kết nối";
+        var statusLabel = new Label
+        {
+            Text = statusText,
+            FontSize = 11,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = statusColor
+        };
+        var statusBadge = new Border
+        {
+            Stroke = Colors.Transparent,
+            BackgroundColor = statusBg,
+            StrokeShape = new RoundRectangle { CornerRadius = 999 },
+            Padding = new Thickness(8, 4),
+            VerticalOptions = LayoutOptions.Center,
+            Content = statusLabel
+        };
+        _connectivityBadges[device.Id] = (statusBadge, statusLabel);
 
         var isRelay = (device.DeviceType ?? "").Contains("Relay", StringComparison.OrdinalIgnoreCase) ||
                       (device.DeviceType ?? "").Contains("Actuator", StringComparison.OrdinalIgnoreCase);
@@ -209,23 +257,10 @@ public sealed class FarmDevicesPage : ContentView
             VerticalOptions = LayoutOptions.Start,
             Children =
             {
-                new Border
-                {
-                    Stroke = Colors.Transparent,
-                    BackgroundColor = statusBg,
-                    StrokeShape = new RoundRectangle { CornerRadius = 999 },
-                    Padding = new Thickness(8, 4),
-                    VerticalOptions = LayoutOptions.Center,
-                    Content = new Label
-                    {
-                        Text = statusText,
-                        FontSize = 11,
-                        FontAttributes = FontAttributes.Bold,
-                        TextColor = statusColor
-                    }
-                },
+                statusBadge,
                 ManagerUi.MoreButton(device.DeviceCode, () =>
                 [
+                    new ManagerUi.MenuAction("Điều khiển thiết bị", () => OpenDeviceControlAsync(device)),
                     new ManagerUi.MenuAction("Xem thông số vi khí hậu", () => OpenDeviceDetailAsync(device)),
                     new ManagerUi.MenuAction("Sửa thiết bị", () => EditDeviceAsync(device)),
                     new ManagerUi.MenuAction("Xóa thiết bị", () => DeleteDeviceAsync(device), Destructive: true)
@@ -346,6 +381,63 @@ public sealed class FarmDevicesPage : ContentView
         }
     }
 
+    private async Task OpenDeviceControlAsync(ManagedDevice managedDevice)
+    {
+        if (_isNavigating) return;
+        _isNavigating = true;
+        try
+        {
+            var controlData = await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu điều khiển…", async () =>
+            {
+                var overviewTask = _api.GetIrrigationOverviewAsync();
+                var telemetryTask = _api.GetLatestTelemetryAsync();
+                var overview = await overviewTask;
+                var device = overview.Devices.FirstOrDefault(item => item.DeviceId == managedDevice.Id)
+                    ?? overview.Devices.FirstOrDefault(item => string.Equals(item.DeviceCode, managedDevice.DeviceCode, StringComparison.OrdinalIgnoreCase));
+
+                TelemetryReading? reading = null;
+                try
+                {
+                    reading = (await telemetryTask)
+                        .Where(item => string.Equals(item.DeviceId, managedDevice.DeviceCode, StringComparison.OrdinalIgnoreCase))
+                        .MaxBy(item => item.Timestamp);
+                }
+                catch
+                {
+                    // The control page can still be opened with its last known device state when telemetry is unavailable.
+                }
+
+                return (Overview: overview, Device: device, Reading: reading);
+            });
+
+            if (controlData.Device is null)
+            {
+                await WorkspaceDialogs.DisplayAlertAsync("Điều khiển thiết bị", "Không tìm thấy thiết bị trong dữ liệu điều khiển của vườn.", "Đóng");
+                return;
+            }
+
+            var isOnline = controlData.Reading is not null
+                && TelemetryTimestamp.AsUtc(controlData.Reading.Timestamp) >= DateTime.UtcNow.AddMinutes(-15);
+            await ManagerUi.PushAsync(new FarmManagerDeviceControlPage(
+                _api,
+                _telemetryHub,
+                controlData.Device,
+                controlData.Reading,
+                isOnline,
+                controlData.Overview.CanStartManual,
+                controlData.Overview.MaxManualDurationSeconds));
+        }
+        catch (Exception exception)
+        {
+            await WorkspaceDialogs.DisplayAlertAsync("Không mở được điều khiển", exception.Message, "Đóng");
+        }
+        finally
+        {
+            await Task.Delay(500);
+            _isNavigating = false;
+        }
+    }
+
     private async Task AddDeviceAsync()
     {
         var nav = Application.Current?.MainPage?.Navigation;
@@ -374,9 +466,12 @@ public sealed class FarmDevicesPage : ContentView
 
         try
         {
-            await _management.DeleteDeviceAsync(device.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa thiết bị…", async () =>
+            {
+                await _management.DeleteDeviceAsync(device.Id);
+                await LoadDataAsync();
+            });
             await page.DisplayAlert("Thành công", "Đã xóa thiết bị IoT thành công.", "OK");
-            await LoadDataAsync();
         }
         catch (Exception ex)
         {

@@ -61,6 +61,9 @@ public sealed class ManagedDevice
     public string DeviceCode { get; set; } = string.Empty;
     public string? DeviceType { get; set; } = "SensorNode";
     public string Status { get; set; } = "Active";
+    public DateTime? LastTelemetryUtc { get; set; }
+    public bool IsOnline => LastTelemetryUtc.HasValue
+        && TelemetryTimestamp.AsUtc(LastTelemetryUtc.Value) >= DateTime.UtcNow.AddMinutes(-15);
     public int GardenId { get; set; }
     public int? ParcelId { get; set; }
     public string? FirmwareVersion { get; set; } = "v1.0-esp32";

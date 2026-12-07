@@ -30,8 +30,8 @@
         totalDurations: {} // deviceCode -> total duration in seconds
     };
 
-    const ONLINE_WINDOW_MS = 15 * 60 * 1000;
-    const WATCHDOG_INTERVAL_MS = 30 * 1000;
+    const ONLINE_WINDOW_MS = 20 * 1000;
+    const WATCHDOG_INTERVAL_MS = 2 * 1000;
     const OFFLINE_CONTROL_TITLE = "Thiết bị đang mất kết nối, không thể điều khiển từ xa";
 
     // DOM Elements Cache
@@ -481,6 +481,20 @@
 
                 <!-- 2. Card Body: Dữ liệu vi khí hậu thực địa -->
                 <div class="card-body p-0 mb-3">
+                    ${(() => {
+                        const parcelInfo = state.parcels.find(p => String(p.id) === String(device.parcelId));
+                        const activeDiseases = Array.isArray(parcelInfo?.activeDiseases) ? parcelInfo.activeDiseases : [];
+                        const hasLock = Boolean(parcelInfo?.hasDiseaseLock);
+                        if (!parcelInfo || (activeDiseases.length === 0 && !hasLock)) return "";
+                        const escText = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
+                        const label = activeDiseases.length > 0
+                            ? `Bệnh đang điều trị: ${escText(activeDiseases.join(", "))}${hasLock ? " · Khóa tưới tự động" : ""}`
+                            : "Tưới tự động đang tạm khóa do bệnh hại";
+                        return `<a href="/Farmer/Diseases?parcelId=${parcelInfo.id}" class="d-flex align-items-center justify-content-between text-danger bg-danger-subtle border border-danger-subtle rounded-2 px-2.5 py-1 mb-2 small text-decoration-none" style="font-size: 0.72rem;" title="Mở sổ bệnh hại của lô">
+                            <span class="fw-semibold text-truncate pe-2"><i class="bi bi-bug-fill me-1"></i>${label}</span>
+                            <span class="fw-semibold text-nowrap">Sổ bệnh &rarr;</span>
+                        </a>`;
+                    })()}
                     <div class="d-flex align-items-center justify-content-between text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded-2 px-2.5 py-1 mb-2 small ${isOnline ? "d-none" : ""}" id="stale-label-${device.deviceCode}" style="font-size: 0.72rem;">
                         <span class="fw-medium"><i class="bi bi-clock-history me-1"></i>Dữ liệu đo lần cuối</span>
                         <span class="fw-semibold" id="stale-time-${device.deviceCode}">${lastSeenUtcIso ? formattedTime : "Chưa có dữ liệu"}</span>
@@ -593,12 +607,19 @@
         DOM.grid.innerHTML = "";
 
         if (state.devices.length === 0) {
+            const hasNoParcels = state.parcels.length === 0;
+            const title = hasNoParcels
+                ? "Bạn chưa được phân công quản lý lô nào"
+                : "Vườn này chưa có thiết bị IoT nào";
+            const subtitle = hasNoParcels
+                ? "Khi Quản lý vườn giao lô cho bạn, các thiết bị IoT thuộc lô đó sẽ tự động hiển thị tại đây."
+                : "Các trạm đo ESP32 sau khi liên kết sẽ tự động xuất hiện tại đây.";
             DOM.grid.innerHTML = `
                 <div class="col-12">
                     <div class="text-center py-5 bg-white rounded-4 border shadow-sm">
                         <i class="bi bi-cpu fs-1 d-block mb-2 text-secondary opacity-50"></i>
-                        <h5 class="fw-bold text-dark mb-1">Vườn này chưa có thiết bị IoT nào</h5>
-                        <p class="text-muted small mb-0">Các trạm đo ESP32 sau khi liên kết sẽ tự động xuất hiện tại đây.</p>
+                        <h5 class="fw-bold text-dark mb-1">${title}</h5>
+                        <p class="text-muted small mb-0">${subtitle}</p>
                     </div>
                 </div>
             `;
@@ -1803,11 +1824,49 @@
 
         try {
             const resp = await fetch(root.dataset.devicesUrl, { credentials: "same-origin", cache: "no-store" });
+            if (resp.status === 401 || (resp.redirected && resp.url.includes("/Account/Login"))) {
+                window.location.href = "/Account/Login";
+                return;
+            }
+            if (resp.status === 403) {
+                state.devices = [];
+                state.parcels = [];
+                state.selectedZone = "all";
+                if (state.activeModalDeviceCode && DOM.modalEl?.classList.contains("show")) {
+                    bootstrap.Modal.getInstance(DOM.modalEl)?.hide();
+                    state.activeModalDeviceCode = null;
+                }
+                populateZoneDropdown();
+                updateEmergencyBtnState();
+                if (DOM.grid) {
+                    DOM.grid.innerHTML = `
+                        <div class="col-12">
+                            <div class="text-center py-5 bg-white rounded-4 border shadow-sm">
+                                <i class="bi bi-house-slash fs-1 d-block mb-2 text-warning"></i>
+                                <h5 class="fw-bold text-dark mb-1">Bạn hiện chưa được phân công vào vườn nào</h5>
+                                <p class="text-muted small mb-0">Khi Quản lý vùng trồng phân công lại, danh sách thiết bị sẽ tự động hiển thị.</p>
+                            </div>
+                        </div>
+                    `;
+                }
+                return;
+            }
             if (!resp.ok) throw new Error("Không thể tải danh sách thiết bị.");
             const data = await resp.json();
 
             state.devices = Array.isArray(data.devices) ? data.devices : [];
             state.parcels = Array.isArray(data.parcels) ? data.parcels : [];
+
+            if (state.selectedZone !== "all" && !state.parcels.some(p => String(p.id) === String(state.selectedZone))) {
+                state.selectedZone = "all";
+            }
+
+            // Đóng modal điều khiển ngay nếu thiết bị/lô vừa bị thu hồi khỏi quyền của Farmer
+            if (state.activeModalDeviceCode && DOM.modalEl?.classList.contains("show") &&
+                !state.devices.some(d => d.deviceCode === state.activeModalDeviceCode)) {
+                bootstrap.Modal.getInstance(DOM.modalEl)?.hide();
+                state.activeModalDeviceCode = null;
+            }
 
             // Initialize deadlines for devices currently irrigating
             state.devices.forEach(d => {
@@ -1886,6 +1945,12 @@
     }
 
     // Initialize on DOMContentLoaded
+    window.__igmsHandlesScopeChanged = true;
+    window.addEventListener("igms:scope-changed", event => {
+        if (event.detail?.forceLogout) return;
+        void loadDashboardData(false);
+    });
+
     document.addEventListener("DOMContentLoaded", () => {
         setupEvents();
         loadDashboardData(true);

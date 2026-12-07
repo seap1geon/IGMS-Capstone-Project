@@ -154,12 +154,14 @@ public sealed class AdminGardenFormPage : ContentPage
                 MediaPath = _existing?.MediaPath
             };
 
-            if (_existing == null)
-                await _management.CreateGardenAsync(request);
-            else
-                await _management.UpdateGardenAsync(_existing.Id, request);
-
-            await _onSaved();
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang lưu vườn…", async () =>
+            {
+                if (_existing == null)
+                    await _management.CreateGardenAsync(request);
+                else
+                    await _management.UpdateGardenAsync(_existing.Id, request);
+                await _onSaved();
+            });
             await Navigation.PopAsync();
             await WorkspaceDialogs.DisplayAlertAsync("Đã lưu vườn", "Thông tin vườn đã được lưu.", "Đóng");
         }

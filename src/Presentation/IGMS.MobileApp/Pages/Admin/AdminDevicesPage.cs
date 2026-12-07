@@ -10,8 +10,8 @@ public sealed class AdminDevicesPage : WorkspaceTabView
     private readonly ManagementService _management;
     private readonly RefreshView _refresh;
     private readonly VerticalStackLayout _items = new() { Spacing = 12 };
-    private readonly SearchBar _search = new() { Placeholder = "Tìm mã, loại thiết bị hoặc vườn", BackgroundColor = Colors.White };
-    private readonly Picker _statusFilter = new() { Title = "Lọc trạng thái", BackgroundColor = Colors.White };
+    private readonly StyledSearchField _search = new() { Placeholder = "Tìm mã, loại thiết bị hoặc vườn" };
+    private readonly OptionSelector _statusFilter = new() { Title = "Lọc trạng thái", BackgroundColor = Colors.White };
     private readonly Label _total = MetricValue();
     private readonly Label _pending = MetricValue();
     private readonly Label _disabled = MetricValue();
@@ -53,8 +53,9 @@ public sealed class AdminDevicesPage : WorkspaceTabView
 
         var filters = new Grid
         {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
-            ColumnSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(new GridLength(1.7, GridUnitType.Star)), new ColumnDefinition(new GridLength(1, GridUnitType.Star)) },
+            ColumnSpacing = 10,
+            VerticalOptions = LayoutOptions.Center,
             Children = { _search, _statusFilter }
         };
         filters.SetColumn(_statusFilter, 1);
@@ -214,8 +215,11 @@ public sealed class AdminDevicesPage : WorkspaceTabView
             return;
         try
         {
-            await _management.DeleteDeviceAsync(device.Id);
-            await LoadAsync();
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa thiết bị…", async () =>
+            {
+                await _management.DeleteDeviceAsync(device.Id);
+                await LoadAsync();
+            });
             await WorkspaceDialogs.DisplayAlertAsync("Đã xóa thiết bị", "Thiết bị đã được ẩn khỏi danh sách.", "Đóng");
         }
         catch (Exception ex)

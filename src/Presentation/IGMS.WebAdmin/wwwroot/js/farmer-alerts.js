@@ -970,7 +970,15 @@
             const unackAlerts = rawAlerts.filter(a => !a.isAcknowledged);
             if (!unackAlerts.length) return;
 
-            const confirmed = window.confirm(`Bạn có chắc chắn muốn xác nhận đã xử lý toàn bộ ${unackAlerts.length} cảnh báo chưa xử lý không?`);
+            const confirmed = typeof window.igmsConfirm === 'function'
+                ? await window.igmsConfirm({
+                    title: 'Xác nhận xử lý toàn bộ cảnh báo',
+                    message: `Bạn có chắc chắn muốn đánh dấu đã xử lý toàn bộ ${unackAlerts.length} cảnh báo chưa xử lý không?`,
+                    confirmText: `Xử lý tất cả (${unackAlerts.length})`,
+                    cancelText: 'Hủy',
+                    tone: 'info'
+                })
+                : false;
             if (!confirmed) return;
 
             resolveAllBtn.disabled = true;
@@ -1108,6 +1116,19 @@
             url.searchParams.set('page', '1');
 
             const response = await fetch(url);
+            if (response.status === 401 || (response.redirected && response.url.includes('/Account/Login'))) {
+                window.location.href = '/Account/Login';
+                return;
+            }
+            if (response.status === 403) {
+                rawAlerts = [];
+                currentPage = 1;
+                renderView();
+                renderEmptyState('Bạn hiện chưa được phân công vào vườn nào');
+                setAlertsStatus('Chưa phân công vườn', 'bi-info-circle text-warning');
+                updateAlertCounters();
+                return;
+            }
             if (response.redirected || !response.ok) throw new Error('Lỗi kết nối máy chủ');
             const result = await response.json();
 
@@ -1258,6 +1279,12 @@
             if (saving) event.preventDefault();
         });
     }
+
+    window.__igmsHandlesScopeChanged = true;
+    window.addEventListener('igms:scope-changed', event => {
+        if (event.detail?.forceLogout) return;
+        void loadAlerts();
+    });
 
     window.addEventListener('igms:alerts-updated', () => {
         handleLiveStreamUpdate();

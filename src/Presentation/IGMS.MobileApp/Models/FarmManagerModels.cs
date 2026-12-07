@@ -83,6 +83,12 @@ public sealed class IrrigationDeviceItem
     public string? RuleName { get; set; }
     public bool RuleEnabled { get; set; }
     public bool IsAuto { get; set; }
+    public string SwitchMode { get; set; } = "AUTO";
+    public string PumpStatus { get; set; } = "OFF";
+    public string LightStatus { get; set; } = "OFF";
+    public double LightThresholdLow { get; set; } = 200;
+    public double LightThresholdHigh { get; set; } = 500;
+    public bool IsAutoLightEnabled { get; set; } = true;
     public string Stage { get; set; } = string.Empty;
     public string StageName { get; set; } = string.Empty;
     public bool CanUseRule { get; set; }
@@ -252,6 +258,72 @@ public sealed class DiseaseRequest
 
 #region Báo cáo và cảnh báo: api/manager
 
+public sealed class ParcelClimateProfileModel
+{
+    public int Id { get; set; }
+    public int ParcelId { get; set; }
+    public string GrowthStage { get; set; } = string.Empty;
+    public string SourceUrl { get; set; } = string.Empty;
+    public string RecordedByUserId { get; set; } = string.Empty;
+    public bool Approved { get; set; }
+    public DateTime EffectiveAt { get; set; }
+    public double HighTemperatureC { get; set; }
+    public double CriticalTemperatureC { get; set; }
+    public double LowHumidityRh { get; set; }
+    public double CriticalHumidityRh { get; set; }
+    public int SustainMinutes { get; set; }
+    public int RecoveryMinutes { get; set; }
+    public int MaxSampleGapSeconds { get; set; }
+}
+
+public sealed class ParcelClimateDailyModel
+{
+    public DateOnly Date { get; set; }
+    public int UtcOffsetHours { get; set; }
+    public List<ClimateDailySeriesModel> Series { get; set; } = [];
+}
+
+public sealed class ClimateDailySeriesModel
+{
+    public string DeviceId { get; set; } = string.Empty;
+    public int ProfileId { get; set; }
+    public int Samples { get; set; }
+    public ClimateMetricSummaryModel Temperature { get; set; } = new();
+    public ClimateMetricSummaryModel Humidity { get; set; } = new();
+    public List<ClimateHourlyPointModel> Hourly { get; set; } = [];
+}
+
+public sealed class ClimateMetricSummaryModel
+{
+    public int ValidSamples { get; set; }
+    public float? Min { get; set; }
+    public float? Max { get; set; }
+    public double? Average { get; set; }
+    public double CoveredMinutes { get; set; }
+    public double BreachMinutes { get; set; }
+}
+
+public sealed class ClimateHourlyPointModel
+{
+    public int Hour { get; set; }
+    public double? Temperature { get; set; }
+    public double? Humidity { get; set; }
+}
+
+public sealed class ParcelClimateProfileRequestModel
+{
+    public string GrowthStage { get; set; } = string.Empty;
+    public string SourceUrl { get; set; } = string.Empty;
+    public bool Approved { get; set; }
+    public double HighTemperatureC { get; set; }
+    public double CriticalTemperatureC { get; set; }
+    public double LowHumidityRh { get; set; }
+    public double CriticalHumidityRh { get; set; }
+    public int SustainMinutes { get; set; }
+    public int RecoveryMinutes { get; set; }
+    public int MaxSampleGapSeconds { get; set; }
+}
+
 public sealed class ReportScopeModel
 {
     public List<ReportGardenOption> Gardens { get; set; } = [];
@@ -297,6 +369,24 @@ public sealed class ReportSummaryModel
     public int AlertCount { get; set; }
     public int AcknowledgedAlertCount { get; set; }
     public int CriticalAlertCount { get; set; }
+}
+
+public sealed class ManagerMonitoringTotalsModel
+{
+    public int ParcelCount { get; set; }
+    public int DeviceCount { get; set; }
+    public int OnlineCount { get; set; }
+    public int OfflineCount { get; set; }
+    public int IrrigatingCount { get; set; }
+    public int ParcelsOutOfRange { get; set; }
+    public int ParcelsCritical { get; set; }
+    public int DryParcels { get; set; }
+    public int HotParcels { get; set; }
+    public int HumidityParcels { get; set; }
+    public int OpenAlertCount { get; set; }
+    public int CriticalOpenAlertCount { get; set; }
+    public int DiseasedParcelCount { get; set; }
+    public int HeldParcelCount { get; set; }
 }
 
 public sealed class ReportSeriesModel

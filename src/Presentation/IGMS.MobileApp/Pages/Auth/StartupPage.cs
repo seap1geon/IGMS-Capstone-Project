@@ -146,13 +146,18 @@ public sealed class StartupPage : ContentPage
 
 internal static class WorkspacePageFactory
 {
-    public static Page Create(string? role, AuthService auth, FarmerService farmer, TelemetryHubService telemetry) => role switch
+    public static Page Create(string? role, AuthService auth, FarmerService farmer, TelemetryHubService telemetry)
     {
-        "SystemAdmin" => new AdminTabbedPage(auth, farmer, telemetry),
-        "FarmManager" => new FarmManagerWorkspacePage(farmer, telemetry),
-        "Farmer" => new FarmerTabbedPage(auth, farmer, telemetry),
-        _ => throw new InvalidOperationException("This account does not have a supported mobile role.")
-    };
+        var notifications = IPlatformApplication.Current?.Services.GetRequiredService<NotificationHubService>()
+            ?? throw new InvalidOperationException("NotificationHubService is not registered in the application services.");
+        return role switch
+        {
+            "SystemAdmin" => new AdminTabbedPage(auth, farmer, telemetry),
+            "FarmManager" => new FarmManagerWorkspacePage(farmer, telemetry, notifications),
+            "Farmer" => new FarmerTabbedPage(auth, farmer, telemetry, notifications),
+            _ => throw new InvalidOperationException("This account does not have a supported mobile role.")
+        };
+    }
 }
 
 internal static class MobileNavigation

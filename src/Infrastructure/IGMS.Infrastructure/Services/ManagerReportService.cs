@@ -278,6 +278,9 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
                 d.DeviceType,
                 d.GardenId,
                 d.ParcelId,
+                d.HardwarePumpStatus,
+                d.HardwareSwitchMode,
+                d.HardwareStateUpdatedAt,
                 RuleEnabled = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted && d.IrrigationRule.IsEnabled,
                 RuleDryThreshold = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted ? (double?)d.IrrigationRule.DryThreshold : null,
                 RuleWetThreshold = d.IrrigationRule != null && !d.IrrigationRule.IsDeleted ? (double?)d.IrrigationRule.WetThreshold : null
@@ -351,6 +354,7 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
         var deviceSoilLow = new Dictionary<int, double>();
 
         MonitoringDeviceDto BuildDevice(int id, string code, string? type, int gardenId, int? parcelId,
+            string? hardwarePumpStatus, string? hardwareSwitchMode, DateTime? hardwareStateUpdatedAt,
             bool ruleEnabled, double? ruleDryThreshold, double? ruleWetThreshold)
         {
             var limits = parcelId is int pid && limitsByParcel.TryGetValue(pid, out var found) ? found : MonitoringClimateLimits.Default;
@@ -380,19 +384,27 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
             var (level, issue, issueLevel) = MonitoringRules.EvaluateDevice(lastSeen, online, soilLevel, soil, temperatureLevel, temperature,
                 limits, humidityLevel, openCount, criticalCount, topAlert == null ? null : MonitoringRules.AlertTypeLabel(topAlert.AlertType));
 
-            var hasValve = MonitoringRules.HasValve(type);
+            commands.TryGetValue((gardenId, code), out var command);
+            var normalizedSwitchMode = MonitoringRules.NormalizeSwitchMode(hardwareSwitchMode);
+            var hasValve = MonitoringRules.HasValve(type)
+                || MonitoringRules.NormalizeRelayStatus(hardwarePumpStatus) != null
+                || command != null;
             var irrigating = false;
             var remaining = 0;
-            if (hasValve && commands.TryGetValue((gardenId, code), out var command))
+            var pumpStatus = "UNKNOWN";
+            if (hasValve)
             {
-                var sentAt = DateTime.SpecifyKind(command.CommandSentAt, DateTimeKind.Utc);
-                irrigating = MonitoringRules.IsIrrigating(command.Action, command.Status, sentAt, command.DurationSec, nowUtc);
-                remaining = irrigating ? MonitoringRules.IrrigationRemainingSeconds(sentAt, command.DurationSec, nowUtc) : 0;
+                var pumpState = OperationalReporting.ResolvePumpState(
+                    online, command, hardwarePumpStatus, hardwareStateUpdatedAt, nowUtc);
+                irrigating = pumpState.IsIrrigating;
+                remaining = pumpState.RemainingSec;
+                pumpStatus = pumpState.PumpStatus;
             }
 
             return new MonitoringDeviceDto(id, code, MonitoringRules.DeviceTypeLabel(type), hasValve, lastSeen, online,
                 soil, temperature, humidity, soilLevel, temperatureLevel, humidityLevel,
-                openCount, deviceAlerts?.Select(a => a.Id).ToList() ?? [], issue, issueLevel, irrigating, remaining, level);
+                openCount, deviceAlerts?.Select(a => a.Id).ToList() ?? [], issue, issueLevel, irrigating, remaining, level,
+                pumpStatus, normalizedSwitchMode);
         }
 
         static IReadOnlyList<MonitoringDeviceDto> Sort(IEnumerable<MonitoringDeviceDto> items) => items
@@ -402,7 +414,9 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
         foreach (var parcel in parcels)
         {
             var parcelDevices = Sort(devices.Where(d => d.ParcelId == parcel.Id)
-                .Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, d.ParcelId, d.RuleEnabled, d.RuleDryThreshold, d.RuleWetThreshold)));
+                .Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, d.ParcelId,
+                    d.HardwarePumpStatus, d.HardwareSwitchMode, d.HardwareStateUpdatedAt,
+                    d.RuleEnabled, d.RuleDryThreshold, d.RuleWetThreshold)));
             var parcelDiseases = diseases.Where(r => r.ParcelId == parcel.Id)
                 .Select(r => GinsengDiseases.Label(r.DiseaseCode)).Distinct().ToList();
             var parcelHolds = holds.Where(h => h.ParcelId == parcel.Id)
@@ -415,7 +429,9 @@ public sealed class ManagerReportService(IGMSDbContext db) : IManagerReportServi
         // Devices installed in a garden but not yet assigned to a parcel get one group per garden.
         foreach (var group in devices.Where(d => d.ParcelId == null || !parcelIds.Contains(d.ParcelId.Value)).GroupBy(d => d.GardenId))
         {
-            var unassigned = Sort(group.Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, null, d.RuleEnabled, d.RuleDryThreshold, d.RuleWetThreshold)));
+            var unassigned = Sort(group.Select(d => BuildDevice(d.Id, d.DeviceCode, d.DeviceType, d.GardenId, null,
+                d.HardwarePumpStatus, d.HardwareSwitchMode, d.HardwareStateUpdatedAt,
+                d.RuleEnabled, d.RuleDryThreshold, d.RuleWetThreshold)));
             parcelDtos.Add(new MonitoringParcelDto(null, "Chưa gán lô", group.Key, gardenNames.GetValueOrDefault(group.Key, ""),
                 "", [], [], MonitoringRules.ParcelLevel(unassigned.Select(d => d.Level), false, false), unassigned));
         }

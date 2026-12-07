@@ -1,12 +1,16 @@
 using IGMS.MobileApp.Models;
 using IGMS.MobileApp.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Maui.Controls.Shapes;
 
 namespace IGMS.MobileApp;
 
 public sealed class FarmDeviceDetailPage : ContentPage
 {
+    private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromSeconds(5);
     private readonly ManagementService _management;
+    private readonly FarmManagerApi _api;
+    private readonly TelemetryHubService _telemetryHub;
     private readonly ManagedDevice _device;
     private readonly VerticalStackLayout _historyContainer;
     private readonly Label _historySummaryLabel;
@@ -14,11 +18,19 @@ public sealed class FarmDeviceDetailPage : ContentPage
     private readonly Label _deviceStatusLabel;
     private readonly Border _deviceStatusBorder;
     private readonly RefreshView _refreshView;
+    private readonly SemaphoreSlim _historyLoadLock = new(1, 1);
+    private CancellationTokenSource? _autoRefreshCts;
+    private bool _isVisible;
     private bool _isPopping = false;
+    private bool _isOpeningControl;
 
     public FarmDeviceDetailPage(ManagementService management, ManagedDevice device)
     {
         _management = management;
+        var services = IPlatformApplication.Current?.Services
+            ?? throw new InvalidOperationException("Mobile services are not available.");
+        _api = services.GetRequiredService<FarmManagerApi>();
+        _telemetryHub = services.GetRequiredService<TelemetryHubService>();
         _device = device;
         Title = $"Chi Tiết: {device.DeviceCode}";
         BackgroundColor = Color.FromArgb("#F6F9F6");
@@ -70,9 +82,9 @@ public sealed class FarmDeviceDetailPage : ContentPage
             }
         };
 
-        var isActive = string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase);
-        var statusColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
-        var statusBg = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
+        var isOnline = device.IsOnline;
+        var statusColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
+        var statusBg = isOnline ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
 
         _deviceCodeLabel = new Label
         {
@@ -84,7 +96,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
 
         _deviceStatusLabel = new Label
         {
-            Text = isActive ? "● Đang kết nối" : "○ Mất kết nối",
+            Text = isOnline ? "● Đang kết nối" : "○ Mất kết nối",
             FontSize = 12,
             FontAttributes = FontAttributes.Bold,
             TextColor = statusColor
@@ -218,6 +230,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
         // Sửa, xóa thiết bị trong menu "⋮" trên thanh tiêu đề.
         ManagerUi.AddTrailing(topBar, ManagerUi.MoreButton(device.DeviceCode, () =>
         [
+            new ManagerUi.MenuAction("Điều khiển thiết bị", OpenDeviceControlAsync),
             new ManagerUi.MenuAction("Sửa thiết bị", EditDeviceAsync),
             new ManagerUi.MenuAction("Xóa thiết bị", DeleteDeviceAsync, Destructive: true)
         ], onDark: true));
@@ -252,21 +265,93 @@ public sealed class FarmDeviceDetailPage : ContentPage
         }
     }
 
+    private async Task OpenDeviceControlAsync()
+    {
+        if (_isOpeningControl) return;
+        _isOpeningControl = true;
+        try
+        {
+            var controlData = await WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu điều khiển…", async () =>
+            {
+                var overviewTask = _api.GetIrrigationOverviewAsync();
+                var telemetryTask = _api.GetLatestTelemetryAsync();
+                var overview = await overviewTask;
+                var irrigationDevice = overview.Devices.FirstOrDefault(item => item.DeviceId == _device.Id)
+                    ?? overview.Devices.FirstOrDefault(item => string.Equals(item.DeviceCode, _device.DeviceCode, StringComparison.OrdinalIgnoreCase));
+
+                TelemetryReading? reading = null;
+                try
+                {
+                    reading = (await telemetryTask)
+                        .Where(item => string.Equals(item.DeviceId, _device.DeviceCode, StringComparison.OrdinalIgnoreCase))
+                        .MaxBy(item => item.Timestamp);
+                }
+                catch
+                {
+                    // Control remains available with the device's last known state when telemetry is unavailable.
+                }
+
+                return (Overview: overview, Device: irrigationDevice, Reading: reading);
+            });
+
+            if (controlData.Device is null)
+            {
+                await WorkspaceDialogs.DisplayAlertAsync("Điều khiển thiết bị", "Không tìm thấy thiết bị trong dữ liệu điều khiển của vườn.", "Đóng");
+                return;
+            }
+
+            var isOnline = controlData.Reading is not null
+                && TelemetryTimestamp.AsUtc(controlData.Reading.Timestamp) >= DateTime.UtcNow.AddMinutes(-15);
+            await ManagerUi.PushAsync(new FarmManagerDeviceControlPage(
+                _api,
+                _telemetryHub,
+                controlData.Device,
+                controlData.Reading,
+                isOnline,
+                controlData.Overview.CanStartManual,
+                controlData.Overview.MaxManualDurationSeconds));
+        }
+        catch (Exception exception)
+        {
+            await WorkspaceDialogs.DisplayAlertAsync("Không mở được điều khiển", exception.Message, "Đóng");
+        }
+        finally
+        {
+            _isOpeningControl = false;
+        }
+    }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _isVisible = true;
         await LoadTelemetryHistoryAsync();
+        if (_isVisible) StartAutoRefresh();
     }
 
-    private async Task LoadTelemetryHistoryAsync()
+    protected override void OnDisappearing()
     {
-        _refreshView.IsRefreshing = true;
+        _isVisible = false;
+        StopAutoRefresh();
+        base.OnDisappearing();
+    }
+
+    private async Task LoadTelemetryHistoryAsync(bool showRefreshIndicator = true)
+    {
+        if (!await _historyLoadLock.WaitAsync(0))
+        {
+            if (showRefreshIndicator) _refreshView.IsRefreshing = false;
+            return;
+        }
+        if (showRefreshIndicator) _refreshView.IsRefreshing = true;
         try
         {
             var history = await _management.GetDeviceTelemetryHistoryAsync(_device.DeviceCode);
             _historyContainer.Children.Clear();
 
             var list = history.OrderByDescending(h => h.Timestamp).ToList();
+            _device.LastTelemetryUtc = list.FirstOrDefault()?.Timestamp;
+            UpdateDeviceConnectivityStatus();
             _historySummaryLabel.Text = $"Tổng cộng {list.Count} mốc thời gian thu thập dữ liệu gần nhất";
 
             if (list.Count == 0)
@@ -294,18 +379,55 @@ public sealed class FarmDeviceDetailPage : ContentPage
         }
         catch (Exception ex)
         {
-            _historyContainer.Children.Clear();
-            _historySummaryLabel.Text = "Không thể tải lịch sử dữ liệu";
-            _historyContainer.Children.Add(new Label
+            if (_historyContainer.Children.Count == 0)
             {
-                Text = $"Thông báo: {ex.Message}",
-                TextColor = Color.FromArgb("#C62828"),
-                Padding = 20
-            });
+                _historySummaryLabel.Text = "Không thể tải lịch sử dữ liệu";
+                _historyContainer.Children.Add(new Label
+                {
+                    Text = $"Thông báo: {ex.Message}",
+                    TextColor = Color.FromArgb("#C62828"),
+                    Padding = 20
+                });
+            }
+            else
+            {
+                _historySummaryLabel.Text = "Chưa thể cập nhật; đang giữ các số đo đã tải.";
+            }
         }
         finally
         {
-            _refreshView.IsRefreshing = false;
+            if (showRefreshIndicator) _refreshView.IsRefreshing = false;
+            _historyLoadLock.Release();
+        }
+    }
+
+    private void StartAutoRefresh()
+    {
+        if (!_isVisible || _autoRefreshCts is not null) return;
+        _autoRefreshCts = new CancellationTokenSource();
+        _ = AutoRefreshAsync(_autoRefreshCts.Token);
+    }
+
+    private void StopAutoRefresh()
+    {
+        _autoRefreshCts?.Cancel();
+        _autoRefreshCts?.Dispose();
+        _autoRefreshCts = null;
+    }
+
+    private async Task AutoRefreshAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(AutoRefreshInterval, cancellationToken);
+                await MainThread.InvokeOnMainThreadAsync(() => LoadTelemetryHistoryAsync(showRefreshIndicator: false));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The device detail page is no longer visible.
         }
     }
 
@@ -440,11 +562,16 @@ public sealed class FarmDeviceDetailPage : ContentPage
                 _device.DeviceType = refreshed.DeviceType;
             }
             _deviceCodeLabel.Text = _device.DeviceCode;
-            var isActive = string.Equals(_device.Status, "Active", StringComparison.OrdinalIgnoreCase);
-            _deviceStatusLabel.Text = isActive ? "● Đang kết nối" : "○ Mất kết nối";
-            _deviceStatusLabel.TextColor = isActive ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
-            _deviceStatusBorder.BackgroundColor = isActive ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
+            UpdateDeviceConnectivityStatus();
         }));
+    }
+
+    private void UpdateDeviceConnectivityStatus()
+    {
+        var isOnline = _device.IsOnline;
+        _deviceStatusLabel.Text = isOnline ? "● Đang kết nối" : "○ Mất kết nối";
+        _deviceStatusLabel.TextColor = isOnline ? Color.FromArgb("#2E7D32") : Color.FromArgb("#C62828");
+        _deviceStatusBorder.BackgroundColor = isOnline ? Color.FromArgb("#E8F5E9") : Color.FromArgb("#FFEBEE");
     }
 
     private async Task DeleteDeviceAsync()
@@ -454,7 +581,7 @@ public sealed class FarmDeviceDetailPage : ContentPage
 
         try
         {
-            await _management.DeleteDeviceAsync(_device.Id);
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang xóa thiết bị…", () => _management.DeleteDeviceAsync(_device.Id));
             await DisplayAlert("Thành công", "Đã xóa thiết bị IoT thành công.", "OK");
             await SafeGoBackAsync();
         }

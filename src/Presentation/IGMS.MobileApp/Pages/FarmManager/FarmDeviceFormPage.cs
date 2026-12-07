@@ -13,10 +13,10 @@ public sealed class FarmDeviceFormPage : ContentPage
     private readonly Func<Task>? _onSaved;
 
     private readonly Entry _codeEntry;
-    private readonly Picker _gardenPicker;
-    private readonly Picker _parcelPicker;
-    private readonly Picker _typePicker;
-    private readonly Picker _statusPicker;
+    private readonly OptionSelector _gardenPicker;
+    private readonly OptionSelector _parcelPicker;
+    private readonly OptionSelector _typePicker;
+    private readonly OptionSelector _statusPicker;
     private readonly Entry _firmwareEntry;
     private readonly Editor _descriptionEditor;
     private bool _isSaving;
@@ -89,7 +89,7 @@ public sealed class FarmDeviceFormPage : ContentPage
             FontSize = 14
         };
 
-        _gardenPicker = new Picker
+        _gardenPicker = new OptionSelector
         {
             Title = "Chọn Vườn sâm trực thuộc",
             ItemsSource = _gardens.Select(g => g.Name).ToList(),
@@ -102,7 +102,7 @@ public sealed class FarmDeviceFormPage : ContentPage
             _gardenPicker.SelectedIndex = gIdx >= 0 ? gIdx : 0;
         }
 
-        _parcelPicker = new Picker
+        _parcelPicker = new OptionSelector
         {
             Title = "Chọn Lô canh tác (tùy chọn)",
             FontSize = 14
@@ -110,7 +110,7 @@ public sealed class FarmDeviceFormPage : ContentPage
         UpdateParcelPickerOptions();
         _gardenPicker.SelectedIndexChanged += (_, _) => UpdateParcelPickerOptions();
 
-        _typePicker = new Picker
+        _typePicker = new OptionSelector
         {
             Title = "Loại thiết bị",
             ItemsSource = new List<string> { "SensorNode (Node Cảm Biến Vi Khí Hậu)", "ActuatorRelay (Tủ Van Bơm Relay)" },
@@ -118,7 +118,7 @@ public sealed class FarmDeviceFormPage : ContentPage
             FontSize = 14
         };
 
-        _statusPicker = new Picker
+        _statusPicker = new OptionSelector
         {
             Title = "Trạng thái hoạt động",
             ItemsSource = new List<string> { "Active (Đang hoạt động)", "Inactive (Tạm ngưng)", "Maintenance (Bảo trì)" },
@@ -130,6 +130,10 @@ public sealed class FarmDeviceFormPage : ContentPage
             },
             FontSize = 14
         };
+        _gardenPicker.Borderless = true;
+        _parcelPicker.Borderless = true;
+        _typePicker.Borderless = true;
+        _statusPicker.Borderless = true;
 
         _firmwareEntry = new Entry
         {

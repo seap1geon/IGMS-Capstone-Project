@@ -5,6 +5,7 @@ namespace IGMS.MobileApp;
 
 public sealed class FarmManagerWorkspacePage : ContentPage
 {
+    private static readonly TimeSpan LiveReadingRefreshInterval = TimeSpan.FromSeconds(5);
     private readonly ManagementService _management;
     private readonly TelemetryHubService _telemetryHub;
     private readonly FarmManagerApi _api;
@@ -20,17 +21,19 @@ public sealed class FarmManagerWorkspacePage : ContentPage
     private readonly FarmMorePage _moreView;
 
     private int _currentTabIndex = 0;
+    private CancellationTokenSource? _liveRefreshCts;
+    private bool _isPageVisible;
     private readonly List<Border> _tabBorders = [];
     private readonly List<Label> _tabLabels = [];
     private readonly List<Label> _tabIcons = [];
 
-    public FarmManagerWorkspacePage(FarmerService farmerService, TelemetryHubService telemetryHub)
+    public FarmManagerWorkspacePage(FarmerService farmerService, TelemetryHubService telemetryHub, NotificationHubService notificationHub)
         : this(IPlatformApplication.Current?.Services.GetRequiredService<AuthService>()
-            ?? throw new InvalidOperationException("AuthService is not registered in the application services."), farmerService, telemetryHub)
+            ?? throw new InvalidOperationException("AuthService is not registered in the application services."), farmerService, telemetryHub, notificationHub)
     {
     }
 
-    public FarmManagerWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub)
+    public FarmManagerWorkspacePage(AuthService authService, FarmerService farmerService, TelemetryHubService telemetryHub, NotificationHubService notificationHub)
     {
         _management = new ManagementService(farmerService);
         _telemetryHub = telemetryHub;
@@ -47,13 +50,13 @@ public sealed class FarmManagerWorkspacePage : ContentPage
                 Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific.WindowSoftInputModeAdjust.Resize);
         }
 
-        _overviewView = new FarmOverviewPage(_management);
+        _overviewView = new FarmOverviewPage(_management, _api);
         _gardensView = new FarmGardensPage(_management);
-        _parcelsView = new FarmParcelsPage(_management);
-        _devicesView = new FarmDevicesPage(_management);
+        _parcelsView = new FarmParcelsPage(_management, _api);
+        _devicesView = new FarmDevicesPage(_management, _api, _telemetryHub);
         _telemetryView = new FarmTelemetryPage(_management, _telemetryHub);
-        _irrigationView = new FarmIrrigationPage(_api);
-        _moreView = new FarmMorePage(_api, _management, _telemetryHub);
+        _irrigationView = new FarmIrrigationPage(_api, _telemetryHub);
+        _moreView = new FarmMorePage(_api, _management, _telemetryHub, notificationHub);
 
         _bodyContainer = new ContentView
         {
@@ -164,6 +167,8 @@ public sealed class FarmManagerWorkspacePage : ContentPage
 
     protected override void OnDisappearing()
     {
+        _isPageVisible = false;
+        StopLiveRefresh();
         _telemetryView.StopAutoRefresh();
         base.OnDisappearing();
     }
@@ -171,6 +176,7 @@ public sealed class FarmManagerWorkspacePage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _isPageVisible = true;
         await SwitchTabAsync(_currentTabIndex);
         MobileThemeStyler.Apply(this);
     }
@@ -254,8 +260,12 @@ public sealed class FarmManagerWorkspacePage : ContentPage
         return border;
     }
 
-    private async Task SwitchTabAsync(int index)
+    private Task SwitchTabAsync(int index) =>
+        WorkspaceDialogs.RunWithLoadingAsync("Đang tải dữ liệu…", () => SwitchTabCoreAsync(index));
+
+    private async Task SwitchTabCoreAsync(int index)
     {
+        StopLiveRefresh();
         if (_currentTabIndex == 4)
             _telemetryView.StopAutoRefresh();
 
@@ -305,6 +315,47 @@ public sealed class FarmManagerWorkspacePage : ContentPage
             case 6:
                 await _moreView.RefreshDataAsync();
                 break;
+        }
+
+        if (index is 0 or 2 or 3 or 5)
+            StartLiveRefresh(index);
+    }
+
+    private void StartLiveRefresh(int tabIndex)
+    {
+        if (!_isPageVisible || _liveRefreshCts is not null) return;
+        _liveRefreshCts = new CancellationTokenSource();
+        _ = RefreshLiveDataAsync(tabIndex, _liveRefreshCts.Token);
+    }
+
+    private void StopLiveRefresh()
+    {
+        _liveRefreshCts?.Cancel();
+        _liveRefreshCts?.Dispose();
+        _liveRefreshCts = null;
+    }
+
+    private async Task RefreshLiveDataAsync(int tabIndex, CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(LiveReadingRefreshInterval, cancellationToken);
+                if (!_isPageVisible || _currentTabIndex != tabIndex) return;
+                if (tabIndex == 0)
+                    await _overviewView.RefreshDataAsync(showRefreshIndicator: false);
+                else if (tabIndex == 2)
+                    await _parcelsView.RefreshConnectivityAsync();
+                else if (tabIndex == 3)
+                    await _devicesView.RefreshConnectivityAsync();
+                else if (tabIndex == 5)
+                    await _irrigationView.RefreshLiveReadingsAsync();
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The selected page is no longer visible.
         }
     }
 

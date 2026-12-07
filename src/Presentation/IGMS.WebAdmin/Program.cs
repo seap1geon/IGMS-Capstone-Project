@@ -76,10 +76,12 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 });
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddHttpClient("IGMS.WebApi", client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["WebApi:BaseUrl"] ?? "http://localhost:5033");
 });
+builder.Services.AddScoped<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
 // Address lookup for the garden form (OpenStreetMap Nominatim; the policy requires an identifying User-Agent).
 builder.Services.AddHttpClient<IGMS.WebAdmin.Services.GardenGeocodingService>(client =>
 {

@@ -11,10 +11,18 @@
 
     function shouldSkipSelect(el) {
         if (!(el instanceof HTMLSelectElement) || !el.isConnected) return true;
-        if (el.dataset.nativeSelect === 'true' || el.classList.contains('choices__input')) return true;
-        if (el.closest('[hidden], template, [data-user-role-picker], [data-garden-picker]')) return true;
-        // Backing hidden selects (e.g. User/_CreateForm, _EditForm controlled by user-garden-picker.js)
-        if ((el.classList.contains('d-none') || el.getAttribute('aria-hidden') === 'true') && !el.closest('.choices')) return true;
+        if (el.dataset.nativeSelect === 'true') return true;
+        if (el.closest('template, [data-user-role-picker], [data-garden-picker]')) return true;
+        const isChoicesOwned = Boolean(el._igmsChoices || el._choices || el.choicesInstance || el.closest('.choices'));
+        if (!isChoicesOwned) {
+            if (el.classList.contains('choices__input')) return true;
+            if (el.closest('[hidden]')) return true;
+            // Backing hidden selects (e.g. User/_CreateForm, _EditForm controlled by user-garden-picker.js)
+            if (el.classList.contains('d-none') || el.getAttribute('aria-hidden') === 'true') return true;
+        } else {
+            const outer = el.closest('.choices');
+            if (outer && outer.closest('[hidden], template')) return true;
+        }
         return false;
     }
 
@@ -187,7 +195,7 @@
 
         if (!(el instanceof HTMLSelectElement)) {
             if (typeof el.querySelectorAll === 'function') {
-                el.querySelectorAll('select:not([data-native-select="true"]):not(.choices__input)').forEach(igmsSyncSelect);
+                el.querySelectorAll('select:not([data-native-select="true"])').forEach(igmsSyncSelect);
             }
             return;
         }
@@ -219,7 +227,9 @@
             disabled: opt.disabled,
             dataset: { ...opt.dataset }
         }));
-        const targetVal = el._igmsPendingValue !== undefined
+        const pendingStr = el._igmsPendingValue !== undefined ? String(el._igmsPendingValue) : null;
+        const hasPendingInSnapshot = pendingStr !== null && snapshot.some(o => String(o.value) === pendingStr);
+        const targetVal = hasPendingInSnapshot
             ? el._igmsPendingValue
             : (el.multiple
                 ? snapshot.filter(o => o.selected).map(o => o.value)

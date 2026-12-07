@@ -10,6 +10,9 @@ public sealed class SettingsPage : ContentPage
     private readonly TelemetryHubService _telemetry;
     private readonly PushRegistrationService _push;
     private readonly Switch _darkMode;
+    private readonly VerticalStackLayout _userInformation;
+    private bool _loadingUserInformation;
+    private bool _loadedUserInformation;
 
     public SettingsPage(AuthService auth, FarmerService farmer, TelemetryHubService telemetry, PushRegistrationService push, bool showNotificationSettings)
     {
@@ -19,6 +22,8 @@ public sealed class SettingsPage : ContentPage
         _push = push;
         Title = "Settings";
         MobileThemeStyler.BindThemeColor(this, BackgroundColorProperty, Color.FromArgb("#F6F9F6"), Color.FromArgb("#121812"));
+        _userInformation = new VerticalStackLayout { Spacing = 12 };
+        ShowUserInformationLoading();
         _darkMode = new Switch { IsToggled = Preferences.Default.Get("igms-dark-mode", false), VerticalOptions = LayoutOptions.Center };
         MobileThemeStyler.BindThemeColor(_darkMode, Switch.OnColorProperty, Color.FromArgb("#2E7D32"), Color.FromArgb("#80C784"));
         MobileThemeStyler.BindThemeColor(_darkMode, Switch.ThumbColorProperty, Colors.White, Color.FromArgb("#D6E4D7"));
@@ -64,10 +69,146 @@ public sealed class SettingsPage : ContentPage
         {
             Padding = new Thickness(20, 24),
             Spacing = 16,
-            Children = { header, settings, logout }
+            Children = { header, _userInformation, settings, logout }
         };
         Content = new ScrollView { Content = content };
     }
+
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        if (!_loadedUserInformation) _ = LoadUserInformationAsync();
+    }
+
+    private async Task LoadUserInformationAsync()
+    {
+        if (_loadingUserInformation) return;
+        _loadingUserInformation = true;
+        ShowUserInformationLoading();
+        try
+        {
+            var user = await _farmer.GetForRoleAsync<IGMS.MobileApp.Models.UserInfo>("api/Auth/me");
+            ShowUserInformation(user);
+            _loadedUserInformation = true;
+        }
+        catch (Exception)
+        {
+            ShowUserInformationError();
+        }
+        finally
+        {
+            _loadingUserInformation = false;
+        }
+    }
+
+    private void ShowUserInformationLoading()
+    {
+        _userInformation.Children.Clear();
+        _userInformation.Children.Add(CreateSectionHeading("Your account"));
+        var loading = new HorizontalStackLayout
+        {
+            Spacing = 10,
+            Children =
+            {
+                new ActivityIndicator { IsRunning = true, IsVisible = true, Color = Color.FromArgb("#2E7D32"), VerticalOptions = LayoutOptions.Center },
+                CreateInfoValue("Loading your account information…")
+            }
+        };
+        _userInformation.Children.Add(CreateInfoCard(loading));
+    }
+
+    private void ShowUserInformation(IGMS.MobileApp.Models.UserInfo user)
+    {
+        _userInformation.Children.Clear();
+        _userInformation.Children.Add(CreateSectionHeading("Your account"));
+        _userInformation.Children.Add(CreateInfoCard(
+            CreateInfoField("Full name", string.IsNullOrWhiteSpace(user.FullName) ? "Not provided" : user.FullName),
+            CreateInfoField("Email address", string.IsNullOrWhiteSpace(user.Email) ? "Not provided" : user.Email)));
+
+        var roles = user.Roles.Count == 0
+            ? "No role assigned"
+            : string.Join(", ", user.Roles.Select(FormatRole));
+        _userInformation.Children.Add(CreateSectionHeading("Role and access"));
+        _userInformation.Children.Add(CreateInfoCard(CreateInfoField("Account role", roles)));
+    }
+
+    private void ShowUserInformationError()
+    {
+        _userInformation.Children.Clear();
+        _userInformation.Children.Add(CreateSectionHeading("Your account"));
+        var retry = new Button
+        {
+            Text = "Try again",
+            BackgroundColor = Color.FromArgb("#E8F5E9"),
+            TextColor = Color.FromArgb("#1B5E20"),
+            FontAttributes = FontAttributes.Bold,
+            CornerRadius = 12,
+            MinimumHeightRequest = 44,
+            HorizontalOptions = LayoutOptions.Start
+        };
+        retry.Clicked += async (_, _) =>
+        {
+            _loadedUserInformation = false;
+            await LoadUserInformationAsync();
+        };
+        _userInformation.Children.Add(CreateInfoCard(
+            CreateInfoValue("Account information is unavailable. Check your connection and try again."), retry));
+    }
+
+    private static Label CreateSectionHeading(string title)
+    {
+        var label = new Label { Text = title, FontSize = 17, FontAttributes = FontAttributes.Bold };
+        MobileThemeStyler.BindThemeColor(label, Label.TextColorProperty, Color.FromArgb("#24352A"), Color.FromArgb("#F0F5F0"));
+        return label;
+    }
+
+    private static Border CreateInfoCard(params View[] items)
+    {
+        var content = new VerticalStackLayout { Spacing = 12 };
+        foreach (var item in items)
+        {
+            if (content.Children.Count > 0)
+            {
+                var divider = new BoxView { HeightRequest = 1 };
+                MobileThemeStyler.BindThemeColor(divider, BoxView.ColorProperty, Color.FromArgb("#E0EAE0"), Color.FromArgb("#3A493D"));
+                content.Children.Add(divider);
+            }
+            content.Children.Add(item);
+        }
+
+        var card = new Border
+        {
+            StrokeShape = new RoundRectangle { CornerRadius = 16 },
+            StrokeThickness = 1,
+            Padding = new Thickness(16),
+            Content = content
+        };
+        MobileThemeStyler.BindThemeColor(card, Border.BackgroundColorProperty, Colors.White, Color.FromArgb("#202920"));
+        return card;
+    }
+
+    private static View CreateInfoField(string label, string value)
+    {
+        var title = new Label { Text = label, FontSize = 12, FontAttributes = FontAttributes.Bold };
+        var detail = CreateInfoValue(value);
+        MobileThemeStyler.BindThemeColor(title, Label.TextColorProperty, Color.FromArgb("#66756B"), Color.FromArgb("#AAB8AB"));
+        return new VerticalStackLayout { Spacing = 3, Children = { title, detail } };
+    }
+
+    private static Label CreateInfoValue(string value)
+    {
+        var label = new Label { Text = value, FontSize = 15, LineBreakMode = LineBreakMode.WordWrap };
+        MobileThemeStyler.BindThemeColor(label, Label.TextColorProperty, Color.FromArgb("#24352A"), Color.FromArgb("#F0F5F0"));
+        return label;
+    }
+
+    private static string FormatRole(string role) => role switch
+    {
+        "SystemAdmin" => "System administrator",
+        "FarmManager" => "Farm manager",
+        "Farmer" => "Farmer",
+        _ => role
+    };
 
     private static Border CreateRow(string icon, string title, string subtitle, Switch toggle)
     {
@@ -121,11 +262,16 @@ public sealed class SettingsPage : ContentPage
 
     private async void OnNotificationsToggled(object? sender, ToggledEventArgs e)
     {
-        Preferences.Default.Set("igms-notifications-enabled", e.Value);
-        var accessToken = await _auth.GetAccessTokenAsync();
-        if (string.IsNullOrWhiteSpace(accessToken)) return;
-        if (e.Value) await _push.RegisterCurrentDeviceAsync();
-        else await _push.UnregisterCurrentDeviceAsync(accessToken);
+        await WorkspaceDialogs.RunWithLoadingAsync(
+            e.Value ? "Đang bật thông báo…" : "Đang tắt thông báo…",
+            async () =>
+            {
+                Preferences.Default.Set("igms-notifications-enabled", e.Value);
+                var accessToken = await _auth.GetAccessTokenAsync();
+                if (string.IsNullOrWhiteSpace(accessToken)) return;
+                if (e.Value) await _push.RegisterCurrentDeviceAsync();
+                else await _push.UnregisterCurrentDeviceAsync(accessToken);
+            });
     }
 
     private async Task LogoutAsync()

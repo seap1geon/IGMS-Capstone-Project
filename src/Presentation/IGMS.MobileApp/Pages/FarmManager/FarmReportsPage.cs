@@ -16,19 +16,28 @@ public sealed class FarmReportsPage : ManagerSubPage
 
     private readonly FarmManagerApi _api;
     private readonly SegmentedControl _period = new(Periods.Select(item => item.Label).ToList(), 1);
-    private readonly Picker _scopePicker = new() { Title = "Phạm vi", FontSize = 14 };
+    private readonly Border _gardenSelector;
+    private readonly Label _gardenLabel = ManagerUi.Body("", 14);
+    private readonly Border _parcelSelector;
+    private readonly Label _parcelLabel = ManagerUi.Body("", 14);
     private readonly VerticalStackLayout _filters = new() { Spacing = 10 };
     private readonly VerticalStackLayout _result = new() { Spacing = 12 };
-    private readonly List<(string Name, int? GardenId, int? ParcelId)> _scopes = [];
+    private readonly List<ReportGardenOption> _gardens = [];
+    private int _selectedGardenIndex = -1;
+    private int? _selectedParcelId;
+    private string _selectedParcelName = "";
     private bool _ready;
 
     public FarmReportsPage(FarmManagerApi api) : base("Báo cáo vi khí hậu", "Độ ẩm, nhiệt độ, tưới và cảnh báo")
     {
         _api = api;
-        _filters.Children.Add(ManagerUi.Card(ManagerUi.Field("Phạm vi báo cáo", _scopePicker), 12));
+        _gardenSelector = WorkspaceDialogs.CreateSelectionField("Vườn", _gardenLabel, SelectGardenAsync);
+        _parcelSelector = WorkspaceDialogs.CreateSelectionField("Lô", _parcelLabel, SelectParcelAsync);
+        _filters.Children.Add(ManagerUi.Card(_gardenSelector, 12));
+        _filters.Children.Add(ManagerUi.Card(_parcelSelector, 12));
         _filters.Children.Add(_period);
-        _period.SelectionChanged += async (_, _) => await ReloadAsync();
-        _scopePicker.SelectedIndexChanged += async (_, _) => await ReloadAsync();
+        _period.SelectionChanged += async (_, _) =>
+            await WorkspaceDialogs.RunWithLoadingAsync("Đang tải báo cáo…", ReloadAsync);
     }
 
     protected override bool ReloadOnAppearing => false;
@@ -37,16 +46,20 @@ public sealed class FarmReportsPage : ManagerSubPage
     {
         _ready = false;
         var scope = await _api.GetReportScopeAsync();
-        _scopes.Clear();
-        _scopes.Add(("Tất cả vườn đang quản lý", null, null));
-        foreach (var garden in scope.Gardens)
+        var selectedGardenId = _selectedGardenIndex >= 0 && _selectedGardenIndex < _gardens.Count
+            ? _gardens[_selectedGardenIndex].Id
+            : (int?)null;
+        _gardens.Clear();
+        _gardens.AddRange(scope.Gardens);
+        _selectedGardenIndex = selectedGardenId.HasValue
+            ? _gardens.FindIndex(garden => garden.Id == selectedGardenId.Value)
+            : -1;
+        if (_selectedGardenIndex < 0 || !_gardens[_selectedGardenIndex].Parcels.Any(parcel => parcel.Id == _selectedParcelId))
         {
-            _scopes.Add(($"Vườn {garden.Name}", garden.Id, null));
-            foreach (var parcel in garden.Parcels)
-                _scopes.Add(($"{garden.Name} · {parcel.Name}", garden.Id, parcel.Id));
+            _selectedParcelId = null;
+            _selectedParcelName = "";
         }
-        _scopePicker.ItemsSource = _scopes.Select(item => item.Name).ToList();
-        if (_scopePicker.SelectedIndex < 0 || _scopePicker.SelectedIndex >= _scopes.Count) _scopePicker.SelectedIndex = 0;
+        UpdateFilterLabels();
 
         if (Body.Children.Count != 2 || Body.Children[0] != _filters)
         {
@@ -60,11 +73,12 @@ public sealed class FarmReportsPage : ManagerSubPage
 
     private async Task ReloadAsync()
     {
-        if (!_ready || _scopePicker.SelectedIndex < 0) return;
+        if (!_ready) return;
         _result.Children.Clear();
         _result.Children.Add(new ActivityIndicator { IsRunning = true, Color = ManagerUi.Primary, HeightRequest = 32 });
 
-        var (_, gardenId, parcelId) = _scopes[_scopePicker.SelectedIndex];
+        var gardenId = _selectedGardenIndex >= 0 ? _gardens[_selectedGardenIndex].Id : (int?)null;
+        var parcelId = gardenId.HasValue ? _selectedParcelId : null;
         var to = DateTime.UtcNow;
         var from = to - Periods[_period.SelectedIndex].Span;
         try
@@ -82,6 +96,49 @@ public sealed class FarmReportsPage : ManagerSubPage
             _result.Children.Clear();
             _result.Children.Add(ManagerUi.Empty("Không tải được báo cáo", exception.Message));
         }
+    }
+
+    private async Task SelectGardenAsync()
+    {
+        if (!_ready) return;
+        var choices = new List<string> { "Tất cả vườn đang quản lý" };
+        choices.AddRange(_gardens.Select(garden => garden.Name));
+        var choice = await ManagerUi.ChooseAsync("Chọn vườn", choices);
+        if (choice is null) return;
+
+        var selectedIndex = choice == choices[0] ? -1 : _gardens.FindIndex(garden => garden.Name == choice);
+        if (selectedIndex == _selectedGardenIndex) return;
+        _selectedGardenIndex = selectedIndex;
+        _selectedParcelId = null;
+        _selectedParcelName = "";
+        UpdateFilterLabels();
+        await ReloadAsync();
+    }
+
+    private async Task SelectParcelAsync()
+    {
+        if (!_ready || _selectedGardenIndex < 0) return;
+        var garden = _gardens[_selectedGardenIndex];
+        var choices = new List<string> { "Tất cả lô trong vườn" };
+        choices.AddRange(garden.Parcels.Select(parcel => parcel.Name));
+        var choice = await ManagerUi.ChooseAsync("Chọn lô", choices);
+        if (choice is null) return;
+        var selectedParcel = choice == choices[0] ? null : garden.Parcels.FirstOrDefault(parcel => parcel.Name == choice);
+        var parcelId = selectedParcel?.Id;
+        if (parcelId == _selectedParcelId) return;
+        _selectedParcelId = parcelId;
+        _selectedParcelName = selectedParcel?.Name ?? "Tất cả lô trong vườn";
+        UpdateFilterLabels();
+        await ReloadAsync();
+    }
+
+    private void UpdateFilterLabels()
+    {
+        _gardenLabel.Text = _selectedGardenIndex >= 0 ? _gardens[_selectedGardenIndex].Name : "Tất cả vườn đang quản lý";
+        var gardenSelected = _selectedGardenIndex >= 0;
+        _parcelSelector.IsEnabled = gardenSelected;
+        _parcelSelector.Opacity = gardenSelected ? 1 : 0.55;
+        _parcelLabel.Text = !gardenSelected ? "Chọn vườn trước" : string.IsNullOrEmpty(_selectedParcelName) ? "Tất cả lô trong vườn" : _selectedParcelName;
     }
 
     private void RenderSummary(ReportSummaryModel s)

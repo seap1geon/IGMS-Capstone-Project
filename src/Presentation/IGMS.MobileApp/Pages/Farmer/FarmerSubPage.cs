@@ -6,7 +6,7 @@ public abstract class FarmerSubPage : ContentPage
 {
     protected VerticalStackLayout PageBody { get; }
 
-    protected FarmerSubPage(string title, string subtitle)
+    protected FarmerSubPage(string title, string subtitle, string icon = "🌿")
     {
         Title = title;
         BackgroundColor = FarmerUi.Surface;
@@ -47,7 +47,7 @@ public abstract class FarmerSubPage : ContentPage
                         VerticalOptions = LayoutOptions.Center,
                         Children =
                         {
-                            new Label { Text = title, FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 },
+                            new Label { Text = $"{icon}  {title}", FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 },
                             new Label { Text = subtitle, FontSize = 11, TextColor = Color.FromArgb("#C8E6C9"), LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 }
                         }
                     }

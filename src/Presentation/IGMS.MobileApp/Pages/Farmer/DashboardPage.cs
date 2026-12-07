@@ -1,4 +1,5 @@
 using IGMS.MobileApp.Services;
+using Microsoft.Maui.Layouts;
 using IGMS.MobileApp.Models;
 
 namespace IGMS.MobileApp;
@@ -23,6 +24,7 @@ public sealed class DashboardPage : WorkspaceTabView
     private readonly Label DevicesSummaryLabel;
     private readonly Label ParcelCountLabel;
     private readonly VerticalStackLayout ParcelsList;
+    private readonly Button DiseaseRegisterButton;
 
     public DashboardPage(FarmerService farmerService, TelemetryHubService telemetryHub)
     {
@@ -31,7 +33,7 @@ public sealed class DashboardPage : WorkspaceTabView
         BackgroundColor = FarmerUi.Surface;
 
         GardenLabel = new Label { FontSize = 21, FontAttributes = FontAttributes.Bold, TextColor = Colors.White };
-        StatusLabel = FarmerUi.Label("Đang kết nối luồng cảm biến...", 12, Color.FromArgb("#D1FAE5"));
+        StatusLabel = FarmerUi.Label("Đang kết nối luồng cảm biến...", 12, FarmerUi.Muted);
         SoilLabel = FarmerUi.Label("--", 27, FarmerUi.GreenDark, FontAttributes.Bold);
         TemperatureLabel = FarmerUi.Label("--", 27, Color.FromArgb("#A86A0A"), FontAttributes.Bold);
         HumidityLabel = FarmerUi.Label("--", 27, Color.FromArgb("#007E9D"), FontAttributes.Bold);
@@ -40,6 +42,17 @@ public sealed class DashboardPage : WorkspaceTabView
         DevicesSummaryLabel = FarmerUi.Label("Đang tải thiết bị...", 18, FarmerUi.GreenDark, FontAttributes.Bold);
         ParcelCountLabel = FarmerUi.Label("0 lô", 12, FarmerUi.GreenDark, FontAttributes.Bold);
         ParcelsList = new VerticalStackLayout { Spacing = 10 };
+        DiseaseRegisterButton = new Button
+        {
+            Text = "🦠  Sổ bệnh hại",
+            FontSize = 14,
+            FontAttributes = FontAttributes.Bold,
+            TextColor = FarmerUi.GreenDark,
+            BackgroundColor = FarmerUi.GreenSoft,
+            CornerRadius = 14,
+            HorizontalOptions = LayoutOptions.Fill
+        };
+        DiseaseRegisterButton.Clicked += async (_, _) => await WorkspaceDialogs.PushPageAsync(new FarmerDiseasesPage(_farmerService));
 
         var greeting = FarmerUi.Card(new VerticalStackLayout
         {
@@ -48,12 +61,21 @@ public sealed class DashboardPage : WorkspaceTabView
             {
                 FarmerUi.Label("☀️  TỔNG QUAN NHÀ NÔNG", 12, Color.FromArgb("#C8E6C9"), FontAttributes.Bold),
                 GardenLabel,
-                FarmerUi.Label("Theo dõi vi khí hậu và tình trạng thiết bị tại vườn của bạn.", 14, Colors.White),
-                StatusLabel,
-                FarmerUi.Label("⟳  Cập nhật mỗi 5 giây", 10, Color.FromArgb("#D1FAE5"))
+                FarmerUi.Label("Theo dõi vi khí hậu và tình trạng thiết bị tại vườn của bạn.", 14, Colors.White)
             }
         }, FarmerUi.GreenDark, 18);
         greeting.BackgroundColor = FarmerUi.GreenDark;
+
+        var updateInfo = new VerticalStackLayout
+        {
+            Spacing = 3,
+            Margin = new Thickness(4, -5, 4, 0),
+            Children =
+            {
+                StatusLabel,
+                FarmerUi.Label("⟳  Cập nhật mỗi 5 giây", 10, FarmerUi.Green)
+            }
+        };
 
         var metrics = new Grid
         {
@@ -62,15 +84,15 @@ public sealed class DashboardPage : WorkspaceTabView
             ColumnSpacing = 12,
             RowSpacing = 12
         };
-        AddDashboardMetric(metrics, 0, 0, "ĐỘ ẨM ĐẤT TB", SoilLabel, "Độ ẩm đất", "#A9D8B3", "#2E7D32");
-        AddDashboardMetric(metrics, 0, 1, "NHIỆT ĐỘ TB", TemperatureLabel, "Nhiệt độ không khí", "#F0D59C", "#A86A0A");
-        AddDashboardMetric(metrics, 1, 0, "ĐỘ ẨM KHÍ TB", HumidityLabel, "Độ ẩm không khí", "#9BDDEB", "#007E9D");
+        AddDashboardMetric(metrics, 0, 0, "💧 ĐỘ ẨM ĐẤT TB", SoilLabel, "Độ ẩm đất", "#A9D8B3", "#2E7D32");
+        AddDashboardMetric(metrics, 0, 1, "🌡️ NHIỆT ĐỘ TB", TemperatureLabel, "Nhiệt độ không khí", "#F0D59C", "#A86A0A");
+        AddDashboardMetric(metrics, 1, 0, "💧 ĐỘ ẨM KHÍ TB", HumidityLabel, "Độ ẩm không khí", "#9BDDEB", "#007E9D");
         var healthCard = FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 5,
             Children =
             {
-                FarmerUi.Label("SỨC KHỎE HỆ THỐNG", 11, FarmerUi.Muted, FontAttributes.Bold),
+                FarmerUi.Label("📡 SỨC KHỎE HỆ THỐNG", 11, FarmerUi.Muted, FontAttributes.Bold),
                 SystemHealthLabel,
                 FarmerUi.Label("Thiết bị đang hoạt động", 12, Color.FromArgb("#4F46E5"))
             }
@@ -84,7 +106,7 @@ public sealed class DashboardPage : WorkspaceTabView
             Spacing = 5,
             Children =
             {
-                FarmerUi.Label("CẦN CHÚ Ý", 11, Color.FromArgb("#8A5700"), FontAttributes.Bold),
+                FarmerUi.Label("⚠️ CẦN CHÚ Ý", 11, Color.FromArgb("#8A5700"), FontAttributes.Bold),
                 AlertsLabel
             }
         }, Color.FromArgb("#F0D59C"), 15);
@@ -95,11 +117,11 @@ public sealed class DashboardPage : WorkspaceTabView
             Spacing = 6,
             Children =
             {
-                FarmerUi.Label("THIẾT BỊ HOẠT ĐỘNG", 11, FarmerUi.Muted, FontAttributes.Bold),
+                FarmerUi.Label("📡 THIẾT BỊ HOẠT ĐỘNG", 11, FarmerUi.Muted, FontAttributes.Bold),
                 DevicesSummaryLabel,
                 FarmerUi.Label("Mở tab Thiết bị để xem danh sách và điều khiển thiết bị.", 13, FarmerUi.Muted)
             }
-        }, padding: 16);
+        }, padding: 12);
 
         var parcelHeader = new Grid
         {
@@ -112,7 +134,7 @@ public sealed class DashboardPage : WorkspaceTabView
             ColumnSpacing = 10,
             VerticalOptions = LayoutOptions.Center
         };
-        var parcelHeaderIcon = FarmerUi.Label("▦", 22, FarmerUi.Green, FontAttributes.Bold);
+        var parcelHeaderIcon = FarmerUi.Label("🌱", 20, FarmerUi.Green, FontAttributes.Bold);
         var parcelHeaderText = new VerticalStackLayout
         {
             Spacing = 2,
@@ -137,13 +159,13 @@ public sealed class DashboardPage : WorkspaceTabView
                 new BoxView { HeightRequest = 1, BackgroundColor = Color.FromArgb("#E0ECE0") },
                 ParcelsList
             }
-        }, padding: 16);
+        }, padding: 12);
 
         var body = new VerticalStackLayout
         {
             Padding = new Thickness(20, 18, 20, 28),
             Spacing = 16,
-            Children = { greeting, metrics, parcelsCard, alertsCard, devicesCard }
+            Children = { greeting, updateInfo, metrics, DiseaseRegisterButton, parcelsCard, alertsCard, devicesCard }
         };
         PageRefresh = FarmerUi.Refresh(new ScrollView { Content = body }, OnRefreshing);
         Content = PageRefresh;
@@ -267,6 +289,9 @@ public sealed class DashboardPage : WorkspaceTabView
         {
             var dashboard = await _farmerService.GetDashboardAsync();
             RenderParcels(dashboard);
+            DiseaseRegisterButton.Text = dashboard.TreatingDiseaseCount > 0
+                ? $"🦠  Sổ bệnh hại  ·  {dashboard.TreatingDiseaseCount} đang điều trị"
+                : "🦠  Sổ bệnh hại";
             GardenLabel.Text = string.IsNullOrWhiteSpace(dashboard.Location)
                 ? dashboard.GardenName
                 : $"{dashboard.GardenName} · {dashboard.Location}";
@@ -276,12 +301,10 @@ public sealed class DashboardPage : WorkspaceTabView
             AlertsLabel.Text = dashboard.UnacknowledgedAlertCount == 0
                 ? "Không có cảnh báo chưa xử lý"
                 : $"{dashboard.UnacknowledgedAlertCount} cảnh báo chưa xử lý";
-            var onlineDevices = dashboard.Devices.Count(device =>
-                string.Equals(device.Status, "Active", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(device.Status, "Online", StringComparison.OrdinalIgnoreCase));
-            DevicesSummaryLabel.Text = $"{onlineDevices}/{dashboard.Devices.Count} thiết bị đang hoạt động";
+            var onlineDevices = dashboard.Devices.Count(device => device.IsOnline);
+            DevicesSummaryLabel.Text = $"{onlineDevices}/{dashboard.Devices.Count} thiết bị trực tuyến";
             SystemHealthLabel.Text = $"{onlineDevices} / {dashboard.Devices.Count}";
-            StatusLabel.Text = $"{dashboard.Location ?? "Chưa có vị trí"} · Cập nhật lúc {DateTime.Now:t}";
+            StatusLabel.Text = $"Cập nhật lúc {DateTime.Now:t}";
         }
         catch (HttpRequestException)
         {
@@ -306,7 +329,7 @@ public sealed class DashboardPage : WorkspaceTabView
 
         if (parcels.Count == 0)
         {
-            ParcelsList.Children.Add(FarmerUi.Label("Chưa có phân khu canh tác nào trong vườn.", 13, FarmerUi.Muted));
+            ParcelsList.Children.Add(FarmerUi.Label("Bạn chưa được phân công quản lý lô nào trong vườn. Vui lòng liên hệ Quản lý vườn để được giao lô.", 13, FarmerUi.Muted));
             return;
         }
 
@@ -316,7 +339,7 @@ public sealed class DashboardPage : WorkspaceTabView
             var totalCount = parcel.TotalDevices > 0 ? parcel.TotalDevices : parcelDevices.Count;
             var onlineCount = parcel.OnlineDevices > 0
                 ? parcel.OnlineDevices
-                : parcelDevices.Count(device => device.LastReadingAt.HasValue && (DateTime.UtcNow - device.LastReadingAt.Value.ToUniversalTime()).TotalMinutes < 15);
+                : parcelDevices.Count(device => device.LastReadingAt.HasValue && (DateTime.UtcNow - TelemetryTimestamp.AsUtc(device.LastReadingAt.Value)).TotalMinutes < 15);
             var soilMoisture = parcel.AvgSoilMoisture ?? Average(parcelDevices.Select(device => device.SoilMoisture));
             var airTemperature = parcel.AvgAirTemp ?? Average(parcelDevices.Select(device => device.AirTemperature));
             var isIrrigating = parcel.IsIrrigating || parcelDevices.Any(device => device.IsIrrigating);
@@ -354,7 +377,7 @@ public sealed class DashboardPage : WorkspaceTabView
 
             var subtitle = FarmerUi.Label($"{onlineCount}/{totalCount} trạm  ·  {FormatArea(parcel.AreaSquareMeters)}", 12, FarmerUi.Muted);
             var measurements = FarmerUi.Label(
-                $"Ẩm đất: {FormatMetric(soilMoisture, "%")}   ·   Nhiệt độ: {FormatMetric(airTemperature, "°C")}",
+                $"💧 Ẩm đất: {FormatMetric(soilMoisture, "%")}   ·   🌡️ Nhiệt độ: {FormatMetric(airTemperature, "°C")}",
                 12, FarmerUi.Muted);
             var statusLabel = new Label
             {
@@ -387,13 +410,20 @@ public sealed class DashboardPage : WorkspaceTabView
             actionsRow.Add(status, 0, 0);
             actionsRow.Add(detailsButton, 2, 0);
 
+            var diseaseChips = new FlexLayout { Wrap = FlexWrap.Wrap, Direction = FlexDirection.Row, JustifyContent = FlexJustify.Start };
+            foreach (var disease in parcel.ActiveDiseases ?? [])
+                diseaseChips.Children.Add(ParcelChip($"Bệnh: {disease}", "#FEE2E2", "#B91C1C"));
+            if (parcel.HasDiseaseLock)
+                diseaseChips.Children.Add(ParcelChip("Khóa tưới", "#FEF3C7", "#92400E"));
+
             var parcelCard = FarmerUi.Card(new VerticalStackLayout
             {
                 Spacing = 8,
                 Children =
                 {
-                    new HorizontalStackLayout { Spacing = 9, Children = { FarmerUi.Label("⌗", 21, FarmerUi.Green, FontAttributes.Bold), nameLabel } },
+                    new HorizontalStackLayout { Spacing = 9, Children = { FarmerUi.Label("🌿", 19, FarmerUi.Green, FontAttributes.Bold), nameLabel } },
                     subtitle,
+                    diseaseChips,
                     measurements,
                     actionsRow
                 }
@@ -402,9 +432,19 @@ public sealed class DashboardPage : WorkspaceTabView
         }
     }
 
+    private static View ParcelChip(string text, string background, string foreground) => new Border
+    {
+        StrokeThickness = 0,
+        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 },
+        BackgroundColor = Color.FromArgb(background),
+        Padding = new Thickness(9, 4),
+        Margin = new Thickness(0, 0, 6, 0),
+        Content = new Label { Text = text, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(foreground) }
+    };
+
     private async Task ShowParcelDetailsAsync(FarmerParcelDetail parcel, int onlineCount, int totalCount, double? soilMoisture, double? airTemperature, bool isIrrigating)
     {
-        await WorkspaceDialogs.PushPageAsync(new FarmerPlotDetailsPage(parcel, onlineCount, totalCount, soilMoisture, airTemperature, isIrrigating));
+        await WorkspaceDialogs.PushPageAsync(new FarmerPlotDetailsPage(_farmerService, parcel, onlineCount, totalCount, soilMoisture, airTemperature, isIrrigating));
     }
 
     private static double? Average(IEnumerable<double?> values)

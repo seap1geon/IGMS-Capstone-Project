@@ -8,7 +8,32 @@ namespace IGMS.MobileApp.Services;
 
 public sealed class FarmerService(HttpClient httpClient, AuthService authService)
 {
+    public async Task<FarmerContext> GetContextAsync()
+    {
+        try
+        {
+            return await GetAsync<FarmerContext>("api/farmer/context");
+        }
+        catch (InvalidOperationException exception) when (
+            string.Equals(exception.Message, "Bạn không có quyền thực hiện thao tác này.", StringComparison.Ordinal))
+        {
+            // Older API deployments return 403 when a farmer has no garden.
+            return new FarmerContext { HasAssignedParcels = false };
+        }
+    }
     public Task<FarmerDashboard> GetDashboardAsync() => GetAsync<FarmerDashboard>("api/farmer/dashboard");
+    public Task<FarmerDiseaseBoard> GetDiseasesAsync(int? parcelId = null, string? status = null)
+    {
+        var query = new List<string>();
+        if (parcelId.HasValue) query.Add($"parcelId={parcelId.Value}");
+        if (!string.IsNullOrWhiteSpace(status)) query.Add($"status={Uri.EscapeDataString(status)}");
+        var path = query.Count == 0 ? "api/farmer/diseases" : $"api/farmer/diseases?{string.Join("&", query)}";
+        return GetAsync<FarmerDiseaseBoard>(path);
+    }
+    public Task<FarmerDiseaseActionResponse> CreateParcelDiseaseAsync(int parcelId, CreateFarmerDiseaseRequest request) =>
+        SendAndReadAsync<FarmerDiseaseActionResponse>(HttpMethod.Post, $"api/farmer/parcels/{parcelId}/diseases", request);
+    public Task<FarmerDiseaseActionResponse> ResolveParcelDiseaseAsync(int parcelId, long id, ResolveFarmerDiseaseRequest request) =>
+        SendAndReadAsync<FarmerDiseaseActionResponse>(HttpMethod.Post, $"api/farmer/parcels/{parcelId}/diseases/{id}/resolve", request);
     public async Task<IReadOnlyList<FarmerAlert>> GetAlertsAsync(bool? acknowledged = null, int pageSize = 50)
     {
         var alerts = new List<FarmerAlert>();
@@ -35,6 +60,9 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
 
     public Task AcknowledgeAlertAsync(long id, bool unresolve = false) => SendAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve.ToString().ToLowerInvariant()}");
     public Task SendIrrigationCommandAsync(IrrigationRequest request) => SendAsync(HttpMethod.Post, "api/farmer/irrigation", request);
+    public Task UpdateLightThresholdAsync(string deviceCode, double low, double high, bool autoEnabled) =>
+        SendAsync(HttpMethod.Post, "api/farmer/config/light-threshold",
+            new { deviceId = deviceCode, lowThreshold = low, highThreshold = high, isAutoLightEnabled = autoEnabled });
     public Task CreateJournalAsync(JournalRequest request) => SendAsync(HttpMethod.Post, "api/farmer/journals", request);
     public Task UpdateJournalAsync(long id, JournalRequest request) => SendAsync(HttpMethod.Put, $"api/farmer/journals/{id}", request);
     public Task DeleteJournalAsync(long id) => SendAsync(HttpMethod.Delete, $"api/farmer/journals/{id}");
@@ -102,9 +130,12 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
 
     private async Task<bool> RetryWithRefreshAsync(HttpResponseMessage response)
     {
-        response.Dispose();
         var token = await authService.RefreshAccessTokenAsync();
-        return !string.IsNullOrWhiteSpace(token);
+        // Làm mới thất bại thì phiên đã bị xóa: báo rõ cần đăng nhập lại, không đọc tiếp phản hồi 401.
+        if (string.IsNullOrWhiteSpace(token))
+            throw new InvalidOperationException("Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.");
+        response.Dispose();
+        return true;
     }
 
     private async Task<HttpRequestMessage> CreateRequestAsync(HttpMethod method, string path)
@@ -198,7 +229,10 @@ public sealed class FarmerService(HttpClient httpClient, AuthService authService
             if (root.TryGetProperty("title", out var titleProp) && titleProp.ValueKind == JsonValueKind.String)
             {
                 var title = titleProp.GetString();
-                if (!string.IsNullOrWhiteSpace(title) && !title.Contains("validation errors occurred", StringComparison.OrdinalIgnoreCase))
+                // Bỏ qua tiêu đề mặc định tiếng Anh của ProblemDetails ("Not Found", "Bad Request"...) để dùng thông báo tiếng Việt bên dưới.
+                using var standard = new HttpResponseMessage(status);
+                if (!string.IsNullOrWhiteSpace(title) && !title.Contains("validation errors occurred", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(title, standard.ReasonPhrase, StringComparison.OrdinalIgnoreCase))
                     return title;
             }
         }

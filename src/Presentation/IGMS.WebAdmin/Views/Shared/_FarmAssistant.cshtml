@@ -25,18 +25,24 @@
             <header class="farm-assistant-header">
                 <span class="farm-assistant-header-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
                 <h2 id="farm-assistant-title">Trợ lý IGMS</h2>
-                <button type="button" aria-label="Phóng rộng" aria-pressed="false" data-expand>⤢</button>
-                <button type="button" aria-label="Thu gọn" data-collapse>−</button>
+                <button type="button" aria-label="Phóng rộng" title="Phóng rộng" aria-pressed="false" data-expand>
+                    <i class="bi bi-arrows-angle-expand" aria-hidden="true" data-expand-icon></i>
+                </button>
+                <button type="button" aria-label="Thu nhỏ trợ lý" title="Thu nhỏ trợ lý" data-collapse>
+                    <i class="bi bi-dash-lg" aria-hidden="true"></i>
+                </button>
             </header>
             <form class="farm-assistant-form">
                 @Html.AntiForgeryToken()
                 <div class="farm-assistant-scope">
                     <label for="farm-assistant-parcel">Khu canh tác</label>
-                    <select id="farm-assistant-parcel" class="form-select form-select-sm" name="parcel" data-native-select="true" disabled></select>
+                    <select id="farm-assistant-parcel" class="form-select form-select-sm igms-choices" name="parcel"
+                            data-native-select="true" data-search-placeholder="Tìm tên lô, mã lô hoặc vườn..." disabled></select>
                     <details class="farm-assistant-alert-picker">
                         <summary>Cảnh báo</summary>
                         <label class="visually-hidden" for="farm-assistant-alert">Cảnh báo khí hậu</label>
-                        <select id="farm-assistant-alert" class="form-select form-select-sm" name="alert" data-native-select="true" disabled></select>
+                        <select id="farm-assistant-alert" class="form-select form-select-sm igms-choices" name="alert"
+                                data-native-select="true" data-search-placeholder="Tìm nhanh cảnh báo..." disabled></select>
                     </details>
                     <p data-context></p>
                 </div>

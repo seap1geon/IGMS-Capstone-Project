@@ -128,7 +128,8 @@ public sealed class IrrigationCommandService(IGMSDbContext db, IMqttService mqtt
             var switchMode = MonitoringRules.NormalizeSwitchMode(device.HardwareSwitchMode);
             var isTelemetryOnline = device.HardwareStateUpdatedAt.HasValue
                 && (now - DateTime.SpecifyKind(device.HardwareStateUpdatedAt.Value, DateTimeKind.Utc)) <= MonitoringRules.OnlineWindow;
-            if (isTelemetryOnline && switchMode == "OFF")
+            // Lệnh OFF luôn được phép (an toàn, dùng cho dừng khẩn cấp); công tắc TẮT/THỦ CÔNG chỉ chặn lệnh ON từ xa.
+            if (isTelemetryOnline && input.Action == "ON" && switchMode == "OFF")
                 return new IrrigationResult(409, "Công tắc tủ điện đang ở nấc TẮT — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.");
             if (isTelemetryOnline && input.Action == "ON" && switchMode == "MANUAL")
                 return new IrrigationResult(409, "Công tắc tủ điện đang ở nấc THỦ CÔNG — hãy chuyển sang TỰ ĐỘNG để điều khiển từ xa.");

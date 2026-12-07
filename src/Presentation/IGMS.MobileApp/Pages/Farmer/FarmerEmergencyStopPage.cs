@@ -14,7 +14,7 @@ public sealed class FarmerEmergencyStopPage : FarmerSubPage
     private bool _isSending;
 
     public FarmerEmergencyStopPage(FarmerService farmerService, IReadOnlyList<FarmerDevice> devices, Func<Task> onUpdated)
-        : base("Tắt tưới khẩn cấp", "Gửi yêu cầu dừng đến thiết bị đang tưới")
+        : base("Tắt tưới khẩn cấp", "Gửi yêu cầu dừng đến thiết bị đang tưới", "🛑")
     {
         _farmerService = farmerService;
         _devices = devices;
@@ -105,21 +105,24 @@ public sealed class FarmerEmergencyStopPage : FarmerSubPage
         _feedback.Text = "Đang gửi lệnh dừng...";
         var succeeded = 0;
         var failed = 0;
-        foreach (var device in _devices)
+        await WorkspaceDialogs.RunWithLoadingAsync("Đang gửi lệnh dừng khẩn cấp…", async () =>
         {
-            try
+            foreach (var device in _devices)
             {
-                await _farmerService.SendIrrigationCommandAsync(new IrrigationRequest(device.DeviceCode, 1, "OFF", 1));
-                device.IsIrrigating = false;
-                device.RemainingDurationSec = 0;
-                succeeded++;
+                try
+                {
+                    await _farmerService.SendIrrigationCommandAsync(new IrrigationRequest(device.DeviceCode, 1, "OFF", 1));
+                    device.IsIrrigating = false;
+                    device.RemainingDurationSec = 0;
+                    succeeded++;
+                }
+                catch
+                {
+                    failed++;
+                }
             }
-            catch
-            {
-                failed++;
-            }
-        }
-        await _onUpdated();
+            await _onUpdated();
+        });
         _feedback.Text = $"Đã gửi thành công {succeeded}/{_devices.Count} yêu cầu dừng. Thất bại: {failed}. Kiểm tra trạng thái thiết bị để xác nhận.";
         _feedback.TextColor = failed == 0 ? FarmerUi.GreenDark : Color.FromArgb("#A04B00");
         _confirmation.IsVisible = false;

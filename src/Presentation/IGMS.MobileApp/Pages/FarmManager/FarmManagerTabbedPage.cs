@@ -21,10 +21,10 @@ public class FarmManagerTabbedPage : RoleTabbedPage
         UnselectedTabColor = Color.FromArgb("#81C784");
 
         _gardens = new FarmGardensPage(management);
-        _parcels = new FarmParcelsPage(management);
-        _devices = new FarmDevicesPage(management);
+        _parcels = new FarmParcelsPage(management, FarmManagerApi.Resolve(authService));
+        _devices = new FarmDevicesPage(management, FarmManagerApi.Resolve(authService), telemetryHub);
         _telemetry = new FarmTelemetryPage(management, telemetryHub);
-        _irrigation = new FarmIrrigationPage(FarmManagerApi.Resolve(authService));
+        _irrigation = new FarmIrrigationPage(FarmManagerApi.Resolve(authService), telemetryHub);
 
         Children.Add(new ContentPage { Title = "Vườn Sâm", IconImageSource = CreateTabIcon("🌿"), Content = _gardens });
         Children.Add(new ContentPage { Title = "Lô Sâm", IconImageSource = CreateTabIcon("🌱"), Content = _parcels });

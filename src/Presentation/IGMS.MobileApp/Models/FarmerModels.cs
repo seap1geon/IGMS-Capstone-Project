@@ -2,6 +2,16 @@ using IGMS.MobileApp.Services;
 
 namespace IGMS.MobileApp.Models;
 
+public sealed class FarmerContext
+{
+    public string UserName { get; set; } = string.Empty;
+    public string UserRole { get; set; } = string.Empty;
+    public string? GardenName { get; set; }
+    public string? GardenLocation { get; set; }
+    public double? GardenElevation { get; set; }
+    public bool HasAssignedParcels { get; set; } = true;
+}
+
 public sealed class FarmerDashboard
 {
     public string GardenName { get; set; } = "Vườn chưa được gán";
@@ -12,6 +22,7 @@ public sealed class FarmerDashboard
     public string? LatestCommandStatus { get; set; }
     public string? LatestCommandAction { get; set; }
     public int UnacknowledgedAlertCount { get; set; }
+    public int TreatingDiseaseCount { get; set; }
     public List<FarmerDevice> Devices { get; set; } = [];
     public List<FarmerParcelDetail> Parcels { get; set; } = [];
 }
@@ -32,7 +43,56 @@ public sealed class FarmerParcelDetail
     public int TotalDevices { get; set; }
     public int OnlineDevices { get; set; }
     public bool IsIrrigating { get; set; }
+    public List<string> ActiveDiseases { get; set; } = [];
+    public int TreatingDiseaseCount { get; set; }
+    public bool HasDiseaseLock { get; set; }
 }
+
+public sealed record FarmerDiseaseOption(string Code, string Name, bool AffectsRoot);
+public sealed record FarmerDiseaseSeverityOption(string Code, string Name);
+public sealed record FarmerDiseaseParcel(
+    int Id,
+    string Name,
+    bool HasActiveAutoIrrigation,
+    bool HasDiseaseLock,
+    string IrrigationMode,
+    int TreatingCount,
+    int TreatingRootCount);
+public sealed record FarmerDiseaseRecord(
+    long Id,
+    int ParcelId,
+    string ParcelName,
+    string DiseaseCode,
+    string DiseaseName,
+    bool AffectsRoot,
+    DateTime DetectedOn,
+    int? AffectedPlants,
+    string Severity,
+    string SeverityLabel,
+    string? Measures,
+    string Status,
+    string RecordedByUserId,
+    string RecordedByName,
+    DateTime CreatedAt,
+    DateTime? ResolvedAt,
+    string? ResolvedByUserId,
+    string? ResolvedByName,
+    string? ResolutionNote);
+public sealed record FarmerDiseaseBoard(
+    List<FarmerDiseaseParcel> Parcels,
+    List<FarmerDiseaseRecord> Records,
+    List<FarmerDiseaseOption> Diseases,
+    List<FarmerDiseaseSeverityOption> Severities,
+    string TodayVietnam);
+public sealed record CreateFarmerDiseaseRequest(
+    string DiseaseCode,
+    DateTime DetectedOn,
+    int? AffectedPlants,
+    string Severity,
+    string? Measures,
+    string? IrrigationAction);
+public sealed record ResolveFarmerDiseaseRequest(string? Note, bool? ResumeAuto);
+public sealed record FarmerDiseaseActionResponse(long? Id, string Message);
 
 public sealed class FarmerDevice : System.ComponentModel.INotifyPropertyChanged, IThemeAware
 {
@@ -50,6 +110,10 @@ public sealed class FarmerDevice : System.ComponentModel.INotifyPropertyChanged,
     private string? _parcelName;
     private bool _isIrrigating;
     private int _remainingDurationSec;
+    private string _switchMode = "AUTO";
+    private string _lightStatus = "OFF";
+    private string _diseaseWarningText = string.Empty;
+    private bool _hasDiseaseWarning;
 
     public string DeviceCode { get => _deviceCode; set => SetField(ref _deviceCode, value); }
     public string? DeviceType { get => _deviceType; set => SetField(ref _deviceType, value); }
@@ -63,9 +127,17 @@ public sealed class FarmerDevice : System.ComponentModel.INotifyPropertyChanged,
     public int? RssiDbm { get => _rssiDbm; set => SetField(ref _rssiDbm, value); }
     public int? ParcelId { get => _parcelId; set => SetField(ref _parcelId, value); }
     public string? ParcelName { get => _parcelName; set { if (SetField(ref _parcelName, value)) RaisePropertyChanged(nameof(ParcelDisplayName)); } }
+    public string? GardenName { get; set; }
     public bool IsIrrigating { get => _isIrrigating; set { if (SetField(ref _isIrrigating, value)) RaiseIrrigationProperties(); } }
     public int RemainingDurationSec { get => _remainingDurationSec; set { if (SetField(ref _remainingDurationSec, Math.Max(0, value))) RaisePropertyChanged(nameof(IrrigationStatusText)); } }
-    public bool IsOnline => LastReadingAt.HasValue && (DateTime.UtcNow - LastReadingAt.Value.ToUniversalTime()) <= TimeSpan.FromMinutes(15);
+    public string SwitchMode { get => _switchMode; set => SetField(ref _switchMode, value ?? "AUTO"); }
+    public string LightStatus { get => _lightStatus; set => SetField(ref _lightStatus, value ?? "OFF"); }
+    public double LightThresholdLow { get; set; } = 200;
+    public double LightThresholdHigh { get; set; } = 500;
+    public bool IsAutoLightEnabled { get; set; } = true;
+    public string DiseaseWarningText { get => _diseaseWarningText; set => SetField(ref _diseaseWarningText, value); }
+    public bool HasDiseaseWarning { get => _hasDiseaseWarning; set => SetField(ref _hasDiseaseWarning, value); }
+    public bool IsOnline => LastReadingAt.HasValue && (DateTime.UtcNow - TelemetryTimestamp.AsUtc(LastReadingAt.Value)) <= TimeSpan.FromMinutes(15);
     public string DeviceStatusText => IsOnline ? "Trực tuyến" : "Mất kết nối";
     public Microsoft.Maui.Graphics.Color DeviceStatusColor => MobileThemeStyler.IsDarkMode
         ? IsOnline ? Microsoft.Maui.Graphics.Color.FromArgb("#A5D6A7") : Microsoft.Maui.Graphics.Color.FromArgb("#F28B82")
@@ -209,7 +281,8 @@ public sealed class FarmerJournal
     public string ActivityType { get; set; } = string.Empty;
     public string? Notes { get; set; }
     public string? PhotoUrl { get; set; }
+    public int? ParcelId { get; set; }
 }
 
 public sealed record IrrigationRequest(string DeviceId, int RelayId, string Action, int DurationSec);
-public sealed record JournalRequest(DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl);
+public sealed record JournalRequest(DateTime EntryDate, string ActivityType, string? Notes, string? PhotoUrl, int? ParcelId = null);

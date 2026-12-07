@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Domain.Entities;
+using IGMS.Domain.Ginseng;
 using IGMS.Persistence;
 using IGMS.WebApi.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -31,8 +32,8 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
 
     [HttpGet("parcels")]
     public Task<List<FarmAssistantParcel>> Parcels(CancellationToken ct) =>
-        VisibleParcels().OrderBy(p => p.Name).ThenBy(p => p.Id)
-            .Select(p => new FarmAssistantParcel(p.Id, p.Name)).ToListAsync(ct);
+        VisibleParcels().OrderBy(p => p.Garden.Name).ThenBy(p => p.Name).ThenBy(p => p.Id)
+            .Select(p => new FarmAssistantParcel(p.Id, p.Name, p.Garden.Name)).ToListAsync(ct);
 
     [HttpPost("ask")]
     [EnableRateLimiting("FarmAssistant")]
@@ -54,8 +55,11 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
 
         var question = Normalize(request.Question);
         var geminiChat = chat && narrator.UsesGemini;
-        if (string.IsNullOrWhiteSpace(question) || (chat && !geminiChat && IsUnsupportedCommand(question)))
+        if (string.IsNullOrWhiteSpace(question) ||
+            (chat && (request.IrrigationDeviceId.HasValue || !geminiChat) && IsUnsupportedCommand(question)))
             return UnsupportedQuestion();
+        if (chat && request.IrrigationDeviceId is int irrigationDeviceId)
+            return await IrrigationAdviceAsync(request, irrigationDeviceId, parcel.Id, parcel.Name, parcel.GardenId, ct);
         var previous = chat && ValidWindow(request.Context?.From, request.Context?.To, DateTimeOffset.UtcNow)
             ? request.Context : null;
         var intent = ResolveIntent(question);
@@ -263,6 +267,107 @@ public sealed class FarmAssistantController(IGMSDbContext db, FarmAssistantNarra
         OkObjectResult ScopeReply(string mode, string text) =>
             Ok(new FarmAssistantChatReply(parcel.Id, parcel.Name, mode, text, [], null, previous));
     }
+
+    private async Task<IActionResult> IrrigationAdviceAsync(FarmAssistantQuestion request, int deviceId,
+        int parcelId, string parcelName, int gardenId, CancellationToken ct)
+    {
+        var device = await db.Devices.AsNoTracking()
+            .Where(item => !item.IsDeleted && item.Id == deviceId && item.GardenId == gardenId &&
+                item.ParcelId == parcelId && item.Status == "Active" &&
+                (item.DeviceType == null || item.DeviceType != "Actuator"))
+            .Select(item => new
+            {
+                item.Id, item.DeviceCode, item.IrrigationRuleId,
+                ParcelType = item.Parcel!.ParcelType,
+                PlantedOn = item.Parcel!.PlantedOn
+            }).SingleOrDefaultAsync(ct);
+        if (device is null) return NotFound();
+
+        var rule = device.IrrigationRuleId is int ruleId
+            ? await db.IrrigationRules.AsNoTracking().Where(item => !item.IsDeleted && item.Id == ruleId)
+                .Select(item => new IrrigationRuleFacts(item.Id, item.OwnerUserId, item.RuleName, item.GrowthStage,
+                    item.SensorMetric, item.IsEnabled, item.DryThreshold, item.WetThreshold)).SingleOrDefaultAsync(ct)
+            : null;
+        var now = DateTime.UtcNow;
+        if (rule?.GrowthStage is not null)
+        {
+            var diseaseCodes = await db.ParcelDiseaseRecords.AsNoTracking()
+                .Where(item => !item.IsDeleted && item.ParcelId == parcelId && item.Status == "Treating")
+                .Select(item => item.DiseaseCode).ToListAsync(ct);
+            var stage = GinsengGrowthStages.Resolve(device.ParcelType ?? GinsengParcelTypes.Main, device.PlantedOn,
+                diseaseCodes.Any(GinsengDiseases.IsRootDisease), now.AddHours(7));
+            rule = await db.IrrigationRules.AsNoTracking().Where(item => !item.IsDeleted &&
+                    item.OwnerUserId == rule.OwnerUserId && item.GrowthStage == stage)
+                .OrderBy(item => item.Id)
+                .Select(item => new IrrigationRuleFacts(item.Id, item.OwnerUserId, item.RuleName, item.GrowthStage,
+                    item.SensorMetric, item.IsEnabled, item.DryThreshold, item.WetThreshold)).FirstOrDefaultAsync(ct);
+        }
+
+        var holdReasons = await db.IrrigationHolds.AsNoTracking().Where(item => item.DeviceId == deviceId && item.EndedAt == null)
+            .OrderBy(item => item.StartedAt).Select(item => item.Reason).ToListAsync(ct);
+        var holdReason = string.Join("; ", holdReasons.Where(item => !string.IsNullOrWhiteSpace(item)).Distinct());
+        var sample = await db.TelemetryLogs.AsNoTracking().Where(item => !item.IsDeleted &&
+                item.GardenId == gardenId && item.ParcelId == parcelId && item.DeviceId == device.DeviceCode &&
+                (item.DataSource == "Device" || item.DataSource == "Simulator") && item.Timestamp <= now &&
+                item.Timestamp >= now.AddDays(-7))
+            .OrderByDescending(item => item.Timestamp).ThenByDescending(item => item.Id)
+            .Select(item => new { item.Timestamp, item.SoilMoisture, item.DataSource }).FirstOrDefaultAsync(ct);
+        var status = IrrigationAdvicePolicy.Evaluate(rule is not null, rule?.IsEnabled == true,
+            string.IsNullOrWhiteSpace(holdReason) ? null : holdReason,
+            sample?.SoilMoisture, sample?.Timestamp, rule?.DryThreshold, rule?.WetThreshold,
+            now, TimeSpan.FromSeconds(120), rule?.SensorMetric);
+        var statusLabel = IrrigationStatusLabel(status);
+        var evidence = new List<string>
+        {
+            $"Trạng thái đánh giá hiện tại: {statusLabel}.",
+            rule is null ? "Không tìm thấy quy tắc tưới phù hợp đang gắn cho thiết bị." :
+                $"Quy tắc: {rule.RuleName}; {(rule.IsEnabled ? "đang bật" : "đang tắt")}; chỉ số {rule.SensorMetric}; ngưỡng cân nhắc {rule.DryThreshold:0.#}% và ngưỡng đủ ẩm {rule.WetThreshold:0.#}%.",
+            sample is null ? "Không có số đo độ ẩm đất hợp lệ trong 7 ngày gần nhất." :
+                $"Số đo độ ẩm đất mới nhất: {sample.SoilMoisture:0.#}% lúc {sample.Timestamp.AddHours(7):HH:mm dd/MM/yyyy} (UTC+7), nguồn {(sample.DataSource == "Simulator" ? "mô phỏng" : "thiết bị")}; {(now - sample.Timestamp > TimeSpan.FromSeconds(120) ? "đã cũ quá 2 phút" : "còn mới trong 2 phút")}."
+        };
+        if (!string.IsNullOrWhiteSpace(holdReason)) evidence.Add("Đang khóa tưới: " + holdReason + ".");
+        if (rule is not null) evidence.Add($"Lô: {parcelName}; thiết bị: {device.DeviceCode}.");
+
+        var message = status switch
+        {
+            IrrigationAdviceStatus.Held => "Thiết bị đang bị khóa tưới. Không nên tưới trong khi khóa còn hiệu lực.",
+            IrrigationAdviceStatus.ConsiderIrrigation => "Số đo mới nhất thấp hơn ngưỡng khô đã cấu hình; quản lý có thể cân nhắc kiểm tra thực tế tại vườn.",
+            IrrigationAdviceStatus.Monitor => "Số đo mới nhất nằm giữa hai ngưỡng; tiếp tục theo dõi và kiểm tra tại vườn.",
+            IrrigationAdviceStatus.SoilMoist => "Số đo đã đạt ngưỡng đủ ẩm; không khuyến nghị tưới thêm theo quy tắc hiện tại.",
+            _ => "Chưa đủ điều kiện dữ liệu để đưa ra khuyến nghị tưới đáng tin cậy."
+        };
+        var generated = await narrator.ConverseAsync(request.Question!.Trim(), request.History, parcelName, evidence, ct,
+            irrigationAdvice: true);
+        if (!await VisibleParcels().AnyAsync(item => item.Id == parcelId, ct)) return NotFound();
+        if (generated.Value is not null)
+        {
+            message = generated.Value;
+        }
+        var reply = new FarmAssistantChatReply(parcelId, parcelName,
+            generated.Value is null ? "fallback" : "ai", message, evidence, null,
+            new("advice", now.AddMinutes(-1), now), null, "Dữ liệu thiết bị, quy tắc tưới và trạng thái khóa do IGMS xác minh");
+        return Ok(reply);
+    }
+
+    private static string IrrigationStatusLabel(IrrigationAdviceStatus status) => status switch
+    {
+        IrrigationAdviceStatus.Held => "Đang khóa tưới",
+        IrrigationAdviceStatus.NoRule => "Chưa có quy tắc",
+        IrrigationAdviceStatus.UnsupportedMetric => "Quy tắc không đo độ ẩm đất",
+        IrrigationAdviceStatus.RuleDisabled => "Quy tắc đang tắt",
+        IrrigationAdviceStatus.NoData => "Chưa có số đo",
+        IrrigationAdviceStatus.InvalidReading => "Số đo không hợp lệ",
+        IrrigationAdviceStatus.FutureReading => "Thời điểm đo không hợp lệ",
+        IrrigationAdviceStatus.StaleReading => "Số đo đã cũ",
+        IrrigationAdviceStatus.InvalidThresholds => "Ngưỡng chưa hợp lệ",
+        IrrigationAdviceStatus.ConsiderIrrigation => "Cân nhắc tưới",
+        IrrigationAdviceStatus.Monitor => "Tiếp tục theo dõi",
+        IrrigationAdviceStatus.SoilMoist => "Đất đang đủ ẩm",
+        _ => "Chưa thể đánh giá"
+    };
+
+    private sealed record IrrigationRuleFacts(int Id, string OwnerUserId, string RuleName, string? GrowthStage,
+        string SensorMetric, bool IsEnabled, double DryThreshold, double WetThreshold);
 
     private static bool HasParcelContext(string? question) => question is not null &&
         (question.Contains("lô này", StringComparison.OrdinalIgnoreCase) ||

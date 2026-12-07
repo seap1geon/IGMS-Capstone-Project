@@ -82,6 +82,7 @@
     const state = {
         term: "",
         garden: "",          // "" = tất cả vườn
+        parcel: "",          // "" = tất cả lô trong vườn đang chọn
         status: "all",
         view: storage.get(VIEW_KEY) === "table" ? "table" : "grid",
         gardenPages: new Map(gardens.map(section => [section, { page: 1 }])),
@@ -178,17 +179,7 @@
         syncRow(card);
     }
 
-    /* ---------- Ô chọn vườn có tìm kiếm ---------- */
-    const combo = filterBar?.querySelector("[data-mn-combo]");
-    const comboInput = combo?.querySelector("[data-mn-combo-input]");
-    const comboMenu = combo?.querySelector("[data-mn-combo-menu]");
-    const comboIcon = combo?.querySelector("[data-mn-combo-icon]");
-    const gardenOptions = [...new Map(cards.map(card => [card.dataset.gardenId, card.dataset.gardenName])).entries()]
-        .map(([id, name]) => ({ id, name, count: cards.filter(card => card.dataset.gardenId === id).length }))
-        .sort((a, b) => a.name.localeCompare(b.name, "vi"));
-    let comboItems = [];
-    let comboIndex = -1;
-
+    /* ---------- Ô chọn có tìm kiếm dùng chung cho Vườn và Lô theo vườn ---------- */
     const escapeHtml = text => text.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
     function highlight(name, term) {
         if (!term) return escapeHtml(name);
@@ -199,80 +190,226 @@
         const clean = name.replace(/\s+/g, " ").trim();
         return `${escapeHtml(clean.slice(0, at))}<b>${escapeHtml(clean.slice(at, at + term.length))}</b>${escapeHtml(clean.slice(at + term.length))}`;
     }
-    function renderCombo() {
-        if (!comboMenu) return;
-        const term = fold(comboInput.value);
-        const matched = gardenOptions.filter(option => !term || fold(option.name).includes(term));
-        comboItems = [{ id: "", name: "Tất cả vườn", count: cards.length, all: true }, ...matched];
-        comboIndex = Math.max(0, comboItems.findIndex(item => item.id === state.garden));
-        comboMenu.innerHTML = comboItems.map((item, index) => `
-            <div class="mn-combo-item${index === comboIndex ? " is-hl" : ""}${item.id === state.garden ? " is-selected" : ""}" role="option"
-                 id="mnGardenOpt${index}" data-index="${index}" aria-selected="${item.id === state.garden}">
-                <i class="bi ${item.all ? "bi-grid-3x3-gap" : "bi-tree"}" aria-hidden="true"></i>
-                <span class="mn-combo-name">${item.all ? "Tất cả vườn" : highlight(item.name, term)}</span>
-                <span class="mn-combo-n">${item.count}</span>
-            </div>`).join("") +
-            (matched.length === 0 ? '<div class="mn-combo-hint">Không có vườn khớp từ khóa</div>'
-                : term ? `<div class="mn-combo-hint">${matched.length} vườn khớp · không phân biệt hoa thường, có/không dấu</div>` : "");
-        comboInput.setAttribute("aria-activedescendant", comboIndex >= 0 ? `mnGardenOpt${comboIndex}` : "");
-    }
-    function openCombo() {
-        if (!comboMenu) return;
-        comboMenu.classList.remove("d-none");
-        combo.classList.add("is-open");
-        comboInput.setAttribute("aria-expanded", "true");
-        if (comboIcon) comboIcon.className = "bi bi-search";
-        renderCombo();
-    }
-    function closeCombo() {
-        if (!comboMenu) return;
-        comboMenu.classList.add("d-none");
-        combo.classList.remove("is-open");
-        comboInput.setAttribute("aria-expanded", "false");
-        if (comboIcon) comboIcon.className = "bi bi-tree";
-        const selected = gardenOptions.find(option => option.id === state.garden);
-        comboInput.value = selected ? selected.name : "";
-    }
-    function pickGarden(index) {
-        const item = comboItems[index];
-        if (!item) return;
-        state.garden = item.id;
-        combo.classList.toggle("has-value", item.id !== "");
-        closeCombo();
-        comboInput.blur();
-        resetPages();
-        render();
-    }
-    if (combo) {
-        comboInput.addEventListener("focus", () => { comboInput.select(); openCombo(); });
-        comboInput.addEventListener("input", () => { if (!combo.classList.contains("is-open")) openCombo(); else renderCombo(); });
-        comboInput.addEventListener("keydown", event => {
+
+    function createSearchCombo(comboEl, config) {
+        if (!comboEl) return null;
+        const input = comboEl.querySelector("[data-mn-combo-input]");
+        const menu = comboEl.querySelector("[data-mn-combo-menu]");
+        const icon = comboEl.querySelector("[data-mn-combo-icon]");
+        let items = [];
+        let activeIndex = -1;
+
+        function renderMenu() {
+            if (!menu) return;
+            const term = fold(input.value);
+            const options = config.getOptions();
+            const matched = options.filter(option => !term || fold(option.name).includes(term));
+            const currentVal = config.getValue();
+            items = [{ id: "", name: config.allLabel, count: config.getAllCount(), all: true }, ...matched];
+            activeIndex = Math.max(0, items.findIndex(item => item.id === currentVal));
+
+            const hint = options.length === 0
+                ? `<div class="mn-combo-hint">${escapeHtml(config.noDataHint || config.emptyHint)}</div>`
+                : matched.length === 0
+                    ? `<div class="mn-combo-hint">${escapeHtml(config.emptyHint)}</div>`
+                    : term
+                        ? `<div class="mn-combo-hint">${matched.length} ${config.unitLabel} khớp · không phân biệt hoa thường, có/không dấu</div>`
+                        : "";
+
+            menu.innerHTML = items.map((item, index) => `
+                <div class="mn-combo-item${index === activeIndex ? " is-hl" : ""}${item.id === currentVal ? " is-selected" : ""}" role="option"
+                     id="${config.optionIdPrefix}${index}" data-index="${index}" aria-selected="${item.id === currentVal}">
+                    <i class="bi ${item.all ? "bi-grid-3x3-gap" : config.iconClass}" aria-hidden="true"></i>
+                    <span class="mn-combo-name">${item.all ? escapeHtml(config.allLabel) : highlight(item.name, term)}</span>
+                    <span class="mn-combo-n">${item.count}</span>
+                </div>`).join("") + hint;
+            input.setAttribute("aria-activedescendant", activeIndex >= 0 ? `${config.optionIdPrefix}${activeIndex}` : "");
+        }
+
+        function open() {
+            if (!menu) return;
+            menu.classList.remove("d-none");
+            comboEl.classList.add("is-open");
+            input.setAttribute("aria-expanded", "true");
+            if (icon) icon.className = "bi bi-search";
+            renderMenu();
+        }
+
+        function syncDisplay() {
+            const currentVal = config.getValue();
+            const selected = config.getOptions().find(option => option.id === currentVal);
+            comboEl.classList.toggle("has-value", Boolean(currentVal));
+            if (input) input.value = selected ? selected.name : "";
+        }
+
+        function close() {
+            if (!menu) return;
+            menu.classList.add("d-none");
+            comboEl.classList.remove("is-open");
+            input.setAttribute("aria-expanded", "false");
+            if (icon) icon.className = `bi ${config.iconClass}`;
+            syncDisplay();
+        }
+
+        function pick(index) {
+            const item = items[index];
+            if (!item) return;
+            config.onPick(item);
+            close();
+            input.blur();
+        }
+
+        input.addEventListener("focus", () => { input.select(); open(); });
+        input.addEventListener("input", () => { if (!comboEl.classList.contains("is-open")) open(); else renderMenu(); });
+        input.addEventListener("keydown", event => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                 event.preventDefault();
-                if (!combo.classList.contains("is-open")) openCombo();
-                comboIndex = Math.min(comboItems.length - 1, Math.max(0, comboIndex + (event.key === "ArrowDown" ? 1 : -1)));
-                comboMenu.querySelectorAll(".mn-combo-item").forEach((el, index) => el.classList.toggle("is-hl", index === comboIndex));
-                comboMenu.querySelector(".mn-combo-item.is-hl")?.scrollIntoView({ block: "nearest" });
-                comboInput.setAttribute("aria-activedescendant", `mnGardenOpt${comboIndex}`);
+                if (!comboEl.classList.contains("is-open")) open();
+                activeIndex = Math.min(items.length - 1, Math.max(0, activeIndex + (event.key === "ArrowDown" ? 1 : -1)));
+                menu.querySelectorAll(".mn-combo-item").forEach((el, index) => el.classList.toggle("is-hl", index === activeIndex));
+                menu.querySelector(".mn-combo-item.is-hl")?.scrollIntoView({ block: "nearest" });
+                input.setAttribute("aria-activedescendant", `${config.optionIdPrefix}${activeIndex}`);
             } else if (event.key === "Enter") {
                 event.preventDefault();
-                if (combo.classList.contains("is-open")) pickGarden(comboIndex);
+                if (comboEl.classList.contains("is-open")) pick(activeIndex);
             } else if (event.key === "Escape") {
-                closeCombo();
-                comboInput.blur();
+                close();
+                input.blur();
             }
         });
-        comboMenu.addEventListener("mousedown", event => event.preventDefault()); // giữ focus để chọn được
-        comboMenu.addEventListener("click", event => {
+        menu.addEventListener("mousedown", event => event.preventDefault()); // giữ focus để chọn được
+        menu.addEventListener("click", event => {
             const item = event.target.closest(".mn-combo-item");
-            if (item) pickGarden(Number(item.dataset.index));
+            if (item) pick(Number(item.dataset.index));
         });
-        combo.querySelector("[data-mn-combo-toggle]")?.addEventListener("click", () => {
-            if (combo.classList.contains("is-open")) { closeCombo(); comboInput.blur(); }
-            else comboInput.focus();
+        const toggleBtn = comboEl.querySelector("[data-mn-combo-toggle]");
+        toggleBtn?.addEventListener("click", () => {
+            if (input.disabled) return;
+            if (comboEl.classList.contains("is-open")) { close(); input.blur(); }
+            else input.focus();
         });
-        document.addEventListener("click", event => { if (!combo.contains(event.target)) closeCombo(); });
+        document.addEventListener("click", event => { if (!comboEl.contains(event.target)) close(); });
+
+        return {
+            close,
+            syncDisplay,
+            setPlaceholder(text) { if (input) input.placeholder = text; },
+            setVisible(visible) { comboEl.classList.toggle("d-none", !visible); },
+            setDisabled(disabled, title = "") {
+                if (disabled) close();
+                comboEl.classList.toggle("is-disabled", disabled);
+                if (input) input.disabled = disabled;
+                if (toggleBtn) toggleBtn.disabled = disabled;
+                if (title) comboEl.setAttribute("title", title);
+                else comboEl.removeAttribute("title");
+            }
+        };
     }
+
+    const ownedParcels = (() => {
+        try {
+            const raw = filterBar?.dataset.mnParcels;
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+        } catch {
+            return [];
+        }
+    })();
+
+    const gardenOptions = [...new Map(cards.map(card => [card.dataset.gardenId, card.dataset.gardenName])).entries()]
+        .map(([id, name]) => ({ id, name, count: cards.filter(card => card.dataset.gardenId === id).length }))
+        .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+
+    function getParcelOptionsForGarden(gardenId) {
+        if (!gardenId) return [];
+        const gardenCards = cards.filter(card => card.dataset.gardenId === gardenId);
+        const byId = new Map();
+        ownedParcels.forEach(p => {
+            if (String(p.gardenId) === gardenId && p.id) {
+                byId.set(String(p.id), String(p.name || `Lô #${p.id}`));
+            }
+        });
+        gardenCards.forEach(card => {
+            const pid = card.dataset.parcelId;
+            if (pid && !byId.has(pid)) {
+                byId.set(pid, card.dataset.parcelName || `Lô #${pid}`);
+            }
+        });
+        return [...byId.entries()]
+            .map(([id, name]) => ({ id, name, count: gardenCards.filter(card => card.dataset.parcelId === id).length }))
+            .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    }
+
+    function setActiveStatus(nextStatus) {
+        state.status = nextStatus;
+        statusButtons.forEach(other => other.classList.toggle("is-active", other.dataset.mnStatus === nextStatus));
+    }
+
+    const activeGardenForParcels = () => state.garden || (gardenOptions.length === 1 ? gardenOptions[0].id : "");
+
+    const parcelCombo = createSearchCombo(filterBar?.querySelector("[data-mn-parcel-combo]"), {
+        iconClass: "bi-bounding-box",
+        allLabel: "Tất cả lô",
+        optionIdPrefix: "mnParcelOpt",
+        emptyHint: "Không có lô khớp từ khóa",
+        noDataHint: "Vườn này chưa có lô canh tác nào",
+        unitLabel: "lô",
+        getOptions: () => getParcelOptionsForGarden(activeGardenForParcels()),
+        getAllCount: () => {
+            const gid = activeGardenForParcels();
+            return gid ? cards.filter(card => card.dataset.gardenId === gid).length : cards.length;
+        },
+        getValue: () => state.parcel,
+        onPick(item) {
+            state.parcel = item.id;
+            if (state.parcel && !state.garden && gardenOptions.length === 1) {
+                state.garden = gardenOptions[0].id;
+                gardenCombo?.syncDisplay();
+            }
+            if (state.parcel && state.status === "unassigned") {
+                setActiveStatus("all");
+            }
+            resetPages();
+            render();
+        }
+    });
+
+    function syncParcelFilterVisibility() {
+        const gid = activeGardenForParcels();
+        if (!gid) {
+            state.parcel = "";
+            parcelCombo?.setPlaceholder("Chọn vườn để lọc lô");
+            parcelCombo?.setDisabled(true, "Chọn một vườn trước để lọc theo lô");
+            parcelCombo?.syncDisplay();
+            return;
+        }
+        const parcelOptions = getParcelOptionsForGarden(gid);
+        if (state.parcel && !parcelOptions.some(option => option.id === state.parcel)) {
+            state.parcel = "";
+        }
+        parcelCombo?.setDisabled(false);
+        parcelCombo?.setPlaceholder(`Tất cả lô (${parcelOptions.length})`);
+        parcelCombo?.syncDisplay();
+    }
+
+    const gardenCombo = createSearchCombo(filterBar?.querySelector("[data-mn-combo]"), {
+        iconClass: "bi-tree",
+        allLabel: "Tất cả vườn",
+        optionIdPrefix: "mnGardenOpt",
+        emptyHint: "Không có vườn khớp từ khóa",
+        unitLabel: "vườn",
+        getOptions: () => gardenOptions,
+        getAllCount: () => cards.length,
+        getValue: () => state.garden,
+        onPick(item) {
+            const changed = state.garden !== item.id;
+            state.garden = item.id;
+            if (changed) state.parcel = "";
+            syncParcelFilterVisibility();
+            resetPages();
+            render();
+        }
+    });
 
     /* ---------- Lọc + phân trang ---------- */
     function resetPages() {
@@ -280,8 +417,11 @@
         state.gardensPage.page = 1;
         state.tablePage.page = 1;
     }
-    const cardMatches = card =>
+    const cardInScope = card =>
         (!state.garden || card.dataset.gardenId === state.garden) &&
+        (!state.parcel || card.dataset.parcelId === state.parcel);
+    const cardMatches = card =>
+        cardInScope(card) &&
         matchesStatus(card, state.status) &&
         (!state.term || searchText.get(card).includes(state.term));
 
@@ -306,7 +446,7 @@
     function updateCounts() {
         filterBar?.querySelectorAll("[data-mn-count]").forEach(badge => {
             const status = badge.dataset.mnCount;
-            const count = cards.filter(card => (!state.garden || card.dataset.gardenId === state.garden) && matchesStatus(card, status)).length;
+            const count = cards.filter(card => cardInScope(card) && matchesStatus(card, status)).length;
             if (badge.textContent !== String(count)) badge.textContent = count;
         });
     }
@@ -317,7 +457,7 @@
 
         // Dạng thẻ: mỗi vườn phân trang riêng; vườn không còn thẻ nào khớp thì ẩn.
         // Đang lọc / tìm thì mở sẵn các vườn khớp để thấy ngay thiết bị.
-        const filtering = !!state.term || state.status !== "all" || !!state.garden;
+        const filtering = !!state.term || state.status !== "all" || !!state.garden || !!state.parcel;
         const shownGardens = gardens.filter(section => {
             const sectionCards = [...section.querySelectorAll("article[data-node-card]")];
             const visible = sectionCards.filter(card => matched.has(card));
@@ -366,8 +506,12 @@
 
     searchInput?.addEventListener("input", () => { state.term = fold(searchInput.value); resetPages(); render(); });
     statusButtons.forEach(button => button.addEventListener("click", () => {
-        state.status = button.dataset.mnStatus;
-        statusButtons.forEach(other => other.classList.toggle("is-active", other === button));
+        const nextStatus = button.dataset.mnStatus;
+        if (nextStatus === "unassigned" && state.parcel) {
+            state.parcel = "";
+            parcelCombo?.syncDisplay();
+        }
+        setActiveStatus(nextStatus);
         resetPages();
         render();
     }));
@@ -411,5 +555,16 @@
     cards.forEach(card => observer.observe(card, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] }));
 
     cards.forEach(syncCard);
+    const initialGarden = filterBar?.dataset.initialGarden || "";
+    const initialParcel = filterBar?.dataset.initialParcel || "";
+    if (initialGarden && gardenOptions.some(option => option.id === initialGarden)) {
+        state.garden = initialGarden;
+        gardenCombo?.syncDisplay();
+    }
+    syncParcelFilterVisibility();
+    if (state.garden && initialParcel && getParcelOptionsForGarden(state.garden).some(option => option.id === initialParcel)) {
+        state.parcel = initialParcel;
+        parcelCombo?.syncDisplay();
+    }
     setView(state.view);
 })();

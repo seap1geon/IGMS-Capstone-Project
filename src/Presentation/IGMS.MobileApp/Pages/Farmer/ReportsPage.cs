@@ -10,10 +10,10 @@ public sealed class ReportsPage : WorkspaceTabView
 {
     private readonly FarmerService _farmerService;
     private readonly RefreshView _refresh;
-    private readonly Picker _periodPicker;
+    private readonly OptionSelector _periodPicker;
     private readonly DatePicker _fromPicker;
     private readonly DatePicker _toPicker;
-    private readonly Picker _scopePicker;
+    private readonly OptionSelector _scopePicker;
     private readonly VerticalStackLayout _customDates;
     private readonly VerticalStackLayout _insights;
     private readonly VerticalStackLayout _parcelRows;
@@ -46,7 +46,7 @@ public sealed class ReportsPage : WorkspaceTabView
     {
         _farmerService = farmerService;
         BackgroundColor = FarmerUi.Surface;
-        _gardenName = FarmerUi.Label("Báo cáo vườn", 24, FarmerUi.GreenDark, FontAttributes.Bold);
+        _gardenName = FarmerUi.Label("📊 Báo cáo vườn", 24, FarmerUi.GreenDark, FontAttributes.Bold);
         _periodLabel = FarmerUi.Label("", 12, FarmerUi.Muted);
         _telemetryCount = FarmerUi.Label("--", 16, FarmerUi.Text, FontAttributes.Bold);
         _optimalValue = FarmerUi.Label("--", 27, FarmerUi.GreenDark, FontAttributes.Bold);
@@ -62,7 +62,7 @@ public sealed class ReportsPage : WorkspaceTabView
         _alertCount = FarmerUi.Label("--", 24, Color.FromArgb("#A04B00"), FontAttributes.Bold);
         _alertResolution = FarmerUi.Label("Đã xử lý --/--", 12, FarmerUi.Muted);
 
-        _periodPicker = new Picker { Title = "Khoảng thời gian", FontSize = 13, BackgroundColor = Colors.White };
+        _periodPicker = new OptionSelector { Title = "Khoảng thời gian", FontSize = 13, BackgroundColor = Colors.White };
         _periodPicker.Items.Add("24 giờ");
         _periodPicker.Items.Add("7 ngày");
         _periodPicker.Items.Add("30 ngày");
@@ -71,7 +71,7 @@ public sealed class ReportsPage : WorkspaceTabView
         _periodPicker.SelectedIndexChanged += (_, _) =>
         {
             _customDates.IsVisible = _periodPicker.SelectedIndex == 3;
-            if (_periodPicker.SelectedIndex != 3) _ = LoadAsync();
+            if (_periodPicker.SelectedIndex != 3) _ = LoadWithPromptAsync();
         };
         _fromPicker = new DatePicker { Date = DateTime.Today.AddDays(-29), MaximumDate = DateTime.Today };
         _toPicker = new DatePicker { Date = DateTime.Today, MaximumDate = DateTime.Today };
@@ -85,13 +85,13 @@ public sealed class ReportsPage : WorkspaceTabView
                 new HorizontalStackLayout { Spacing = 8, Children = { _fromPicker, _toPicker } }
             }
         };
-        _fromPicker.DateSelected += (_, _) => { if (_periodPicker.SelectedIndex == 3) _ = LoadAsync(); };
-        _toPicker.DateSelected += (_, _) => { if (_periodPicker.SelectedIndex == 3) _ = LoadAsync(); };
+        _fromPicker.DateSelected += (_, _) => { if (_periodPicker.SelectedIndex == 3) _ = LoadWithPromptAsync(); };
+        _toPicker.DateSelected += (_, _) => { if (_periodPicker.SelectedIndex == 3) _ = LoadWithPromptAsync(); };
 
-        _scopePicker = new Picker { Title = "Toàn bộ vườn", FontSize = 13, BackgroundColor = Colors.White };
+        _scopePicker = new OptionSelector { Title = "Toàn bộ vườn", FontSize = 13, BackgroundColor = Colors.White };
         _scopePicker.SelectedIndexChanged += (_, _) =>
         {
-            if (!_isPopulatingScopes) _ = LoadAsync();
+            if (!_isPopulatingScopes) _ = LoadWithPromptAsync();
         };
 
         var exportButton = new Button { Text = "Xuất CSV", FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = FarmerUi.GreenDark, BackgroundColor = FarmerUi.GreenSoft, CornerRadius = 18, Padding = new Thickness(14, 8) };
@@ -101,18 +101,18 @@ public sealed class ReportsPage : WorkspaceTabView
             Spacing = 8,
             Children =
             {
-                new HorizontalStackLayout { Spacing = 8, Children = { _periodPicker, _scopePicker } },
+                FilterSelectorsRow(),
                 _customDates,
                 exportButton
             }
         }, padding: 12);
-        _periodPicker.HorizontalOptions = LayoutOptions.FillAndExpand;
-        _scopePicker.HorizontalOptions = LayoutOptions.FillAndExpand;
+        _periodPicker.HorizontalOptions = LayoutOptions.Fill;
+        _scopePicker.HorizontalOptions = LayoutOptions.Fill;
 
         var optimalCard = FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 5,
-            Children = { FarmerUi.Label("KHÍ HẬU TỐI ƯU", 11, FarmerUi.Muted, FontAttributes.Bold), _optimalValue, FarmerUi.Label("Tỷ lệ bản ghi đạt khoảng nhiệt độ và độ ẩm phù hợp", 11, FarmerUi.Muted) }
+            Children = { FarmerUi.Label("🌤️ KHÍ HẬU TỐI ƯU", 11, FarmerUi.Muted, FontAttributes.Bold), _optimalValue, FarmerUi.Label("Tỷ lệ bản ghi đạt khoảng nhiệt độ và độ ẩm phù hợp", 11, FarmerUi.Muted) }
         }, Color.FromArgb("#B6E2CE"), 14);
         var metrics = new Grid
         {
@@ -120,18 +120,18 @@ public sealed class ReportsPage : WorkspaceTabView
             RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) },
             ColumnSpacing = 10, RowSpacing = 10
         };
-        AddMetric(metrics, 0, 0, "ĐỘ ẨM ĐẤT TB", _soilValue, _soilRange, "#A9D8B3", "#2E7D32");
-        AddMetric(metrics, 0, 1, "NHIỆT ĐỘ TB", _temperatureValue, _temperatureRange, "#F0D59C", "#A86A0A");
-        AddMetric(metrics, 1, 0, "ĐỘ ẨM KHÔNG KHÍ", _humidityValue, FarmerUi.Label("Trung bình kỳ báo cáo", 11, FarmerUi.Muted), "#9BDDEB", "#007E9D");
-        AddMetric(metrics, 1, 1, "ÁNH SÁNG TB", _lightValue, FarmerUi.Label("Cường độ chiếu sáng", 11, FarmerUi.Muted), "#FDE68A", "#CA8A04");
-        AddMetric(metrics, 2, 0, "SỰ CỐ", _alertCount, _alertResolution, "#F6C5BF", "#A04B00");
-        AddMetric(metrics, 2, 1, "TƯỚI THÀNH CÔNG", _irrigationCount, _irrigationMinutes, "#C8C2EA", "#6058BB");
+        AddMetric(metrics, 0, 0, "💧 ĐỘ ẨM ĐẤT TB", _soilValue, _soilRange, "#A9D8B3", "#2E7D32");
+        AddMetric(metrics, 0, 1, "🌡️ NHIỆT ĐỘ TB", _temperatureValue, _temperatureRange, "#F0D59C", "#A86A0A");
+        AddMetric(metrics, 1, 0, "💧 ĐỘ ẨM KHÔNG KHÍ", _humidityValue, FarmerUi.Label("Trung bình kỳ báo cáo", 11, FarmerUi.Muted), "#9BDDEB", "#007E9D");
+        AddMetric(metrics, 1, 1, "☀️ ÁNH SÁNG TB", _lightValue, FarmerUi.Label("Cường độ chiếu sáng", 11, FarmerUi.Muted), "#FDE68A", "#CA8A04");
+        AddMetric(metrics, 2, 0, "⚠️ SỰ CỐ", _alertCount, _alertResolution, "#F6C5BF", "#A04B00");
+        AddMetric(metrics, 2, 1, "💦 TƯỚI THÀNH CÔNG", _irrigationCount, _irrigationMinutes, "#C8C2EA", "#6058BB");
         var climateCard = FarmerUi.Card(new VerticalStackLayout
         {
             Spacing = 10,
             Children =
             {
-                new HorizontalStackLayout { Spacing = 8, Children = { FarmerUi.Label("CHỈ SỐ MÔI TRƯỜNG", 12, FarmerUi.Muted, FontAttributes.Bold), _telemetryCount } },
+                new HorizontalStackLayout { Spacing = 8, Children = { FarmerUi.Label("🌡️ CHỈ SỐ MÔI TRƯỜNG", 12, FarmerUi.Muted, FontAttributes.Bold), _telemetryCount } },
                 metrics
             }
         }, padding: 14);
@@ -142,7 +142,7 @@ public sealed class ReportsPage : WorkspaceTabView
             Spacing = 10,
             Children =
             {
-                FarmerUi.Label("DIỄN BIẾN VI KHÍ HẬU & TƯỚI", 12, FarmerUi.Muted, FontAttributes.Bold),
+                FarmerUi.Label("📈 DIỄN BIẾN VI KHÍ HẬU & TƯỚI", 12, FarmerUi.Muted, FontAttributes.Bold),
                 FarmerUi.Label("Xu hướng chuẩn hóa theo từng chỉ số", 11, FarmerUi.Muted),
                 _chartView,
                 BuildChartLegend()
@@ -162,18 +162,33 @@ public sealed class ReportsPage : WorkspaceTabView
                 optimalCard,
                 climateCard,
                 chartCard,
-                SectionCard("NHẬN XÉT THÔNG MINH", _insights),
-                SectionCard("SO SÁNH CÁC LÔ", _parcelRows),
-                SectionCard("5 CHU KỲ TƯỚI GẦN ĐÂY", _irrigationRows),
+                SectionCard("💡 NHẬN XÉT THÔNG MINH", _insights),
+                SectionCard("🌱 SO SÁNH CÁC LÔ", _parcelRows),
+                SectionCard("💦 5 CHU KỲ TƯỚI GẦN ĐÂY", _irrigationRows),
                 new Label { Text = "Báo cáo tổng hợp dữ liệu đã lưu. Các số liệu phụ thuộc vào cảm biến và nhật ký lệnh hiện có.", FontSize = 11, TextColor = FarmerUi.Muted, HorizontalTextAlignment = TextAlignment.Center }
             }
         };
         _refresh = FarmerUi.Refresh(new ScrollView { Content = body }, OnRefreshing);
         Content = _refresh;
-        _ = LoadAsync();
+    }
+
+    private Grid FilterSelectorsRow()
+    {
+        var row = new Grid
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+            ColumnSpacing = 10,
+            VerticalOptions = LayoutOptions.Center
+        };
+        row.Add(_periodPicker, 0, 0);
+        row.Add(_scopePicker, 1, 0);
+        return row;
     }
 
     public override Task OnTabSelectedAsync() => LoadAsync();
+
+    private Task LoadWithPromptAsync() =>
+        WorkspaceDialogs.RunWithLoadingAsync("Đang tải báo cáo…", LoadAsync);
 
     private static void AddMetric(Grid grid, int row, int column, string title, Label value, Label note, string stroke, string noteColor)
     {

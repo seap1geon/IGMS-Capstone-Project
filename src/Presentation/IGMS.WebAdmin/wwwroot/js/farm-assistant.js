@@ -17,6 +17,7 @@
     const chartView = find('[data-chart]');
     const canvas = find('[data-chart-canvas]');
     const expand = find('[data-expand]');
+    const expandIcon = find('[data-expand-icon]');
     const prompts = [...root.querySelectorAll('[data-question]')];
     const storageKey = 'igms.farm-assistant.v2';
     const idleMs = 30 * 60 * 1000;
@@ -29,7 +30,7 @@
     const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
     const emptyState = () => ({
         session: root.dataset.session, touched: Date.now(), opened: false, expanded: false,
-        parcelId: '', alertId: '', context: null, draft: '', turns: []
+        parcelId: '', alertId: '', irrigationDeviceId: null, context: null, draft: '', turns: []
     });
 
     let state = readState();
@@ -38,6 +39,159 @@
     let verified = false;
     let chart;
     let chartTrigger;
+    let parcelChoices = null;
+    let alertChoices = null;
+    let parcelCount = 0;
+    let alertCount = 0;
+    let syncingSelect = false;
+
+    function foldText(value) {
+        return String(value ?? '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd')
+            .replace(/Đ/g, 'd')
+            .toLowerCase()
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
+    function syncChoicesDisabled(selectEl, instance) {
+        if (!instance) return;
+        try {
+            if (selectEl.disabled) instance.disable();
+            else instance.enable();
+        } catch { /* ignore */ }
+    }
+
+    function createChoicesInstance(selectEl, { searchEnabled, placeholder }) {
+        if (typeof Choices === 'undefined') return null;
+        const instance = new Choices(selectEl, {
+            searchEnabled,
+            searchPlaceholderValue: placeholder,
+            noResultsText: 'Không tìm thấy kết quả phù hợp',
+            noChoicesText: 'Chưa có lựa chọn',
+            itemSelectText: '',
+            shouldSort: false,
+            allowHTML: false,
+            position: 'bottom',
+            searchResultLimit: 100,
+            searchFloor: 1,
+            searchFields: ['label', 'customProperties.search'],
+            fuseOptions: {
+                includeScore: false,
+                ignoreLocation: true,
+                threshold: 0.28,
+                isCaseSensitive: false
+            }
+        });
+        selectEl._choices = instance;
+        selectEl.choicesInstance = instance;
+        selectEl.classList.add('choices-initialized');
+        return instance;
+    }
+
+    function setParcelOptions(items, selectedId) {
+        parcelCount = items.length;
+        const chosenId = items.some(item => String(item.id) === String(selectedId))
+            ? String(selectedId)
+            : (items[0] ? String(items[0].id) : '');
+
+        syncingSelect = true;
+        try {
+            if (typeof Choices !== 'undefined') {
+                if (!parcelChoices) {
+                    parcelChoices = createChoicesInstance(parcel, {
+                        searchEnabled: true,
+                        placeholder: parcel.dataset.searchPlaceholder || 'Tìm tên lô, mã lô hoặc vườn...'
+                    });
+                }
+                const distinctGardens = [...new Set(items.map(i => (i.gardenName || '').trim()).filter(Boolean))];
+                const useGroups = distinctGardens.length > 1;
+                const toChoice = item => {
+                    const label = parcelLabel(item.name) + ' (#' + item.id + ')';
+                    return {
+                        value: String(item.id),
+                        label,
+                        selected: String(item.id) === chosenId,
+                        customProperties: {
+                            search: foldText(`${label} ${item.name || ''} ${item.gardenName || ''} ${item.id}`)
+                        }
+                    };
+                };
+                const payload = useGroups
+                    ? distinctGardens.map((gardenName, idx) => ({
+                        id: idx + 1,
+                        label: gardenName,
+                        disabled: false,
+                        choices: items.filter(i => (i.gardenName || '').trim() === gardenName).map(toChoice)
+                    }))
+                    : items.map(toChoice);
+
+                parcelChoices.clearStore();
+                if (payload.length) {
+                    parcelChoices.setChoices(payload, 'value', 'label', true);
+                    if (chosenId) parcelChoices.setChoiceByValue(chosenId);
+                }
+            } else {
+                parcel.replaceChildren(...items.map(item =>
+                    new Option(parcelLabel(item.name) + ' (#' + item.id + ')', item.id)));
+                if (chosenId) parcel.value = chosenId;
+            }
+        } finally {
+            syncingSelect = false;
+        }
+        return chosenId;
+    }
+
+    function setAlertOptions(items, preferred) {
+        alertCount = items.length + 1;
+        const choiceItems = [
+            {
+                value: '',
+                label: 'Không chọn cảnh báo',
+                customProperties: { search: 'khong chon canh bao' }
+            },
+            ...items.map(item => {
+                const labelText = item.alertType === 'AirTemperatureHigh' ? 'Nhiệt độ cao' : 'Độ ẩm thấp';
+                const fullLabel = '#' + item.id + ' · ' + labelText + ' · ' + item.time;
+                return {
+                    value: String(item.id),
+                    label: fullLabel,
+                    customProperties: { search: foldText(fullLabel) }
+                };
+            })
+        ];
+        const chosenId = choiceItems.some(c => c.value === String(preferred || ''))
+            ? String(preferred || '')
+            : '';
+
+        syncingSelect = true;
+        try {
+            if (typeof Choices !== 'undefined') {
+                if (!alertChoices) {
+                    alertChoices = createChoicesInstance(alert, {
+                        searchEnabled: true,
+                        placeholder: alert.dataset.searchPlaceholder || 'Tìm nhanh cảnh báo...'
+                    });
+                }
+                alertChoices.clearStore();
+                alertChoices.setChoices(
+                    choiceItems.map(c => ({ ...c, selected: c.value === chosenId })),
+                    'value',
+                    'label',
+                    true
+                );
+                alertChoices.setChoiceByValue(chosenId);
+            } else {
+                alert.replaceChildren(...choiceItems.map(c => new Option(c.label, c.value)));
+                alert.value = chosenId;
+            }
+        } finally {
+            syncingSelect = false;
+        }
+        return chosenId;
+    }
 
     function readState() {
         try {
@@ -59,6 +213,7 @@
     }
 
     function clearContent() {
+        state.irrigationDeviceId = null;
         state.context = null;
         state.turns = [];
         state.draft = '';
@@ -87,6 +242,9 @@
         launcher.setAttribute('aria-label', open ? 'Thu gọn trợ lý IGMS' : 'Mở trợ lý IGMS');
         expand.setAttribute('aria-pressed', String(state.expanded));
         expand.setAttribute('aria-label', state.expanded ? 'Thu nhỏ cửa sổ' : 'Phóng rộng');
+        expand.title = state.expanded ? 'Thu nhỏ cửa sổ' : 'Phóng rộng';
+        expandIcon.classList.toggle('bi-arrows-angle-contract', state.expanded);
+        expandIcon.classList.toggle('bi-arrows-angle-expand', !state.expanded);
         if (!open && focus) launcher.focus();
     }
 
@@ -95,9 +253,11 @@
     }
 
     function update() {
-        parcel.disabled = Boolean(active) || !verified || !parcel.options.length;
+        parcel.disabled = Boolean(active) || !verified || parcelCount === 0;
         const disabled = Boolean(active) || !verified || !parcel.value;
-        alert.disabled = disabled || alert.options.length < 2;
+        alert.disabled = disabled || alertCount < 2;
+        syncChoicesDisabled(parcel, parcelChoices);
+        syncChoicesDisabled(alert, alertChoices);
         question.disabled = disabled;
         submit.disabled = disabled || !question.value.trim();
         for (const prompt of prompts) prompt.disabled = disabled;
@@ -160,20 +320,24 @@
         if (!parcelId) return;
         const items = await json(urlFor(root.dataset.alertsUrl, { parcelId, alertId: preferred }), signal);
         signal.throwIfAborted();
-        alert.replaceChildren(new Option('Không chọn cảnh báo', ''));
-        for (const item of items) {
-            const label = item.alertType === 'AirTemperatureHigh' ? 'Nhiệt độ cao' : 'Độ ẩm thấp';
-            alert.add(new Option('#' + item.id + ' · ' + label + ' · ' + item.time, item.id));
-        }
-        alert.value = [...alert.options].some(option => option.value === preferred) ? preferred : '';
+        setAlertOptions(items, preferred);
     }
 
     function invalidate() {
         verified = false;
         thread.replaceChildren();
         question.value = '';
-        parcel.replaceChildren();
-        alert.replaceChildren();
+        parcelCount = 0;
+        alertCount = 0;
+        syncingSelect = true;
+        try {
+            if (parcelChoices) parcelChoices.clearStore();
+            else parcel.replaceChildren();
+            if (alertChoices) alertChoices.clearStore();
+            else alert.replaceChildren();
+        } finally {
+            syncingSelect = false;
+        }
         hideChart();
         update();
     }
@@ -185,8 +349,7 @@
             signal.throwIfAborted();
             const wantedParcel = String(selection?.parcelId || state.parcelId || root.dataset.parcel || '');
             const wantedAlert = String(selection?.alertId || state.alertId || '');
-            parcel.replaceChildren(...options.map(item => new Option(parcelLabel(item.name) + ' (#' + item.id + ')', item.id)));
-            if (options.some(item => String(item.id) === wantedParcel)) parcel.value = wantedParcel;
+            setParcelOptions(options, wantedParcel);
             if ((state.parcelId && state.parcelId !== parcel.value) || (selection && wantedParcel !== parcel.value)) {
                 clearContent();
                 state.parcelId = parcel.value;
@@ -224,6 +387,42 @@
         child.textContent = value;
         parent.append(child);
         return child;
+    }
+
+    function addMarkdownText(parent, value) {
+        const lines = String(value ?? '').replace(/\\([\\`*_{}\[\]()#+\-.!>])/g, '$1').split(/\r?\n/);
+        let list;
+        const appendInline = (element, text) => {
+            const bold = /\*\*([^*]+)\*\*/g;
+            let offset = 0;
+            for (const match of text.matchAll(bold)) {
+                const index = match.index ?? 0;
+                element.append(document.createTextNode(text.slice(offset, index)));
+                const strong = document.createElement('strong');
+                strong.textContent = match[1];
+                element.append(strong);
+                offset = index + match[0].length;
+            }
+            element.append(document.createTextNode(text.slice(offset)));
+        };
+        for (const line of lines) {
+            const bullet = /^\s*[*-]\s+(.+)$/.exec(line);
+            if (bullet) {
+                if (!list) {
+                    list = document.createElement('ul');
+                    parent.append(list);
+                }
+                const item = document.createElement('li');
+                appendInline(item, bullet[1]);
+                list.append(item);
+            } else {
+                list = null;
+                if (!line.trim()) continue;
+                const paragraph = document.createElement('p');
+                appendInline(paragraph, line);
+                parent.append(paragraph);
+            }
+        }
     }
 
     function parcelLabel(name) {
@@ -280,15 +479,16 @@
                     addText(bubble, 'small', parcelLabel(reply.parcelName) + (windowLabel ? ' · ' + windowLabel : ''))
                         .className = 'farm-assistant-message-context';
                 }
-                addText(bubble, 'p', reply.message);
+                addMarkdownText(bubble, reply.message);
                 if (reply.evidence.length) {
                     const list = document.createElement('ul');
                     for (const evidence of reply.evidence) addText(list, 'li', evidence);
                     bubble.append(list);
                 }
-                if (reply.nextCheck) addText(bubble, 'p', 'Nên kiểm tra trước · ' + reply.nextCheck);
+                if (reply.nextCheck) addMarkdownText(bubble, 'Nên kiểm tra trước · ' + reply.nextCheck);
                 if (reply.source) addText(bubble, 'small', 'Nguồn · ' + reply.source);
-                if (reply.mode === 'gemini') addText(bubble, 'small', 'Gemini').className = 'farm-assistant-model';
+                if (reply.mode === 'ai' || reply.mode === 'gemini')
+                    addText(bubble, 'small', reply.mode === 'gemini' ? 'Gemini' : 'AI').className = 'farm-assistant-model';
                 if (reply.mode === 'fallback') addText(bubble, 'small', 'Phản hồi dự phòng từ dữ liệu IGMS.');
                 if (reply.chart) {
                     const button = addText(bubble, 'button', reply.chart.metric === 'humidity' ? 'Mở biểu đồ độ ẩm' : 'Mở biểu đồ nhiệt độ');
@@ -308,7 +508,8 @@
             role: turn.reply ? 'assistant' : 'user',
             text: (turn.reply?.message || turn.text).slice(0, 300)
         }));
-        const body = { parcelId: Number(parcel.value), alertId: alert.value || null, question: text, context: state.context, history };
+        const body = { parcelId: Number(parcel.value), alertId: alert.value || null, irrigationDeviceId: state.irrigationDeviceId || null,
+            question: text, context: state.context, history };
         question.value = state.draft = '';
         state.turns.push({ text });
         state.turns = state.turns.slice(-20);
@@ -477,7 +678,10 @@
     launcher.addEventListener('click', () => toggleChat(panel.hidden));
     find('[data-collapse]').addEventListener('click', () => toggleChat(false));
     panel.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !event.defaultPrevented) toggleChat(false);
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+            if (panel.querySelector('.choices.is-open')) return;
+            toggleChat(false);
+        }
     });
     expand.addEventListener('click', () => {
         state.expanded = !state.expanded;
@@ -494,14 +698,18 @@
     });
     find('[data-chart-back]').addEventListener('click', () => hideChart(true));
     parcel.addEventListener('change', () => {
+        if (syncingSelect) return;
         clearContent();
+        state.irrigationDeviceId = null;
         state.parcelId = parcel.value;
         state.alertId = '';
         save(true);
         restore();
     });
     alert.addEventListener('change', () => {
+        if (syncingSelect) return;
         clearContent();
+        state.irrigationDeviceId = null;
         state.alertId = alert.value;
         status.textContent = '';
         update();
@@ -528,6 +736,30 @@
         restore(event.detail).then(() => {
             if (verified && !panel.hidden) question.focus({ preventScroll: true });
         });
+    });
+    document.addEventListener('farm-assistant:open-irrigation-advice', event => {
+        const parcelId = String(event.detail?.parcelId || '');
+        const deviceId = Number(event.detail?.deviceId);
+        if (!parcelId || !Number.isInteger(deviceId) || deviceId <= 0) return;
+        clearContent();
+        state.parcelId = parcelId;
+        state.alertId = '';
+        setPanel(true);
+        save(true);
+        restore({ parcelId, alertId: '' }).then(() => {
+            if (!verified || panel.hidden) return;
+            state.irrigationDeviceId = deviceId;
+            state.alertId = '';
+            save(true);
+            ask('Giải thích gợi ý tưới cho thiết bị này và nêu dữ liệu đang được đối chiếu.');
+        });
+    });
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('[data-ask-irrigation]');
+        if (!button) return;
+        document.dispatchEvent(new CustomEvent('farm-assistant:open-irrigation-advice', {
+            detail: { parcelId: button.dataset.parcelId, deviceId: button.dataset.deviceId }
+        }));
     });
     document.addEventListener('submit', event => {
         if (event.target.matches('[data-farm-assistant-logout]')) expire();

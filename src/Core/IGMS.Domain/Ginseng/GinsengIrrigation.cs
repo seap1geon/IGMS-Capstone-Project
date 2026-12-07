@@ -138,6 +138,7 @@ public static class IrrigationGuardTypes
     public const string RootRot = "RootRot";
     public const string LeafDisease = "LeafDisease";
     public const string Frost = "Frost";
+    public const string DiseaseLock = "DiseaseLock";
 
     public static readonly IReadOnlyList<string> All = new[] { RootRot, LeafDisease, Frost };
 
@@ -146,6 +147,7 @@ public static class IrrigationGuardTypes
         RootRot => "Phòng thối củ",
         LeafDisease => "Phòng bệnh lá",
         Frost => "Phòng sương muối",
+        DiseaseLock => "Khóa do bệnh hại",
         _ => type ?? ""
     };
 
@@ -154,6 +156,14 @@ public static class IrrigationGuardTypes
         RootRot => "Khơi rãnh thoát nước, phá váng mặt luống",
         LeafDisease => "Tỉa bỏ lá bệnh, giữ luống thông thoáng",
         Frost => "Phủ thêm lá khô, kiểm tra mái che",
+        DiseaseLock => "Xử lý xong bệnh hại và bật lại tưới tự động",
         _ => ""
     };
+}
+
+public static class DiseaseIrrigationActions
+{
+    public const string Disable = "disable";
+    public const string DiseasedRule = "diseased_rule";
+    public const string Keep = "keep";
 }

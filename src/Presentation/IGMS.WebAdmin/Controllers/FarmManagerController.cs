@@ -203,6 +203,11 @@ public partial class FarmManagerController : Controller
             var firstGarden = await GetScopedGardens().FirstOrDefaultAsync(cancellationToken);
             targetGardenId = firstGarden?.Id;
         }
+        else if (!await GetScopedGardens().AnyAsync(g => g.Id == targetGardenId.Value, cancellationToken))
+        {
+            // Vườn ngoài phạm vi quản lý: không trả dữ liệu của vườn khác (trước đây gardenId không được kiểm tra).
+            return NotFound();
+        }
 
         if (!targetGardenId.HasValue) return Json(new { logs = Array.Empty<object>(), defaultPumpStatus = "UNKNOWN" });
 
@@ -455,6 +460,14 @@ public partial class FarmManagerController : Controller
                 && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.GrowthStage != null, ct)
             ? IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto
             : IGMS.Domain.Ginseng.ParcelIrrigationModes.Manual;
+        var hasActiveAutoIrrigation = await _context.Devices.AsNoTracking()
+            .AnyAsync(device => device.ParcelId == parcelId && !device.IsDeleted && device.Status == "Active"
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix)
+                && (device.DeviceType == null || device.DeviceType != "Actuator")
+                && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.IsEnabled, ct);
+        var hasDiseaseLock = await _context.IrrigationHolds.AsNoTracking()
+            .AnyAsync(hold => hold.ParcelId == parcelId && hold.EndedAt == null
+                && hold.GuardType == IGMS.Domain.Ginseng.IrrigationGuardTypes.DiseaseLock, ct);
 
         // Threshold profiles come from WebApi. A failure there must not hide the analytics and alert tabs.
         IReadOnlyList<ParcelClimateProfile> profiles = [];
@@ -482,7 +495,7 @@ public partial class FarmManagerController : Controller
         }
 
         return View(new ParcelClimateViewModel(parcelId, day, profiles, daily, header, activeTab, profileError,
-            diseaseRecords, parcelIrrigationMode));
+            diseaseRecords, parcelIrrigationMode, hasActiveAutoIrrigation, hasDiseaseLock));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -498,7 +511,12 @@ public partial class FarmManagerController : Controller
             using var client = CreateApiClient();
             using var response = await client.PostAsJsonAsync($"api/parcels/{parcelId}/climate/profiles", request, ct);
             if (response.IsSuccessStatusCode)
+            {
                 TempData["SuccessMessage"] = "Đã lưu phiên bản hồ sơ khí hậu.";
+                var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+                if (scopeNotifier != null)
+                    await scopeNotifier.NotifyParcelsAsync([parcelId], "climate_updated", "Ngưỡng vi khí hậu của lô bạn phụ trách vừa được cập nhật.", ct);
+            }
             else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
                 return NotFound();
             else
@@ -598,7 +616,7 @@ public partial class FarmManagerController : Controller
                 RssiDbm = tel?.RssiDbm,
                 LastSeen = tel?.Timestamp,
                 DataSource = tel?.DataSource ?? "Unknown",
-                IsOnline = tel != null && tel.Timestamp >= DateTime.UtcNow.AddMinutes(-15)
+                IsOnline = MonitoringRules.IsOnline(tel?.Timestamp, DateTime.UtcNow)
             };
         }).ToList();
 
@@ -758,11 +776,12 @@ public partial class FarmManagerController : Controller
             .ToListAsync();
 
         var csv = new StringBuilder();
-        csv.AppendLine("Thoi gian,Am dat (%),Nhiet do (C),Am khong khi (%),Anh sang (lux),Pin (%),RSSI (dBm)");
+        // Thời gian ghi theo UTC (ISO 8601, hậu tố Z), không phụ thuộc múi giờ của máy chủ.
+        csv.AppendLine("Thoi gian (UTC),Am dat (%),Nhiet do (C),Am khong khi (%),Anh sang (lux),Pin (%),RSSI (dBm)");
         foreach (var row in rows)
         {
-            var local = DateTime.SpecifyKind(row.Timestamp, DateTimeKind.Utc).ToLocalTime();
-            csv.Append(local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)).Append(',')
+            var utc = DateTime.SpecifyKind(row.Timestamp, DateTimeKind.Utc);
+            csv.Append(utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)).Append(',')
                 .Append(row.SoilMoisture.ToString("F1", CultureInfo.InvariantCulture)).Append(',')
                 .Append(row.AirTemp.ToString("F1", CultureInfo.InvariantCulture)).Append(',')
                 .Append(row.AirHumidity.ToString("F1", CultureInfo.InvariantCulture)).Append(',')
@@ -868,9 +887,11 @@ public partial class FarmManagerController : Controller
             return RedirectToAction(nameof(Nodes));
         }
 
-        var previousRuleId = isEdit
-            ? await GetScopedDevices().Where(device => device.Id == id!.Value).Select(device => device.IrrigationRuleId).FirstOrDefaultAsync()
+        var previousDeviceState = isEdit
+            ? await GetScopedDevices().Where(device => device.Id == id!.Value).Select(device => new { device.IrrigationRuleId, device.ParcelId }).FirstOrDefaultAsync()
             : null;
+        var previousRuleId = previousDeviceState?.IrrigationRuleId;
+        var previousParcelId = previousDeviceState?.ParcelId;
         if (previousRuleId.HasValue && previousRuleId != finalRuleId)
         {
             var previousRule = await GetOwnedIrrigationRules().FirstOrDefaultAsync(rule => rule.Id == previousRuleId.Value);
@@ -986,6 +1007,15 @@ public partial class FarmManagerController : Controller
             }
         }
 
+        var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+        if (scopeNotifier != null)
+        {
+            await scopeNotifier.NotifyParcelsAsync(
+                [previousParcelId, finalParcelId],
+                "device_updated",
+                $"Thiết bị {trimmedCode} trong lô bạn phụ trách vừa được cập nhật.");
+        }
+
         return RedirectToAction(nameof(Nodes));
     }
 
@@ -1005,11 +1035,21 @@ public partial class FarmManagerController : Controller
                     if (previousRule?.IsEnabled == true)
                         await PublishRuleDisableToDeviceAsync(ToRuleViewModel(previousRule), device);
                 }
+                var deletedParcelId = device.ParcelId;
                 device.IsDeleted = true;
                 device.IrrigationRuleId = null;
                 device.UpdatedAt = DateTime.UtcNow;
                 device.UpdatedBy = CurrentUserId;
                 await _context.SaveChangesAsync();
+
+                var scopeNotifier = HttpContext.RequestServices.GetService<IGMS.WebAdmin.Services.RealtimeScopeNotifier>();
+                if (scopeNotifier != null && deletedParcelId.HasValue)
+                {
+                    await scopeNotifier.NotifyParcelsAsync(
+                        [deletedParcelId],
+                        "device_deleted",
+                        $"Thiết bị {device.DeviceCode} vừa bị gỡ khỏi lô bạn phụ trách.");
+                }
 
                 if (previousRuleId.HasValue)
                 {
@@ -2065,6 +2105,7 @@ public partial class FarmManagerController : Controller
     }
 
     [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult TelemetryToken()
     {
         var token = User.FindFirst("access_token")?.Value;

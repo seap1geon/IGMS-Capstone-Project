@@ -106,7 +106,8 @@ internal class LegacyFarmerDataController : Controller
                     LightStatus: MonitoringRules.NormalizeRelayStatus(d.HardwareLightStatus) ?? "OFF",
                     LightThresholdLow: lightLow,
                     LightThresholdHigh: lightHigh,
-                    IsAutoLightEnabled: d.IsAutoLightEnabled);
+                    IsAutoLightEnabled: d.IsAutoLightEnabled,
+                    DataSource: reading?.DataSource);
             }).ToList(),
             Parcels: null,
             LightLux: latest.Count == 0 ? null : latest.Average(t => t.LightLux)));
@@ -290,7 +291,7 @@ internal class LegacyFarmerDataController : Controller
 }
 
 public sealed record FarmerDashboardDto(int GardenId, string GardenName, string? Location, double? SoilMoisture, double? AirTemperature, double? AirHumidity, string? LatestCommandStatus, string? LatestCommandAction, int UnacknowledgedAlertCount, IReadOnlyList<FarmerDeviceDto> Devices, IReadOnlyList<FarmerParcelDetailDto>? Parcels = null, double? LightLux = null);
-public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true);
+public sealed record FarmerDeviceDto(int Id, string DeviceCode, string? DeviceType, string Status, DateTime? LastReadingAt, double? SoilMoisture, double? AirTemperature, double? AirHumidity, double? LightLux = null, int? BatteryPct = null, int? RssiDbm = null, bool IsIrrigating = false, int RemainingDurationSec = 0, string PumpStatus = "OFF", int? ParcelId = null, string? ParcelName = null, bool IsOnline = false, DateTime? LastTelemetryUtc = null, string SwitchMode = "AUTO", string LightStatus = "OFF", double LightThresholdLow = 200.0, double LightThresholdHigh = 500.0, bool IsAutoLightEnabled = true, string? DataSource = null);
 public sealed record FarmerParcelDetailDto(int Id, string Name, double? AreaSquareMeters, int? PlantCount, string? SoilType, string? Description, double IrrigationThreshold, string CultivationStatus, IReadOnlyList<string> DeviceCodes, double? AvgSoilMoisture = null, double? AvgAirTemp = null, int TotalDevices = 0, int OnlineDevices = 0, bool IsIrrigating = false);
 public sealed record FarmerAlertDto(long Id, string? DeviceId, string AlertType, string Message, string Severity, bool IsAcknowledged, DateTime TriggeredAt, DateTime? AcknowledgedAt, string? AcknowledgedByUserId = null);
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
@@ -316,8 +317,31 @@ public class FarmerController : Controller
     public async Task<IActionResult> Index(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
     [HttpGet] public async Task<IActionResult> Devices(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
     [HttpGet] public async Task<IActionResult> Alerts(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
+    [HttpGet]
+    public async Task<IActionResult> Diseases(int? parcelId = null, CancellationToken ct = default)
+    {
+        await SetPageContextAsync(ct);
+        ViewBag.SelectedParcelId = parcelId;
+        if (parcelId.HasValue) ViewData["FarmAssistantParcelId"] = parcelId.Value;
+        return View();
+    }
     [HttpGet] public async Task<IActionResult> Reports(CancellationToken ct) { await SetPageContextAsync(ct); return View(); }
     [HttpGet] public Task<IActionResult> DashboardData(CancellationToken ct) => ForwardAsync(HttpMethod.Get, "api/farmer/dashboard", ct);
+    [HttpGet]
+    public Task<IActionResult> DiseasesData(int? parcelId = null, string? status = null, CancellationToken ct = default)
+    {
+        var query = new List<string>();
+        if (parcelId.HasValue) query.Add($"parcelId={parcelId.Value}");
+        if (!string.IsNullOrWhiteSpace(status)) query.Add($"status={Uri.EscapeDataString(status)}");
+        var url = query.Count > 0 ? $"api/farmer/diseases?{string.Join("&", query)}" : "api/farmer/diseases";
+        return ForwardAsync(HttpMethod.Get, url, ct);
+    }
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> CreateParcelDisease(int parcelId, [FromBody] FarmerCreateDiseaseProxyRequest request, CancellationToken ct) =>
+        ForwardAsync(HttpMethod.Post, $"api/farmer/parcels/{parcelId}/diseases", ct, request);
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> ResolveParcelDisease(int parcelId, long id, [FromBody] FarmerResolveDiseaseProxyRequest? request, CancellationToken ct) =>
+        ForwardAsync(HttpMethod.Post, $"api/farmer/parcels/{parcelId}/diseases/{id}/resolve", ct, request ?? new FarmerResolveDiseaseProxyRequest(null, null));
     [HttpGet] public Task<IActionResult> RecentTelemetry(int count = 10, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/telemetry/recent?count={count}", ct);
     [HttpGet] public Task<IActionResult> AlertsData(bool? acknowledged, int page = 1, int pageSize = 10, CancellationToken ct = default) => ForwardAsync(HttpMethod.Get, $"api/farmer/alerts?acknowledged={acknowledged?.ToString().ToLowerInvariant()}&page={page}&pageSize={pageSize}", ct);
     [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> AcknowledgeAlert(long id, bool? unresolve = false, CancellationToken ct = default) => ForwardAsync(HttpMethod.Post, $"api/farmer/alerts/{id}/acknowledge?unresolve={unresolve?.ToString().ToLowerInvariant()}", ct);
@@ -384,6 +408,8 @@ public class FarmerController : Controller
         }
     }
 }
-public sealed record FarmerContextViewModel(string UserName, string UserRole, string GardenName, string? GardenLocation, double? GardenElevation);
+public sealed record FarmerContextViewModel(string UserName, string UserRole, string? GardenName, string? GardenLocation, double? GardenElevation, bool HasAssignedParcels = true);
 
 public sealed record UpdateLightThresholdDto(string DeviceId, double LowThreshold, double HighThreshold, bool? IsAutoLightEnabled = true);
+public sealed record FarmerCreateDiseaseProxyRequest(string DiseaseCode, DateTime DetectedOn, int? AffectedPlants, string Severity, string? Measures, string? IrrigationAction);
+public sealed record FarmerResolveDiseaseProxyRequest(string? Note, bool? ResumeAuto);

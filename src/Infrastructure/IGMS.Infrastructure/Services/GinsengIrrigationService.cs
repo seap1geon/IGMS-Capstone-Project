@@ -34,6 +34,66 @@ public sealed class GinsengIrrigationService : IGinsengIrrigationService
         return result;
     }
 
+    public async Task<int> LockParcelForDiseaseAsync(int parcelId, string reason, CancellationToken cancellationToken = default)
+    {
+        var utcNow = DateTime.UtcNow;
+        var devices = await _db.Devices.AsNoTracking()
+            .Where(device => device.ParcelId == parcelId && !device.IsDeleted && device.Status == "Active"
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix)
+                && (device.DeviceType == null || device.DeviceType != "Actuator")
+                && device.IrrigationRuleId != null && !device.IrrigationRule!.IsDeleted && device.IrrigationRule.IsEnabled)
+            .Select(device => new { device.Id, device.GardenId })
+            .ToListAsync(cancellationToken);
+        if (devices.Count == 0) return 0;
+
+        var deviceIds = devices.Select(device => device.Id).ToList();
+        var alreadyLockedIds = await _db.IrrigationHolds.AsNoTracking()
+            .Where(hold => hold.EndedAt == null && hold.GuardType == IrrigationGuardTypes.DiseaseLock && deviceIds.Contains(hold.DeviceId))
+            .Select(hold => hold.DeviceId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var toLock = devices.Where(device => !alreadyLockedIds.Contains(device.Id)).ToList();
+        if (toLock.Count == 0) return 0;
+
+        var truncatedReason = reason.Length > 500 ? reason[..500] : reason;
+        foreach (var device in toLock)
+        {
+            _db.IrrigationHolds.Add(new IrrigationHold
+            {
+                DeviceId = device.Id,
+                GardenId = device.GardenId,
+                ParcelId = parcelId,
+                GuardType = IrrigationGuardTypes.DiseaseLock,
+                Reason = truncatedReason,
+                StartedAt = utcNow
+            });
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await PublishDevicesAsync(toLock.Select(device => device.Id).ToList(), cancellationToken);
+        return toLock.Count;
+    }
+
+    public async Task<int> ReleaseDiseaseLockAsync(int parcelId, string endReason, CancellationToken cancellationToken = default)
+    {
+        var utcNow = DateTime.UtcNow;
+        var openLocks = await _db.IrrigationHolds
+            .Where(hold => hold.ParcelId == parcelId && hold.EndedAt == null && hold.GuardType == IrrigationGuardTypes.DiseaseLock)
+            .ToListAsync(cancellationToken);
+        if (openLocks.Count == 0) return 0;
+
+        foreach (var hold in openLocks)
+        {
+            hold.EndedAt = utcNow;
+            hold.EndReason = endReason.Length > 500 ? endReason[..500] : endReason;
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await PublishDevicesAsync(openLocks.Select(hold => hold.DeviceId).Distinct().ToList(), cancellationToken);
+        return openLocks.Count;
+    }
+
     /// <summary>
     /// Thiết bị đang dùng quy tắc mẫu "Sâm NL" (tự động theo giai đoạn) được chuyển sang quy tắc mẫu
     /// của giai đoạn hiện tại, tính từ lô chứa thiết bị. Thiết bị dùng quy tắc tùy chỉnh (thủ công) không bị đụng tới.

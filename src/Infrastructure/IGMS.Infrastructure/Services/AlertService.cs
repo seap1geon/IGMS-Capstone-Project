@@ -42,28 +42,32 @@ public sealed class AlertService : IAlertService
         await AutoResolveDeviceOfflineAsync(telemetry, cancellationToken);
 
         var useProfiles = GetValue("AlertRules:UseParcelClimateProfiles", false);
+        ParcelClimateProfile? activeProfile = null;
         if (useProfiles && telemetry.ClimateProfileId is int profileId && device.ParcelId is int parcelId)
         {
             var allowTrial = GetValue("AlertRules:AllowTrialClimateProfiles", false);
-            var profile = await _db.ParcelClimateProfiles.AsNoTracking().SingleOrDefaultAsync(p =>
+            activeProfile = await _db.ParcelClimateProfiles.AsNoTracking().SingleOrDefaultAsync(p =>
                 p.Id == profileId && p.ParcelId == parcelId && p.Parcel.GardenId == telemetry.GardenId &&
                 !p.Parcel.IsDeleted && p.EffectiveAt <= telemetry.Timestamp && (p.Approved || allowTrial), cancellationToken);
-            if (profile != null)
-                await EvaluateProfileAsync(telemetry, profile, cancellationToken);
+            if (activeProfile != null)
+                await EvaluateProfileAsync(telemetry, activeProfile, cancellationToken);
         }
 
+        var handledByProfile = activeProfile != null;
+
         var lowSoilWarning = GetValue("AlertRules:SoilMoisture:LowWarning", 65d);
-        if (!useProfiles && device.ParcelId.HasValue)
+        if (device.ParcelId.HasValue)
         {
             lowSoilWarning = await _db.Parcels.AsNoTracking()
                 .Where(p => p.Id == device.ParcelId.Value && p.GardenId == telemetry.GardenId && !p.IsDeleted)
                 .Select(p => (double?)p.IrrigationThreshold)
                 .FirstOrDefaultAsync(cancellationToken) ?? lowSoilWarning;
         }
+        var lowSoilCritical = Math.Min(GetValue("AlertRules:SoilMoisture:LowCritical", 50d), lowSoilWarning);
 
         var rules = new[]
         {
-            Rule("SoilMoistureLow", "Độ ẩm đất thấp hơn ngưỡng tưới", Metric.SoilMoisture, telemetry.SoilMoisture, "%", lowSoilWarning, GetValue("AlertRules:SoilMoisture:LowCritical", 50d), value => value < lowSoilWarning, value => value < GetValue("AlertRules:SoilMoisture:LowCritical", 50d)),
+            Rule("SoilMoistureLow", "Độ ẩm đất thấp hơn ngưỡng tưới", Metric.SoilMoisture, telemetry.SoilMoisture, "%", lowSoilWarning, lowSoilCritical, value => value < lowSoilWarning, value => value < lowSoilCritical),
             Rule("SoilMoistureHigh", "Độ ẩm đất vượt ngưỡng an toàn", Metric.SoilMoisture, telemetry.SoilMoisture, "%", GetValue("AlertRules:SoilMoisture:HighWarning", 85d), GetValue("AlertRules:SoilMoisture:HighCritical", 90d), value => value > GetValue("AlertRules:SoilMoisture:HighWarning", 85d), value => value > GetValue("AlertRules:SoilMoisture:HighCritical", 90d)),
             Rule("AirTemperatureLow", "Nhiệt độ không khí thấp hơn ngưỡng an toàn", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:LowWarning", 15d), GetValue("AlertRules:AirTemperature:LowCritical", 10d), value => value < GetValue("AlertRules:AirTemperature:LowWarning", 15d), value => value < GetValue("AlertRules:AirTemperature:LowCritical", 10d)),
             Rule("AirTemperatureHigh", "Nhiệt độ không khí cao hơn ngưỡng an toàn", Metric.AirTemperature, telemetry.AirTemp, "°C", GetValue("AlertRules:AirTemperature:HighWarning", 22d), GetValue("AlertRules:AirTemperature:HighCritical", 25d), value => value > GetValue("AlertRules:AirTemperature:HighWarning", 22d), value => value > GetValue("AlertRules:AirTemperature:HighCritical", 25d)),
@@ -76,12 +80,14 @@ public sealed class AlertService : IAlertService
         };
 
         // 2. Tự động giải tỏa các cảnh báo khi chỉ số đo đã quay lại ngưỡng an toàn
-        await AutoResolveSafeMetricsAsync(telemetry, rules, useProfiles, cancellationToken);
+        await AutoResolveSafeMetricsAsync(telemetry, rules, handledByProfile, cancellationToken);
 
-        var breached = rules.Where(rule => (!useProfiles || rule.Metric == Metric.Rssi) && rule.IsBreached(rule.Value)).ToArray();
+        var breached = rules
+            .Where(rule => (!handledByProfile || !IsManagedByClimateProfile(rule.Type)) && rule.IsBreached(rule.Value))
+            .ToArray();
         if (breached.Length == 0) return;
 
-        var readings = await GetContinuousWindowAsync(telemetry, duration, maxGap, cancellationToken, telemetry.ClimateProfileId);
+        var readings = await GetContinuousWindowAsync(telemetry, duration, maxGap, cancellationToken);
         if (readings.Count == 0) return;
 
         foreach (var rule in breached.Where(rule => readings.All(reading => rule.IsBreached(GetMetricValue(reading, rule.Metric)))))
@@ -118,7 +124,10 @@ public sealed class AlertService : IAlertService
         _logger.LogInformation("Auto-resolved {Count} DeviceOffline alerts for device {DeviceId} as it resumed telemetry.", offlineAlerts.Count, telemetry.DeviceId);
     }
 
-    private async Task AutoResolveSafeMetricsAsync(TelemetryDto telemetry, AlertRule[] rules, bool useProfiles, CancellationToken cancellationToken)
+    private static bool IsManagedByClimateProfile(string alertType)
+        => alertType is "AirTemperatureHigh" or "AirHumidityLow";
+
+    private async Task AutoResolveSafeMetricsAsync(TelemetryDto telemetry, AlertRule[] rules, bool handledByProfile, CancellationToken cancellationToken)
     {
         var safeAlertTypesToResolve = new List<string>();
 
@@ -166,8 +175,8 @@ public sealed class AlertService : IAlertService
             safeAlertTypesToResolve.Add("RssiWeak");
         }
 
-        if (useProfiles)
-            safeAlertTypesToResolve.RemoveAll(type => type != "RssiWeak");
+        if (handledByProfile)
+            safeAlertTypesToResolve.RemoveAll(IsManagedByClimateProfile);
         if (safeAlertTypesToResolve.Count == 0) return;
 
         var alertsToResolve = await _db.AlertLogs
@@ -246,7 +255,9 @@ public sealed class AlertService : IAlertService
 
         for (var i = first; i < values.Count; i++)
         {
-            if (values[i].DataSource != "Device" || values[i].ClimateProfileId != climateProfileId || values[i].ParcelId != telemetry.ParcelId ||
+            if (values[i].DataSource != "Device" ||
+                (climateProfileId.HasValue && values[i].ClimateProfileId != climateProfileId.Value) ||
+                values[i].ParcelId != telemetry.ParcelId ||
                 (i > first && values[i].Timestamp - values[i - 1].Timestamp > maxGap))
                 return [];
         }

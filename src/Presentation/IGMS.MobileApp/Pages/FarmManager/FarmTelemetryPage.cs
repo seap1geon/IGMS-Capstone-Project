@@ -186,16 +186,18 @@ public sealed class FarmTelemetryPage : WorkspaceTabView
 
     private async Task TryConnectAsync()
     {
-        if (!_isVisible || _telemetryHub.IsConnected)
-            return;
+        if (!_isVisible) return;
 
         try
         {
             var gardens = await _management.GetGardensAsync();
+            if (!_isVisible) return;
             _gardenIds.Clear();
             foreach (var garden in gardens)
                 _gardenIds.TryAdd(garden.Id, 0);
 
+            // StartAsync also reconciles the requested garden groups when the shared connection
+            // is already open; do not skip this just because another page connected first.
             await _telemetryHub.StartAsync(_gardenIds.Keys);
         }
         catch (Exception)

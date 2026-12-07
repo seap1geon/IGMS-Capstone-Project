@@ -198,6 +198,45 @@ static class HttpChecks
             dev.HardwareLightStatus = "OFF";
             await ledResetDb.SaveChangesAsync();
         }
+        await using (var advisorDb = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options))
+        {
+            const int advisorParcelId = 404;
+            var rule = new IrrigationRule
+            {
+                OwnerUserId = "FarmManager", RuleName = "QA irrigation advisor", IsEnabled = true,
+                DryThreshold = 55, WetThreshold = 70, PumpDurationSeconds = 15, CooldownSeconds = 60,
+                TargetActuatorTypeName = "QA actuator", TargetActuator = "QA actuator"
+            };
+            advisorDb.Parcels.Add(new Parcel { Id = advisorParcelId, GardenId = 4, Name = "QA advisor parcel" });
+            advisorDb.IrrigationRules.Add(rule);
+            await advisorDb.SaveChangesAsync();
+            advisorDb.Devices.Add(new Device
+            {
+                GardenId = 4, ParcelId = advisorParcelId, IrrigationRuleId = rule.Id,
+                DeviceCode = "QA_ADVISOR_NODE", DeviceType = "Sensor", Status = "Active"
+            });
+            advisorDb.TelemetryLogs.Add(new TelemetryLog
+            {
+                GardenId = 4, ParcelId = advisorParcelId, DeviceId = "QA_ADVISOR_NODE",
+                Timestamp = DateTime.UtcNow, SoilMoisture = 48, AirTemp = 20, AirHumidity = 70,
+                LightLux = 1000, DataSource = "Simulator"
+            });
+            await advisorDb.SaveChangesAsync();
+        }
+        var advisorPage = await browser.GetAsync("/FarmManager/AutoIrrigation");
+        var advisorHtml = await advisorPage.Content.ReadAsStringAsync();
+        var decodedAdvisorHtml = WebUtility.HtmlDecode(advisorHtml);
+        Check(advisorPage.StatusCode == HttpStatusCode.OK && decodedAdvisorHtml.Contains("Cố vấn tưới theo dữ liệu") &&
+              decodedAdvisorHtml.Contains("Cân nhắc tưới") && decodedAdvisorHtml.Contains("48%") && decodedAdvisorHtml.Contains("Mô phỏng"),
+            "FarmManager irrigation page renders an evidence-based read-only recommendation for fresh dry-soil telemetry");
+        await using (var advisorCleanupDb = new IGMSDbContext(new DbContextOptionsBuilder<IGMSDbContext>().UseSqlite(connection).Options))
+        {
+            advisorCleanupDb.TelemetryLogs.RemoveRange(await advisorCleanupDb.TelemetryLogs.Where(item => item.DeviceId == "QA_ADVISOR_NODE").ToListAsync());
+            advisorCleanupDb.Devices.RemoveRange(await advisorCleanupDb.Devices.Where(item => item.DeviceCode == "QA_ADVISOR_NODE").ToListAsync());
+            advisorCleanupDb.IrrigationRules.RemoveRange(await advisorCleanupDb.IrrigationRules.Where(item => item.RuleName == "QA irrigation advisor").ToListAsync());
+            advisorCleanupDb.Parcels.RemoveRange(await advisorCleanupDb.Parcels.Where(item => item.Id == 404).ToListAsync());
+            await advisorCleanupDb.SaveChangesAsync();
+        }
         client.DefaultRequestHeaders.Remove("X-QA-Role");
         if (savedRoleApi is not null) client.DefaultRequestHeaders.Add("X-QA-Role", savedRoleApi);
         Check((await browser.PostAsJsonAsync("/Irrigation/UpdateLightThreshold", new LightThresholdRequest("QA_NODE", 600, 500, true, 4))).StatusCode == HttpStatusCode.BadRequest,

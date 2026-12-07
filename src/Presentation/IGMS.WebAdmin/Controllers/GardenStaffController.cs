@@ -2,6 +2,7 @@ using System.Security.Claims;
 using IGMS.Application.DTOs;
 using IGMS.Application.Interfaces;
 using IGMS.WebAdmin.Models;
+using IGMS.WebAdmin.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,7 +15,7 @@ namespace IGMS.WebAdmin.Controllers;
 /// </summary>
 [Authorize(Roles = "SystemAdmin,FarmManager")]
 [Route("GardenStaff/[action]")]
-public sealed class GardenStaffController(IGardenStaffService staff) : Controller
+public sealed class GardenStaffController(IGardenStaffService staff, RealtimeScopeNotifier? scopeNotifier = null) : Controller
 {
     [HttpGet]
     [Route("~/GardenStaff")]
@@ -45,13 +46,23 @@ public sealed class GardenStaffController(IGardenStaffService staff) : Controlle
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AddFarmer(int gardenId, string userId, CancellationToken ct) =>
-        Done(gardenId, await staff.AddFarmerAsync(gardenId, userId, Actor, ct));
+    public async Task<IActionResult> AddFarmer(int gardenId, string userId, CancellationToken ct)
+    {
+        var result = await staff.AddFarmerAsync(gardenId, userId, Actor, ct);
+        if (result.Status == StaffResultStatus.Ok && scopeNotifier != null)
+            await scopeNotifier.NotifyUsersAsync([userId], "garden_assigned", "Bạn vừa được thêm vào vườn canh tác.", ct: ct);
+        return Done(gardenId, result);
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> RemoveFarmer(int gardenId, string userId, CancellationToken ct) =>
-        Done(gardenId, await staff.RemoveFarmerAsync(gardenId, userId, Actor, ct));
+    public async Task<IActionResult> RemoveFarmer(int gardenId, string userId, CancellationToken ct)
+    {
+        var result = await staff.RemoveFarmerAsync(gardenId, userId, Actor, ct);
+        if (result.Status == StaffResultStatus.Ok && scopeNotifier != null)
+            await scopeNotifier.NotifyUsersAsync([userId], "garden_revoked", "Bạn đã được gỡ khỏi vườn canh tác và thu hồi các lô phụ trách.", ct: ct);
+        return Done(gardenId, result);
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -68,14 +79,24 @@ public sealed class GardenStaffController(IGardenStaffService staff) : Controlle
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "SystemAdmin")]
-    public async Task<IActionResult> AddManager(int gardenId, string userId, CancellationToken ct) =>
-        Done(gardenId, await staff.AddManagerAsync(gardenId, userId, Actor, ct));
+    public async Task<IActionResult> AddManager(int gardenId, string userId, CancellationToken ct)
+    {
+        var result = await staff.AddManagerAsync(gardenId, userId, Actor, ct);
+        if (result.Status == StaffResultStatus.Ok && scopeNotifier != null)
+            await scopeNotifier.NotifyUsersAsync([userId], "garden_assigned", "Bạn vừa được giao quyền quản lý vườn mới.", ct: ct);
+        return Done(gardenId, result);
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = "SystemAdmin")]
-    public async Task<IActionResult> RemoveManager(int gardenId, string userId, CancellationToken ct) =>
-        Done(gardenId, await staff.RemoveManagerAsync(gardenId, userId, Actor, ct));
+    public async Task<IActionResult> RemoveManager(int gardenId, string userId, CancellationToken ct)
+    {
+        var result = await staff.RemoveManagerAsync(gardenId, userId, Actor, ct);
+        if (result.Status == StaffResultStatus.Ok && scopeNotifier != null)
+            await scopeNotifier.NotifyUsersAsync([userId], "garden_revoked", "Quyền quản lý vườn của bạn vừa được cập nhật.", ct: ct);
+        return Done(gardenId, result);
+    }
 
     private StaffActor Actor => new(
         User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,

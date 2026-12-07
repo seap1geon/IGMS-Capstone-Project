@@ -153,6 +153,13 @@
         </div>
 
         @* ---------- Bệnh hại: sổ theo dõi (mục 7.2 Hướng dẫn GACP-WHO) ---------- *@
+        @{
+            var isAutoMode = Model.IrrigationMode == IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto;
+            var treatingRecords = diseaseRecords.Where(r => r.Status == IGMS.Domain.Ginseng.DiseaseRecordStatuses.Treating).ToList();
+            var treatingRootCount = treatingRecords.Count(r => IGMS.Domain.Ginseng.GinsengDiseases.IsRootDisease(r.DiseaseCode));
+            var treatingTotalCount = treatingRecords.Count;
+            var canAskResume = Model.HasDiseaseLock || isAutoMode;
+        }
         <div class="tab-pane fade @(tab == "disease" ? "show active" : "")" id="pane-disease" role="tabpanel" aria-labelledby="tab-disease">
             <section class="ig-card overflow-hidden" aria-label="Sổ theo dõi bệnh hại">
                 <div class="gi-section-head">
@@ -176,6 +183,8 @@
                         {
                             var treating = record.Status == IGMS.Domain.Ginseng.DiseaseRecordStatuses.Treating;
                             var rootDisease = IGMS.Domain.Ginseng.GinsengDiseases.IsRootDisease(record.DiseaseCode);
+                            var shouldConfirmResume = treating && canAskResume &&
+                                ((rootDisease && treatingRootCount == 1) || (!rootDisease && treatingRootCount == 0 && treatingTotalCount == 1 && Model.HasDiseaseLock));
                             <div class="gi-row gi-cols-disease" role="row">
                                 <span>
                                     <strong>@IGMS.Domain.Ginseng.GinsengDiseases.Label(record.DiseaseCode)</strong>
@@ -185,9 +194,13 @@
                                 <span>
                                     @(IGMS.Domain.Ginseng.DiseaseSeverities.Label(record.Severity) + (record.AffectedPlants.HasValue ? $" · {record.AffectedPlants.Value:N0} cây" : ""))
                                     <span class="gi-sub d-block">@(string.IsNullOrWhiteSpace(record.Measures) ? "Chưa ghi biện pháp" : record.Measures)</span>
-                                    @if (treating && rootDisease)
+                                    @if (treating && Model.HasDiseaseLock)
                                     {
-                                        <span class="gi-sub d-block">@(Model.IrrigationMode == IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto ? "Thiết bị tưới tự động của lô đang dùng quy tắc \"Lô có bệnh\"." : "Thiết bị của lô dùng quy tắc tùy chỉnh nên quy tắc không tự đổi; chọn quy tắc phù hợp nếu cần.")</span>
+                                        <span class="gi-sub d-block text-warning-emphasis">Tưới tự động của lô đang tạm tắt để xử lý bệnh.</span>
+                                    }
+                                    else if (treating && rootDisease)
+                                    {
+                                        <span class="gi-sub d-block">@(isAutoMode ? "Thiết bị tưới tự động của lô đang dùng quy tắc \"Lô có bệnh\"." : "Thiết bị của lô dùng quy tắc tùy chỉnh nên quy tắc không tự đổi; chọn quy tắc phù hợp nếu cần.")</span>
                                     }
                                     @if (!treating && !string.IsNullOrWhiteSpace(record.ResolutionNote))
                                     {
@@ -207,12 +220,24 @@
                                 <span class="text-end d-print-none">
                                     @if (treating)
                                     {
-                                        <form asp-action="ResolveParcelDisease" method="post" class="m-0">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="parcelId" value="@header.ParcelId" />
-                                            <input type="hidden" name="id" value="@record.Id" />
-                                            <button type="submit" class="ig-btn ig-btn-sm"><i class="bi bi-check2"></i>Đã xử lý</button>
-                                        </form>
+                                        @if (shouldConfirmResume)
+                                        {
+                                            <button type="button" class="ig-btn ig-btn-sm" data-bs-toggle="modal" data-bs-target="#resolveDiseaseModal"
+                                                    data-disease-id="@record.Id"
+                                                    data-disease-name="@IGMS.Domain.Ginseng.GinsengDiseases.Label(record.DiseaseCode)"
+                                                    data-is-root="@(rootDisease ? "true" : "false")">
+                                                <i class="bi bi-check2"></i>Đã xử lý
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <form asp-action="ResolveParcelDisease" method="post" class="m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="parcelId" value="@header.ParcelId" />
+                                                <input type="hidden" name="id" value="@record.Id" />
+                                                <button type="submit" class="ig-btn ig-btn-sm"><i class="bi bi-check2"></i>Đã xử lý</button>
+                                            </form>
+                                        }
                                     }
                                 </span>
                             </div>
@@ -422,7 +447,7 @@
                             <select id="diseaseCode" name="diseaseCode" class="form-select form-select-sm" required>
                                 @foreach (var disease in IGMS.Domain.Ginseng.GinsengDiseases.All)
                                 {
-                                    <option value="@disease.Code">@(disease.Name + (disease.AffectsRoot ? " (rễ, củ)" : ""))</option>
+                                    <option value="@disease.Code" data-root="@(disease.AffectsRoot ? "true" : "false")">@(disease.Name + (disease.AffectsRoot ? " (rễ, củ)" : ""))</option>
                                 }
                             </select>
                         </div>
@@ -447,17 +472,99 @@
                             <label class="form-label small fw-semibold mb-1" for="measures">Biện pháp đã làm</label>
                             <textarea id="measures" name="measures" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Nhổ, tiêu hủy cây bệnh; khơi rãnh thoát nước"></textarea>
                         </div>
-                        <div class="gi-span-2 gi-note">
-                            <i class="bi bi-info-circle me-1"></i>
-                            @(Model.IrrigationMode == IGMS.Domain.Ginseng.ParcelIrrigationModes.Auto
-                                ? "Bệnh ở rễ, củ: thiết bị tưới tự động theo giai đoạn trong lô chuyển sang quy tắc \"Lô có bệnh\" cho đến khi bấm \"Đã xử lý\". Bệnh ở lá: quy tắc tưới giữ nguyên."
-                                : "Thiết bị của lô đang dùng quy tắc tùy chỉnh nên quy tắc tưới không tự đổi. Với bệnh ở rễ, củ, hãy chọn quy tắc phù hợp ở trang Cấu hình luật tưới.")
-                        </div>
+                        @if (Model.HasActiveAutoIrrigation)
+                        {
+                            <div class="gi-span-2">
+                                <label class="form-label small fw-semibold mb-1">Tưới tự động của lô khi ghi nhận bệnh</label>
+                                <div class="d-flex flex-column gap-2" id="diseaseIrrigationOptions" data-auto-mode="@(isAutoMode ? "true" : "false")">
+                                    <label class="border rounded-3 p-2 d-flex align-items-start gap-2 mb-0" style="cursor:pointer">
+                                        <input type="radio" class="form-check-input mt-1" name="irrigationAction" value="@IGMS.Domain.Ginseng.DiseaseIrrigationActions.Disable" checked="@(!isAutoMode)" />
+                                        <span class="small">
+                                            <strong class="d-block">Tắt hẳn tưới tự động</strong>
+                                            <span class="text-muted">Cắt nước hoàn toàn cho các thiết bị trong lô cho đến khi xử lý xong bệnh.</span>
+                                        </span>
+                                    </label>
+                                    @if (isAutoMode)
+                                    {
+                                        <label class="border rounded-3 p-2 d-flex align-items-start gap-2 mb-0" style="cursor:pointer">
+                                            <input type="radio" class="form-check-input mt-1" name="irrigationAction" value="@IGMS.Domain.Ginseng.DiseaseIrrigationActions.DiseasedRule" checked />
+                                            <span class="small">
+                                                <strong class="d-block">Chuyển sang chế độ hạn chế nước ("Lô có bệnh" 40%–50%)</strong>
+                                                <span class="text-muted">Giảm ngưỡng tưới của thiết bị tự động theo giai đoạn để tránh úng lan bệnh.</span>
+                                            </span>
+                                        </label>
+                                    }
+                                    <label class="border rounded-3 p-2 d-flex align-items-start gap-2 mb-0" style="cursor:pointer">
+                                        <input type="radio" class="form-check-input mt-1" name="irrigationAction" value="@IGMS.Domain.Ginseng.DiseaseIrrigationActions.Keep" />
+                                        <span class="small">
+                                            <strong class="d-block">Giữ nguyên quy tắc hiện tại</strong>
+                                            <span class="text-muted">Chỉ lưu sổ theo dõi bệnh, không thay đổi trạng thái tưới ngay lúc này.</span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="gi-span-2 gi-note">
+                                <i class="bi bi-info-circle me-1"></i>
+                                Lô hiện chưa có thiết bị nào đang bật tưới tự động.
+                            </div>
+                        }
                     </div>
                 </div>
                 <div class="modal-footer border-top py-2 px-4">
                     <button type="button" class="ig-btn" data-bs-dismiss="modal">Đóng</button>
                     <button type="submit" class="ig-btn ig-btn-primary"><i class="bi bi-save"></i>Ghi nhận</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@* ---------- Modal xác nhận đã xử lý bệnh & hỏi bật lại tưới tự động ---------- *@
+<div class="modal fade" id="resolveDiseaseModal" tabindex="-1" aria-labelledby="resolveDiseaseModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <form asp-action="ResolveParcelDisease" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="parcelId" value="@header.ParcelId" />
+                <input type="hidden" name="id" id="resolveDiseaseId" value="" />
+                <div class="modal-header border-bottom py-3 px-4">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="resolveDiseaseModalTitle" style="font-size: 16px;">Xác nhận đã xử lý bệnh hại</h5>
+                        <small class="text-muted" id="resolveDiseaseSubtitle">@header.ParcelName</small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body px-4 py-3 d-flex flex-column gap-3">
+                    <div class="small text-secondary" id="resolveDiseasePrompt">
+                        Bạn có muốn bật lại tưới tự động cho lô này không?
+                    </div>
+                    <div class="d-flex flex-column gap-2">
+                        <label class="border rounded-3 p-2 d-flex align-items-start gap-2 mb-0" style="cursor:pointer">
+                            <input type="radio" class="form-check-input mt-1" name="resumeAuto" value="true" checked />
+                            <span class="small">
+                                <strong class="d-block">Có, bật lại tưới tự động</strong>
+                                <span class="text-muted">Mở khóa và khôi phục chế độ tưới bình thường của lô.</span>
+                            </span>
+                        </label>
+                        <label class="border rounded-3 p-2 d-flex align-items-start gap-2 mb-0" style="cursor:pointer">
+                            <input type="radio" class="form-check-input mt-1" name="resumeAuto" value="false" />
+                            <span class="small">
+                                <strong class="d-block">Không, vẫn giữ tạm dừng tưới</strong>
+                                <span class="text-muted">Tiếp tục khóa tưới tự động để theo dõi thêm sau xử lý.</span>
+                            </span>
+                        </label>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1" for="resolveDiseaseNote">Ghi chú kết quả (tùy chọn)</label>
+                        <input id="resolveDiseaseNote" type="text" name="note" maxlength="500" class="form-control form-control-sm" placeholder="VD: Cây đã hồi phục, đất khô ráo" />
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2 px-4">
+                    <button type="button" class="ig-btn" data-bs-dismiss="modal">Đóng</button>
+                    <button type="submit" class="ig-btn ig-btn-primary"><i class="bi bi-check2"></i>Xác nhận đã xử lý</button>
                 </div>
             </form>
         </div>
@@ -478,6 +585,39 @@
                 history.replaceState(null, '', url);
             });
         });
+
+        // Gợi ý mặc định phương án tưới theo loại bệnh (rễ/củ vs lá).
+        const diseaseSelect = document.getElementById('diseaseCode');
+        const irrigationBox = document.getElementById('diseaseIrrigationOptions');
+        if (diseaseSelect && irrigationBox) {
+            const syncDefaultAction = () => {
+                const selected = diseaseSelect.options[diseaseSelect.selectedIndex];
+                const isRoot = selected?.dataset.root === 'true';
+                const isAuto = irrigationBox.dataset.autoMode === 'true';
+                const targetValue = isRoot ? (isAuto ? 'diseased_rule' : 'disable') : 'keep';
+                const radio = irrigationBox.querySelector(`input[name="irrigationAction"][value="${targetValue}"]`);
+                if (radio) radio.checked = true;
+            };
+            diseaseSelect.addEventListener('change', syncDefaultAction);
+            syncDefaultAction();
+        }
+
+        // Gắn dữ liệu vào modal xác nhận bật lại tưới khi bấm "Đã xử lý".
+        const resolveModal = document.getElementById('resolveDiseaseModal');
+        if (resolveModal) {
+            resolveModal.addEventListener('show.bs.modal', event => {
+                const btn = event.relatedTarget;
+                if (!btn) return;
+                document.getElementById('resolveDiseaseId').value = btn.dataset.diseaseId || '';
+                document.getElementById('resolveDiseaseSubtitle').textContent = `@header.ParcelName · ${btn.dataset.diseaseName || ''}`;
+                const prompt = document.getElementById('resolveDiseasePrompt');
+                prompt.textContent = btn.dataset.isRoot === 'true'
+                    ? 'Đây là bệnh rễ/củ cuối cùng đang xử lý trên lô. Bạn có muốn bật lại tưới tự động cho lô này không?'
+                    : 'Bạn đã xử lý xong bệnh hại trên lô. Bạn có muốn bật lại tưới tự động cho lô này không?';
+                const defaultYes = resolveModal.querySelector('input[name="resumeAuto"][value="true"]');
+                if (defaultYes) defaultYes.checked = true;
+            });
+        }
     </script>
 }
 
