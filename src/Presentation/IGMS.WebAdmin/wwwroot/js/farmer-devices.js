@@ -30,8 +30,8 @@
         totalDurations: {} // deviceCode -> total duration in seconds
     };
 
-    const ONLINE_WINDOW_MS = 15 * 60 * 1000;
-    const WATCHDOG_INTERVAL_MS = 30 * 1000;
+    const ONLINE_WINDOW_MS = 20 * 1000;
+    const WATCHDOG_INTERVAL_MS = 2 * 1000;
     const OFFLINE_CONTROL_TITLE = "Thiết bị đang mất kết nối, không thể điều khiển từ xa";
 
     // DOM Elements Cache

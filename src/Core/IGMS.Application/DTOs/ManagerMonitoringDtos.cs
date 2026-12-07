@@ -43,8 +43,8 @@ public sealed record MonitoringClimateLimits(
 /// </summary>
 public static class MonitoringRules
 {
-    /// <summary>Thiết bị được coi là trực tuyến khi gửi dữ liệu trong 15 phút gần nhất (cùng quy tắc với WebApi FarmerController).</summary>
-    public static readonly TimeSpan OnlineWindow = TimeSpan.FromMinutes(15);
+    /// <summary>Thiết bị được coi là trực tuyến khi gửi dữ liệu trong 20 giây gần nhất (telemetry gửi mỗi 5 giây).</summary>
+    public static readonly TimeSpan OnlineWindow = TimeSpan.FromSeconds(20);
 
     public const double SoilOptimalLow = 60;
     public const double SoilOptimalHigh = 75;
@@ -165,8 +165,8 @@ public static class MonitoringRules
         return levels.Count == 0 ? MonitoringLevels.NoData : MonitoringLevels.Worst(levels.ToArray());
     }
 
-    /// <summary>Loại thiết bị: SensorNode chỉ đo, các loại còn lại (ESP32, ActuatorNode) có van tưới.</summary>
-    public static bool HasValve(string? deviceType) => deviceType != "SensorNode";
+    /// <summary>Hầu hết nút phần cứng IGMS (bao gồm SensorNode / ESP32 có board relay) đều điều khiển được bơm/van; chỉ Gateway không có van tưới.</summary>
+    public static bool HasValve(string? deviceType) => !string.Equals(deviceType, "Gateway", StringComparison.OrdinalIgnoreCase);
 
     public static string DeviceTypeLabel(string? deviceType) => deviceType switch
     {
@@ -211,7 +211,9 @@ public sealed record MonitoringDeviceDto(
     string IssueLevel,
     bool IsIrrigating,
     int IrrigationRemainingSec,
-    string Level);
+    string Level,
+    string PumpStatus = "UNKNOWN",
+    string? SwitchMode = null);
 
 public sealed record MonitoringParcelDto(
     int? ParcelId,
