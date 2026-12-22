@@ -52,6 +52,9 @@ public class TelemetryDto
     [JsonPropertyName("pump_status")]
     public string? PumpStatus { get; set; }
 
+    [JsonPropertyName("duration_sec")]
+    public int? DurationSec { get; set; }
+
     [JsonPropertyName("light_status")]
     public string? LightStatus { get; set; }
 

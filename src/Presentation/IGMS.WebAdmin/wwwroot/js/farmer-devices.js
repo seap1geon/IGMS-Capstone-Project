@@ -1672,17 +1672,28 @@
             dev.pumpStatus = pumpStatus;
             const isPumpOn = (pumpStatus === "ON" || pumpStatus === "BẬT" || pumpStatus === "ĐANG TƯỚI");
             if (isPumpOn) {
+                const payloadDur = Number(payload.duration_sec ?? payload.durationSec);
                 if (remaining(deviceId) <= 0) {
-                    const dur = Number(payload.duration_sec ?? payload.durationSec) || 60;
+                    const dur = payloadDur > 0 ? payloadDur : 60;
                     state.deadlines[deviceId] = Date.now() + dur * 1000;
+                    state.totalDurations[deviceId] = dur;
                 }
                 updateCardIrrigatingState(deviceId, true);
                 if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
+                    const remNow = remaining(deviceId);
+                    const minStr = Math.floor(remNow / 60);
+                    const secStr = String(remNow % 60).padStart(2, "0");
                     if (DOM.modalIrrigationStatusBadge) {
                         DOM.modalIrrigationStatusBadge.className = "badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2.5 py-1 small";
-                        DOM.modalIrrigationStatusBadge.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Đang tưới`;
+                        DOM.modalIrrigationStatusBadge.innerHTML = `<span class="pulse-badge-dot bg-success me-1"></span>Đang tưới${remNow > 0 ? ` · ${String(minStr).padStart(2, "0")}:${secStr}` : ""}`;
                     }
                     if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "";
+                    if (DOM.modalCountdownVal && remNow > 0) DOM.modalCountdownVal.textContent = `${minStr}:${secStr}`;
+                    if (DOM.modalProgressBar && remNow > 0) {
+                        const total = state.totalDurations[deviceId] || remNow;
+                        const pct = Math.min(100, Math.max(1, Math.round((remNow / total) * 100)));
+                        DOM.modalProgressBar.style.width = `${pct}%`;
+                    }
                     if (DOM.modalBtnStop && state.modalSelectedRelay === 1) {
                         DOM.modalBtnStop.disabled = false;
                         DOM.modalBtnStop.innerHTML = `<i class="bi bi-x-octagon-fill me-1"></i>Tắt Tưới`;
@@ -1691,6 +1702,9 @@
             } else {
                 if (state.deadlines[deviceId]) {
                     delete state.deadlines[deviceId];
+                }
+                if (state.totalDurations[deviceId]) {
+                    delete state.totalDurations[deviceId];
                 }
                 updateCardIrrigatingState(deviceId, false);
                 if (state.activeModalDeviceCode === deviceId && DOM.modalEl && DOM.modalEl.classList.contains("show")) {
@@ -1819,6 +1833,7 @@
                 } else {
                     // Irrigation finished
                     delete state.deadlines[code];
+                    delete state.totalDurations[code];
                     updateCardIrrigatingState(code, false);
                     if (state.activeModalDeviceCode === code) {
                         if (DOM.modalIrrigatingProgress) DOM.modalIrrigatingProgress.style.display = "none";
@@ -1888,7 +1903,7 @@
             state.devices.forEach(d => {
                 if (d.isIrrigating && d.remainingDurationSec > 0) {
                     state.deadlines[d.deviceCode] = Date.now() + d.remainingDurationSec * 1000;
-                    state.totalDurations[d.deviceCode] = Math.max(d.remainingDurationSec, 600);
+                    state.totalDurations[d.deviceCode] = Math.max(d.remainingDurationSec, state.totalDurations[d.deviceCode] || d.remainingDurationSec);
                 }
             });
 

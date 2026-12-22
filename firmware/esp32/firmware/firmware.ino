@@ -91,7 +91,8 @@ unsigned long autoCooldownMs = 60000;   // Thời gian nghỉ giữa 2 lần tư
 
 bool isAutoMode = true;                 
 bool isValveOpen = false;               // Trạng thái van/bơm (true = ĐANG MỞ, false = ĐÃ KHÓA)
-unsigned long lastAutoIrrigateTime = 0; 
+unsigned long lastAutoIrrigateTime = 0; // Mốc millis khi chu kỳ tưới gần nhất KẾT THÚC (để tính nghỉ ngấm)
+bool hasCompletedAutoCycle = false;     // Đã từng kết thúc ít nhất 1 chu kỳ tưới từ lúc khởi động
 unsigned long valveOpenTime = 0;        // Mốc millis khi van bắt đầu mở
 unsigned long valveDurationMs = 0;      // Thời lượng van được phép mở (ms)
 String currentCommandId = "";           // CommandId của lệnh đang thực thi
@@ -258,6 +259,15 @@ void sendTelemetryData(bool forceImmediate = false) {
   jsonDoc["rssi_dbm"]              = rssi;
   jsonDoc["data_source"]           = "Device";
   jsonDoc["pump_status"]           = (isValveOpen || digitalRead(PIN_RELAY_VALVE) == RELAY_ON) ? "ON" : "OFF";
+  if (isValveOpen && valveDurationMs > 0) {
+    unsigned long elapsed = (now >= valveOpenTime) ? (now - valveOpenTime) : 0;
+    if (elapsed < valveDurationMs) {
+      unsigned long remSec = (valveDurationMs - elapsed + 999UL) / 1000UL;
+      if (remSec > 0) {
+        jsonDoc["duration_sec"] = remSec;
+      }
+    }
+  }
   jsonDoc["light_status"]          = (isLedLightOn || digitalRead(PIN_RELAY_LED) == RELAY_ON) ? "ON" : "OFF";
   jsonDoc["switch_mode"]           = currentMode;
 
@@ -291,6 +301,8 @@ void checkActuatorSafetyTimers() {
       digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
       digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
       isValveOpen = false;
+      lastAutoIrrigateTime = now;       // Bắt đầu đếm thời gian nghỉ ngấm tính từ lúc TẮT bơm
+      hasCompletedAutoCycle = true;
 
       unsigned long ranSec = (now - valveOpenTime) / 1000UL;
       Serial.println("\n-------------------------------------------------------------");
@@ -460,6 +472,8 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
           isValveOpen = false;
           valveOpenTime = 0;
           valveDurationMs = 0;
+          lastAutoIrrigateTime = millis();
+          hasCompletedAutoCycle = true;
           currentCommandId = "";
 
           Serial.printf(">>> 🛑 [TỪ XA OFF] ĐÃ KHÓA VAN & BƠM (CMD: %s) <<<\n", commandId);
@@ -771,14 +785,13 @@ void loop() {
     if (isAutoMode) {
       if (!isValveOpen) {
         if (soilMoisture < autoSoilDryThreshold) {
-          if (now - lastAutoIrrigateTime >= autoCooldownMs) {
+          if (!hasCompletedAutoCycle || (now - lastAutoIrrigateTime >= autoCooldownMs)) {
             beepBuzzer(100, 1);
             digitalWrite(PIN_RELAY_VALVE, RELAY_ON);
             digitalWrite(PIN_RELAY_PUMP, RELAY_ON);
             isValveOpen = true;
             valveOpenTime = now;
             valveDurationMs = autoPumpTimeMs;
-            lastAutoIrrigateTime = now;
             currentCommandId = "AUTO-" + String(now);
 
             Serial.printf(">>> 🤖 [TỰ ĐỘNG EDGE] Đất khô (%.1f%% < %.1f%%). TỰ ĐỘNG BẬT TƯỚI (%lu giây) <<<\n",
@@ -805,6 +818,9 @@ void loop() {
           digitalWrite(PIN_RELAY_VALVE, RELAY_OFF);
           digitalWrite(PIN_RELAY_PUMP, RELAY_OFF);
           isValveOpen = false;
+          valveDurationMs = 0;
+          lastAutoIrrigateTime = now;
+          hasCompletedAutoCycle = true;
 
           Serial.printf(">>> 🛑 [TỰ ĐỘNG DỪNG] Đất đã đủ ẩm (%.1f%% >= %.1f%%). KHÓA VAN BẢO VỆ RỄ! <<<\n",
                         soilMoisture, autoSoilWetThreshold);
