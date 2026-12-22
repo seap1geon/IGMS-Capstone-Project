@@ -38,6 +38,25 @@ public sealed class NotificationUpdates(
         await SendPushesAsync(recipients, alertId);
     }
 
+    /// <summary>Gửi tín hiệu SignalR NotificationsChanged (không đẩy FCM push) để làm mới danh sách cảnh báo/bệnh hại realtime.</summary>
+    public async Task PublishInboxRefreshAsync(IReadOnlyList<string> recipients)
+    {
+        var distinct = recipients
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (distinct.Count == 0) return;
+
+        try
+        {
+            await hub.Clients.Users(distinct).NotificationsChanged();
+        }
+        catch (Exception error)
+        {
+            logger.LogWarning(error, "Unable to send the notification inbox refresh signal");
+        }
+    }
+
     public async Task PublishScopeChangedAsync(
         IReadOnlyList<string> recipients,
         string reason,

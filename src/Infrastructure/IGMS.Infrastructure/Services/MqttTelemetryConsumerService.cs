@@ -146,8 +146,10 @@ public class MqttTelemetryConsumerService : BackgroundService
         var repository = scope.ServiceProvider.GetRequiredService<ITelemetryRepository>();
         var dbContext = scope.ServiceProvider.GetRequiredService<IGMS.Persistence.IGMSDbContext>();
 
-        var registeredDevice = await dbContext.Devices.FirstOrDefaultAsync(
-            d => d.DeviceCode == telemetryDto.DeviceId && d.GardenId == telemetryDto.GardenId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status != "Disabled");
+        var registeredDevice = await dbContext.Devices
+            .Include(d => d.IrrigationRule)
+            .FirstOrDefaultAsync(
+                d => d.DeviceCode == telemetryDto.DeviceId && d.GardenId == telemetryDto.GardenId && !d.IsDeleted && !d.Garden.IsDeleted && d.Status != "Disabled");
         if (registeredDevice == null)
         {
             _logger.LogWarning("Rejected telemetry from unregistered device {DeviceId} for garden {GardenId}",
@@ -163,6 +165,18 @@ public class MqttTelemetryConsumerService : BackgroundService
         if (switchMode != null) telemetryDto.SwitchMode = switchMode;
         if (lightStatus != null) telemetryDto.LightStatus = lightStatus;
         if (pumpStatus != null) telemetryDto.PumpStatus = pumpStatus;
+        if (pumpStatus == "ON")
+        {
+            if ((!telemetryDto.DurationSec.HasValue || telemetryDto.DurationSec.Value <= 0) &&
+                registeredDevice.IrrigationRule is { IsDeleted: false, IsEnabled: true, PumpDurationSeconds: > 0 } activeRule)
+            {
+                telemetryDto.DurationSec = activeRule.PumpDurationSeconds;
+            }
+        }
+        else if (pumpStatus == "OFF")
+        {
+            telemetryDto.DurationSec = null;
+        }
 
         var deviceChanged = false;
         if (registeredDevice.Status == "Pending")

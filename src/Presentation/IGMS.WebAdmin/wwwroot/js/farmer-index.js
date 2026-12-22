@@ -369,11 +369,13 @@
             ? Number(parcel.avgSoilMoisture)
             : calculateAvg(parcelDevs, "soilMoisture");
         const isIrrigating = parcelDevs.some(d => d.isIrrigating);
+        const dryThreshold = parcel.irrigationThreshold ?? 50;
+        const wetThreshold = parcel.soilWetThreshold ?? 85;
         const statusText = isIrrigating
             ? "đang tưới"
-            : (avgSoil !== null && avgSoil < (parcel.irrigationThreshold || 50))
+            : (avgSoil !== null && avgSoil < dryThreshold)
                 ? "cần tưới"
-                : (avgSoil !== null && avgSoil > 85)
+                : (avgSoil !== null && avgSoil > wetThreshold)
                     ? "đất quá ẩm"
                     : "đạt chuẩn";
 
@@ -485,11 +487,13 @@
 
             // Agronomic status badge
             let statusBadgeHtml = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5 fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Đạt chuẩn</span>';
+            const dryThreshold = p.irrigationThreshold ?? 50;
+            const wetThreshold = p.soilWetThreshold ?? 85;
             if (isIrrigating) {
                 statusBadgeHtml = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"><span class="pulse-badge-dot bg-primary"></span>Đang tưới</span>';
-            } else if (avgSoil !== "--" && Number(avgSoil) < (p.irrigationThreshold || 50)) {
+            } else if (avgSoil !== "--" && Number(avgSoil) < dryThreshold) {
                 statusBadgeHtml = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1.5 fw-semibold"><i class="bi bi-exclamation-circle-fill me-1"></i>Cần tưới</span>';
-            } else if (avgSoil !== "--" && Number(avgSoil) > 85) {
+            } else if (avgSoil !== "--" && Number(avgSoil) > wetThreshold) {
                 statusBadgeHtml = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1.5 fw-semibold"><i class="bi bi-droplet-half me-1"></i>Đất quá ẩm</span>';
             }
 
@@ -659,8 +663,10 @@
 
             let soilBadgeClass = "bg-success-subtle text-success border border-success-subtle";
             if (soil !== null) {
-                if (Number(soil) < 50) soilBadgeClass = "bg-danger text-white";
-                else if (Number(soil) > 85) soilBadgeClass = "bg-warning-subtle text-warning-emphasis border border-warning-subtle";
+                const devDry = d.soilDryThreshold ?? 50;
+                const devWet = d.soilWetThreshold ?? 85;
+                if (Number(soil) < devDry) soilBadgeClass = "bg-danger text-white";
+                else if (Number(soil) > devWet) soilBadgeClass = "bg-warning-subtle text-warning-emphasis border border-warning-subtle";
             }
 
             const valveBadgeClass = isIrrigating
@@ -982,10 +988,12 @@
 
             const soilBadge = document.getElementById(`dev-soil-badge-${deviceId}`);
             if (soilBadge && device.soilMoisture !== null) {
+                const devDry = device.soilDryThreshold ?? 50;
+                const devWet = device.soilWetThreshold ?? 85;
                 soilBadge.textContent = device.soilMoisture.toFixed(1) + "%";
-                if (device.soilMoisture < 50) {
+                if (device.soilMoisture < devDry) {
                     soilBadge.className = "badge bg-danger text-white font-monospace px-2 py-1";
-                } else if (device.soilMoisture > 85) {
+                } else if (device.soilMoisture > devWet) {
                     soilBadge.className = "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle font-monospace px-2 py-1";
                 } else {
                     soilBadge.className = "badge bg-success-subtle text-success border border-success-subtle font-monospace px-2 py-1";
@@ -1041,12 +1049,13 @@
             const zoneStatusBadge = document.getElementById(`zone-status-badge-${device.parcelId}`);
             if (zoneStatusBadge) {
                 const parcel = state.parcels.find(p => p.id === device.parcelId);
-                const threshold = parcel?.irrigationThreshold || 50;
+                const threshold = parcel?.irrigationThreshold ?? 50;
+                const wetThreshold = parcel?.soilWetThreshold ?? 85;
                 if (hasIrrigation) {
                     zoneStatusBadge.innerHTML = '<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5"><span class="pulse-badge-dot bg-primary"></span>Đang tưới</span>';
                 } else if (avgZoneSoil !== null && avgZoneSoil < threshold) {
                     zoneStatusBadge.innerHTML = '<span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1.5 fw-semibold"><i class="bi bi-exclamation-circle-fill me-1"></i>Cần tưới</span>';
-                } else if (avgZoneSoil !== null && avgZoneSoil > 85) {
+                } else if (avgZoneSoil !== null && avgZoneSoil > wetThreshold) {
                     zoneStatusBadge.innerHTML = '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-1.5 fw-semibold"><i class="bi bi-droplet-half me-1"></i>Đất quá ẩm</span>';
                 } else {
                     zoneStatusBadge.innerHTML = '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1.5 fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Đạt chuẩn</span>';
@@ -1081,7 +1090,11 @@
         if (DOM.modalInfoSoil) DOM.modalInfoSoil.textContent = parcel.soilType || "Đất mùn hữu cơ thảm mục rừng sương mù trên núi cao";
         if (DOM.modalInfoDesc) DOM.modalInfoDesc.textContent = parcel.description || "Khu vực thử nghiệm canh tác sâm Ngọc Linh chuẩn hữu cơ dưới tán rừng nguyên sinh Kon Tum.";
 
-        if (DOM.modalInfoThreshold) DOM.modalInfoThreshold.textContent = `< ${parcel.irrigationThreshold || 50}%`;
+        if (DOM.modalInfoThreshold) {
+            const dry = parcel.irrigationThreshold ?? 50;
+            const wet = parcel.soilWetThreshold;
+            DOM.modalInfoThreshold.textContent = wet && wet > dry ? `< ${dry}% (Lý tưởng ${dry}–${wet}%)` : `< ${dry}%`;
+        }
         if (DOM.modalInfoDuration) DOM.modalInfoDuration.textContent = "10 phút (600s)";
 
         // Devices inside parcel

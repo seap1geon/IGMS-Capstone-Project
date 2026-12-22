@@ -535,10 +535,90 @@ public partial class FarmManagerController
 
     #region Bệnh hại
 
+    [HttpGet]
+    public async Task<IActionResult> ParcelDiseases(int parcelId, CancellationToken ct)
+    {
+        var parcel = await GetScopedParcels().AsNoTracking()
+            .Where(item => item.Id == parcelId)
+            .Select(item => new { item.Id, item.Name })
+            .FirstOrDefaultAsync(ct);
+        if (parcel == null) return NotFound();
+
+        var diseaseRecords = await _context.ParcelDiseaseRecords.AsNoTracking()
+            .Where(record => record.ParcelId == parcelId && !record.IsDeleted)
+            .OrderBy(record => record.Status == DiseaseRecordStatuses.Treating ? 0 : 1)
+            .ThenByDescending(record => record.DetectedOn)
+            .ThenByDescending(record => record.Id)
+            .ToListAsync(ct);
+
+        var userIds = diseaseRecords
+            .SelectMany(r => new[] { r.RecordedByUserId, r.ResolvedByUserId })
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .Cast<string>()
+            .ToList();
+        var userNames = userIds.Count == 0
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : await _context.Users.AsNoTracking()
+                .Where(u => userIds.Contains(u.Id))
+                .ToDictionaryAsync(
+                    u => u.Id,
+                    u => string.IsNullOrWhiteSpace(u.FullName) ? (u.UserName ?? u.Email ?? "Người dùng") : u.FullName,
+                    StringComparer.Ordinal,
+                    ct);
+
+        var parcelIrrigationMode = await _context.Devices.AsNoTracking()
+            .AnyAsync(device => device.ParcelId == parcelId && !device.IsDeleted
+                && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.GrowthStage != null, ct)
+            ? ParcelIrrigationModes.Auto
+            : ParcelIrrigationModes.Manual;
+        var hasActiveAutoIrrigation = await _context.Devices.AsNoTracking()
+            .AnyAsync(device => device.ParcelId == parcelId && !device.IsDeleted && device.Status == "Active"
+                && !device.DeviceCode.StartsWith(DemoDevice.CodePrefix)
+                && (device.DeviceType == null || device.DeviceType != "Actuator")
+                && device.IrrigationRule != null && !device.IrrigationRule.IsDeleted && device.IrrigationRule.IsEnabled, ct);
+        var hasDiseaseLock = await _context.IrrigationHolds.AsNoTracking()
+            .AnyAsync(hold => hold.ParcelId == parcelId && hold.EndedAt == null
+                && hold.GuardType == IrrigationGuardTypes.DiseaseLock, ct);
+
+        var treatingRecords = diseaseRecords.Where(r => r.Status == DiseaseRecordStatuses.Treating).ToList();
+        return Json(new
+        {
+            parcelId = parcel.Id,
+            parcelName = parcel.Name,
+            irrigationMode = parcelIrrigationMode,
+            hasActiveAutoIrrigation,
+            hasDiseaseLock,
+            treatingCount = treatingRecords.Count,
+            treatingRootCount = treatingRecords.Count(r => GinsengDiseases.IsRootDisease(r.DiseaseCode)),
+            records = diseaseRecords.Select(r => new
+            {
+                id = r.Id,
+                parcelId = r.ParcelId,
+                diseaseCode = r.DiseaseCode,
+                diseaseName = GinsengDiseases.Label(r.DiseaseCode),
+                affectsRoot = GinsengDiseases.IsRootDisease(r.DiseaseCode),
+                detectedOn = r.DetectedOn.ToString("dd/MM/yyyy"),
+                affectedPlants = r.AffectedPlants,
+                severity = r.Severity,
+                severityLabel = DiseaseSeverities.Label(r.Severity),
+                measures = r.Measures,
+                status = r.Status,
+                createdAt = DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc),
+                resolvedAt = r.ResolvedAt.HasValue ? (DateTime?)DateTime.SpecifyKind(r.ResolvedAt.Value, DateTimeKind.Utc) : null,
+                resolutionNote = r.ResolutionNote,
+                recordedByName = userNames.GetValueOrDefault(r.RecordedByUserId, "Người dùng"),
+                resolvedByName = r.ResolvedByUserId != null ? userNames.GetValueOrDefault(r.ResolvedByUserId, "Người dùng") : null
+            })
+        });
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddParcelDisease(int parcelId, string diseaseCode, DateTime detectedOn, int? affectedPlants,
-        string severity, string? measures, string? irrigationAction, [FromServices] IParcelDiseaseService diseaseService)
+        string severity, string? measures, string? irrigationAction,
+        [FromServices] IParcelDiseaseService diseaseService,
+        [FromServices] IGMS.WebAdmin.Services.RealtimeScopeNotifier realtime)
     {
         var parcel = await GetScopedParcels().AsNoTracking().FirstOrDefaultAsync(item => item.Id == parcelId);
         if (parcel == null) return NotFound();
@@ -549,13 +629,18 @@ public partial class FarmManagerController
         if (!result.Succeeded)
             TempData["ErrorMessage"] = result.Message;
         else
+        {
             TempData["SuccessMessage"] = result.Message;
+            await realtime.NotifyParcelUpdatedAsync(parcelId);
+        }
         return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ResolveParcelDisease(int parcelId, long id, string? note, bool? resumeAuto, [FromServices] IParcelDiseaseService diseaseService)
+    public async Task<IActionResult> ResolveParcelDisease(int parcelId, long id, string? note, bool? resumeAuto,
+        [FromServices] IParcelDiseaseService diseaseService,
+        [FromServices] IGMS.WebAdmin.Services.RealtimeScopeNotifier realtime)
     {
         var parcel = await GetScopedParcels().AsNoTracking().FirstOrDefaultAsync(item => item.Id == parcelId);
         if (parcel == null) return NotFound();
@@ -566,7 +651,10 @@ public partial class FarmManagerController
         if (!result.Succeeded)
             TempData["ErrorMessage"] = result.Message;
         else
+        {
             TempData["SuccessMessage"] = result.Message;
+            await realtime.NotifyParcelUpdatedAsync(parcelId);
+        }
         return RedirectToAction(nameof(ParcelClimate), new { parcelId, tab = "disease" });
     }
 

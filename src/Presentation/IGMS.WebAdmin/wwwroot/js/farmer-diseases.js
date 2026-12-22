@@ -10,7 +10,7 @@
         resolve: root.dataset.resolveUrl
     };
 
-    const PAGE_SIZE = 8;
+    const PAGE_SIZE = 5;
 
     const state = {
         parcels: [],
@@ -438,20 +438,35 @@
 
         DOM.listContainer.innerHTML = rowsHtml;
 
+        const end = Math.min(filtered.length, start + PAGE_SIZE);
+        DOM.pagination.classList.remove("d-none");
         if (totalPages <= 1) {
-            DOM.pagination.classList.add("d-none");
-            DOM.pagination.innerHTML = "";
-        } else {
-            DOM.pagination.classList.remove("d-none");
-            const end = Math.min(filtered.length, start + PAGE_SIZE);
             DOM.pagination.innerHTML = `
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top">
-                    <small class="text-muted">Hiển thị ${start + 1}–${end} / ${filtered.length} bản ghi</small>
-                    <div class="btn-group btn-group-sm">
-                        <button type="button" class="btn btn-outline-secondary" data-page-nav="prev"${state.page <= 1 ? " disabled" : ""}>&lsaquo; Trước</button>
-                        <button type="button" class="btn btn-light border disabled">${state.page} / ${totalPages}</button>
-                        <button type="button" class="btn btn-outline-secondary" data-page-nav="next"${state.page >= totalPages ? " disabled" : ""}>Sau &rsaquo;</button>
-                    </div>
+                    <small class="text-muted">Hiển thị ${start + 1}–${end} / ${filtered.length} bản ghi · Trang 1 / 1</small>
+                </div>`;
+        } else {
+            const pageButtons = [];
+            for (let p = 1; p <= totalPages; p++) {
+                pageButtons.push(
+                    `<li class="page-item${p === state.page ? " active" : ""}">`
+                    + `<button type="button" class="page-link" data-page-num="${p}"${p === state.page ? ' aria-current="page"' : ""}>${p}</button></li>`
+                );
+            }
+            DOM.pagination.innerHTML = `
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top">
+                    <small class="text-muted">Hiển thị ${start + 1}–${end} / ${filtered.length} bản ghi (5 bản ghi/trang)</small>
+                    <nav aria-label="Phân trang sổ bệnh hại">
+                        <ul class="pagination pagination-sm mb-0">
+                            <li class="page-item${state.page <= 1 ? " disabled" : ""}">
+                                <button type="button" class="page-link" data-page-nav="prev"${state.page <= 1 ? " disabled" : ""} aria-label="Trang trước">&lsaquo; Trước</button>
+                            </li>
+                            ${pageButtons.join("")}
+                            <li class="page-item${state.page >= totalPages ? " disabled" : ""}">
+                                <button type="button" class="page-link" data-page-nav="next"${state.page >= totalPages ? " disabled" : ""} aria-label="Trang sau">Sau &rsaquo;</button>
+                            </li>
+                        </ul>
+                    </nav>
                 </div>`;
         }
     }
@@ -655,6 +670,15 @@
     });
 
     DOM.pagination?.addEventListener("click", event => {
+        const numBtn = event.target.closest("[data-page-num]");
+        if (numBtn) {
+            const nextPage = Number(numBtn.dataset.pageNum);
+            if (nextPage && nextPage !== state.page) {
+                state.page = nextPage;
+                renderList();
+            }
+            return;
+        }
         const nav = event.target.closest("[data-page-nav]");
         if (!nav) return;
         if (nav.dataset.pageNav === "prev" && state.page > 1) state.page--;
@@ -662,11 +686,37 @@
         renderList();
     });
 
-    // Handle scope changes gracefully without infinite reload loops
-    window.__igmsHandlesScopeChanged = true;
-    window.addEventListener("igms:scope-changed", () => {
-        void loadBoard();
+    // Handle SignalR realtime updates & scope changes gracefully without interrupting open modals
+    let liveReloadTimer = null;
+    let pendingLiveReload = false;
+    function isAnyModalOpen() {
+        return Boolean(
+            (DOM.createModalEl && DOM.createModalEl.classList.contains("show")) ||
+            (DOM.resolveModalEl && DOM.resolveModalEl.classList.contains("show"))
+        );
+    }
+    function scheduleLiveReload() {
+        clearTimeout(liveReloadTimer);
+        liveReloadTimer = setTimeout(() => {
+            if (isAnyModalOpen()) {
+                pendingLiveReload = true;
+                return;
+            }
+            void loadBoard();
+        }, 350);
+    }
+    [DOM.createModalEl, DOM.resolveModalEl].forEach(el => {
+        el?.addEventListener("hidden.bs.modal", () => {
+            if (pendingLiveReload) {
+                pendingLiveReload = false;
+                scheduleLiveReload();
+            }
+        });
     });
+
+    window.__igmsHandlesScopeChanged = true;
+    window.addEventListener("igms:scope-changed", scheduleLiveReload);
+    window.addEventListener("igms:alerts-updated", scheduleLiveReload);
 
     void loadBoard();
 })();

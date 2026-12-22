@@ -39,8 +39,20 @@
         const q = name => root.querySelector(`[data-pa="${name}"]`);
         const token = root.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
         const badge = document.querySelector('[data-pa-badge]');
-        const state = { filter: '', search: '', page: 1, pageSize: 10, total: 0, busy: false };
+        const state = { filter: '', search: '', page: 1, pageSize: 10, total: 0, busy: false, loading: false, pendingLive: false };
         let searchTimer = null;
+        let liveTimer = null;
+
+        function scheduleLiveReload() {
+            clearTimeout(liveTimer);
+            liveTimer = setTimeout(() => {
+                if (state.busy || state.loading) {
+                    state.pendingLive = true;
+                    return;
+                }
+                void load();
+            }, 300);
+        }
 
         root.querySelectorAll('[data-pa-filter]').forEach(btn => btn.addEventListener('click', () => {
             root.querySelectorAll('[data-pa-filter]').forEach(b => b.classList.toggle('is-active', b === btn));
@@ -57,16 +69,27 @@
         q('next')?.addEventListener('click', () => { if (state.page * state.pageSize < state.total) { state.page++; load(); } });
 
         async function load() {
+            if (state.loading) {
+                state.pendingLive = true;
+                return;
+            }
+            state.loading = true;
             const params = new URLSearchParams({ page: state.page, pageSize: state.pageSize });
             if (state.filter) params.set('acknowledged', state.filter);
             if (state.search) params.set('q', state.search);
             const url = `${root.dataset.url}${root.dataset.url.includes('?') ? '&' : '?'}${params}`;
             try {
-                const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' });
                 if (!res.ok) throw new Error();
                 render(await res.json());
             } catch {
                 q('list').innerHTML = '<div class="ig-list-empty"><i class="bi bi-exclamation-triangle text-warning"></i>Không tải được danh sách cảnh báo. Thử lại sau.</div>';
+            } finally {
+                state.loading = false;
+                if (state.pendingLive) {
+                    state.pendingLive = false;
+                    scheduleLiveReload();
+                }
             }
         }
 
@@ -156,6 +179,7 @@
             else console.warn('IGMS:', message);
         }
 
+        window.addEventListener('igms:alerts-updated', scheduleLiveReload);
         load();
     }
 

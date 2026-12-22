@@ -89,10 +89,7 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link @(tab == "disease" ? "active" : "")" id="tab-disease" data-bs-toggle="tab" data-bs-target="#pane-disease" data-tab="disease" type="button" role="tab" aria-controls="pane-disease" aria-selected="@(tab == "disease" ? "true" : "false")">
                 <i class="bi bi-bug"></i>Bệnh hại
-                @if (treatingCount > 0)
-                {
-                    <span class="ig-tab-count">@treatingCount</span>
-                }
+                <span class="ig-tab-count @(treatingCount == 0 ? "d-none" : "")" data-pd-badge>@treatingCount</span>
             </button>
         </li>
         <li class="nav-item" role="presentation">
@@ -161,16 +158,25 @@
             var canAskResume = Model.HasDiseaseLock || isAutoMode;
         }
         <div class="tab-pane fade @(tab == "disease" ? "show active" : "")" id="pane-disease" role="tabpanel" aria-labelledby="tab-disease">
-            <section class="ig-card overflow-hidden" aria-label="Sổ theo dõi bệnh hại">
+            <section class="ig-card overflow-hidden" aria-label="Sổ theo dõi bệnh hại"
+                     data-parcel-diseases
+                     data-url="@Url.Action("ParcelDiseases", "FarmManager", new { parcelId = header.ParcelId })"
+                     data-resolve-url="@Url.Action("ResolveParcelDisease", "FarmManager")"
+                     data-parcel-id="@header.ParcelId">
+                @Html.AntiForgeryToken()
                 <div class="gi-section-head">
                     <span class="min-w-0">
                         <span class="ig-card-title d-block">Sổ theo dõi bệnh hại</span>
                         <span class="ig-card-sub">Ghi ngày, bệnh, mức độ, biện pháp và người thực hiện theo mục 7.2 Hướng dẫn GACP-WHO.</span>
                     </span>
-                    <button type="button" class="ig-btn ig-btn-primary d-print-none" data-bs-toggle="modal" data-bs-target="#diseaseModal">
-                        <i class="bi bi-plus-lg"></i>Ghi nhận bệnh
-                    </button>
+                    <div class="d-flex align-items-center gap-2 d-print-none">
+                        <button type="button" class="ig-btn" data-pd="refresh"><i class="bi bi-arrow-clockwise"></i>Làm mới</button>
+                        <button type="button" class="ig-btn ig-btn-primary" data-bs-toggle="modal" data-bs-target="#diseaseModal">
+                            <i class="bi bi-plus-lg"></i>Ghi nhận bệnh
+                        </button>
+                    </div>
                 </div>
+                <div data-pd="body">
                 @if (diseaseRecords.Count == 0)
                 {
                     <div class="ig-list-empty"><i class="bi bi-clipboard2-check"></i>Chưa ghi nhận bệnh nào cho lô này.</div>
@@ -179,7 +185,7 @@
                 {
                     <div class="gi-table" role="table">
                         <div class="gi-row gi-row-head gi-cols-disease" role="row"><span>Bệnh</span><span>Ngày</span><span>Mức độ · biện pháp</span><span>Tình trạng</span><span></span></div>
-                        @foreach (var record in diseaseRecords)
+                        @foreach (var record in diseaseRecords.Take(5))
                         {
                             var treating = record.Status == IGMS.Domain.Ginseng.DiseaseRecordStatuses.Treating;
                             var rootDisease = IGMS.Domain.Ginseng.GinsengDiseases.IsRootDisease(record.DiseaseCode);
@@ -244,6 +250,15 @@
                         }
                     </div>
                 }
+                </div>
+                <div class="ig-list-foot d-print-none @(diseaseRecords.Count <= 5 ? "d-none" : "")" data-pd="pager">
+                    <span data-pd="range-text">@(diseaseRecords.Count > 0 ? $"Hiển thị 1–{Math.Min(5, diseaseRecords.Count)} trên {diseaseRecords.Count} bản ghi" : "")</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="small text-muted" data-pd="page-label">Trang 1 / @Math.Max(1, (int)Math.Ceiling(diseaseRecords.Count / 5.0))</span>
+                        <button type="button" class="ig-btn ig-btn-icon ig-btn-sm" data-pd="prev" aria-label="Trang trước" disabled><i class="bi bi-chevron-left"></i></button>
+                        <button type="button" class="ig-btn ig-btn-icon ig-btn-sm" data-pd="next" aria-label="Trang sau" disabled="@(diseaseRecords.Count <= 5)"><i class="bi bi-chevron-right"></i></button>
+                    </div>
+                </div>
             </section>
         </div>
 
@@ -575,6 +590,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="~/js/manager-analytics.js" asp-append-version="true"></script>
     <script src="~/js/manager-parcel-alerts.js" asp-append-version="true"></script>
+    <script src="~/js/manager-parcel-diseases.js" asp-append-version="true"></script>
     <script>
         // Keep the open tab in the address bar so a refresh lands on the same tab.
         document.querySelectorAll('.ig-tabs [data-bs-toggle="tab"]').forEach(button => {
